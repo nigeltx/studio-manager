@@ -1,0 +1,794 @@
+"""The Studio Manager window (spec 2.2, section 6): section rail, left pane, the card or a list in the middle, the
+inspector on the right. No file logic here: it calls sm.studio, sm.deluge, sm.sheet."""
+from __future__ import annotations
+
+import logging
+import os
+import time
+
+from PySide6.QtCore import Qt
+from PySide6.QtGui import QAction
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu,
+                               QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSplitter, QStackedWidget,
+                               QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
+                               QVBoxLayout, QWidget, QDialog, QDialogButtonBox)
+
+from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, apps, deluge, genres, search, sheet
+from sm import song as S
+from sm.logs import log_dir, open_folder
+from sm.studio import is_studio, open_studio
+from sm.ui.card import CardView
+from sm.ui.dialogs import NewSongDialog, SettingsDialog, SoundDialog
+from sm.ui.jobs import Job, run_job
+from sm.updater import UpdateManager
+
+log = logging.getLogger("sm.ui")
+ROLE = Qt.UserRole
+
+
+def _ro(text, data=None):
+    it = QTableWidgetItem(str(text if text is not None else ""))
+    it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+    if data is not None:
+        it.setData(ROLE, data)
+    return it
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, settings):
+        super().__init__()
+        self.settings = settings
+        self.studio = None
+        self.dl_files: list = []          # the Deluge's songs as last read
+        self.dl_cache: dict = {}
+        self.dl_how = ""
+        self.current = None               # what the middle shows: ("song", sid) | ("sketch", sid) | ("list", query) …
+        self.setWindowTitle(f"{APP_NAME} {__version__}")
+        self.resize(1480, 920)
+        self._toolbar()
+        self._body()
+        self.statusBar().showMessage("Starting…")
+        if not settings.get("first_run_done") or not is_studio(settings["studio_root"]):
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, self._first_run)
+        else:
+            self.rescan()
+
+    # ------------------------------------------------------------------ layout
+    def _toolbar(self):
+        tb = QToolBar("Main")
+        tb.setMovable(False)
+        tb.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.addToolBar(tb)
+        for text, fn, tip in (("New song…", self.new_song, "A song with no pattern set yet: the next free ID in its genre"),
+                              ("Read Deluge", self.read_deluge, "Read the songs on the Deluge and fill in their cards"),
+                              ("Song sheet", self.song_sheet, "The selected card as a PDF for the music stand"),
+                              ("Rescan", self.rescan, "Read Studio › Songs, the pattern sets and the other apps' lists again"),
+                              ("History", self.show_history, "Every card made or changed by the app"),
+                              ("Settings", self.open_settings, "")):
+            a = QAction(text, self)
+            a.setToolTip(tip)
+            a.triggered.connect(fn)
+            tb.addAction(a)
+
+        def _save(k, v):
+            self.settings[k] = v
+            self.settings.save()
+        self.updates = UpdateManager(self, APP_NAME, REPO, SETUP_PREFIX, __version__, self.settings.get, _save)
+        hb = QToolButton(); hb.setText("Help ▾"); hb.setPopupMode(QToolButton.InstantPopup)
+        hm = QMenu(self)
+        hm.addAction("Check for updates…", lambda: self.updates.check(asked=True))
+        hm.addAction("Update settings…", self.updates.settings_dialog)
+        hm.addAction("Search filters…", lambda: QMessageBox.information(self, "Search", search.HELP))
+        hm.addAction("Open the log folder", lambda: open_folder(log_dir()))
+        hm.addAction(f"About {APP_NAME} {__version__}", self._about)
+        hb.setMenu(hm)
+        tb.addWidget(hb)
+        tb.addSeparator()
+        self.search = QLineEdit()
+        self.search.setPlaceholderText("Search — e.g.  ember   genre:psygoa uses:BS014 status:playable")
+        self.search.setClearButtonEnabled(True)
+        self.search.returnPressed.connect(lambda: self.show_list(self.search.text(), "Search"))
+        self.search.setMinimumWidth(380)
+        tb.addWidget(self.search)
+        self.pill = QLabel()
+        self.pill.setContentsMargins(12, 0, 8, 0)
+        tb.addWidget(self.pill)
+
+    def _body(self):
+        split = QSplitter()
+        rail = QWidget()
+        rail.setFixedWidth(84)
+        rv = QVBoxLayout(rail)
+        rv.setContentsMargins(4, 6, 4, 6)
+        for key, text in (("songs", "SONGS"), ("patterns", "PATTERNS"), ("patches", "PATCHES"), ("samples", "SAMPLES")):
+            b = QToolButton()
+            b.setText(text)
+            b.setCheckable(True)
+            b.setChecked(key == "songs")
+            b.setMinimumHeight(54)
+            b.setSizePolicy(b.sizePolicy().horizontalPolicy(), b.sizePolicy().verticalPolicy())
+            b.setFixedWidth(76)
+            if key == "songs":
+                b.setToolTip("Song cards — this section")
+            else:
+                b.setToolTip(f"Opens {apps.APPS[key][0]} until it becomes this section ({apps.APPS[key][2]})")
+                b.clicked.connect(lambda _=False, k=key, btn=b: (btn.setChecked(False), self._open_app(k)))
+            rv.addWidget(b)
+        rv.addStretch(1)
+        ver = QLabel(__version__)
+        ver.setAlignment(Qt.AlignCenter)
+        rv.addWidget(ver)
+        split.addWidget(rail)
+
+        self.tree = QTreeWidget()
+        self.tree.setHeaderHidden(True)
+        self.tree.itemSelectionChanged.connect(self._tree_clicked)
+        self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._tree_menu)
+        split.addWidget(self.tree)
+
+        self.stack = QStackedWidget()
+        # page 0: a list of songs (search, status, smart list)
+        lp = QWidget(); lv = QVBoxLayout(lp)
+        self.list_title = QLabel()
+        f = self.list_title.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() + 3)
+        self.list_title.setFont(f)
+        lv.addWidget(self.list_title)
+        self.list = QTableWidget(0, 7)
+        self.list.setHorizontalHeaderLabels(["ID", "Name", "Genre", "Status", "BPM", "Key", "Sounds"])
+        self.list.verticalHeader().setVisible(False)
+        self.list.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.list.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.list.horizontalHeader().setStretchLastSection(True)
+        self.list.doubleClicked.connect(self._list_open)
+        lv.addWidget(self.list)
+        row = QHBoxLayout()
+        self.save_list_btn = QPushButton("Save as smart list…")
+        self.save_list_btn.clicked.connect(self._save_smart)
+        row.addWidget(self.save_list_btn)
+        row.addStretch(1)
+        lv.addLayout(row)
+        self.stack.addWidget(lp)
+        # page 1: a sketch
+        sp = QWidget(); sv = QVBoxLayout(sp)
+        self.sketch_title = QLabel()
+        f = self.sketch_title.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() + 6)
+        self.sketch_title.setFont(f)
+        sv.addWidget(self.sketch_title)
+        self.sketch_text = QLabel()
+        self.sketch_text.setWordWrap(True)
+        sv.addWidget(self.sketch_text)
+        self.make_btn = QPushButton("Make song")
+        self.make_btn.clicked.connect(self._make_current)
+        sv.addWidget(self.make_btn, 0, Qt.AlignLeft)
+        sv.addStretch(1)
+        self.stack.addWidget(sp)
+        # page 2: a card
+        self.card = CardView()
+        self.card.changed.connect(self._card_changed)
+        self.card.selected.connect(self._inspect)
+        self.card.action.connect(self._card_action)
+        self.stack.addWidget(self.card)
+        # page 3: TARGETS › DELUGE › SONGS
+        dp = QWidget(); dv = QVBoxLayout(dp)
+        self.dl_title = QLabel()
+        f = self.dl_title.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() + 3)
+        self.dl_title.setFont(f)
+        dv.addWidget(self.dl_title)
+        self.dl_table = QTableWidget(0, 5)
+        self.dl_table.setHorizontalHeaderLabels(["Song on the Deluge", "Card", "Changed", "Samples", "Programs sent"])
+        self.dl_table.verticalHeader().setVisible(False)
+        self.dl_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.dl_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.dl_table.horizontalHeader().setStretchLastSection(True)
+        self.dl_table.doubleClicked.connect(self._dl_open)
+        dv.addWidget(self.dl_table)
+        row = QHBoxLayout()
+        b = QPushButton("Make card…")
+        b.setToolTip("Give a Deluge song with no card the next free ID and a card filled from it")
+        b.clicked.connect(self._dl_make_card)
+        row.addWidget(b)
+        row.addStretch(1)
+        dv.addLayout(row)
+        self.stack.addWidget(dp)
+        split.addWidget(self.stack)
+
+        insp = QWidget()
+        iv = QVBoxLayout(insp)
+        self.insp_title = QLabel("")
+        f = self.insp_title.font(); f.setBold(True)
+        self.insp_title.setFont(f)
+        self.insp_title.setWordWrap(True)
+        iv.addWidget(self.insp_title)
+        self.insp = QLabel("")
+        self.insp.setWordWrap(True)
+        self.insp.setTextFormat(Qt.RichText)
+        self.insp.setAlignment(Qt.AlignTop)
+        iv.addWidget(self.insp)
+        self.insp_open = QPushButton("Open in Patch Manager")
+        self.insp_open.clicked.connect(self._insp_open_app)
+        iv.addWidget(self.insp_open)
+        self.insp_using = QPushButton("Find songs using it")
+        self.insp_using.clicked.connect(self._insp_using)
+        iv.addWidget(self.insp_using)
+        iv.addStretch(1)
+        self.insp_open.hide(); self.insp_using.hide()
+        self._insp_item = None
+        split.addWidget(insp)
+        split.setSizes([84, 250, 860, 280])
+        split.setStretchFactor(2, 1)
+        self.setCentralWidget(split)
+
+    # ------------------------------------------------------------------ studio
+    def _first_run(self):
+        d = SettingsDialog(self, self.settings, first_run=True)
+        if d.exec() != QDialog.Accepted:
+            self.statusBar().showMessage("Choose the Studio folder in Settings to start.")
+            return
+        root = self.settings["studio_root"]
+        if not os.path.isdir(root):
+            QMessageBox.warning(self, APP_NAME, f"{root} doesn't exist. Choose the Studio folder in Settings.")
+            return
+        self.rescan()
+        if self.studio:
+            self.studio.sync_registry()
+
+    def rescan(self):
+        root = self.settings.get("studio_root")
+        if not root or not os.path.isdir(root):
+            self.statusBar().showMessage("The Studio folder isn't there — check Settings.")
+            return
+        try:
+            self.studio = open_studio(root)
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, f"Can't read {root}: {e}")
+            return
+        self.studio.deluge_names = {os.path.basename(f.path) for f in self.dl_files}
+        self._fill_tree()
+        self._show_current()
+        msg = (f"{len(self.studio.songs)} songs · {len(self.studio.sketches())} sketches · "
+               f"{len(self.studio.patches)} patches · {len(self.studio.samples)} samples")
+        extra = self.studio.notes + [f"Problem: {os.path.basename(p)} — {r}" for p, r in self.studio.problems]
+        self.statusBar().showMessage(msg + ("  ·  " + "  ·  ".join(extra) if extra else ""))
+        self._pill()
+
+    def _pill(self):
+        src = self.settings.get("deluge", "usb")
+        how = "Deluge USB" if src == "usb" else f"Deluge card {src}"
+        read = f" · read {self.dl_read_at}" if self.dl_how else " · not read yet"
+        self.pill.setText(f"● {how}{read}")
+
+    def _fill_tree(self):
+        st = self.studio
+        self.tree.blockSignals(True)
+        self.tree.clear()
+
+        def head(text):
+            it = QTreeWidgetItem([text])
+            f = it.font(0); f.setBold(True); it.setFont(0, f)
+            it.setFlags(Qt.ItemIsEnabled)
+            self.tree.addTopLevelItem(it)
+            it.setExpanded(True)
+            return it
+
+        lib = head("LIBRARY")
+        for g, items in st.genre_groups().items():
+            gi = QTreeWidgetItem([g])
+            gi.setData(0, ROLE, ("list", f"genre:{g}", g))
+            lib.addChild(gi)
+            gi.setExpanded(True)
+            for x in items:
+                is_song = isinstance(x, S.Song)
+                ci = QTreeWidgetItem([x.label + ("" if is_song else "   (sketch)")])
+                ci.setData(0, ROLE, ("song" if is_song else "sketch", x.sid))
+                if not is_song:
+                    ci.setForeground(0, self.palette().placeholderText())
+                    ci.setToolTip(0, "A pattern set with no card yet — Make song")
+                gi.addChild(ci)
+        if st.folders:
+            gi = QTreeWidgetItem(["Song folders with no card"])
+            gi.setFlags(Qt.ItemIsEnabled)
+            lib.addChild(gi)
+            gi.setExpanded(True)
+            for sid, path in sorted(st.folders.items()):
+                ci = QTreeWidgetItem([os.path.basename(path)])
+                ci.setData(0, ROLE, ("folder", sid))
+                ci.setToolTip(0, "A folder from before the app — Make card puts a card in it")
+                ci.setForeground(0, self.palette().placeholderText())
+                gi.addChild(ci)
+        stat = head("STATUS")
+        counts = {k: 0 for k in S.STATUSES}
+        for s in st.songs:
+            counts[s.status] = counts.get(s.status, 0) + 1
+        it = QTreeWidgetItem([f"Sketches  ({len(st.sketches())})"])
+        it.setData(0, ROLE, ("sketches",))
+        stat.addChild(it)
+        for k in S.STATUSES:
+            it = QTreeWidgetItem([f"{S.STATUS_LABELS[k]}  ({counts.get(k, 0)})"])
+            it.setData(0, ROLE, ("list", f"status:{k}", S.STATUS_LABELS[k]))
+            stat.addChild(it)
+        tg = head("TARGETS")
+        dl = QTreeWidgetItem(["DELUGE"])
+        dl.setFlags(Qt.ItemIsEnabled)
+        tg.addChild(dl)
+        dl.setExpanded(True)
+        it = QTreeWidgetItem([f"SONGS  ({len(self.dl_files)})" if self.dl_files else "SONGS  (not read yet)"])
+        it.setData(0, ROLE, ("deluge",))
+        dl.addChild(it)
+        sm = head("SMART LISTS")
+        for name, q in search.BUILT_IN.items():
+            it = QTreeWidgetItem([name])
+            it.setData(0, ROLE, ("list", q, name))
+            sm.addChild(it)
+        for name, q in search.load_lists(st).items():
+            it = QTreeWidgetItem([name])
+            it.setData(0, ROLE, ("list", q, name, "mine"))
+            sm.addChild(it)
+        self.tree.blockSignals(False)
+        self._select_current_in_tree()
+
+    def _select_current_in_tree(self):
+        if not self.current:
+            return
+        want = self.current[:2]
+
+        def walk(it):
+            d = it.data(0, ROLE)
+            if d and tuple(d[:2]) == tuple(want):
+                self.tree.blockSignals(True)
+                self.tree.setCurrentItem(it)
+                self.tree.blockSignals(False)
+                return True
+            return any(walk(it.child(i)) for i in range(it.childCount()))
+        for i in range(self.tree.topLevelItemCount()):
+            if walk(self.tree.topLevelItem(i)):
+                return
+
+    def _tree_clicked(self):
+        it = self.tree.currentItem()
+        d = it.data(0, ROLE) if it else None
+        if not d:
+            return
+        self.current = tuple(d)
+        self._show_current()
+
+    def _show_current(self):
+        c = self.current
+        st = self.studio
+        if not st:
+            return
+        if not c:
+            self.show_list("", "All songs", remember=False)
+            return
+        if c[0] == "song" and st.song(c[1]):
+            self.card.show_card(st.song(c[1]), st)
+            self.stack.setCurrentIndex(2)
+            self.statusBar().showMessage("To play: " + st.song(c[1]).setup_line())
+        elif c[0] == "sketch" and c[1] in st.sets:
+            p = st.sets[c[1]]
+            d = p.data
+            self.sketch_title.setText(p.label)
+            self.sketch_text.setText(
+                f"A pattern set with no card yet — a <b>sketch</b>.<br><br>{d.get('genre', '').title()} · "
+                f"{d.get('bpm', '—')} BPM · {d.get('key', {}).get('root', '')} {d.get('key', {}).get('scale', '')} · "
+                f"revision {p.revision} · {len(d.get('patterns') or [])} patterns<br>"
+                f"<span style='color:gray'>{p.path}</span><br><br>"
+                f"<b>Make song</b> gives it a card with the ID {p.sid}, its key, tempo, arrangement and Syntakt kit.")
+            self.make_btn.setText("Make song")
+            self.stack.setCurrentIndex(1)
+        elif c[0] == "folder" and c[1] in st.folders:
+            self.sketch_title.setText(os.path.basename(st.folders[c[1]]))
+            self.sketch_text.setText(f"A song folder from before Studio Manager, with no card.<br>"
+                                     f"<span style='color:gray'>{st.folders[c[1]]}</span><br><br>"
+                                     f"<b>Make card</b> puts {c[1]}.song in this folder and moves nothing.")
+            self.make_btn.setText("Make card")
+            self.stack.setCurrentIndex(1)
+        elif c[0] == "list":
+            self.show_list(c[1], c[2], remember=False)
+        elif c[0] == "sketches":
+            self._show_sketches()
+        elif c[0] == "deluge":
+            self._show_deluge()
+        else:
+            self.show_list("", "All songs", remember=False)
+
+    # ------------------------------------------------------------------ lists
+    def show_list(self, q, title, remember=True):
+        if remember:
+            self.current = ("list", q, title)
+        st = self.studio
+        if not st:
+            return
+        songs = [s for s in sorted(st.songs, key=lambda s: s.sid) if search.matches(s, q, st)]
+        if not (q or "").strip():
+            songs = [s for s in songs if s.status != "shelved"]
+        self.list_title.setText(f"{title} — {len(songs)} song{'s' if len(songs) != 1 else ''}")
+        self.list.setRowCount(0)
+        for i, s in enumerate(songs):
+            self.list.insertRow(i)
+            vals = [s.sid, s.name, genres.genre_for(S.split_id(s.sid)[0]) or s.genre, S.STATUS_LABELS.get(s.status, ""),
+                    s.d.get("bpm") or "", s.key_text(), len(s.sounds())]
+            for j, v in enumerate(vals):
+                self.list.setItem(i, j, _ro(v, ("song", s.sid) if j == 0 else None))
+        self.list.resizeColumnsToContents()
+        self.save_list_btn.setVisible(bool(q))
+        self._list_query = q
+        self.stack.setCurrentIndex(0)
+
+    def _show_sketches(self):
+        st = self.studio
+        sk = st.sketches()
+        self.list_title.setText(f"Sketches — {len(sk)} pattern sets with no card (double-click, then Make song)")
+        self.list.setRowCount(0)
+        for i, p in enumerate(sk):
+            self.list.insertRow(i)
+            d = p.data
+            vals = [p.sid, p.name, (d.get("genre") or "").title(), "Sketch", d.get("bpm") or "",
+                    f"{d.get('key', {}).get('root', '')} {d.get('key', {}).get('scale', '')}", ""]
+            for j, v in enumerate(vals):
+                self.list.setItem(i, j, _ro(v, ("sketch", p.sid) if j == 0 else None))
+        self.list.resizeColumnsToContents()
+        self.save_list_btn.hide()
+        self.stack.setCurrentIndex(0)
+
+    def _list_open(self, idx):
+        it = self.list.item(idx.row(), 0)
+        d = it.data(ROLE) if it else None
+        if d:
+            self.current = tuple(d)
+            self._select_current_in_tree()
+            self._show_current()
+
+    def _save_smart(self):
+        q = getattr(self, "_list_query", "")
+        if not q:
+            return
+        name, ok = QInputDialog.getText(self, "Save as smart list", "Name:", text=q)
+        if ok and name.strip():
+            lists = search.load_lists(self.studio)
+            lists[name.strip()] = q
+            search.save_lists(self.studio, lists)
+            self._fill_tree()
+
+    # ------------------------------------------------------------------ making songs
+    def _make_current(self):
+        c = self.current
+        if not c or not self.studio:
+            return
+        try:
+            s = self.studio.make_song(c[1]) if c[0] == "sketch" else self.studio.card_for_folder(c[1])
+        except (S.SongError, OSError) as e:
+            QMessageBox.warning(self, APP_NAME, str(e))
+            return
+        self._go_song(s.sid)
+
+    def new_song(self):
+        if not self.studio:
+            return
+        d = NewSongDialog(self, self.studio)
+        if d.exec() != QDialog.Accepted:
+            return
+        if not d.name.text().strip():
+            QMessageBox.warning(self, "New song", "Give the song a name.")
+            return
+        s = self.studio.new_song(d.code, d.name.text().strip())
+        self._go_song(s.sid)
+
+    def _go_song(self, sid):
+        self.current = ("song", sid)
+        self._fill_tree()
+        self._show_current()
+
+    def _card_changed(self):
+        it = self.tree.currentItem()
+        s = self.card.card
+        if it and s and it.data(0, ROLE) and it.data(0, ROLE)[0] == "song":
+            it.setText(0, s.label)
+        self.statusBar().showMessage("Saved · To play: " + s.setup_line())
+
+    # ------------------------------------------------------------------ the card's actions
+    def _card_action(self, act):
+        s = self.card.card
+        st = self.studio
+        if not s:
+            return
+        if act == "add":
+            d = SoundDialog(self, st, s)
+            if d.exec() == QDialog.Accepted:
+                s.sounds().append(d.line)
+                self._after_sounds(s)
+        elif act == "edit":
+            line = self.card.current_sound()
+            if line is None:
+                return
+            d = SoundDialog(self, st, s, line)
+            if d.exec() == QDialog.Accepted:
+                line.clear()
+                line.update(d.line)
+                self._after_sounds(s)
+        elif act == "remove":
+            line = self.card.current_sound()
+            if line is not None and QMessageBox.question(
+                    self, "Remove sound", f"Remove {s.copy_name(line) or line.get('name', '')} "
+                    f"({st.label_for(line.get('origin', '')) or 'the song’s own'}) from the card?") == QMessageBox.Yes:
+                s.sounds().remove(line)
+                self._after_sounds(s, plan=False)
+        elif act == "plan":
+            for x in s.sounds():
+                if genres.SYNTHS.get(x.get("synth"), {}).get("copies") and st.slot_warning(s, x):
+                    x.pop("slot", None)
+            self._after_sounds(s)
+        elif act == "sheet":
+            self.song_sheet()
+        elif act == "copy":
+            self.copy_song()
+        elif act == "folder":
+            open_folder(s.folder)
+        elif act == "read":
+            self.read_deluge()
+
+    def _after_sounds(self, s, plan=True):
+        s.refresh_names()
+        if plan:
+            self.studio.plan_slots(s)
+        s.save()
+        self.card.show_card(s, self.studio)
+        self._card_changed()
+
+    def copy_song(self):
+        s = self.card.card
+        if not s:
+            return
+        code, _ = S.split_id(s.sid)
+        nid = self.studio.next_id(code)
+        name, ok = QInputDialog.getText(self, "Copy as new song",
+                                        f"{s.sid} becomes {nid}, “from {s.sid}”, with a copy of its pattern set.\n"
+                                        "Every sound still points at the same library patch; new song slots are planned.\n\n"
+                                        "Name:", text=s.name)
+        if not ok:
+            return
+        try:
+            n = self.studio.copy_as_new(s, name.strip())
+        except (S.SongError, OSError) as e:
+            QMessageBox.warning(self, APP_NAME, str(e))
+            return
+        self._go_song(n.sid)
+
+    def song_sheet(self):
+        s = self.card.card if self.stack.currentIndex() == 2 else None
+        if not s:
+            QMessageBox.information(self, "Song sheet", "Open a song card first.")
+            return
+        try:
+            path = sheet.write_pdf(s, self.studio)
+        except Exception as e:  # noqa: BLE001
+            log.exception("Song sheet failed")
+            QMessageBox.warning(self, "Song sheet", f"Couldn't write the song sheet: {e}")
+            return
+        self.studio.journal("song sheet", s.sid, path)
+        self.statusBar().showMessage(f"Song sheet written: {path}")
+        open_folder(path)
+
+    # ------------------------------------------------------------------ the Deluge
+    def read_deluge(self):
+        if not self.studio:
+            return
+        src = self.settings.get("deluge", "usb")
+        prog = QProgressDialog("Reading the Deluge's songs…", None, 0, 0, self)
+        prog.setWindowTitle("Read Deluge")
+        prog.setMinimumDuration(300)
+        prog.setWindowModality(Qt.WindowModal)
+
+        def progress(i, n, s):
+            prog.setMaximum(n)
+            prog.setValue(i)
+            prog.setLabelText(f"Reading {s}…")
+
+        def done(res):
+            prog.close()
+            files, how = res
+            self._deluge_read(files, how)
+
+        def failed(msg):
+            prog.close()
+            QMessageBox.warning(self, "Read Deluge", f"Couldn't read the Deluge.\n\n{msg}")
+        run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
+
+    def _deluge_read(self, files, how):
+        self.dl_files = files
+        self.dl_how = f"{how} {deluge.when_text(time.time())}"
+        self.dl_read_at = deluge.when_text(time.time())
+        self.dl_cache = {(f.path, f.size, f.mtime): f.data for f in files if f.data}
+        self.studio.deluge_names = {os.path.basename(f.path) for f in files}
+        filled = []
+        for s in self.studio.songs:
+            mine = deluge.songs_for(files, s.sid)
+            if mine and not mine[0].problem:
+                deluge.apply(s, mine[0], self.studio)
+                s.save()
+                filled.append(s.sid)
+        self.studio.journal("read deluge", ",".join(filled), how)
+        no_card = [f for f in files if not f.sid or not self.studio.song(f.sid)]
+        self._fill_tree()
+        self._show_current()
+        self._pill()
+        self.statusBar().showMessage(f"Read {len(files)} songs from the Deluge ({how}) · {len(filled)} cards filled in"
+                                     f" · {len(no_card)} with no card")
+
+    def _show_deluge(self):
+        t = self.dl_table
+        t.setRowCount(0)
+        self.dl_title.setText(f"DELUGE › SONGS — {len(self.dl_files)} songs, read {self.dl_how}" if self.dl_files else
+                              "DELUGE › SONGS — not read yet. Press Read Deluge.")
+        for i, f in enumerate(sorted(self.dl_files, key=lambda f: f.path)):
+            card = self.studio.song(f.sid) if f.sid else None
+            prog = "; ".join(f"ch {m['channel']}: Bank {m['bank'] if m['bank'] is not None else 'NONE'} · "
+                             f"Sub {m['sub'] if m['sub'] is not None else 'NONE'} · "
+                             f"Pgm {m['pgm'] if m['pgm'] is not None else 'NONE'}" for m in f.midi)
+            t.insertRow(i)
+            for j, v in enumerate([f.base, card.label if card else ("problem: " + f.problem if f.problem else "no card"),
+                                   deluge.when_text(f.mtime), len(f.samples), prog]):
+                t.setItem(i, j, _ro(v, f.path if j == 0 else None))
+        t.resizeColumnsToContents()
+        self.stack.setCurrentIndex(3)
+
+    def _dl_selected(self):
+        rows = self.dl_table.selectionModel().selectedRows()
+        if not rows:
+            return None
+        path = self.dl_table.item(rows[0].row(), 0).data(ROLE)
+        return next((f for f in self.dl_files if f.path == path), None)
+
+    def _dl_open(self, *_):
+        f = self._dl_selected()
+        if f and f.sid and self.studio.song(f.sid):
+            self._go_song(f.sid)
+
+    def _dl_make_card(self):
+        f = self._dl_selected()
+        if not f:
+            QMessageBox.information(self, "Make card", "Select a song on the Deluge first.")
+            return
+        if f.sid and self.studio.song(f.sid):
+            self._go_song(f.sid)
+            return
+        if f.sid:                                          # named with an ID nobody has a card for
+            code, _ = S.split_id(f.sid)
+            s = self.studio._add(S.new(f.sid, f.base[len(f.sid):].strip(), genres.genre_for(code)))
+        else:
+            d = NewSongDialog(self, self.studio, name=f.base.title(), title=f"Make card for {f.base}")
+            if d.exec() != QDialog.Accepted:
+                return
+            s = self.studio.new_song(d.code, d.name.text().strip() or f.base.title())
+            QMessageBox.information(self, "Make card", f"{f.base} is now {s.sid}. On the Deluge, save the song again "
+                                    f"under the name {s.sid} so it stays tied to this card — Studio Manager never "
+                                    "renames anything on the Deluge.")
+        deluge.apply(s, f, self.studio)
+        s.save()
+        self._go_song(s.sid)
+
+    # ------------------------------------------------------------------ inspector
+    def _inspect(self, what):
+        self._insp_item = what
+        st = self.studio
+        self.insp_open.hide(); self.insp_using.hide()
+        if not what:
+            self.insp_title.setText(""); self.insp.setText("")
+            return
+        kind, line = what
+        s = self.card.card
+        if kind == "sound":
+            synth = line.get("synth")
+            p = st.patch(line.get("origin", "")) if line.get("origin") else None
+            name = s.copy_name(line) or line.get("name", "")
+            self.insp_title.setText(f"{genres.synth_label(synth)} · {name}")
+            rows = [("Patch", f"{p['id']} {p.get('name', '')}" if p else ("the song's own" if synth == "deluge" else "—")),
+                    ("Type", p.get("type", "") if p else ""), ("Role", line.get("role", "")),
+                    ("Plays in", ", ".join(s.section_label(x) for x in line.get("plays_in", [])))]
+            if genres.SYNTHS.get(synth, {}).get("copies"):
+                rows += [("Song slot", S.slot_text(synth, line.get("slot")) or "not planned"),
+                         ("Program", S.program_text(synth, line.get("slot"))),
+                         ("Written", "not yet — Prepare song comes in 0.2")]
+                warn = st.slot_warning(s, line)
+                if warn:
+                    rows.append(("⚠", warn))
+            if p:
+                others = [x.sid for x in st.songs_using(p["id"]) if x.sid != s.sid]
+                rows.append(("Also in", ", ".join(others) or "no other song"))
+                where = ", ".join(x.get("place", "") for x in p.get("slots") or [])
+                if where:
+                    rows.append(("On the synth", where + " (Patch Manager's last read)"))
+                self.insp_open.setText("Open Patch Manager")
+                self.insp_open.show(); self.insp_using.show()
+            self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))
+        else:
+            smp = st.sample(line.get("id", "")) if line.get("id") else None
+            self.insp_title.setText(smp.get("label") if smp else os.path.basename(line.get("path", "")))
+            rows = [("On the Deluge card", line.get("path", ""))]
+            if smp:
+                rows += [("Type", smp.get("type", "")), ("Library file", smp.get("file", "")),
+                         ("Also in", ", ".join(x.sid for x in st.songs_using(smp["id"]) if x.sid != s.sid) or "no other song")]
+                self.insp_open.setText("Open Sample Manager")
+                self.insp_open.show(); self.insp_using.show()
+            else:
+                rows.append(("", "Not in the Sample Manager's library: keep it on the PC before the card is wiped."))
+            self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))
+
+    def _insp_open_app(self):
+        if self._insp_item:
+            self._open_app("patches" if self._insp_item[0] == "sound" else "samples")
+
+    def _insp_using(self):
+        if not self._insp_item:
+            return
+        kind, line = self._insp_item
+        ident = line.get("origin") if kind == "sound" else line.get("id")
+        if ident:
+            self.search.setText(f"uses:{ident}")
+            self.show_list(f"uses:{ident}", f"Songs using {self.studio.label_for(ident)}")
+
+    def _open_app(self, key):
+        ok, msg = apps.start(key)
+        if ok:
+            self.statusBar().showMessage(msg)
+        else:
+            QMessageBox.information(self, apps.APPS[key][0], msg)
+
+    # ------------------------------------------------------------------ menus, settings, history
+    def _tree_menu(self, pos):
+        it = self.tree.itemAt(pos)
+        d = it.data(0, ROLE) if it else None
+        if not d:
+            return
+        m = QMenu(self)
+        if d[0] == "song":
+            s = self.studio.song(d[1])
+            m.addAction("Song sheet", lambda: (self._go_song(d[1]), self.song_sheet()))
+            m.addAction("Copy as new song…", lambda: (self._go_song(d[1]), self.copy_song()))
+            m.addAction("Open the song's folder", lambda: open_folder(s.folder))
+        elif d[0] == "sketch":
+            m.addAction("Make song", lambda: (setattr(self, "current", tuple(d)), self._make_current()))
+            m.addAction("Open the set's folder", lambda: open_folder(os.path.dirname(self.studio.sets[d[1]].path)))
+        elif d[0] == "folder":
+            m.addAction("Make card", lambda: (setattr(self, "current", tuple(d)), self._make_current()))
+            m.addAction("Open the folder", lambda: open_folder(self.studio.folders[d[1]]))
+        elif d[0] == "list" and len(d) > 3:
+            def drop():
+                lists = search.load_lists(self.studio)
+                lists.pop(d[2], None)
+                search.save_lists(self.studio, lists)
+                self._fill_tree()
+            m.addAction("Delete this smart list", drop)
+        elif d[0] == "deluge":
+            m.addAction("Read the Deluge again", self.read_deluge)
+        if not m.isEmpty():
+            m.exec(self.tree.viewport().mapToGlobal(pos))
+
+    def open_settings(self):
+        old = self.settings["studio_root"]
+        if SettingsDialog(self, self.settings).exec() == QDialog.Accepted:
+            self._pill()
+            if self.settings["studio_root"] != old:
+                self.current = None
+                self.dl_files = []
+            self.rescan()
+
+    def show_history(self):
+        lines = self.studio.history() if self.studio else []
+        d = QDialog(self)
+        d.setWindowTitle("History")
+        d.resize(900, 500)
+        v = QVBoxLayout(d)
+        t = QPlainTextEdit("\n".join(lines) or "Nothing yet.")
+        t.setReadOnly(True)
+        v.addWidget(t)
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.rejected.connect(d.reject)
+        v.addWidget(bb)
+        d.exec()
+
+    def _about(self):
+        QMessageBox.about(self, APP_NAME, f"<b>{APP_NAME} {__version__}</b><br>The shell and the Songs section.<br><br>"
+                          f"Studio folder: {self.settings.get('studio_root')}<br>Logs: {log_dir()}<br>"
+                          "Design: Studio → Software → Studio Manager → Studio_Manager_Spec_v0.1.pdf")

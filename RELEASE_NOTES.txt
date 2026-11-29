@@ -1,0 +1,23 @@
+Studio Manager. Version 0.1.0 — the shell and Songs.
+
+Download the StudioManager-Setup .exe below and run it. Later versions arrive through Help ▾ › Check for updates.
+
+First install Patch Manager 0.13 and Sample Manager 1.1 (they update themselves) and let each scan once: Studio
+Manager reads the patch and sample IDs they now keep in the library.
+
+- Song cards. Every pattern set without a card is a sketch; Make song gives it a card with the set's ID, name, key,
+  tempo, arrangement and Syntakt kit. New song starts a card with no set, on the next free ID in its genre. Song
+  folders from before the app (TR01, PS01) get their card in place.
+- Sounds. Each line is a library patch (picked by ID from the Patch Manager's list), its role and the sections it
+  plays in. On the Sub 37 and Take 5 the song copy is named PG04, or PG04A, PG04B … when the song has more than one
+  sound on that synth. Each copy gets a song slot, planned from the top of the user banks down, and the card shows
+  the program the Deluge clip must send (Take 5: Bank NONE · Sub · Pgm). Sub 37 numbers come after bench test 3.
+- Run sheet: every program change, the bar it happens at and the clip that sends it, plus the Syntakt pattern to
+  pick by hand. A warning when two sounds on one synth play in the same section.
+- Read Deluge (USB or card): fills each card's samples (with their IDs) and Deluge sounds from the song file, keeps a
+  dated copy of the song in the song's Deluge folder, and checks the TAKE 5 and SUB 37 clips select the card's
+  copies. Songs with no card are listed under TARGETS › DELUGE › SONGS with Make card. Nothing is written to the Deluge.
+- Song sheet: the card as a PDF in the Kindle format, saved in the song's Sheets folder.
+- Copy as new song, search (uses:BS014, genre:, status:, bpm:, key:, rating:), smart lists, History.
+- The PATTERNS, PATCHES and SAMPLES buttons open those apps until they become sections of Studio Manager.
+- Prepare song (writing the copies to the synths) comes in 0.2 with the Patches section.
