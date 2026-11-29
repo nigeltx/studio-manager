@@ -218,7 +218,10 @@ class DelugeLink:
                 if len(m) < 8 or m[:5] != HDR or m[5] not in (REQ, REPLY):
                     continue
                 rid, obj, d = decode(m)
-                if rid != mid:
+                # The firmware answers "session" as a fresh message with id 0 (smsysex.cpp startDirect), not as a
+                # reply carrying our id — the Pattern Manager's fix of 27 Nov 2026, brought here in Studio Manager
+                # 0.6.1 when Samples timed out on it on Nigel's Deluge (29 Nov 2026).
+                if rid != mid and not (rid == 0 and ("^" + cmd) in obj):
                     continue
                 body = obj.get("^" + cmd) or obj.get(cmd) or {}
                 return body, d
@@ -336,7 +339,10 @@ def connect() -> DelugeLink:
             continue
         link = DelugeLink(t)
         if link.ping():
-            link.start_session()
+            try:
+                link.start_session()
+            except UsbError as e:            # the file commands work without a session, on ids 1–7
+                log.warning("No session from the Deluge (%s); using message ids 1–7", e)
             log.info("Deluge found on %s", t.name)
             link.port_name = t.name
             return link
