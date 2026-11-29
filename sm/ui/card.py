@@ -57,11 +57,30 @@ def _heading(text):
     return lab
 
 
+def parse_arrangement(text: str, names: dict) -> tuple[list, dict]:
+    """'Intro 16, Groove A 32' -> ([['intro', 16], ['groove-a', 32]], {'intro': 'Intro', 'groove-a': 'Groove A'}).
+    A section keeps the ID it already had under the same name, so sounds' 'plays in' still match."""
+    import re
+    by_name = {v.lower(): k for k, v in (names or {}).items()}
+    arr, out = [], {}
+    for part in [x.strip() for x in (text or "").split(",") if x.strip()]:
+        m = re.match(r"^(.*?)\s*(\d+)\s*(?:bars?)?$", part, re.I)
+        name, bars = (m.group(1).strip(), int(m.group(2))) if m and m.group(1).strip() else (part, 0)
+        sid = by_name.get(name.lower()) or re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "section"
+        base, k = sid, 2
+        while sid in out and out[sid] != name:
+            sid = f"{base}{k}"; k += 1
+        out[sid] = name
+        arr.append([sid, bars])
+    return arr, out
+
+
 class CardView(QScrollArea):
     changed = Signal()                  # the card was saved
     selected = Signal(object)           # ("sound", line) | ("sample", line) | None
-    action = Signal(str)                # "sheet", "copy", "folder", "read", "add", "edit", "remove", "openset"
-    open_pattern = Signal(str, str)     # 0.5: set ID, pattern ID — a cell of the card's pattern grid was clicked
+    action = Signal(str)                # "sheet", "copy", "folder", "read", "add", "edit", "remove", "addpattern",
+                                        # "copypattern", "removepattern"
+    open_pattern = Signal(str)          # 1.1: a pattern ID — a line of the card's Patterns list was double-clicked
     open_sample = Signal(str, str)      # 0.6: a sample's ID and card path — double-clicked in the card's Samples list
 
     def __init__(self, parent=None):
@@ -112,6 +131,12 @@ class CardView(QScrollArea):
                                         ("Rating", self.rating), ("Tags", self.tags)]):
             grid.addWidget(QLabel(lab), i // 2, (i % 2) * 2)
             grid.addWidget(wid, i // 2, (i % 2) * 2 + 1)
+        self.arr = QLineEdit()                     # 1.1 (spec 3.3): the arrangement is the card's own
+        self.arr.setPlaceholderText("Intro 16, Groove 32, Break 8, Drop 32, Outro 16")
+        self.arr.setToolTip("The sections in running order, each with its bars")
+        self.arr.editingFinished.connect(self._save_fields)
+        grid.addWidget(QLabel("Arrangement"), 4, 0)
+        grid.addWidget(self.arr, 4, 1, 1, 3)
         grid.setColumnStretch(1, 1); grid.setColumnStretch(3, 1)
         v.addLayout(grid)
 
@@ -129,20 +154,23 @@ class CardView(QScrollArea):
         v.addLayout(row)
 
         v.addWidget(_heading("Patterns"))
-        prow = QHBoxLayout()
         self.pat_label = QLabel()
         self.pat_label.setWordWrap(True)
-        prow.addWidget(self.pat_label, 1)
-        self.open_set = QPushButton("Open the set")
-        self.open_set.setToolTip("Show this song's pattern set in Patterns")
-        self.open_set.clicked.connect(lambda: self.action.emit("openset"))
-        prow.addWidget(self.open_set)
-        v.addLayout(prow)
-        self.patterns = _table([])
-        self.patterns.setSelectionMode(QAbstractItemView.NoSelection)
-        self.patterns.setToolTip("Click a pattern to open it in Patterns")
-        self.patterns.cellClicked.connect(self._pattern_clicked)
+        v.addWidget(self.pat_label)
+        self.patterns = _table(["Pattern", "Part", "Bars", "Key", "BPM", "From", "Fits the song"])
+        self.patterns.setToolTip("Double-click a pattern to open it in Patterns")
+        self.patterns.cellDoubleClicked.connect(self._pattern_clicked)
         v.addWidget(self.patterns)
+        row = QHBoxLayout()
+        for text, act, tip in (("Add pattern…", "addpattern", "Pick a pattern from the library"),
+                               ("Make a song copy", "copypattern", "Turn the selected library pattern into the song's "
+                                                                   "own copy (PG04 DR)"),
+                               ("Remove", "removepattern", "Take the selected pattern off the card")):
+            b = QPushButton(text); b.setToolTip(tip)
+            b.clicked.connect(lambda _=False, a=act: self.action.emit(a))
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
 
         v.addWidget(_heading("Samples"))
         self.smp_label = QLabel()
@@ -170,7 +198,7 @@ class CardView(QScrollArea):
         v.addWidget(self.recordings)
 
         row = QHBoxLayout()
-        for text, act in (("Song sheet", "sheet"), ("Copy as new song…", "copy"), ("Open the song's folder", "folder"),
+        for text, act in (("Song sheet", "sheet"), ("Make a song copy…", "copy"), ("Open the song's folder", "folder"),
                           ("Read Deluge", "read")):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, a=act: self.action.emit(a))
@@ -195,13 +223,8 @@ class CardView(QScrollArea):
         d = card.d
         self.title.setText(card.label)
         bits = [genres.genre_for(S.split_id(card.sid)[0]) or card.genre]
-        setd = d.get("set") or {}
-        if setd.get("id"):
-            p = studio.sets.get(setd["id"])
-            bits.append(f"pattern set {setd['id']} revision {setd.get('revision')}" +
-                        (f" — <b style='color:#9a3412'>revision {p.revision} is newer</b>" if p and p.revision > int(setd.get("revision") or 0) else ""))
-        else:
-            bits.append("no pattern set")
+        n = len(card.patterns())
+        bits.append(f"{n} pattern{'s' if n != 1 else ''}")
         if d.get("from"):
             bits.append(f"from {d['from']}")
         dl = d.get("deluge") or {}
@@ -216,6 +239,7 @@ class CardView(QScrollArea):
         self.root.setCurrentText(k.get("root", ""))
         self.scale.setText(k.get("scale", ""))
         self.kit.setCurrentIndex(max(0, self.kit.findData(card.kit)))
+        self.arr.setText(", ".join(f"{card.section_label(sec)} {bars}" for sec, bars in card.arrangement()))
         self.rating.setCurrentIndex(int(d.get("rating") or 0))
         self.tags.setText(", ".join(d.get("tags") or []))
         mix = d.get("mix") or {}
@@ -238,6 +262,8 @@ class CardView(QScrollArea):
             synth = s.get("synth", "")
             name = self.studio.name_of(s)
             origin = self.studio.label_for(s["origin"]) if s.get("origin") else ("the song's own" if synth == "deluge" else "—")
+            if (self.studio.patch(s.get("origin", "")) or {}).get("song_copy"):       # 1.1 (spec 15.3)
+                origin += " · song copy" + (f", from {s['from']}" if s.get("from") else "")
             plays = ", ".join(c.section_label(x) for x in s.get("plays_in", []))
             copies = genres.SYNTHS.get(synth, {}).get("copies")
             sl = self.studio.slot_of(s) if copies else None
@@ -257,56 +283,43 @@ class CardView(QScrollArea):
         _fit(t)
 
     def _fill_patterns(self):
-        setd = self.card.d.get("set") or {}
-        p = self.studio.sets.get(setd.get("id", "")) if setd else None
-        t = self.patterns
-        if not p:
-            self.pat_label.setText("No pattern set." if not setd else f"Pattern set {setd.get('id')} isn't in "
-                                   "Studio › Patterns › Claude.")
-            t.setVisible(False)
-            self.open_set.setVisible(False)
-            return
-        t.setVisible(True)
-        self.open_set.setVisible(True)
-        newer = p.revision > int(setd.get("revision", p.revision) or p.revision)
-        self.open_set.setText(f"Open the set — revision {p.revision} is newer" if newer else "Open the set")
-        d = p.data
-        secs = [x.get("id") for x in d.get("sections") or []]
-        parts = [x.get("id") for x in d.get("parts") or []]
-        cells = {(x.get("part"), x.get("section")): x for x in d.get("patterns") or []}
-        if not parts:
-            parts = sorted({x.get("part") for x in d.get("patterns") or [] if x.get("part")})
-        self.pat_label.setText(f"{p.label} · revision {p.revision} · {len(cells)} pattern{'s' if len(cells) != 1 else ''} · "
-                               f"{d.get('bpm', '—')} BPM · {d.get('key', {}).get('root', '')} "
-                               f"{d.get('key', {}).get('scale', '')}")
-        pids = {}                                  # (part, section) -> pattern ID, as the Patterns section names it
-        try:
-            from sm.patterns import model as pmodel
-            for pat in pmodel.load_set(p.path).patterns:
-                pids.setdefault((pat.part, pat.section), pat.pid)
-        except Exception:  # noqa: BLE001 — a set Patterns can't read still shows its grid
-            pass
-        t.clear()
-        t.setColumnCount(len(secs) + 1)
-        t.setHorizontalHeaderLabels([""] + [self.card.section_label(s) for s in secs])
-        t.setRowCount(len(parts))
-        for r, part in enumerate(parts):
-            t.setItem(r, 0, _item(part))
-            for c, sec in enumerate(secs):
-                x = cells.get((part, sec))
-                t.setItem(r, c + 1, _item(f"{x.get('bars', '')} bars" if x and x.get("bars") else ("●" if x else ""),
-                                          tip=x.get("id") if x else None))
-                pid = pids.get((part, sec)) or (" ".join(x["id"].split()[:2]) if x and x.get("id") else "")
-                if x and pid:
-                    t.item(r, c + 1).setData(Qt.UserRole, pid)                              # e.g. PT01 DR2
-        _fit(t)
+        """1.1 (spec 4.3): a list — song copies first, then library patterns — with any key or tempo misfit."""
+        t, c = self.patterns, self.card
+        lines = c.patterns()
+        t.setRowCount(0)
+        self.pat_label.setText("" if lines else "None yet — Add pattern… picks from the library, and Make a song copy "
+                                                "in Patterns adds the song's own.")
+        for i, x in enumerate(lines):
+            pid = x.get("id", "")
+            p = self.studio.pattern(pid)
+            mis = self.studio.misfits(c, pid)
+            fits = "" if p is None else ("⚠ " + " and ".join(mis) + " differ" if mis else "yes")
+            origin = x.get("from") or (p.origin if p else "")
+            vals = [p.label if p else f"{pid}  (not in the library)", (p.part.title() if p else ""),
+                    (str(p.bars) if p and p.bars else ""), (p.key_text if p else ""),
+                    ("–".join(f"{b:g}" for b in sorted(set(p.bpm))) if p and p.bpm else ""),
+                    (f"song copy, from {origin}" if S.is_copy_id(pid) else origin), fits]
+            t.insertRow(i)
+            for j, v in enumerate(vals):
+                t.setItem(i, j, _item(v, i if j == 0 else None, "The pattern's key or tempo isn't the song's"
+                                      if mis and j == 6 else None))
+        _fit(t, 0)
+        t.setVisible(bool(lines))
+
+    def current_pattern(self):
+        rows = self.patterns.selectionModel().selectedRows() if self.patterns.selectionModel() else []
+        if not rows or not self.card:
+            return None
+        it = self.patterns.item(rows[0].row(), 0)
+        i = it.data(Qt.UserRole) if it else None
+        return self.card.patterns()[i] if i is not None and i < len(self.card.patterns()) else None
 
     def _pattern_clicked(self, r, c):
-        it = self.patterns.item(r, c)
-        pid = it.data(Qt.UserRole) if it and c > 0 else None
-        setd = (self.card.d.get("set") or {}) if self.card else {}
-        if pid and setd.get("id"):
-            self.open_pattern.emit(setd["id"], pid)
+        it = self.patterns.item(r, 0)
+        i = it.data(Qt.UserRole) if it else None
+        lines = self.card.patterns() if self.card else []
+        if i is not None and i < len(lines):
+            self.open_pattern.emit(lines[i].get("id", ""))
 
     def _fill_samples(self):
         t = self.samples
@@ -338,6 +351,9 @@ class CardView(QScrollArea):
         d["status"] = self.status.currentData()
         d["bpm"] = self.bpm.value() or None
         d["key"] = {"root": self.root.currentText(), "scale": self.scale.text().strip()} if self.root.currentText() else {}
+        arr, names = parse_arrangement(self.arr.text(), self.card.section_names())
+        if arr or not self.arr.text().strip():
+            d["arrangement"], d["section_names"] = arr, names
         d.setdefault("syntakt", {})["kit"] = self.kit.currentData()
         d["rating"] = self.rating.currentIndex()
         d["tags"] = [x.strip() for x in self.tags.text().split(",") if x.strip()]
@@ -347,7 +363,7 @@ class CardView(QScrollArea):
         self.card.save()
         self.title.setText(self.card.label)
         self.setup.setText("<b>To play:</b> " + self.card.setup_line())
-        self._fill_run()
+        self._fill_patterns()
         self.changed.emit()
 
     def _notes_out(self, ev):

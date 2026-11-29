@@ -142,8 +142,21 @@ def test_drum_kit_from_genre_or_field():
     assert s.drum_kit == "" and s.kit_label == ""
 
 
-def test_request_names_the_kit():
-    from sm.patterns import request
-    t = request.build({"genre": "Psygoa", "parts": ["Drums", "Bass"]})
-    assert "Drum kit: Syntakt pattern A05 Psygoa" in t and "the SYNTAKT kit (DRUMS-2 rows)" in t
-    assert m.GENRE_KIT["goa trance"] == "A05" and m.SYNTAKT_KITS["A06"][0] == "Psytrance"
+def test_pattern_files_and_ids():
+    """1.1 (spec 11.2, 11.3): a .pmpat read and checked; IDs and their genre and part."""
+    import os
+    here = os.path.join(os.path.dirname(__file__), "..", "..", "sm", "data", "patterns")
+    p = m.load_pattern(os.path.join(here, "Bass", "PCBS001 Velvet Roll.pmpat"))
+    assert (p.pid, p.part, p.genre, p.code, p.kind) == ("PCBS001", "bass", "psychill", "BS", "melodic")
+    assert m.split_pattern_id("PCBS014") == ("psychill", "bass", 14) and m.split_pattern_id("PC01") is None
+    assert m.pattern_code("Psytrance", "drums") == "PTDR" and m.pattern_code("polka", "drums") == ""
+    d = m.pattern_to_dict(p)
+    d["notes"][0][2] = 20                                     # below the bass range
+    assert m.check_pattern(d)[0]
+    kit = m.load_pattern(os.path.join(here, "Drums", "PCDR001 Velvet Groove.pmpat"))
+    back = m.pattern_from_dict(m.pattern_to_dict(kit), "", "claude")
+    assert back.hash == kit.hash
+    imp = m.read_deluge(m.deluge_xml(kit).encode(), "Imported Kit")
+    imp.pid, imp.part, imp.genre = "PCDR009", "drums", "psychill"
+    assert m.pattern_from_dict(m.pattern_to_dict(imp)).hash == imp.hash
+    assert m.COPY_ID.match("PG01 DR2") and not m.COPY_ID.match("PGDR001")

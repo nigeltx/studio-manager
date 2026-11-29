@@ -11,7 +11,9 @@ Manager as the Patterns section (sm/patterns); 0.6 (29 Nov 2026) the Sample Mana
 (sm/samples). 1.0 (29 Nov 2026) retired the old apps (sm/retire.py), put Settings/History/Help on the rail, kept
 sample and pattern IDs on Drive (sm/idfile.py) and stopped writing the index files. 1.0.1 (29 Nov 2026, Nigel's
 review): one name, one Deluge setting, one USB link, one log, one job helper, SMART LISTS with song counts in every
-section, a light refresh on coming back to Songs, and the old apps' leftovers removed. The old repos are archived. The design is the spec PDF in Google Drive: Studio → Software → Studio
+section, a light refresh on coming back to Songs, and the old apps' leftovers removed. 1.1 (29 Nov 2026, Nigel: "Patterns
+were intended to be a library of reusable patterns … not a pattern set manager") made Patterns a library of single
+patterns, retired the sets, and added song copies in every section (spec sections 11, 15, 16). The old repos are archived. The design is the spec PDF in Google Drive: Studio → Software → Studio
 Manager → Studio_Manager_Spec_vX.Y.pdf; the spec's number matches the app's major.minor. Its build sources are in the
 claude.ai Music Studio project at claude/studio-manager-spec/vX.Y/.
 
@@ -21,10 +23,18 @@ pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything;
 the updater) at the foot of the section rail (1.0).
 
 ## The model (spec section 3)
-- One ID per piece of music: genre code + two digits (PG04). A song and its pattern set share it. A set with no card
-  is a **sketch**; Make song gives it a card. Sets and songs draw numbers from one series per genre (studio.next_id
-  checks the registry Songs\_Studio Manager\ids.json, every set file, every song folder and the Deluge's song names).
-  Older IDs keep theirs (PS01 → series PS).
+- Song IDs: genre code + two digits (PG04), from Songs\_Studio Manager\ids.json (studio.next_id also checks every song
+  folder and the Deluge's song names). Older IDs keep theirs (PS01 → series PS). 1.1: pattern IDs are a separate
+  series with the same genre codes: genre + part code + three digits (PCBS014; parts DR BS CH LD PR AR FX), kept in
+  Patterns\_Pattern Manager\ids.json. No sets, no sketches, no Make song.
+- Song copies (1.1, spec 15), one workflow in every section: right-click › Make a song copy…, pick the song
+  (sm/ui/song_copy.py). Patterns: Patterns\Songs\<song>\PG04 DR.pmpat (sm/patterns/library.make_song_copy).
+  Patches: <Synth>\Songs\<song>\PG04A.syx — a source of type "songs" to the scanner, outside the rebuild
+  (sm/patches/library/songcopy.py; Get from synth keeps sounds named with a song ID there; the app renames Take 5 and
+  Syntakt copies, never writes the Sub 37). Samples: Samples\Songs\<song>\PG04 KK.wav + copies.json, never scanned
+  into the library (sm/samples/library/songcopies.py), sent to SAMPLES/SONGS/PG04. A song copy of a song copies all
+  three (Studio.make_song_copy, sm/songcopies.py). Each remembers "from".
+- The name first (1.1, spec 16): a type or part is guessed from the name, then folders/tags, then length or Deluge kind.
 - Song sounds on the synths (Nigel, 28 Nov 2026): he saves them himself, named by ID — `PG04`, or `PG04A`, `PG04B` …
   when a song has more than one on a synth. The Patch Manager reads them like any patch; a card's sound line points at
   one by patch ID (`origin`), and its name and slot come from the Patch Manager's index (studio.name_of / slot_of —
@@ -36,11 +46,12 @@ the updater) at the foot of the section rail (1.0).
   Lines from 0.1–0.2 may still hold slot/hash/written; they are ignored.
 
 ## Layout
-- `sm/song.py` — the card (PG04.song JSON, spec section 8; unknown fields kept), slot text and programs.
+- `sm/song.py` — the card (PG04.song JSON, spec section 8; unknown fields kept), slot text and programs; 1.1
+  patterns[] ({"id", "from"}, song copies first), its own arrangement.
 - `sm/studio.py` — the Studio folder: Songs (one folder per song "<ID> <name>", card + Deluge/Sheets/Recordings; old
-  folders like TR01 get their card in place), pattern sets read from Patterns\Claude (Archive skipped), the patch and sample
-  lists from the two databases (read_libraries; 1.0.1 no index-file fallback), the ID registry, Make song,
-  New song, Copy as new song (also writes the new set into Patterns\Claude), history.txt.
+  folders like TR01 get their card in place), the patterns' .pmpat files (read_patterns, misfits), the patch and sample
+  lists from the two databases (read_libraries), the ID registry, New song, Make a song copy (copies the pattern
+  copies too), history.txt.
 - `sm/deluge.py` — Read Deluge: SONGS over USB (`sm/usb/link.py`, the one copy every section uses since 1.0.1) or the card;
   parse() takes sample paths, synth and kit names, MIDI clips: <instrumentClip midiChannel="15"> (from 0, so 15 = channel 16) with
   midiBank/midiSub/midiPGM, left out or 128 when NONE — format checked on Nigel's PT01, tests/data/real_pt01.XML; apply() fills a card and keeps a
@@ -52,9 +63,13 @@ the updater) at the foot of the section rail (1.0).
   Details' Used in. Its database is %LOCALAPPDATA%\StudioManager\patches.db, copied once from
   PatchManager\library.db (`sm/patchlinks.py`). Its rules are the Patch Manager's: see that repo's CLAUDE.md.
   The window is built the first time PATCHES is pressed (or a card needs it) and added to MainWindow.sections.
-- `sm/patterns/` — the Patterns section (0.5, spec section 11): the Pattern Manager 0.3.5's `pm` package moved in
+- `sm/patterns/` — the Patterns section (0.5, spec section 11; 1.1 a library of single patterns: model.load_pattern /
+  check_pattern / pattern_to_dict, library.scan of Claude\<Genre>\<Part>, Imported, User (genre and part given → ID),
+  Songs; retire_sets; Request patterns; send.target_path by genre or song folder; `sm/data/patterns` is a small library
+  for tests and the self-test): the Pattern Manager 0.3.5's `pm` package moved in
   (`pm` → `sm.patterns`; updater and selftest removed; 1.0.1 its Settings/first-run window and About too). Additions only: MainWindow takes `hooks` (a
-  `sm.patchlinks.PatternHooks`: deluge_busy/take/give, song_for, open_song, make_song, read_all, next_id);
+  `sm.patchlinks.PatternHooks`: deluge_busy/take/give, songs, current_song, song_label, songs_using, add_to_song,
+  remove_from_song, open_song, read_all);
   `reading` is a property that takes and gives the Deluge; the song line under the set's header (song_lbl); SMART LISTS › Sets with a song / Sketches (1.0.1);
   Request a set's "Use ID …" line; no Settings button when hooked (its library_root = <Studio>\Patterns and its
   Deluge setting come from Studio Manager's Settings, _sync_pattern_settings). Its data folder is
@@ -93,7 +108,8 @@ the updater) at the foot of the section rail (1.0).
   released, on every push to main.
 
 ## Rules
-- Songs writes only to Studio\Songs — except Copy as new song, which also writes the new set into Patterns\Claude.
+- Songs writes only to Studio\Songs — except a song copy of a song, which also writes the new song's copies into each
+  library's Songs folder.
   Songs never writes the Deluge or the synths (0.3; Set programs and Prepare song were removed at Nigel's request).
   The Patches section writes Studio\Patches and the synths exactly as the Patch Manager did, under its rules; the
   Patterns section writes the Deluge's PATTERNS (Send) and feedback.json exactly as the Pattern Manager did; the

@@ -3,11 +3,12 @@
 - Studio\\Songs: one folder per song, named "<ID> <name>" (TR01 and PS01 already exist from before the app). The card
   is <ID>.song inside it; Deluge, Sheets and Recordings sub-folders hold the Deluge copies, song sheets and recordings.
   Studio\\Songs\\_Studio Manager holds the ID registry (ids.json) and the History.
-- Studio\\Patterns\\Claude: the pattern sets (.pmset, read directly; Archive folders are older revisions).
+- Studio\\Patterns: the patterns a card lists (1.1, spec 11): Claude\\<Genre>\\<Part>\\*.pmpat and the song copies in
+  Songs\\<song>\\*.pmpat, read directly (Archive folders are older revisions).
 - The Patches and Samples databases (patch_db, sample_db): the patches and samples a card can point at, by ID.
 
-Nothing here writes anywhere but Studio\\Songs — except Copy as new song, which also writes the new song's set into
-Studio\\Patterns\\Claude (spec 3.5).
+Nothing here writes anywhere but Studio\\Songs — except a song copy of a song, which also copies the old song's
+pattern copies into Studio\\Patterns\\Songs (spec 15.2).
 """
 from __future__ import annotations
 
@@ -29,20 +30,26 @@ SAMPLE_ID = re.compile(r"^([A-Z]{2}\d{4})(?=[ _.\-]|$)")
 
 
 @dataclass
-class PatternSet:
-    sid: str
+class PatternInfo:
+    """What a card shows of a pattern (1.1): read from its .pmpat."""
+    pid: str
     name: str
+    part: str
     genre: str
-    path: str
-    data: dict
+    bars: int
+    key: dict
+    bpm: tuple
+    origin: str = ""
+    song: str = ""
+    path: str = ""
 
     @property
     def label(self) -> str:
-        return f"{self.sid} {self.name}".strip()
+        return f"{self.pid} {self.name}".strip()
 
     @property
-    def revision(self) -> int:
-        return int(self.data.get("revision", 1) or 1)
+    def key_text(self) -> str:
+        return f"{self.key.get('root', '')} {self.key.get('scale', '')}".strip()
 
 
 @dataclass
@@ -50,7 +57,7 @@ class Studio:
     root: str
     songs: list = field(default_factory=list)            # Song
     folders: dict = field(default_factory=dict)          # song ID → folder with no card yet (TR01, PS01)
-    sets: dict = field(default_factory=dict)             # set ID → PatternSet
+    patterns: dict = field(default_factory=dict)         # pattern ID → PatternInfo (1.1)
     patches: list = field(default_factory=list)          # one line per patch (sm.patches.library.index.build)
     samples: list = field(default_factory=list)          # one line per sample (sm.samples.library.index.build)
     problems: list = field(default_factory=list)         # (path, reason)
@@ -75,7 +82,7 @@ class Studio:
 
     # ---------------------------------------------------------------- scan
     def scan(self) -> "Studio":
-        self.songs, self.folders, self.sets, self.problems, self.notes = [], {}, {}, [], []
+        self.songs, self.folders, self.patterns, self.problems, self.notes = [], {}, {}, [], []
         os.makedirs(self.own_dir, exist_ok=True)
         for d in sorted(os.listdir(self.songs_dir)):
             full = os.path.join(self.songs_dir, d)
@@ -89,22 +96,50 @@ class Studio:
                     self.problems.append((files[0], str(e)))
             elif S.id_in(d):
                 self.folders[S.id_in(d)] = full
-        for path in sorted(glob.glob(os.path.join(self.patterns_dir, "Claude", "**", "*.pmset"), recursive=True)):
-            if "archive" in [p.lower() for p in os.path.relpath(path, self.patterns_dir).split(os.sep)]:
-                continue
-            try:
-                with open(path, encoding="utf-8") as f:
-                    d = json.load(f)
-                sid = d["id"]
-            except (OSError, ValueError, KeyError, TypeError) as e:
-                self.problems.append((path, f"Can't read the set: {e}"))
-                continue
-            old = self.sets.get(sid)
-            if old is None or int(d.get("revision", 1) or 1) > old.revision:
-                self.sets[sid] = PatternSet(sid, d.get("name", ""), d.get("genre", ""), path, d)
+        self.read_patterns()
         self.read_libraries()
         self.scanned_at = time.time()
         return self
+
+    def read_patterns(self):
+        """1.1: every library pattern and song copy, from their files (cheap: small JSON files)."""
+        self.patterns = {}
+        for where in ("Claude", "Songs"):
+            for path in sorted(glob.glob(os.path.join(self.patterns_dir, where, "**", "*.pmpat"), recursive=True)):
+                if "archive" in [x.lower() for x in os.path.relpath(path, self.patterns_dir).split(os.sep)]:
+                    continue
+                try:
+                    with open(path, encoding="utf-8") as f:
+                        d = json.load(f)
+                    pid = d["id"]
+                except (OSError, ValueError, KeyError, TypeError):
+                    continue
+                bpm = d.get("bpm") or ()
+                if isinstance(bpm, (int, float)):
+                    bpm = (bpm, bpm)
+                old = self.patterns.get(pid)
+                if old is None or where == "Songs" or int(d.get("revision", 1) or 1) >= 1:
+                    self.patterns[pid] = PatternInfo(pid, d.get("name", ""), d.get("part", ""), d.get("genre", ""),
+                                                     int(d.get("bars", 0) or 0), dict(d.get("key") or {}),
+                                                     tuple(bpm), d.get("from") or "", d.get("song") or "", path)
+
+    def pattern(self, pid: str):
+        return self.patterns.get(pid)
+
+    def misfits(self, song, pid: str) -> list[str]:
+        """1.1 (spec 3.3): 'key', 'tempo' when a pattern's key or tempo range doesn't fit the song's."""
+        p = self.pattern(pid)
+        if p is None:
+            return []
+        out = []
+        sk = song.d.get("key") or {}
+        if p.key.get("root") and sk.get("root") and (p.key.get("root"), p.key.get("scale")) != (sk.get("root"),
+                                                                                                 sk.get("scale")):
+            out.append("key")
+        bpm = song.d.get("bpm")
+        if p.bpm and bpm and not (min(p.bpm) <= float(bpm) <= max(p.bpm)):
+            out.append("tempo")
+        return out
 
     def read_libraries(self):
         """The patch and sample lists, straight from the Patches and Samples databases. A full scan calls this; so
@@ -130,11 +165,6 @@ class Studio:
     # ---------------------------------------------------------------- lookups
     def song(self, sid: str):
         return next((s for s in self.songs if s.sid == sid), None)
-
-    def sketches(self) -> list:
-        """Sets with no card yet (spec 3.3)."""
-        have = {s.sid for s in self.songs}
-        return [p for k, p in sorted(self.sets.items()) if k not in have]
 
     def patch(self, pid: str):
         return next((p for p in self.patches if p.get("id") == pid), None)
@@ -175,14 +205,18 @@ class Studio:
         return next((p for p in self.samples if p.get("id") == sid), None)
 
     def label_for(self, ident: str) -> str:
-        """'BS014 Rolling Sub' for a patch, 'HO0046 Fun Hat' for a sample, 'PG04 Ember Gate' for a set or song."""
+        """'BS014 Rolling Sub' for a patch, 'HO0046 Fun Hat' for a sample, 'PCBS014 Velvet Roll' for a pattern,
+        'PG04 Ember Gate' for a song."""
         p = self.patch(ident)
         if p:
             return f"{p['id']} {p.get('name', '')}"
         smp = self.sample(ident)
         if smp:
             return smp.get("label") or smp["id"]
-        s = self.song(ident) or self.sets.get(ident)
+        pt = self.pattern(ident)
+        if pt:
+            return pt.label
+        s = self.song(ident)
         return s.label if s else ident
 
     def songs_using(self, ident: str) -> list:
@@ -190,12 +224,10 @@ class Studio:
         return [s for s in self.songs if ident in {u.upper() for u in s.uses()}]
 
     def genre_groups(self) -> dict:
-        """{genre name: [Song or PatternSet]} — cards and sketches, by ID."""
+        """{genre name: [Song]} — cards, by ID."""
         out: dict = {}
         for s in self.songs:
             out.setdefault(self._genre_name(s.sid, s.genre), []).append(s)
-        for p in self.sketches():
-            out.setdefault(self._genre_name(p.sid, p.genre), []).append(p)
         return {g: sorted(v, key=lambda x: x.sid) for g, v in sorted(out.items())}
 
     @staticmethod
@@ -237,10 +269,8 @@ class Studio:
             return {"last": {}}
 
     def used_numbers(self, code: str) -> set:
-        ids = {s.sid for s in self.songs} | set(self.sets) | set(self.folders)
+        ids = {s.sid for s in self.songs} | set(self.folders)
         ids |= {S.id_in(n) for n in self.deluge_names}
-        for path in glob.glob(os.path.join(self.patterns_dir, "Claude", "**", "*.pmset"), recursive=True):
-            ids.add(S.id_in(os.path.basename(path)))
         out = set()
         for i in ids:
             c, n = S.split_id(i or "")
@@ -276,7 +306,7 @@ class Studio:
         with open(self._registry_path(), "w", encoding="utf-8") as f:
             json.dump(reg, f, indent=1, sort_keys=True)
 
-    # ---------------------------------------------------------------- making cards (spec 11.2)
+    # ---------------------------------------------------------------- making cards
     def folder_for(self, sid: str, name: str) -> str:
         if sid in self.folders:
             return self.folders[sid]
@@ -299,62 +329,51 @@ class Studio:
         self.journal("make card", s.sid, s.path)
         return s
 
-    def make_song(self, sid: str) -> "S.Song":
-        """Make song on a sketch: a card with the set's ID, name, key, tempo, arrangement and kit."""
-        p = self.sets.get(sid)
-        if not p:
-            raise S.SongError(f"No pattern set {sid}")
-        return self._add(S.from_set(p.data))
-
     def new_song(self, genre_code: str, name: str) -> "S.Song":
         sid = self.next_id(genre_code)
         return self._add(S.new(sid, name, genres.genre_for(genre_code)))
 
     def card_for_folder(self, sid: str) -> "S.Song":
-        """A song folder from before the app (TR01, PS01): a card in it, with its set if there is one."""
-        if sid in self.sets:
-            return self.make_song(sid)
+        """A song folder from before the app (TR01, PS01): a card in it."""
         name = os.path.basename(self.folders.get(sid, sid))[len(sid):].strip()
         code, _ = S.split_id(sid)
         return self._add(S.new(sid, name, genres.genre_for(code)))
 
-    def copy_as_new(self, src, name: str = "") -> "S.Song":
-        """Copy as new song (spec 3.5): next free number, a copy of the set, the card pointing at the same patches."""
+    def make_song_copy(self, src, name: str = "") -> "S.Song":
+        """Make a song copy of a song (spec 15.2): the next free number, a copy of the card — sounds and library
+        patterns still pointing at the same items — and the old song's pattern copies copied as the new song's own.
+        Patch and sample copies are made by the window (they need the Patches and Samples sections)."""
         code, _ = S.split_id(src.sid)
         sid = self.next_id(code)
         name = name or src.name
         s = src.clone()
         s.d.update({"id": sid, "name": name, "from": src.sid, "status": "in-progress", "deluge": {},
                     "started": time.strftime("%Y-%m-%d"), "recordings": []})
-        p = self.sets.get(src.sid)
-        if p:
-            new = self._copy_set(p, sid, name)
-            s.d["set"] = {"id": sid, "revision": 1}
-            self.sets[sid] = new
-        else:
-            s.d["set"] = None
-        return self._add(s)
+        s.d.pop("set", None)
+        # the old song's own copies are replaced by the new song's (made below and by the window)
+        s.d["samples"] = [x for x in s.samples() if not (x.get("path") or "").upper().startswith("SAMPLES/SONGS/")]
+        s.d["sounds"] = [x for x in s.sounds() if not (self.patch(x.get("origin", "")) or {}).get("song_copy")]
+        s = self._add(s)
+        from sm.patterns import library as PL
+        made = dict(PL.copy_song_copies(self.patterns_dir, src.sid, sid, s.label))     # new ID -> old ID
+        if made or any(S.is_copy_id(x.get("id", "")) for x in s.patterns()):
+            new_of = {old: new for new, old in made.items()}
+            lines = []
+            for x in s.patterns():
+                if S.is_copy_id(x.get("id", "")):
+                    if x["id"] in new_of:
+                        lines.append({"id": new_of.pop(x["id"]), "from": x["id"]})
+                else:
+                    lines.append(x)
+            s.d["patterns"] = lines
+            for old, new in new_of.items():           # copies the card didn't list yet
+                s.add_pattern(new, old)
+            s.save()
+            self.journal("pattern copies", sid, ", ".join(made))
+        self.read_patterns()
+        return s
 
-    def _copy_set(self, p: PatternSet, sid: str, name: str) -> PatternSet:
-        d = json.loads(json.dumps(p.data))
-        old = p.sid
-        d.update({"id": sid, "name": name, "revision": 1, "from": old})
-        for pat in d.get("patterns") or []:
-            if isinstance(pat.get("id"), str) and pat["id"].startswith(old):
-                pat["id"] = sid + pat["id"][len(old):]
-        made = d.setdefault("made", {})
-        if isinstance(made, dict):
-            made["request"] = f"Copy of {old} as a new song"
-            made["date"] = time.strftime("%Y-%m-%d")
-        genre_dir = os.path.dirname(os.path.dirname(p.path))
-        safe = re.sub(r'[<>:"/\\|?*]', "", f"{sid} {name}").rstrip(". ")
-        folder = os.path.join(genre_dir, safe)
-        os.makedirs(folder, exist_ok=True)
-        path = os.path.join(folder, sid + ".pmset")
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(d, f, indent=1, ensure_ascii=False)
-        self.journal("copy set", sid, path)
-        return PatternSet(sid, name, d.get("genre", ""), path, d)
+    copy_as_new = make_song_copy
 
     def rename(self, s, name: str):
         s.d["name"] = name

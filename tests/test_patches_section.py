@@ -9,7 +9,7 @@ from PySide6.QtWidgets import QApplication
 from sm import patchlinks
 from sm import studio as ST
 from sm.patches.library.db import DB
-from tests.conftest import make_studio
+from tests.conftest import make_song, make_studio
 
 
 def _patch_db(path, root):
@@ -45,7 +45,7 @@ def test_patches_from_the_database_and_ids_followed(tmp_path):
     db = _patch_db(str(tmp_path / "p.db"), root)
     st = ST.open_studio(root, db)
     assert {p["id"] for p in st.patches} == {"UN1559", "BS218", "PD003"}
-    s = st.make_song("PT01")
+    s = make_song(st, "PT01")
     s.sounds().append({"synth": "take5", "origin": "UN1559", "role": "pad", "plays_in": []})
     s.save()
     st = ST.open_studio(root, db)
@@ -62,7 +62,7 @@ def test_song_links(tmp_path):
     root = make_studio(str(tmp_path / "Studio"))
     db = _patch_db(str(tmp_path / "p.db"), root)
     st = ST.open_studio(root, db)
-    s = st.make_song("PT01")
+    s = make_song(st, "PT01")
     s.sounds().append({"synth": "take5", "origin": "UN1559", "hash": "h1", "role": "pad", "plays_in": []})
     links = patchlinks.SongLinks(lambda: st)
     assert links.using("UN1559") == [("PT01", s.label)] and links.using("PD003") == []
@@ -106,7 +106,7 @@ def test_patches_section_in_the_window(win):
     assert {p["id"] for p in w.studio.patches} == {"UN1559", "BS218", "PD003"}
     app.processEvents()
     assert any("copied in (3 patches)" in t for t in w.shown)
-    s = w.studio.make_song("PT01")
+    s = make_song(w.studio, "PT01")
     s.sounds().append({"synth": "take5", "origin": "UN1559", "hash": "h1", "role": "pad", "plays_in": []})
     s.save()
     w.show_section("patches")
@@ -141,7 +141,7 @@ def test_patches_section_in_the_window(win):
 def test_sound_picker_hooks(win):
     from sm.ui.dialogs import SoundDialog
     w = win
-    s = w.studio.make_song("PT01")
+    s = make_song(w.studio, "PT01")
     d = SoundDialog(w, w.studio, s, **w._picker_hooks())
     d.synth.setCurrentIndex(d.synth.findData("take5"))
     assert not d.play_btn.isHidden() and not d.get_btn.isHidden()

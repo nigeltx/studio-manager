@@ -42,7 +42,7 @@ class MainWindow(QMainWindow):
         self.dl_files: list = []          # the Deluge's songs as last read
         self.dl_cache: dict = {}
         self.dl_how = ""
-        self.current = None               # what the middle shows: ("song", sid) | ("sketch", sid) | ("list", query) …
+        self.current = None               # what the middle shows: ("song", sid) | ("folder", sid) | ("list", query) …
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.resize(1480, 920)
         self._toolbar()
@@ -176,7 +176,7 @@ class MainWindow(QMainWindow):
         row.addStretch(1)
         lv.addLayout(row)
         self.stack.addWidget(lp)
-        # page 1: a sketch
+        # page 1: a song folder with no card
         sp = QWidget(); sv = QVBoxLayout(sp)
         self.sketch_title = QLabel()
         f = self.sketch_title.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() + 6)
@@ -185,7 +185,7 @@ class MainWindow(QMainWindow):
         self.sketch_text = QLabel()
         self.sketch_text.setWordWrap(True)
         sv.addWidget(self.sketch_text)
-        self.make_btn = QPushButton("Make song")
+        self.make_btn = QPushButton("Make card")
         self.make_btn.clicked.connect(self._make_current)
         sv.addWidget(self.make_btn, 0, Qt.AlignLeft)
         sv.addStretch(1)
@@ -331,7 +331,7 @@ class MainWindow(QMainWindow):
     def _shown_again(self):
         self._fill_tree()
         self._show_current()
-        msg = (f"{len(self.studio.songs)} songs · {len(self.studio.sketches())} sketches · "
+        msg = (f"{len(self.studio.songs)} songs · {len(self.studio.patterns)} patterns · "
                f"{len(self.studio.patches)} patches · {len(self.studio.samples)} samples")
         extra = self.studio.notes + [f"Problem: {os.path.basename(p)} — {r}" for p, r in self.studio.problems]
         self.statusBar().showMessage(msg + ("  ·  " + "  ·  ".join(extra) if extra else ""))
@@ -363,12 +363,8 @@ class MainWindow(QMainWindow):
             lib.addChild(gi)
             gi.setExpanded(True)
             for x in items:
-                is_song = isinstance(x, S.Song)
-                ci = QTreeWidgetItem([x.label + ("" if is_song else "   (sketch)")])
-                ci.setData(0, ROLE, ("song" if is_song else "sketch", x.sid))
-                if not is_song:
-                    ci.setForeground(0, self.palette().placeholderText())
-                    ci.setToolTip(0, "A pattern set with no card yet — Make song")
+                ci = QTreeWidgetItem([x.label])
+                ci.setData(0, ROLE, ("song", x.sid))
                 gi.addChild(ci)
         if st.folders:
             gi = QTreeWidgetItem(["Song folders with no card"])
@@ -385,9 +381,6 @@ class MainWindow(QMainWindow):
         counts = {k: 0 for k in S.STATUSES}
         for s in st.songs:
             counts[s.status] = counts.get(s.status, 0) + 1
-        it = QTreeWidgetItem([f"Sketches  ({len(st.sketches())})"])
-        it.setData(0, ROLE, ("sketches",))
-        stat.addChild(it)
         for k in S.STATUSES:
             it = QTreeWidgetItem([f"{S.STATUS_LABELS[k]}  ({counts.get(k, 0)})"])
             it.setData(0, ROLE, ("list", f"status:{k}", S.STATUS_LABELS[k]))
@@ -449,18 +442,6 @@ class MainWindow(QMainWindow):
             self.card.show_card(st.song(c[1]), st)
             self.stack.setCurrentIndex(2)
             self.statusBar().showMessage("To play: " + st.song(c[1]).setup_line())
-        elif c[0] == "sketch" and c[1] in st.sets:
-            p = st.sets[c[1]]
-            d = p.data
-            self.sketch_title.setText(p.label)
-            self.sketch_text.setText(
-                f"A pattern set with no card yet — a <b>sketch</b>.<br><br>{d.get('genre', '').title()} · "
-                f"{d.get('bpm', '—')} BPM · {d.get('key', {}).get('root', '')} {d.get('key', {}).get('scale', '')} · "
-                f"revision {p.revision} · {len(d.get('patterns') or [])} patterns<br>"
-                f"<span style='color:gray'>{p.path}</span><br><br>"
-                f"<b>Make song</b> gives it a card with the ID {p.sid}, its key, tempo, arrangement and Syntakt kit.")
-            self.make_btn.setText("Make song")
-            self.stack.setCurrentIndex(1)
         elif c[0] == "folder" and c[1] in st.folders:
             self.sketch_title.setText(os.path.basename(st.folders[c[1]]))
             self.sketch_text.setText(f"A song folder from before Studio Manager, with no card.<br>"
@@ -470,8 +451,6 @@ class MainWindow(QMainWindow):
             self.stack.setCurrentIndex(1)
         elif c[0] == "list":
             self.show_list(c[1], c[2], remember=False)
-        elif c[0] == "sketches":
-            self._show_sketches()
         elif c[0] == "deluge":
             self._show_deluge()
         else:
@@ -500,22 +479,6 @@ class MainWindow(QMainWindow):
         self._list_query = q
         self.stack.setCurrentIndex(0)
 
-    def _show_sketches(self):
-        st = self.studio
-        sk = st.sketches()
-        self.list_title.setText(f"Sketches — {len(sk)} pattern sets with no card (double-click, then Make song)")
-        self.list.setRowCount(0)
-        for i, p in enumerate(sk):
-            self.list.insertRow(i)
-            d = p.data
-            vals = [p.sid, p.name, (d.get("genre") or "").title(), "Sketch", d.get("bpm") or "",
-                    f"{d.get('key', {}).get('root', '')} {d.get('key', {}).get('scale', '')}", ""]
-            for j, v in enumerate(vals):
-                self.list.setItem(i, j, _ro(v, ("sketch", p.sid) if j == 0 else None))
-        self.list.resizeColumnsToContents()
-        self.save_list_btn.hide()
-        self.stack.setCurrentIndex(0)
-
     def _list_open(self, idx):
         it = self.list.item(idx.row(), 0)
         d = it.data(ROLE) if it else None
@@ -536,27 +499,102 @@ class MainWindow(QMainWindow):
             self._fill_tree()
 
     # ------------------------------------------------------------------ making songs
-    def make_song_from_set(self, sid):
-        """Patterns' Make song on a sketch (spec 11.4): its card, then stay in Patterns."""
-        if not self.studio:
+    def add_pattern_to_song(self, sid, pid, origin=""):
+        """1.1: a pattern (or a new song copy) put on a song's card — from Patterns' Make a song copy."""
+        st = self.studio
+        s = st.song(sid) if st else None
+        if s is None:
             return
-        if sid not in self.studio.sets:             # a set that came in since Songs last read Drive
-            self.rescan()
-        try:
-            self.studio.make_song(sid)
-        except (S.SongError, OSError) as e:
-            QMessageBox.warning(self, APP_NAME, str(e))
+        if s.add_pattern(pid, origin):
+            s.save()
+            st.journal("pattern added", sid, pid)
+        st.read_patterns()
+        if self.current == ("song", sid) and self.card.card is s:
+            self.card.show_card(s, st)
+
+    def link_patch_copies(self, only=None, origin=None) -> list:
+        """1.1 (spec 15.3): every patch song copy (in <Synth>\\Songs\\<song>) on its song's card, as a sound line.
+        origin: {file path: the patch ID it was made from}. -> [(song ID, patch ID)] added."""
+        st = self.studio
+        if st is None or self._open_patch_db() is None:
+            return []
+        from sm.patches.library import index as patch_index
+        st.patches = patch_index.build(self.patch_db)
+        root = self.patch_db.setting("library_root") or ""
+        origin = {os.path.normcase(os.path.abspath(k)): v for k, v in (origin or {}).items()}
+        rows = self.patch_db.q(
+            "SELECT DISTINCT p.hash, p.synth, p.name, sf.rel FROM patch p JOIN live_origin po ON po.patch_id=p.id "
+            "JOIN source_file sf ON sf.id=po.file_id JOIN source s ON s.id=sf.source_id WHERE s.type='songs'")
+        added = []
+        for r in rows:
+            parts = r["rel"].replace("\\", "/").split("/")
+            sid = S.id_in(parts[2]) if len(parts) > 3 else S.id_in(r["name"])
+            if only and sid != only:
+                continue
+            card = st.song(sid)
+            p = st.patch_by_hash(r["hash"])
+            if card is None or p is None:
+                continue
+            if any(x.get("hash") == r["hash"] or x.get("origin") == p["id"] for x in card.sounds()):
+                continue
+            line = {"synth": r["synth"], "origin": p["id"], "hash": r["hash"], "role": "", "plays_in": []}
+            src = origin.get(os.path.normcase(os.path.abspath(os.path.join(root, r["rel"]))))
+            if src:
+                line["from"] = src
+            card.sounds().insert(sum(1 for x in card.sounds() if (st.patch(x.get("origin", "")) or {}).get("song_copy")),
+                                 line)
+            card.save()
+            st.journal("patch copy added", sid, p["id"])
+            added.append((sid, p["id"]))
+        if added and self.current and self.current[0] == "song":
+            self._show_current()
+        return added
+
+    def add_sample_to_song(self, sid, cid, path, origin=""):
+        """1.1: a sample song copy on its card (spec 15.4), first in Samples."""
+        st = self.studio
+        s = st.song(sid) if st else None
+        if s is None or any(x.get("id") == cid for x in s.samples()):
             return
-        self._fill_tree()
-        if self.patterns is not None and self.patterns.lib is not None:
-            self.patterns._fill_tree(keep=True)        # SMART LISTS › Sets with a song / Sketches counts
+        line = {"id": cid, "path": path}
+        if origin:
+            line["from"] = origin
+        k = sum(1 for x in s.samples() if (x.get("path") or "").upper().startswith("SAMPLES/SONGS/"))
+        s.samples().insert(k, line)
+        s.save()
+        st.journal("sample copy added", sid, cid)
+        if self.current == ("song", sid) and self.card.card is s:
+            self.card.show_card(s, st)
+
+    def remove_sample_from_song(self, sid, cid):
+        st = self.studio
+        s = st.song(sid) if st else None
+        if s is None:
+            return
+        before = len(s.samples())
+        s.d["samples"] = [x for x in s.samples() if x.get("id") != cid]
+        if len(s.samples()) != before:
+            s.save()
+            st.journal("sample copy removed", sid, cid)
+            if self.current == ("song", sid) and self.card.card is s:
+                self.card.show_card(s, st)
+
+    def remove_pattern_from_song(self, sid, pid):
+        st = self.studio
+        s = st.song(sid) if st else None
+        if s is not None and s.remove_pattern(pid):
+            s.save()
+            st.journal("pattern removed", sid, pid)
+            st.read_patterns()
+            if self.current == ("song", sid) and self.card.card is s:
+                self.card.show_card(s, st)
 
     def _make_current(self):
         c = self.current
         if not c or not self.studio:
             return
         try:
-            s = self.studio.make_song(c[1]) if c[0] == "sketch" else self.studio.card_for_folder(c[1])
+            s = self.studio.card_for_folder(c[1])
         except (S.SongError, OSError) as e:
             QMessageBox.warning(self, APP_NAME, str(e))
             return
@@ -592,10 +630,8 @@ class MainWindow(QMainWindow):
         st = self.studio
         if not s:
             return
-        if act == "openset":
-            sid = (s.d.get("set") or {}).get("id")
-            if sid:
-                self.open_pattern(sid, "")
+        if act in ("addpattern", "copypattern", "removepattern"):
+            self._pattern_action(act, s)
             return
         if act == "add":
             d = SoundDialog(self, st, s, **self._picker_hooks())
@@ -632,24 +668,89 @@ class MainWindow(QMainWindow):
         self.card.show_card(s, self.studio)
         self._card_changed()
 
+    def _pattern_action(self, act, s):
+        """The card's Patterns list (spec 4.3): Add pattern…, Make a song copy, Remove."""
+        st = self.studio
+        if act == "addpattern":
+            from sm.ui.dialogs import PatternPickDialog
+            d = PatternPickDialog(self, st, s)
+            if d.exec() == QDialog.Accepted and d.result_value:
+                for pid in d.result_value:
+                    s.add_pattern(pid)
+                s.save()
+                self.card.show_card(s, st)
+                self._card_changed()
+            return
+        line = self.card.current_pattern()
+        if line is None:
+            QMessageBox.information(self, "Patterns", "Select a pattern on the card first.")
+            return
+        pid = line.get("id", "")
+        if act == "copypattern":
+            if S.is_copy_id(pid):
+                QMessageBox.information(self, "Make a song copy", f"{pid} is already this song's own copy.")
+                return
+            w = self._patterns_window()
+            if w is None:
+                return
+            if w.lib is None:
+                w.scan()
+            p = w.lib.find(pid) if w.lib else None
+            if p is None:
+                QMessageBox.information(self, "Make a song copy", f"{pid} isn't in the pattern library.")
+                return
+            new = w.make_song_copy(p, s.sid)
+            if new:
+                s.remove_pattern(pid)
+                s.save()
+                st.read_patterns()
+                self.card.show_card(s, st)
+        elif act == "removepattern":
+            extra = " The song copy stays in Patterns until you retire it there." if S.is_copy_id(pid) else ""
+            if QMessageBox.question(self, "Remove pattern", f"Take {pid} off the card?{extra}") == QMessageBox.Yes:
+                s.remove_pattern(pid)
+                s.save()
+                self.card.show_card(s, st)
+                self._card_changed()
+
     def copy_song(self):
+        """Make a song copy of a song (spec 15.2): the card, and the song's own patterns, patches and samples."""
         s = self.card.card
         if not s:
             return
         code, _ = S.split_id(s.sid)
         nid = self.studio.next_id(code)
-        name, ok = QInputDialog.getText(self, "Copy as new song",
-                                        f"{s.sid} becomes {nid}, “from {s.sid}”, with a copy of its pattern set.\n"
-                                        "Every sound still points at the same patch.\n\n"
+        name, ok = QInputDialog.getText(self, "Make a song copy",
+                                        f"{s.sid} becomes {nid}, “from {s.sid}”. Its own patterns, patches and samples "
+                                        f"are copied as {nid}'s; everything else still points at the same items.\n\n"
                                         "Name:", text=s.name)
         if not ok:
             return
         try:
-            n = self.studio.copy_as_new(s, name.strip())
+            n = self.studio.make_song_copy(s, name.strip())
         except (S.SongError, OSError) as e:
             QMessageBox.warning(self, APP_NAME, str(e))
             return
+        notes = self._copy_song_items(s, n)
         self._go_song(n.sid)
+        if notes:
+            self.statusBar().showMessage(" · ".join(notes))
+
+    def _copy_song_items(self, old, new) -> list:
+        """The patch and sample song copies of a song, copied for its new copy (spec 15.2). -> what was done."""
+        out = []
+        try:
+            from sm import songcopies
+            made = songcopies.copy_patch_copies(self, old, new)
+            if made:
+                out.append(f"{len(made)} patch cop{'ies' if len(made) != 1 else 'y'}")
+            made = songcopies.copy_sample_copies(self, old, new)
+            if made:
+                out.append(f"{len(made)} sample cop{'ies' if len(made) != 1 else 'y'}")
+        except Exception as e:  # noqa: BLE001
+            log.exception("copying the song's patch and sample copies")
+            QMessageBox.warning(self, APP_NAME, f"The song was copied, but not all its patch and sample copies: {e}")
+        return out
 
     def song_sheet(self):
         s = self.card.card if self.stack.currentIndex() == 2 else None
@@ -879,7 +980,8 @@ class MainWindow(QMainWindow):
             return None
         from sm import patchlinks
         from sm.patches.ui.main_window import MainWindow as PatchesWindow
-        self.links = patchlinks.SongLinks(lambda: self.studio, self.open_song)
+        self.links = patchlinks.SongLinks(lambda: self.studio, self.open_song, self)
+        self.links.db = self.patch_db
         w = PatchesWindow(self.patch_db, songs=self.links,
                           read_on_connect=lambda: bool(self.settings.get("read_synths_on_connect")))
         w.setWindowFlags(Qt.Widget)
@@ -940,8 +1042,8 @@ class MainWindow(QMainWindow):
                 w._build_library_root()
             else:
                 self._sync_pattern_settings()
-                if w.view and w.view[0] == "set" and w.lib and w.lib.set(w.view[1]):
-                    w._song_line(w.lib.set(w.view[1]))
+                if w.lib is not None:
+                    w._fill_tree(keep=True)            # Used in and the song counts follow the cards
         else:
             was = self.sections.currentIndex() != 0
             self.sections.setCurrentIndex(0)
@@ -997,25 +1099,18 @@ class MainWindow(QMainWindow):
         self.patterns = w
         return w
 
-    def open_pattern(self, sid, pid):
-        """A card's pattern grid or Open the set: show the set (and the pattern) in Patterns."""
+    def open_pattern(self, pid):
+        """A line of the card's Patterns list: show the pattern in Patterns."""
         w = self._patterns_window()
         if w is None:
             return
         self.show_section("patterns")
-
-        def go():
-            if w.lib and w.lib.set(sid):
-                it = w._find_item(("set", sid))
-                if it:
-                    w.tree.setCurrentItem(it)
-                if pid:
-                    w.grid.select_pattern(pid)
         from PySide6.QtCore import QTimer
 
         def when_read(tries=40):                       # the section may still be reading its library
             if w.lib and not w.scanning:
-                go()
+                if not w.show_pattern_id(pid):
+                    w.statusBar().showMessage(f"{pid} isn't in the pattern library.")
             elif tries:
                 QTimer.singleShot(250, lambda: when_read(tries - 1))
         when_read()
@@ -1150,11 +1245,8 @@ class MainWindow(QMainWindow):
         if d[0] == "song":
             s = self.studio.song(d[1])
             m.addAction("Song sheet", lambda: (self._go_song(d[1]), self.song_sheet()))
-            m.addAction("Copy as new song…", lambda: (self._go_song(d[1]), self.copy_song()))
+            m.addAction("Make a song copy…", lambda: (self._go_song(d[1]), self.copy_song()))
             m.addAction("Open the song's folder", lambda: open_folder(s.folder))
-        elif d[0] == "sketch":
-            m.addAction("Make song", lambda: (setattr(self, "current", tuple(d)), self._make_current()))
-            m.addAction("Open the set's folder", lambda: open_folder(os.path.dirname(self.studio.sets[d[1]].path)))
         elif d[0] == "folder":
             m.addAction("Make card", lambda: (setattr(self, "current", tuple(d)), self._make_current()))
             m.addAction("Open the folder", lambda: open_folder(self.studio.folders[d[1]]))

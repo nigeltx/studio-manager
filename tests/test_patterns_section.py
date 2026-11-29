@@ -8,7 +8,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from sm import patchlinks
-from tests.conftest import make_studio
+from tests.conftest import make_song, make_studio
 
 
 def _wait(cond, secs=10):
@@ -57,26 +57,27 @@ def win(tmp_path, monkeypatch):
 
 def test_patterns_section_in_the_window(win):
     w = win
+    make_song(w.studio, "PC01")
     w.show_section("patterns")
     p = w.patterns
     assert p is not None and w.sections.currentWidget() is p and not w.tb.isVisible()
     assert p.settings["library_root"] == os.path.join(w.settings["studio_root"], "Patterns")
-    assert _wait(lambda: p.lib is not None and not p.scanning and p.lib.set("PC01"))
-    # PC01 is a sketch: Make song from Patterns gives it a card
-    p.tree.setCurrentItem(p._find_item(("set", "PC01")))
-    assert _wait(lambda: "Make song" in p.song_lbl.text())
-    p.song_lbl.linkActivated.emit("make:PC01")
-    assert w.studio.song("PC01") is not None
-    assert "Song: " in p.song_lbl.text() and "PC01 Velvet Dusk" in p.song_lbl.text()
-    p.song_lbl.linkActivated.emit("open:PC01")
-    assert w.sections.currentIndex() == 0 and w.current == ("song", "PC01")
-    # a cell of the card's pattern grid opens that pattern in Patterns
-    pat = p.lib.set("PC01").patterns[1]
-    w.open_pattern("PC01", pat.pid)
-    assert _wait(lambda: p.current is not None and p.current.pid == pat.pid)
+    assert _wait(lambda: p.lib is not None and not p.scanning and p.lib.find("PCBS001"))
+    # 1.1: Make a song copy from Patterns puts the copy on the song's card
+    w.current = ("song", "PC01")
+    pid = p.make_song_copy(p.lib.find("PCDR001"), "PC01")
+    assert pid == "PC01 DR"
+    card = w.studio.song("PC01")
+    assert card.patterns() == [{"id": "PC01 DR", "from": "PCDR001"}]
+    assert _wait(lambda: not p.scanning and p.lib.find("PC01 DR"))
+    assert "PC01 Velvet Dusk" in p.used_in.text() or p.hooks.songs_using("PC01 DR")
+    # a line of the card's Patterns list opens that pattern in Patterns
+    w.show_section("songs")
+    w.open_pattern("PCBS001")
+    assert _wait(lambda: p.current is not None and p.current.pid == "PCBS001")
     assert w.sections.currentWidget() is p
-    # Request a set names the next free ID
-    assert p.hooks.next_id("Psychill") == "PC02" and p.hooks.next_id("Psytrance") == "PT02"
+    # Request patterns names the next free IDs
+    assert p.db.next_ids("PCBS", 2) == ["PCBS002", "PCBS003"]
     # the Deluge, one section at a time
     assert w.take_deluge("songs") and p.reading
     w.give_deluge("songs")
@@ -87,36 +88,54 @@ def test_patterns_section_in_the_window(win):
     assert w.deluge_user is None
 
 
-def test_card_pattern_grid_carries_pattern_ids(win):
+def test_card_patterns_list(win, monkeypatch):
+    """1.1 (spec 4.3): the card lists its patterns; Add pattern… picks from the library; a line opens its pattern."""
     w = win
-    s = w.studio.make_song("PC01")
+    s = make_song(w.studio, "PC01")
+    s.add_pattern("PCBS001")
+    s.save()
     w.current = ("song", "PC01")
     w._show_current()
+    t = w.card.patterns
+    assert t.rowCount() == 1 and t.item(0, 0).text() == "PCBS001 Velvet Roll" and t.item(0, 6).text() == "yes"
     got = []
     w.card.open_pattern.disconnect()
-    w.card.open_pattern.connect(lambda sid, pid: got.append((sid, pid)))
-    t = w.card.patterns
-    cell = next((r, c) for r in range(t.rowCount()) for c in range(1, t.columnCount())
-                if t.item(r, c) and t.item(r, c).data(256))
-    w.card._pattern_clicked(*cell)
-    assert got and got[0][0] == "PC01" and got[0][1].startswith("PC01 ")
-    assert not w.card.open_set.isHidden() and s.sid == "PC01"
+    w.card.open_pattern.connect(got.append)
+    w.card._pattern_clicked(0, 0)
+    assert got == ["PCBS001"]
+    from sm.ui import dialogs as D
+    Real = D.PatternPickDialog
+
+    class Pick:
+        def __init__(self, *a): self.result_value = ["PCLD001", "PCDR001"]
+        def exec(self): return 1
+    monkeypatch.setattr(D, "PatternPickDialog", Pick)
+    w._card_action("addpattern")
+    assert [x["id"] for x in s.patterns()] == ["PCBS001", "PCLD001", "PCDR001"]
+    from PySide6.QtWidgets import QMessageBox
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    w.card.patterns.selectRow(1)
+    w._card_action("removepattern")
+    assert [x["id"] for x in s.patterns()] == ["PCBS001", "PCDR001"]
+    real = Real(w, w.studio, s)
+    assert real.t.rowCount() == 3 and real.t.item(0, 1).text() == "Psychill"
 
 
 def test_song_smart_lists_in_patterns(win):
-    """1.0.1: SMART LISTS › Sets with a song / Sketches, with counts, as Patches and Samples list theirs."""
+    """SMART LISTS › In a song / In no song / Song copies, with counts, as Patches and Samples list theirs."""
     w = win
+    s = make_song(w.studio, "PC01")
+    s.add_pattern("PCBS001")
+    s.save()
     w.show_section("patterns")
     p = w.patterns
-    assert _wait(lambda: p.lib is not None and not p.scanning and p.lib.set("PC01"))
-    with_song, sketches = p._find_item(("songs", "with")), p._find_item(("songs", "sketch"))
-    assert with_song.text(0) == "Sets with a song  (0)" and sketches.text(0) == "Sketches  (1)"     # PC01
-    p.tree.setCurrentItem(p._find_item(("set", "PC01")))
-    assert _wait(lambda: "Make song" in p.song_lbl.text())
-    p.song_lbl.linkActivated.emit("make:PC01")
-    assert p._find_item(("songs", "with")).text(0) == "Sets with a song  (1)"
-    p.tree.setCurrentItem(p._find_item(("songs", "with")))
-    assert _wait(lambda: p.head.text() == "Sets with a song")
+    assert _wait(lambda: p.lib is not None and not p.scanning and p.lib.find("PCBS001"))
+    p._fill_tree()
+    assert p._find_item(("smart", "In a song", "insong", True)).text(0) == "In a song  (1)"
+    assert p._find_item(("smart", "In no song", "innosong", True)).text(0) == "In no song  (4)"
+    assert p._find_item(("smart", "Song copies", "songcopy", True)).text(0) == "Song copies  (0)"
+    p.tree.setCurrentItem(p._find_item(("smart", "In a song", "insong", True)))
+    assert _wait(lambda: p.head.text() == "In a song") and p.current.pid == "PCBS001"
 
 
 def test_back_to_songs_reads_only_the_libraries(win, monkeypatch):

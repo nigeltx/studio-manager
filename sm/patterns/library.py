@@ -1,6 +1,15 @@
-"""The library folder, Studio\\Patterns (spec 2.1): SOURCES Claude (sets, by genre), Imported and User; the app's own
-_Pattern Manager folder. Scanning reads, checks and indexes; the only writes are making missing folders, a set's
-feedback.json, and Keep on PC (a Deluge pattern copied into User)."""
+"""The library folder, Studio\\Patterns (spec 11, Studio Manager 1.1): a library of single patterns.
+
+    Claude\\<Genre>\\<Part>\\PCBS014 Velvet Roll.pmpat   patterns Claude wrote; older revisions in an Archive folder
+    Claude\\Archive\\Sets\\…                              the pattern sets of 0.5–1.0, retired (spec 11.8)
+    Imported\\…, User\\…                                 Deluge pattern files and MIDI files; you give each a genre and
+                                                       part, and it gets an ID from the same series (spec 11.3)
+    Songs\\PG01 Ember Gate\\PG01 DR.pmpat               song copies (spec 11.5)
+    _Pattern Manager\\ids.json                          the last number used in each series, shared across PCs
+
+Scanning reads and checks; the only writes are making missing folders, feedback.json in a genre-and-part folder,
+Keep on PC (a Deluge pattern copied into User), song copies, and moves into Archive.
+"""
 from __future__ import annotations
 
 import glob
@@ -8,6 +17,7 @@ import json
 import logging
 import os
 import re
+import shutil
 import time
 from dataclasses import dataclass, field
 
@@ -16,9 +26,10 @@ from sm.patterns.db import DB
 
 log = logging.getLogger("sm.patterns.library")
 
-SOURCES = ("Claude", "Imported", "User")
+SOURCES = ("Claude", "Imported", "User", "Songs")
 OWN = "_Pattern Manager"
 SET_EXT = ".pmset"
+EXT = m.PATTERN_EXT
 MIDI_EXTS = (".mid", ".midi")
 
 
@@ -32,30 +43,61 @@ class Problem:
 @dataclass
 class Library:
     root: str
-    sets: list = field(default_factory=list)              # PatternSet, current revision of each
+    claude: list = field(default_factory=list)            # Pattern: the library proper, current revision of each
     imports: list = field(default_factory=list)           # Pattern (source imported or user)
+    copies: list = field(default_factory=list)            # Pattern (source song): song copies
     problems: list = field(default_factory=list)
-    old_hashes: dict = field(default_factory=dict)        # content hash → (set id, revision) for archived revisions
+    old_hashes: dict = field(default_factory=dict)        # content hash → pattern ID, for older revisions
+    retired: set = field(default_factory=set)             # content hashes of the retired sets' patterns
+    song_folders: dict = field(default_factory=dict)      # song ID → its folder under Songs
     scanned_at: float = 0.0
+    sets: list = field(default_factory=list)              # always empty since 1.1 (kept for older callers)
 
     def patterns(self) -> list:
-        out = [p for s in self.sets for p in s.patterns]
-        return out + self.imports
+        return self.claude + self.imports + self.copies
 
     def by_hash(self) -> dict:
-        return {p.hash: p for p in self.patterns()}
+        out = {}
+        for p in self.patterns():
+            out.setdefault(p.hash, p)
+        return out
 
-    def set(self, sid: str):
-        for s in self.sets:
-            if s.sid == sid:
-                return s
+    def find(self, pid: str):
+        for p in self.patterns():
+            if p.pid == pid:
+                return p
+        return None
+
+    def set(self, sid: str):                              # sets are retired (1.1)
         return None
 
     def genres(self) -> dict:
+        """{'Psychill': {'bass': [patterns]}} for LIBRARY, imported and kept patterns included once they have a
+        genre and part."""
         g: dict = {}
-        for s in sorted(self.sets, key=lambda s: s.sid):
-            g.setdefault(s.genre.title() if s.genre else "No genre", []).append(s)
-        return dict(sorted(g.items()))
+        for p in sorted(self.claude + [x for x in self.imports if x.pid], key=lambda p: p.pid):
+            g.setdefault(p.genre_title or "No genre", {}).setdefault(p.part or "", []).append(p)
+        return {k: dict(sorted(v.items(), key=lambda kv: list(m.PARTS).index(kv[0]) if kv[0] in m.PARTS else 99))
+                for k, v in sorted(g.items())}
+
+    def unassigned(self) -> list:
+        return [p for p in self.imports if not p.pid]
+
+    def copies_of(self, song: str) -> list:
+        return [p for p in self.copies if p.song == song]
+
+    def used_numbers(self) -> dict:
+        used: dict = {}
+        for p in self.claude + self.imports:
+            sp = m.split_pattern_id(p.pid)
+            if sp:
+                code = p.pid[:4]
+                used[code] = max(used.get(code, 0), sp[2])
+        for h, pid in self.old_hashes.items():
+            sp = m.split_pattern_id(pid)
+            if sp:
+                used[pid[:4]] = max(used.get(pid[:4], 0), sp[2])
+        return used
 
 
 def make_folders(root: str) -> list[str]:
@@ -77,12 +119,12 @@ def set_files(root: str) -> list[str]:
 
 
 def signature(root: str) -> tuple:
-    """Cheap fingerprint of every set and import file, for noticing changes while the app is open."""
+    """Cheap fingerprint of every pattern and import file, for noticing changes while the app is open."""
     out = []
     for d in SOURCES:
         for dirpath, _dirs, files in os.walk(os.path.join(root, d)):
             for f in files:
-                if f.lower().endswith((SET_EXT, ".xml", *MIDI_EXTS)):
+                if f.lower().endswith((EXT, SET_EXT, ".xml", *MIDI_EXTS)):
                     p = os.path.join(dirpath, f)
                     try:
                         st = os.stat(p)
@@ -96,40 +138,94 @@ def _archived(path: str) -> bool:
     return any(x.lower() == "archive" for x in path.replace("\\", "/").split("/"))
 
 
+def _song_of(folder: str) -> str:
+    mt = re.match(r"^([A-Z]{2}\d{2})\b", folder)
+    return mt.group(1) if mt else ""
+
+
+# ------------------------------------------------------------------ retiring the sets (spec 11.8)
+def retire_sets(root: str) -> list[str]:
+    """Move every pattern set (.pmset) outside an Archive folder into Claude\\Archive\\Sets, with its folder when the
+    folder is the set's own. -> what was moved (relative paths). Safe to run every start: nothing to do is a no-op."""
+    moved = []
+    dest_root = os.path.join(root, "Claude", "Archive", "Sets")
+    for f in set_files(root):
+        if _archived(os.path.relpath(f, root)):
+            continue
+        folder = os.path.dirname(f)
+        own = os.path.normcase(os.path.dirname(os.path.dirname(folder))) == os.path.normcase(os.path.join(root, "Claude"))
+        src = folder if own else f
+        if not os.path.exists(src):
+            continue
+        os.makedirs(dest_root, exist_ok=True)
+        dst = os.path.join(dest_root, os.path.basename(src))
+        k = 2
+        while os.path.exists(dst):
+            dst = os.path.join(dest_root, f"{os.path.basename(src)} ({k})")
+            k += 1
+        shutil.move(src, dst)
+        moved.append(os.path.relpath(src, root))
+        log.info("Retired the set %s to %s", src, dst)
+    return moved
+
+
+# ------------------------------------------------------------------ scanning
 def scan(root: str, db: DB, progress=None) -> Library:
     lib = Library(root=root, scanned_at=time.time())
-    db.ids_path = os.path.join(root, "_Pattern Manager", "ids.json")    # Studio Manager 1.0 (spec 13.2)
-    files = set_files(root)
+    db.ids_path = os.path.join(root, OWN, "ids.json")    # Studio Manager 1.0 (spec 13.2)
+    files = sorted(glob.glob(os.path.join(root, "Claude", "**", "*" + EXT), recursive=True))
+    by_id: dict = {}
     for i, f in enumerate(files):
         if progress:
             progress(i, len(files), os.path.basename(f))
         rel = os.path.relpath(f, root)
         try:
-            s = m.load_set(f)
+            p = m.load_pattern(f)
         except m.SetError as e:
             lib.problems.append(Problem(rel, str(e), "Claude"))
             continue
-        if _archived(f):
-            for p in s.patterns:
-                lib.old_hashes[p.hash] = (s.sid, s.revision)
+        if _archived(rel):
+            lib.old_hashes[p.hash] = p.pid
             continue
-        dup = lib.set(s.sid)
-        if dup and dup.revision >= s.revision:
-            lib.problems.append(Problem(rel, f"a second copy of {s.sid} (revision {s.revision}); "
-                                             f"the one in {os.path.relpath(dup.path, root)} is used", "Claude"))
-            for p in s.patterns:
-                lib.old_hashes[p.hash] = (s.sid, s.revision)
+        sp = m.split_pattern_id(p.pid)
+        if not sp:
+            lib.problems.append(Problem(rel, f"'{p.pid}' isn't a pattern ID (genre + part + number, like PCBS014)",
+                                        "Claude"))
             continue
-        if dup:
-            lib.sets.remove(dup)
-            for p in dup.patterns:
-                lib.old_hashes[p.hash] = (dup.sid, dup.revision)
-        lib.sets.append(s)
-    for src, code in (("Imported", "IM"), ("User", "US")):
+        if not p.genre:
+            p.genre = sp[0]
+        if (p.genre, p.part) != sp[:2]:
+            lib.problems.append(Problem(rel, f"{p.pid} says {p.genre} {p.part}, but its ID is {sp[0]} {sp[1]}; "
+                                             "the ID is used", "Claude"))
+            p.genre, p.part = sp[0], sp[1]
+        dup = by_id.get(p.pid)
+        if dup is not None:
+            keep, drop = (dup, p) if dup.revision >= p.revision else (p, dup)
+            lib.old_hashes[drop.hash] = drop.pid
+            if dup.revision == p.revision:
+                lib.problems.append(Problem(rel, f"a second {p.pid}; the one in {os.path.relpath(keep.path, root)} "
+                                                 "is used", "Claude"))
+            by_id[p.pid] = keep
+            continue
+        by_id[p.pid] = p
+    lib.claude = sorted(by_id.values(), key=lambda p: p.pid)
+    for f in set_files(root):                          # the retired sets: their files on the Deluge say "retired"
+        if not _archived(os.path.relpath(f, root)):
+            lib.problems.append(Problem(os.path.relpath(f, root), "pattern sets are retired (1.1): it moves to "
+                                                                  "Claude › Archive › Sets at the next start", "Claude"))
+        try:
+            for p in m.load_set(f).patterns:
+                lib.retired.add(p.hash)
+        except m.SetError:
+            pass
+    db.note_used(lib.used_numbers())
+    for src in ("Imported", "User"):
         for dirpath, _dirs, names in os.walk(os.path.join(root, src)):
             for n in sorted(names):
                 f = os.path.join(dirpath, n)
                 rel = os.path.relpath(f, root)
+                if _archived(rel):
+                    continue
                 low = n.lower()
                 try:
                     if low.endswith(".xml"):
@@ -145,30 +241,65 @@ def scan(root: str, db: DB, progress=None) -> Library:
                     continue
                 p.source = src.lower()
                 p.path = f
-                p.pid = db.id_for(p.hash, code, p.source)
+                a = db.assignment(p.hash)
+                if a:
+                    p.genre, p.part = a
+                    code = m.pattern_code(*a)
+                    p.pid = db.id_for(p.hash, code, p.source) if code else ""
+                else:
+                    p.pid = ""                       # needs a genre and part (spec 11.3)
                 lib.imports.append(p)
-    lib.sets.sort(key=lambda s: s.sid)
+    songs_dir = os.path.join(root, "Songs")
+    if os.path.isdir(songs_dir):
+        for folder in sorted(os.listdir(songs_dir)):
+            sid = _song_of(folder)
+            full = os.path.join(songs_dir, folder)
+            if not sid or not os.path.isdir(full):
+                continue
+            lib.song_folders[sid] = full
+            for f in sorted(glob.glob(os.path.join(full, "*" + EXT))):
+                try:
+                    p = m.load_pattern(f, "song")
+                except m.SetError as e:
+                    lib.problems.append(Problem(os.path.relpath(f, root), str(e), "Songs"))
+                    continue
+                p.song = p.song or sid
+                lib.copies.append(p)
     return lib
 
 
 def _name(filename: str) -> str:
-    """'US0012 Tuesday Groove.XML' → 'Tuesday Groove'; 'Test Kit.XML' → 'Test Kit'."""
+    """'US0012 Tuesday Groove.XML' → 'Tuesday Groove'; 'PCBS014 Velvet Roll.XML' → 'Velvet Roll'."""
     stem = os.path.splitext(filename)[0]
-    return re.sub(r"^(IM|US)\d{4}\s+", "", stem)
+    return re.sub(r"^((IM|US)\d{4}|[A-Z]{2}(DR|BS|CH|LD|PR|AR|FX)\d{3,})\s+", "", stem)
 
 
-# ------------------------------------------------------------------ feedback (spec 4.4)
-def write_feedback(s: m.PatternSet, db: DB) -> str:
-    """Ratings, tags and notes for a set and its patterns, beside the set file, for Claude to read before the next
-    set in the same genre."""
-    sm = db.meta(s.sid)
-    out = {"set": s.sid, "name": s.name, "revision": s.revision, "rating": sm["rating"], "tags": sm["tags"],
-           "notes": sm["notes"], "patterns": {}, "written": time.strftime("%Y-%m-%d %H:%M")}
-    for p in s.patterns:
-        pm_ = db.meta(p.pid)
-        if pm_["rating"] or pm_["tags"] or pm_["notes"]:
-            out["patterns"][p.label] = {k: pm_[k] for k in ("rating", "tags", "notes")}
-    path = os.path.join(s.folder, "feedback.json")
+def give_ids(lib: Library, db: DB, picks: list) -> int:
+    """picks: [(pattern, genre, part)] for imported and kept patterns (spec 11.3). -> how many got an ID."""
+    n = 0
+    for p, genre, part in picks:
+        code = m.pattern_code(genre, part)
+        if not code:
+            continue
+        db.assign(p.hash, genre, part)
+        p.genre, p.part = genre, part
+        p.pid = db.id_for(p.hash, code, p.source)
+        n += 1
+    return n
+
+
+# ------------------------------------------------------------------ feedback (spec 11.4)
+def write_feedback(lib: Library, db: DB, genre: str, part: str) -> str:
+    """Ratings, tags and notes for one genre-and-part folder's patterns, for Claude to read before writing more."""
+    folder = os.path.join(lib.root, "Claude", genre.title(), m.PART_TITLES.get(part, part.title()))
+    out = {"genre": genre, "part": part, "patterns": {}, "written": time.strftime("%Y-%m-%d %H:%M")}
+    for p in lib.claude:
+        if p.genre == genre and p.part == part:
+            mt = db.meta(p.pid)
+            if mt["rating"] or mt["tags"] or mt["notes"]:
+                out["patterns"][p.label] = {k: mt[k] for k in ("rating", "tags", "notes")}
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "feedback.json")
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, indent=1)
@@ -176,16 +307,98 @@ def write_feedback(s: m.PatternSet, db: DB) -> str:
     return path
 
 
-# ------------------------------------------------------------------ Keep on PC (spec 6.5)
-def keep_on_pc(root: str, db: DB, data: bytes, name: str, kind: str) -> str:
-    """Copy a pattern found on the Deluge into User with a US ID. -> the new file's path."""
+# ------------------------------------------------------------------ Keep on PC (spec 6.5, 11.3)
+def keep_on_pc(root: str, db: DB, data: bytes, name: str, kind: str, genre: str = "", part: str = "") -> str:
+    """Copy a pattern found on the Deluge into User, with an ID from its genre and part. -> the new file's path."""
     p = m.read_deluge(data, name, "drum" if kind == "drum" else "")
-    pid = db.id_for(p.hash, "US", "user")
+    code = m.pattern_code(genre, part)
+    if code:
+        db.assign(p.hash, genre, part)
+        pid = db.id_for(p.hash, code, "user")
+    else:
+        pid = ""
     folder = os.path.join(root, "User")
     os.makedirs(folder, exist_ok=True)
     safe = re.sub(r'[<>:"/\\|?*]', "_", _name(name))
-    path = os.path.join(folder, f"{pid} {safe}.XML")
+    path = os.path.join(folder, f"{pid} {safe}.XML" if pid else f"{safe}.XML")
     if not os.path.exists(path):
         with open(path, "wb") as f:
             f.write(data)
     return path
+
+
+# ------------------------------------------------------------------ song copies (spec 11.5, 15.1)
+def safe_name(name: str) -> str:
+    return re.sub(r'[<>:"/\\|?*]', "_", name).strip().rstrip(".")
+
+
+def song_folder(root: str, song_id: str, song_label: str = "") -> str:
+    """Studio\\Patterns\\Songs\\<song label>, the existing folder for the song when there is one."""
+    base = os.path.join(root, "Songs")
+    if os.path.isdir(base):
+        for n in os.listdir(base):
+            if _song_of(n) == song_id and os.path.isdir(os.path.join(base, n)):
+                return os.path.join(base, n)
+    return os.path.join(base, safe_name(song_label or song_id))
+
+
+def copy_id(folder: str, song_id: str, code: str) -> str:
+    """'PG01 DR', then 'PG01 DR2' … for the next free name in the song's folder (Archive counts too)."""
+    taken = set()
+    for f in glob.glob(os.path.join(folder, "**", "*" + EXT), recursive=True):
+        taken.add(os.path.splitext(os.path.basename(f))[0].upper())
+    k = 1
+    while True:
+        pid = f"{song_id} {code}" + (str(k) if k > 1 else "")
+        if pid.upper() not in taken:
+            return pid
+        k += 1
+
+
+def make_song_copy(root: str, p, song_id: str, song_label: str = "", origin: str = "") -> str:
+    """Duplicate a pattern as a song's own copy (spec 11.5). -> the new file's path."""
+    code = m.PARTS.get(p.part) or {"kit": "DR", "drum": "PR"}.get(p.kind, "LD")
+    folder = song_folder(root, song_id, song_label)
+    os.makedirs(folder, exist_ok=True)
+    pid = copy_id(folder, song_id, code)
+    d = m.pattern_to_dict(p)
+    d.update({"id": pid, "name": m.PART_TITLES.get(m.PART_OF_CODE.get(code, ""), code), "revision": 1,
+              "song": song_id, "from": origin or p.pid, "made": time.strftime("%Y-%m-%d")})
+    if not d.get("part"):
+        d["part"] = m.PART_OF_CODE.get(code, "lead")
+    path = os.path.join(folder, pid + EXT)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(d, f, indent=1)
+    os.replace(tmp, path)
+    return path
+
+
+def retire_copy(p) -> str:
+    """Move a song copy into its song folder's Archive. -> where it went."""
+    dest = os.path.join(os.path.dirname(p.path), "Archive")
+    os.makedirs(dest, exist_ok=True)
+    dst = os.path.join(dest, os.path.basename(p.path))
+    k = 2
+    while os.path.exists(dst):
+        dst = os.path.join(dest, f"{os.path.splitext(os.path.basename(p.path))[0]} ({k}){EXT}")
+        k += 1
+    shutil.move(p.path, dst)
+    return dst
+
+
+def copy_song_copies(root: str, old_id: str, new_id: str, new_label: str) -> list[str]:
+    """Make a song copy of a song (spec 15.2): every song copy of the old song copied for the new one, 'from' the
+    old copy. -> the new IDs."""
+    old = song_folder(root, old_id)
+    if not os.path.isdir(old):
+        return []
+    out = []
+    for f in sorted(glob.glob(os.path.join(old, "*" + EXT))):
+        try:
+            p = m.load_pattern(f, "song")
+        except m.SetError:
+            continue
+        path = make_song_copy(root, p, new_id, new_label, origin=p.pid)
+        out.append((os.path.splitext(os.path.basename(path))[0], p.pid))
+    return out

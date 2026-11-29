@@ -57,9 +57,34 @@ def copy_db(new=None, old=None) -> int:
 class SongLinks:
     """Answers the Patches window's questions about songs, from the Songs section's cards."""
 
-    def __init__(self, studio_fn, open_song=None):
+    def __init__(self, studio_fn, open_song=None, win=None):
         self.studio_fn = studio_fn            # -> the current Studio (rescans replace it)
         self.open_song_fn = open_song
+        self.win = win                        # Studio Manager's window (1.1: song copies go on the cards)
+        self.db = None                        # the Patches database, set when the window is built
+
+    # songs (1.1, spec 15.3)
+    def songs(self) -> list:
+        return [(s.sid, s.label) for s in sorted(self._songs(), key=lambda s: s.sid)]
+
+    def label(self, sid: str) -> str:
+        st = self.studio_fn()
+        s = st.song(sid) if st else None
+        return s.label if s else sid
+
+    def current_song(self) -> str:
+        c = getattr(self.win, "current", None)
+        return c[1] if c and c[0] == "song" else ""
+
+    def made_copy(self, sid: str, path: str, origin_row: dict):
+        """A patch song copy written in the app: its line on the song's card."""
+        if self.win is not None:
+            self.win.link_patch_copies(only=sid, origin={path: origin_row.get("pid", "")})
+
+    def kept_song_sounds(self):
+        """Get from synth kept song sounds: each joins its song's card."""
+        if self.win is not None:
+            self.win.link_patch_copies()
 
     def _songs(self):
         st = self.studio_fn()
@@ -90,12 +115,17 @@ class SongLinks:
                  "kind": r["kind"]}
                 for r in db.q("SELECT p.hash, p.name, p.kind, pid.code, pid.num FROM patch p "
                               "LEFT JOIN pid ON pid.hash=p.hash WHERE p.kind='sound'")]
-        return {k: len(self.filter(k, rows)) for k in ("in", "none", "sounds")}
+        self.db = self.db or db
+        return {k: len(self.filter(k, rows)) for k in ("in", "none", "sounds", "copies")}
 
     def filter(self, key: str, rows):
         """The Songs smart lists: 'sounds' (named with a song ID), 'in' (a card uses it), 'none' (no card does)."""
         if key == "sounds":
             return [r for r in rows if SONG_SOUND.match((r["name"] or "").strip())]
+        if key == "copies":
+            from sm.patches.library import songcopy
+            hs = songcopy.all_copy_hashes(self.db) if self.db is not None else set()
+            return [r for r in rows if r["hash"] in hs]
         ids, hashes = self.used()
 
         def inside(r):
@@ -176,29 +206,37 @@ class PatternHooks:
     def give_deluge(self, who):
         self.win.give_deluge(who)
 
-    # songs
-    def song_for(self, sid):
+    # songs (1.1, spec 11.5, 15.1)
+    def songs(self) -> list:
+        st = self.win.studio
+        return [(s.sid, s.label) for s in sorted(st.songs, key=lambda s: s.sid)] if st else []
+
+    def current_song(self) -> str:
+        c = getattr(self.win, "current", None)
+        return c[1] if c and c[0] == "song" else ""
+
+    def song_label(self, sid) -> str:
         st = self.win.studio
         s = st.song(sid) if st else None
-        if not s:
-            return ""
-        from sm import song as S
-        return f"{s.label} · {S.STATUS_LABELS.get(s.status, s.status)}"
+        return s.label if s else sid
+
+    def songs_using(self, pid) -> list:
+        st = self.win.studio
+        if not st or not pid:
+            return []
+        return [(s.sid, s.label) for s in st.songs if any(x.get("id") == pid for x in s.patterns())]
+
+    def add_to_song(self, sid, pid, origin=""):
+        self.win.add_pattern_to_song(sid, pid, origin)
+
+    def remove_from_song(self, sid, pid):
+        self.win.remove_pattern_from_song(sid, pid)
 
     def open_song(self, sid):
         self.win.open_song(sid)
 
-    def make_song(self, sid):
-        self.win.make_song_from_set(sid)
-
     def read_all(self):
         self.win.read_deluge()
-
-    def next_id(self, genre_name):
-        from sm import genres
-        st = self.win.studio
-        code = genres.code_for((genre_name or "").lower())
-        return st.next_id(code) if st and code else ""
 
 
 # ---------------------------------------------------------------------------------------------- Samples (0.6)
@@ -279,6 +317,26 @@ class SampleHooks:
     def deluge_chosen(self, where):
         """The Card box in Samples opened the Deluge another way: that becomes Studio Manager's Deluge setting."""
         self.win.set_deluge(where)
+
+    # song copies (1.1, spec 15.4)
+    def songs(self) -> list:
+        st = self.win.studio
+        return [(s.sid, s.label) for s in sorted(st.songs, key=lambda s: s.sid)] if st else []
+
+    def current_song(self) -> str:
+        c = getattr(self.win, "current", None)
+        return c[1] if c and c[0] == "song" else ""
+
+    def song_label(self, sid) -> str:
+        st = self.win.studio
+        s = st.song(sid) if st else None
+        return s.label if s else sid
+
+    def add_sample_to_song(self, sid, cid, path, origin=""):
+        self.win.add_sample_to_song(sid, cid, path, origin)
+
+    def remove_sample_from_song(self, sid, cid):
+        self.win.remove_sample_from_song(sid, cid)
 
     def songs_using_sample(self, sid, rel=""):
         st = self.win.studio

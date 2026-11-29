@@ -4,7 +4,7 @@ import os
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from tests.conftest import SONG_XML, make_studio
+from tests.conftest import SONG_XML, make_song, make_studio
 
 
 @pytest.fixture
@@ -30,9 +30,12 @@ def win(tmp_path):
 def test_window_make_song_sound_and_read(win, tmp_path):
     from sm import deluge
     w = win
-    assert w.studio and len(w.studio.sketches()) == 3
-    w.current = ("sketch", "PT01")
+    assert w.studio and len(w.studio.patterns) == 5
+    w.current = ("folder", "TR01")                      # a song folder from before the app: Make card
     w._make_current()
+    assert w.stack.currentIndex() == 2 and w.card.card.sid == "TR01"
+    make_song(w.studio, "PT01")
+    w._go_song("PT01")
     assert w.stack.currentIndex() == 2 and w.card.card.sid == "PT01"
     s = w.card.card
     s.sounds().append({"synth": "take5", "origin": "BL024", "role": "pad", "plays_in": ["intro"]})
@@ -49,13 +52,17 @@ def test_window_make_song_sound_and_read(win, tmp_path):
     assert w.list.rowCount() == 1
     w.current = ("song", "PT01")
     w._show_current()
+    # 1.1: the arrangement is typed on the card
+    w.card.arr.setText("Intro 16, Groove A 32, Drop 32")
+    w.card._save_fields()
+    assert w.studio.song("PT01").arrangement() == [["intro", 16], ["groove-a", 32], ["drop", 32]]
     w.grab().save(str(tmp_path / "card.png"))
 
 
 def test_sound_dialog_shows_the_patch_slot(win):
     from sm.ui.dialogs import SoundDialog
     w = win
-    s = w.studio.make_song("PT01")
+    s = make_song(w.studio, "PT01")
     d = SoundDialog(w, w.studio, s)
     d.synth.setCurrentIndex(d.synth.findData("take5"))
     assert d.list.item(1).data(256) == "BL024"          # the song's own sound (PT01A) at the top
@@ -70,7 +77,9 @@ def test_sound_dialog_shows_the_patch_slot(win):
 
 def test_song_sheet(win):
     from sm import sheet
-    s = win.studio.make_song("PT01")
+    s = make_song(win.studio, "PT01")
+    s.add_pattern("PCBS001")
     p = sheet.write_pdf(s, win.studio)
+    assert "PCBS001 Velvet Roll" in sheet.build_html(s, win.studio)
     assert os.path.getsize(p) > 1000 and open(p, "rb").read(5) == b"%PDF-"
     assert b"/Trapped/False\n>>" in open(p, "rb").read(3000)

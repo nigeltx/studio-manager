@@ -134,6 +134,9 @@ def card_path(source: str, vendor: str, pack: str, original: str, rel_in_pack: s
     ("HO0046 Fun Hat"), used for the file name in place of the original's. type_folder: its type list (Kick …);
     guessed from its path in the pack when not given."""
     source = source.upper()
+    if source == "SONGS":                          # Studio Manager 1.1: a song copy, SAMPLES/SONGS/PG04/PG04 KK.wav
+        return "/".join(["SAMPLES", "SONGS", clean(pack), card_name((name or "") + os.path.splitext(original)[1]
+                                                                  if name else os.path.basename(original))])
     if source == "FACTORY":
         sub = [clean(p) for p in (rel_in_pack or os.path.basename(original)).replace("\\", "/").split("/")[:-1]]
         return "/".join(["SAMPLES", "FACTORY", *sub, card_name(os.path.basename(original))])

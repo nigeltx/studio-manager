@@ -8,7 +8,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from sm import patchlinks
-from tests.conftest import make_studio
+from tests.conftest import make_song, make_studio
 from tests.samples.fixture import write_wav
 
 
@@ -67,7 +67,7 @@ def test_samples_section_in_the_window(win):
     assert _wait(lambda: not sw._lib_scanning and any(r["sid"] for r in sw.libdb.query(listed=True)))
     sid = next(r["sid"] for r in sw.libdb.query(listed=True) if r["sid"])
     # a song card that uses it; Songs reads sample IDs from the Samples database
-    s = w.studio.make_song("PC01")
+    s = make_song(w.studio, "PC01")
     s.samples().append({"id": sid, "path": f"SAMPLES/DRUMS/HAT/{sid} Fun Hat.wav"})
     s.save()
     w.show_section("songs")                       # rescans with the Samples database

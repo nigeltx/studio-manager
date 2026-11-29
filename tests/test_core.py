@@ -7,34 +7,44 @@ import pytest
 from sm import search
 from sm import song as S
 from sm.studio import open_studio
+from tests.conftest import make_song
 
 
-def test_scan_finds_sketches_folders_and_indexes(studio):
-    assert sorted(studio.sets) == ["PC01", "PG03", "PT01"]
-    assert [p.sid for p in studio.sketches()] == ["PC01", "PG03", "PT01"]
+def test_scan_finds_patterns_folders_and_libraries(studio):
+    assert sorted(studio.patterns) == ["PCBS001", "PCCH001", "PCDR001", "PCDR002", "PCLD001"]
+    assert studio.pattern("PCBS001").label == "PCBS001 Velvet Roll" and studio.pattern("PCBS001").part == "bass"
     assert sorted(studio.folders) == ["PS01", "TR01"]               # song folders from before the app
     assert studio.patch("BS014")["name"] == "Rolling Sub" and studio.sample("HO0046")["label"] == "HO0046 Fun Hat"
-    assert list(studio.genre_groups()) == ["Psychill", "Psygoa", "Psytrance"]
+    assert studio.genre_groups() == {}                               # 1.1: no sketches; songs only
+    assert studio.label_for("PCLD001") == "PCLD001 Night Call"
 
 
-def test_make_song_takes_the_sets_id_key_tempo_and_kit(studio):
-    s = studio.make_song("PT01")
-    assert (s.sid, s.name, s.d["bpm"], s.key_text(), s.kit) == ("PT01", "Obsidian Current", 145, "F# minor", "A06")
-    assert s.d["set"] == {"id": "PT01", "revision": 1}
+def test_a_card_lists_patterns_and_marks_misfits(studio):
+    """1.1 (spec 4.3): a card lists its patterns, song copies first; a pattern whose key or tempo isn't the song's is
+    marked."""
+    s = make_song(studio, "PT01")
     assert os.path.isfile(os.path.join(studio.songs_dir, "PT01 Obsidian Current", "PT01.song"))
     for sub in ("Deluge", "Sheets", "Recordings"):
         assert os.path.isdir(os.path.join(s.folder, sub))
+    assert s.add_pattern("PCBS001") and not s.add_pattern("PCBS001")
+    assert s.add_pattern("PT01 DR", "PCDR001")
+    assert [x["id"] for x in s.patterns()] == ["PT01 DR", "PCBS001"]
+    assert studio.misfits(s, "PCBS001") == ["key", "tempo"]          # D phrygian 95–110 against F# minor 145
+    s.save()
     again = open_studio(studio.root, studio.patch_db, studio.sample_db)
-    assert again.song("PT01").label == "PT01 Obsidian Current" and "PT01" not in [p.sid for p in again.sketches()]
+    assert again.song("PT01").patterns()[0] == {"id": "PT01 DR", "from": "PCDR001"}
+    assert [x.sid for x in again.songs_using("PCDR001")] == ["PT01"]      # a song copy's origin counts as used
     with pytest.raises(S.SongError):
-        studio.make_song("PT01")
+        make_song(studio, "PT01")
 
 
 def test_ids_never_clash(studio):
-    assert studio.next_id("PG") == "PG04"                            # PG03 is a set
+    make_song(studio, "PG03")
+    assert studio.next_id("PG") == "PG04"
     s = studio.new_song("PG", "Ember Gate")
     assert s.sid == "PG04" and s.kit == "A05" and s.genre == "Psygoa"
     assert studio.next_id("PG") == "PG05"
+    assert studio.next_id("PC") == "PC01"                            # 1.1: pattern IDs are a separate series
     assert studio.next_id("PS") == "PS02" and studio.next_id("TR") == "TR02"
     studio.deluge_names = {"PG07.XML"}
     assert studio.next_id("PG") == "PG08"                            # a Deluge song named by hand counts too
@@ -49,7 +59,7 @@ def test_existing_folder_gets_its_card_in_place(studio):
 
 
 def _two_take5(studio):
-    s = studio.make_song("PT01")
+    s = make_song(studio, "PT01")
     s.sounds().extend([
         {"synth": "take5", "origin": "LD011", "role": "lead", "plays_in": ["drop"]},
         {"synth": "take5", "origin": "BL024", "role": "pad", "plays_in": ["intro", "grv", "outro"]},
@@ -73,19 +83,28 @@ def test_names_and_slots_come_from_the_patch_manager(studio):
     assert s.setup_line() == "open Deluge song PT01 · Syntakt pattern A06 Psytrance by hand"
 
 
-def test_copy_as_new_song(studio):
+def test_song_copy_of_a_song(studio):
+    """1.1 (spec 15.2): a song copy of a song — its card, and its own pattern copies copied as the new song's."""
+    from sm.patterns import library as PL
+    from sm.patterns import model as pm
     s = _two_take5(studio)
+    drums = pm.load_pattern(studio.patterns["PCDR001"].path)
+    path = PL.make_song_copy(studio.patterns_dir, drums, "PT01", s.label)
+    assert os.path.basename(path) == "PT01 DR.pmpat" and os.path.basename(os.path.dirname(path)) == s.label
+    s.add_pattern("PT01 DR", "PCDR001")
+    s.add_pattern("PCBS001")
     s.save()
-    n = studio.copy_as_new(s)
-    assert n.sid == "PT02" and n.d["from"] == "PT01" and n.d["set"] == {"id": "PT02", "revision": 1}
+    n = studio.make_song_copy(s)
+    assert n.sid == "PT02" and n.d["from"] == "PT01" and "set" not in n.d
     assert {x["origin"] for x in n.sounds()} == {"LD011", "BL024", "PD050"}
-    p = os.path.join(studio.patterns_dir, "Claude", "Psytrance", "PT02 Obsidian Current", "PT02.pmset")
-    d = json.load(open(p, encoding="utf-8"))
-    assert d["id"] == "PT02" and d["from"] == "PT01" and d["patterns"][0]["id"] == "PT02 DR1 Intro"
+    assert n.patterns() == [{"id": "PT02 DR", "from": "PT01 DR"}, {"id": "PCBS001"}]
+    d = json.load(open(os.path.join(studio.patterns_dir, "Songs", "PT02 Obsidian Current", "PT02 DR.pmpat")))
+    assert d["id"] == "PT02 DR" and d["from"] == "PT01 DR" and d["song"] == "PT02" and d["name"] == "Drums"
+    assert studio.pattern("PT02 DR").origin == "PT01 DR"
 
 
 def test_unknown_fields_survive(studio):
-    s = studio.make_song("PG03")
+    s = make_song(studio, "PG03")
     s.d["later_field"] = {"x": 1}
     s.save()
     assert S.load(s.path).d["later_field"] == {"x": 1}

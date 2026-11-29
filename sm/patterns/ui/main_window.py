@@ -1,15 +1,14 @@
-"""Main window (spec section 6, Figure 6.1): the left pane (LIBRARY, SOURCES, TARGETS, SMART LISTS — no colour), the set
-grid or a pattern list in the middle with the step view under it, and the inspector on the right.
-Version 0.2 adds Send to Deluge (send_ui.py, pm/send.py): every write planned and shown first."""
+"""The Patterns window (spec 11.6, Studio Manager 1.1): the left pane (LIBRARY by genre and part, SOURCES, TARGETS,
+SMART LISTS — no colour), a pattern list in the middle with the step view under it, and the inspector on the right.
+Send to Deluge (send_ui.py, send.py): every write planned and shown first."""
 from __future__ import annotations
 
 import logging
 import os
-import time
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QHeaderView, QInputDialog,
                                QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter,
                                QStackedWidget, QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
@@ -22,16 +21,16 @@ from sm.patterns import search as srch
 from sm.patterns.db import DB
 from sm.logs import log_dir, open_folder
 from sm.patterns.settings import Settings
-from sm.patterns.ui.dialogs import RequestDialog
+from sm.patterns.ui.dialogs import AssignDialog, RequestDialog
 from sm.patterns.ui.send_ui import SendMixin
 from sm.ui.jobs import Job, run_job
-from sm.patterns.ui.set_grid import PART_NAMES, SetGrid
 from sm.patterns.ui.step_view import StepView
 
 log = logging.getLogger("sm.patterns.ui")
 GREEN, AMBER, GREY = QColor("#065f46"), QColor("#b45309"), QColor("#6b6f77")
 STATE_TEXT = {"current": "On the Deluge, up to date", "old": "On the Deluge, older revision", "yours": "Yours",
-              "kept": "Yours, kept on the PC", "problem": "Won't read"}
+              "kept": "Yours, kept on the PC", "problem": "Won't read", "retired": "From a retired set"}
+PART_NAMES = m.PART_TITLES
 STARS = ["—", "★", "★★", "★★★", "★★★★", "★★★★★"]
 
 
@@ -90,23 +89,18 @@ class MainWindow(SendMixin, QMainWindow):
     def shutdown(self):
         self.flush_edits()
 
-    def _song_line(self, s):
-        if not self.hooks:
-            self.song_lbl.setText(""); return
-        info = self.hooks.song_for(s.sid)
-        if info:
-            self.song_lbl.setText(f'Song: <a href="open:{s.sid}">{info}</a>')
-        else:
-            self.song_lbl.setText(f'A sketch — no song card yet. <a href="make:{s.sid}">Make song</a>')
-
     def _song_link(self, href):
         kind, _, sid = href.partition(":")
-        if kind == "open":
+        if kind == "open" and self.hooks:
             self.hooks.open_song(sid)
-        elif kind == "make":
-            self.hooks.make_song(sid)
-            if self.view and self.view[0] == "set" and self.lib and self.lib.set(sid):
-                self._song_line(self.lib.set(sid))
+        elif kind == "pattern":
+            self.show_pattern_id(sid)
+
+    def songs_of(self, pid: str) -> set:
+        """The song IDs whose cards list a pattern (Studio Manager's song cards)."""
+        if not self.hooks or not pid:
+            return set()
+        return {sid for sid, _label in self.hooks.songs_using(pid)}
 
     # ------------------------------------------------------------------ layout
     def _build_toolbar(self):
@@ -116,7 +110,7 @@ class MainWindow(SendMixin, QMainWindow):
         a = QAction("Scan", self); a.setShortcut("Ctrl+R"); a.setToolTip("Read the library folder again (Ctrl+R)")
         a.triggered.connect(lambda: self.scan())
         tb.addAction(a); self.addAction(a)
-        a = QAction("Request a set…", self)
+        a = QAction("Request patterns…", self)
         a.setToolTip("Write a request for Claude and copy it, to paste into the Music Studio chat")
         a.triggered.connect(self._request)
         tb.addAction(a)
@@ -126,8 +120,8 @@ class MainWindow(SendMixin, QMainWindow):
         self.read_act.triggered.connect(lambda: self.hooks.read_all() if self.hooks else self.read_deluge())
         tb.addAction(self.read_act)
         self.send_act = QAction("Send to Deluge…", self)
-        self.send_act.setToolTip("Copy the open set, or the selected patterns, to the Deluge. The changes are shown "
-                                 "before anything is written.")
+        self.send_act.setToolTip("Copy the selected patterns to the Deluge. The changes are shown before anything is "
+                                 "written.")
         self.send_act.triggered.connect(self._send_current)
         tb.addAction(self.send_act)
         a = QAction("History", self)
@@ -143,7 +137,7 @@ class MainWindow(SendMixin, QMainWindow):
         tb.addWidget(hb)
         tb.addSeparator()
         self.search = QLineEdit()
-        self.search.setPlaceholderText("Search — e.g.  velvet   genre:psychill part:bass rating:>=4 notondeluge")
+        self.search.setPlaceholderText("Search — e.g.  velvet   genre:psychill part:bass style:rolling bars:4 notondeluge")
         self.search.setClearButtonEnabled(True)
         self.search.setMinimumWidth(380)
         self.search.returnPressed.connect(self._do_search)
@@ -183,33 +177,13 @@ class MainWindow(SendMixin, QMainWindow):
         self.head.setStyleSheet("font-size:16px;font-weight:700;padding:4px 2px 0 2px;")
         self.sub = QLabel()
         self.sub.setStyleSheet("color:#4f535b;padding:0 2px 4px 2px;")
-        self.song_lbl = QLabel()                   # Studio Manager 0.5: the set's song card, or Make song
+        self.song_lbl = QLabel()                   # a song copy: its song, and the pattern it came from
         self.song_lbl.setStyleSheet("padding:0 2px 4px 2px;")
         self.song_lbl.setTextFormat(Qt.RichText)
         self.song_lbl.linkActivated.connect(self._song_link)
-        hr = QHBoxLayout()
         hv = QVBoxLayout(); hv.addWidget(self.head); hv.addWidget(self.sub); hv.addWidget(self.song_lbl)
-        hr.addLayout(hv, 1)
-        self.set_rating = QComboBox()
-        self.set_rating.addItems([f"Set: {s}" if i else "Set: not rated" for i, s in enumerate(STARS)])
-        self.set_rating.setToolTip("The set's rating (each pattern has its own too)")
-        self.set_rating.activated.connect(self._set_rating_changed)
-        hr.addWidget(self.set_rating)
-        self.set_notes = QLineEdit(); self.set_notes.setPlaceholderText("Notes on this set")
-        self.set_notes.setMinimumWidth(220)
-        self.set_notes.textEdited.connect(lambda t: self._edited("notes", self._view_set_id(), t, self._view_set_id()))
-        self.set_notes.editingFinished.connect(self.flush_edits)
-        hr.addWidget(self.set_notes)
-        ml.addLayout(hr)
+        ml.addLayout(hv)
         self.stack = QStackedWidget()
-        self.grid = SetGrid()
-        self.grid.picked.connect(self._show_pattern)
-        self.grid.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.grid.customContextMenuRequested.connect(self._grid_menu)
-        for hdr, kind in ((self.grid.horizontalHeader(), "section"), (self.grid.verticalHeader(), "part")):
-            hdr.setContextMenuPolicy(Qt.CustomContextMenu)
-            hdr.customContextMenuRequested.connect(lambda pos, h=hdr, k=kind: self._header_menu(h, k, pos))
-        self.stack.addWidget(self.grid)
         self.table = QTableWidget(0, 0)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
@@ -257,13 +231,25 @@ class MainWindow(SendMixin, QMainWindow):
         self.notes.textEdited.connect(lambda t: self._edited("notes", self._cur_key(), t, self._cur_set()))
         self.notes.editingFinished.connect(self.flush_edits)
         form.addRow("Your notes", self.notes)
+        self.used_in = QLabel(); self.used_in.setWordWrap(True); self.used_in.setTextFormat(Qt.RichText)
+        self.used_in.linkActivated.connect(self._song_link)
+        form.addRow("Used in", self.used_in)
         il.addLayout(form)
+        self.copy_btn = QPushButton("Make a song copy…")
+        self.copy_btn.setToolTip("A copy named after a song (PG01 DR) that you can change for that song alone")
+        self.copy_btn.clicked.connect(lambda: self.make_song_copy())
+        il.addWidget(self.copy_btn)
+        self.assign_btn = QPushButton("Set genre and part…")
+        self.assign_btn.setToolTip("Give this pattern a genre and part, and so an ID like PCBS015")
+        self.assign_btn.clicked.connect(lambda: self.assign(self._selected_list_patterns() or [self.current]))
+        il.addWidget(self.assign_btn)
         self.on_deluge = QLabel(); self.on_deluge.setWordWrap(True)
         self.on_deluge.setTextInteractionFlags(Qt.TextSelectableByMouse)
         il.addWidget(QLabel("<b style='color:#1d4ed8'>ON THE DELUGE</b>"))
         il.addWidget(self.on_deluge)
         self.keep_btn = QPushButton("Keep on PC")
-        self.keep_btn.setToolTip("Copy this pattern from the Deluge into the library's User folder, with a US ID")
+        self.keep_btn.setToolTip("Copy this pattern from the Deluge into the library's User folder, with an ID from its "
+                                 "genre and part")
         self.keep_btn.clicked.connect(self._keep)
         il.addWidget(self.keep_btn)
         self.open_btn = QPushButton("Show the file")
@@ -286,6 +272,12 @@ class MainWindow(SendMixin, QMainWindow):
                     log.info("Made library folders: %s", made)
             except OSError as e:
                 QMessageBox.warning(self, APP_NAME, f"Couldn't make the library folders in {root}:\n{e}")
+            try:                                   # 1.1 (spec 11.8): the pattern sets are retired
+                moved = L.retire_sets(root)
+                if moved:
+                    log.info("Retired the pattern sets: %s", moved)
+            except OSError as e:
+                log.warning("Couldn't retire the pattern sets: %s", e)
         self.dfiles, self.dinfo = self.db.load_deluge()
         self.scan(then=self._after_first_scan)
         self.watch = QTimer(self)
@@ -293,6 +285,9 @@ class MainWindow(SendMixin, QMainWindow):
         self.watch.start(10_000)
 
     def _after_first_scan(self):
+        if self.lib and self.lib.unassigned() and not self.db.state("assign_asked"):
+            self.db.set_state("assign_asked", "1")         # 1.1 (spec 17.1): asked once; the smart list keeps them
+            QTimer.singleShot(0, lambda: self.assign(self.lib.unassigned(), "Give your patterns a genre and part"))
         if self.dinfo.get("when"):
             self._set_pill(f"Deluge read {dl.when_text(self.dinfo['when'])} ({self.dinfo.get('how', '')})", True)
         self._look_for_deluge()
@@ -316,7 +311,7 @@ class MainWindow(SendMixin, QMainWindow):
             self._rematch()
             self._fill_tree()
             n = len(self.lib.patterns())
-            self.statusBar().showMessage(f"{len(self.lib.sets)} sets · {n} patterns"
+            self.statusBar().showMessage(f"{n} patterns"
                                          + (f" · {len(self.lib.problems)} problems" if self.lib.problems else ""))
             if then:
                 then()
@@ -414,18 +409,25 @@ class MainWindow(SendMixin, QMainWindow):
         self.tree.clear()
         lib = self.lib
         h = self._head("LIBRARY")
-        for genre, sets in lib.genres().items():
-            g = QTreeWidgetItem(h, [f"{genre}  ({len(sets)})"])
+        genres = lib.genres()
+        for genre, parts in genres.items():
+            n = sum(len(v) for v in parts.values())
+            g = QTreeWidgetItem(h, [f"{genre}  ({n})"])
             g.setData(0, Qt.UserRole, ("genre", genre))
-            for s in sets:
-                QTreeWidgetItem(g, [s.label]).setData(0, Qt.UserRole, ("set", s.sid))
-        if not lib.sets:
-            QTreeWidgetItem(h, ["No sets yet"]).setFlags(Qt.NoItemFlags)
+            for part, ps in parts.items():
+                QTreeWidgetItem(g, [f"{PART_NAMES.get(part, part.title())}  ({len(ps)})"]).setData(
+                    0, Qt.UserRole, ("gp", genre, part))
+        if not genres:
+            QTreeWidgetItem(h, ["No patterns yet"]).setFlags(Qt.NoItemFlags)
         h = self._head("SOURCES")
-        n_claude = sum(len(s.patterns) for s in lib.sets)
-        for name, n in (("Claude", n_claude), ("Imported", sum(p.source == "imported" for p in lib.imports)),
+        for name, n in (("Claude", len(lib.claude)), ("Imported", sum(p.source == "imported" for p in lib.imports)),
                         ("User", sum(p.source == "user" for p in lib.imports))):
             QTreeWidgetItem(h, [f"{name}  ({n})"]).setData(0, Qt.UserRole, ("source", name.lower()))
+        sg = QTreeWidgetItem(h, [f"Songs  ({len(lib.copies)})"])
+        sg.setData(0, Qt.UserRole, ("source", "song"))
+        for sid in sorted({p.song for p in lib.copies}):
+            folder = os.path.basename(lib.song_folders.get(sid, "")) or sid
+            QTreeWidgetItem(sg, [f"{folder}  ({len(lib.copies_of(sid))})"]).setData(0, Qt.UserRole, ("song", sid))
         if lib.problems:
             QTreeWidgetItem(h, [f"Problems  ({len(lib.problems)})"]).setData(0, Qt.UserRole, ("problems",))
         h = self._head("TARGETS")
@@ -440,25 +442,36 @@ class MainWindow(SendMixin, QMainWindow):
         if not self.dinfo.get("when"):
             d.setText(0, "DELUGE  (not read yet)")
         h = self._head("SMART LISTS")
-        if self.hooks is not None:                 # 1.0.1: sets by the song cards, as Patches and Samples list theirs
-            with_song = sum(1 for st in lib.sets if self.hooks.song_for(st.sid))
-            for name, key, n in (("Sets with a song", "with", with_song), ("Sketches", "sketch", len(lib.sets) - with_song)):
-                QTreeWidgetItem(h, [f"{name}  ({n})"]).setData(0, Qt.UserRole, ("songs", key))
+        counts = self._song_counts()
+        for name, key in (("In a song", "insong"), ("In no song", "innosong"), ("Song copies", "songcopy")):
+            QTreeWidgetItem(h, [f"{name}  ({counts[key]})"]).setData(0, Qt.UserRole, ("smart", name, key, True))
+        if lib.unassigned():
+            QTreeWidgetItem(h, [f"Needs genre and part  ({len(lib.unassigned())})"]).setData(
+                0, Qt.UserRole, ("smart", "Needs genre and part", "needsid", True))
         for name, q in srch.BUILTIN:
             QTreeWidgetItem(h, [name]).setData(0, Qt.UserRole, ("smart", name, q, True))
         for name, q in self.db.smart_lists():
             QTreeWidgetItem(h, [name]).setData(0, Qt.UserRole, ("smart", name, q, False))
         self.tree.expandAll()
         self.tree.blockSignals(False)
-        target = None
-        if prev:
-            target = self._find_item(prev)
-        if target is None and lib.sets and not prev:
-            target = self._find_item(("set", lib.sets[0].sid))
+        target = self._find_item(prev) if prev else None
+        if target is None and not prev and genres:
+            g = next(iter(genres))
+            target = self._find_item(("gp", g, next(iter(genres[g]))))
         if target is not None:
             self.tree.setCurrentItem(target)
-        elif not lib.sets:
+        elif not lib.patterns():
             self._show_welcome()
+
+    def _song_counts(self) -> dict:
+        lib = self.lib
+        used = set()
+        if self.hooks:
+            for p in lib.claude + lib.imports:
+                if p.pid and self.hooks.songs_using(p.pid):
+                    used.add(p.pid)
+        own = [p for p in lib.claude + lib.imports if p.pid]
+        return {"insong": len(used), "innosong": len(own) - len(used), "songcopy": len(lib.copies)}
 
     def _find_item(self, data):
         def walk(it):
@@ -490,30 +503,32 @@ class MainWindow(SendMixin, QMainWindow):
         if not d or not self.lib:
             return
         kind = d[0]
-        if kind == "set":
-            s = self.lib.set(d[1])
-            if s:
-                self._show_set(s)
+        lib = self.lib
+        if kind == "gp":
+            ps = lib.genres().get(d[1], {}).get(d[2], [])
+            self._list_patterns(ps, f"{d[1]} › {PART_NAMES.get(d[2], d[2].title())}", "")
         elif kind == "genre":
-            sets = self.lib.genres().get(d[1], [])
-            self._list_patterns([p for s in sets for p in s.patterns], d[1], f"{len(sets)} sets")
+            ps = [p for v in lib.genres().get(d[1], {}).values() for p in v]
+            self._list_patterns(ps, d[1], "Every part")
         elif kind == "source":
-            ps = [p for p in self.lib.patterns() if p.source == d[1]]
-            hint = {"claude": "Every pattern in every set Claude wrote",
+            ps = [p for p in lib.patterns() if p.source == d[1]]
+            hint = {"claude": "Every pattern Claude wrote",
                     "imported": "Deluge pattern files and MIDI files in Studio › Patterns › Imported",
-                    "user": "Your own patterns, kept on the PC from the Deluge"}[d[1]]
-            self._list_patterns(ps, d[1].title(), hint)
+                    "user": "Your own patterns, kept on the PC from the Deluge",
+                    "song": "Song copies, in Studio › Patterns › Songs"}[d[1]]
+            self._list_patterns(ps, "Songs" if d[1] == "song" else d[1].title(), hint)
+        elif kind == "song":
+            ps = lib.copies_of(d[1])
+            label = self.hooks.song_label(d[1]) if self.hooks else d[1]
+            self._list_patterns(ps, label or d[1], "The song's own copies")
+            if self.hooks:
+                self.song_lbl.setText(f'Song: <a href="open:{d[1]}">{label or d[1]}</a>')
         elif kind == "problems":
             self._list_problems()
         elif kind == "deluge":
             self._list_deluge(d[1])
-        elif kind == "songs":
-            with_song = d[1] == "with"
-            sets = [st for st in self.lib.sets if bool(self.hooks and self.hooks.song_for(st.sid)) == with_song]
-            self._list_patterns([p for st in sets for p in st.patterns], "Sets with a song" if with_song else "Sketches",
-                                f"{len(sets)} sets" + ("" if with_song else " with no song card yet"))
         elif kind == "smart":
-            self._list_patterns(srch.run(self.lib, self.db, self.dstates, d[2], self._mtimes()), d[1],
+            self._list_patterns(srch.run(lib, self.db, self.dstates, d[2], self._mtimes(), self.songs_of), d[1],
                                 f"Smart list: {d[2]}")
 
     def _mtimes(self):
@@ -526,65 +541,57 @@ class MainWindow(SendMixin, QMainWindow):
         return out
 
     def _show_welcome(self):
-        self.head.setText("No sets yet")
+        self.head.setText("No patterns yet")
         self.song_lbl.setText("")
         self.sub.setText(self.settings["library_root"])
         self.welcome.setText(
-            "<b>The library has no sets yet.</b><br><br>Ask Claude for one in the Music Studio chat — "
-            "<b>Request a set…</b> on the toolbar writes the request for you. Claude saves each set into "
-            f"<code>{os.path.join(self.settings['library_root'], 'Claude')}</code>, and it appears here within seconds.")
+            "<b>The library has no patterns yet.</b><br><br>Ask Claude for some in the Music Studio chat — "
+            "<b>Request patterns…</b> on the toolbar writes the request for you. Claude saves each pattern into "
+            f"<code>{os.path.join(self.settings['library_root'], 'Claude')}</code> › genre › part, and it appears "
+            "here within seconds.")
         self.stack.setCurrentWidget(self.welcome)
-        self._show_set_controls(None)
         self.steps.set_pattern(None)
         self._clear_inspector()
 
-    # ------------------------------------------------------------------ set view
-    def _show_set_controls(self, s):
-        on = s is not None
-        self.set_rating.setVisible(on)
-        self.set_notes.setVisible(on)
-        if on:
-            sm = self.db.meta(s.sid)
-            self.set_rating.setCurrentIndex(sm["rating"])
-            self.set_notes.setText(sm["notes"])
-
-    def _show_set(self, s):
-        self.head.setText(s.label)
-        n_on = sum(1 for p in s.patterns if self.dstates.get(p.pid) == "current")
-        swing = f" · swing {s.swing}" if s.swing and s.swing != 50 else ""
-        kit = f" · drums on {s.kit_label}" if s.kit_label else ""
-        self.sub.setText(f"{s.genre.title()} · {s.bpm:g} BPM{swing} · {s.root} {s.scale}{kit} · revision {s.revision} · "
-                         f"{len(s.patterns)} patterns, {n_on} on the Deluge")
-        self._show_set_controls(s)
-        self._song_line(s)
-        self.grid.show_set(s, self.dstates)
-        self.stack.setCurrentWidget(self.grid)
-        keep = self.current.pid if self.current is not None and self.current.set_id == s.sid else None
-        if not (keep and self.grid.select_pattern(keep)):
-            self.grid.first()
-        self.grid.setFocus()
+    def show_pattern_id(self, pid: str) -> bool:
+        """Open one pattern by ID (a song card's link, a 'from' link). -> False when the library hasn't it."""
+        p = self.lib.find(pid) if self.lib else None
+        if p is None:
+            return False
+        self.view = ("one", pid)
+        self.tree.blockSignals(True); self.tree.setCurrentItem(None); self.tree.blockSignals(False)
+        same = [x for x in self.lib.patterns() if x.pid and x.genre == p.genre and x.part == p.part
+                and x.source == p.source] if p.source != "song" else self.lib.copies_of(p.song)
+        title = (f"{p.genre_title} › {PART_NAMES.get(p.part, p.part.title())}" if p.source == "claude"
+                 else (self.hooks.song_label(p.song) if self.hooks and p.source == "song" else p.source.title()))
+        self._list_patterns(same or [p], title, "")
+        for r in range(self.table.rowCount()):
+            dd = self._row_data(r)
+            if dd and dd[0] == "pattern" and dd[1] is p:
+                self.table.setCurrentCell(r, 0)
+                self._row_select(r)
+                break
+        return True
 
     # ------------------------------------------------------------------ list views
     def _list_patterns(self, ps, title, hint):
         self.head.setText(title)
         self.song_lbl.setText("")
-        self.sub.setText(f"{hint} · {len(ps)} patterns")
-        self._show_set_controls(None)
+        n = f"{len(ps)} pattern{'s' if len(ps) != 1 else ''}"
+        self.sub.setText(f"{hint} · {n}" if hint else n)
         meta = self.db.all_meta()
-        cols = ["Pattern", "Part", "Set", "Bars", "Source", "Deluge", "Rating", "Tags"]
+        cols = ["Pattern", "Part", "Genre", "Bars", "Key", "BPM", "Style", "Deluge", "Rating", "Tags"]
         self._table(cols)
         for p in ps:
-            s = self.lib.set(p.set_id) if p.set_id else None
             mt = meta.get(p.pid, {})
             st = self.dstates.get(p.pid)
-            if p.source != "claude" and self.deluge_files_for(p):
-                st = "current"
-            vals = [p.label, PART_NAMES.get(p.part, p.kind.title()), s.label if s else "—", str(p.bars),
-                    p.source.title(), {"current": "● up to date", "old": "● older"}.get(st, ""),
+            vals = [p.label if p.pid else f"{p.name}  (needs genre and part)",
+                    PART_NAMES.get(p.part, p.kind.title()), p.genre_title, str(p.bars), p.key_text, p.bpm_text,
+                    ", ".join(p.style), {"current": "● up to date", "old": "● older"}.get(st, ""),
                     stars(mt.get("rating", 0)) if mt.get("rating") else "", ", ".join(mt.get("tags", []))]
             r = self._add_row(vals, ("pattern", p))
             if st:
-                self.table.item(r, 5).setForeground(GREEN if st == "current" else AMBER)
+                self.table.item(r, 7).setForeground(GREEN if st == "current" else AMBER)
         self._end_table()
 
     def _list_deluge(self, sub):
@@ -593,7 +600,6 @@ class MainWindow(SendMixin, QMainWindow):
         when = self.dinfo.get("when")
         self.sub.setText(f"As read {dl.when_text(when)} ({self.dinfo.get('how', '')})"
                          if when else "Not read yet — press Read Deluge")
-        self._show_set_controls(None)
         self._table(["File", "Kind", "Pattern", "State"])
         for f in self.dfiles:
             if sub and not f["path"].upper().startswith(sub.upper()):
@@ -617,7 +623,6 @@ class MainWindow(SendMixin, QMainWindow):
         self.head.setText("Problems")
         self.song_lbl.setText("")
         self.sub.setText("Files in the library that couldn't be used, and why")
-        self._show_set_controls(None)
         self._table(["File", "Source", "Reason"])
         for pr in self.lib.problems:
             self._add_row([pr.path, pr.source, pr.reason], ("problem", pr))
@@ -684,8 +689,11 @@ class MainWindow(SendMixin, QMainWindow):
         self.rating.setEnabled(False); self.tags.setEnabled(False); self.notes.setEnabled(False)
         self.tags.setText(""); self.notes.setText(""); self.rating.setCurrentIndex(0)
         self.on_deluge.setText("")
+        self.used_in.setText("")
         self.keep_btn.hide()
         self.open_btn.hide()
+        self.copy_btn.hide()
+        self.assign_btn.hide()
 
     def _show_counts(self, p):
         dp = p.depth()
@@ -702,34 +710,42 @@ class MainWindow(SendMixin, QMainWindow):
             return
         self.current, self.current_file = p, None
         self.steps.set_pattern(p)
-        s = self.lib.set(p.set_id) if p.set_id else None
-        self.i_title.setText(p.label)
-        bits = [f"{p.bars}-bar pattern"]
-        if s and p.section:
-            sec = next((x for x in s.sections if x[0] == p.section), None)
-            if sec and sec[2] and p.bars and sec[2] % p.bars == 0 and sec[2] > p.bars:
-                bits[0] += f", plays {sec[2] // p.bars}× in the {sec[2]}-bar {sec[1]}"
+        self.i_title.setText(p.label if p.pid else p.name)
+        bits = [PART_NAMES.get(p.part, p.source.title()), f"{p.bars}-bar pattern"]
+        if p.genre:
+            bits.insert(0, p.genre_title)
         if p.kind == "kit":
             bits.append(p.kit_layout)
-            if s and s.kit_label:
-                bits.append(s.kit_label)
+            kit = m.GENRE_KIT.get(p.genre, "")
+            if kit:
+                bits.append(m.kit_label(kit))
         elif p.kind == "melodic":
+            bits.append(p.key_text or "any key")
             bits.append(f"bottom row {m.note_name(p.root)}")
-        if s:
-            part = next((x for x in s.parts if x["id"] == p.part), {})
-            bits.insert(0, PART_NAMES.get(p.part, p.part))
-            if part.get("clip"):
-                clip = "SYNTAKT" if part.get("kind") == "kit" and part["clip"] == "DRUMS" else part["clip"]
-                bits.append(f"clip {clip}")
-        else:
-            bits.insert(0, p.source.title())
+        if p.bpm:
+            bits.append(f"{p.bpm_text} BPM")
+        if p.style:
+            bits.append(", ".join(p.style))
         self.i_sub.setText(" · ".join(bits))
         self._show_counts(p)
-        mt = self.db.meta(p.pid)
-        self.rating.setEnabled(True); self.tags.setEnabled(True); self.notes.setEnabled(True)
+        mt = self.db.meta(p.pid) if p.pid else {"rating": 0, "tags": [], "notes": ""}
+        on = bool(p.pid)
+        self.rating.setEnabled(on); self.tags.setEnabled(on); self.notes.setEnabled(on)
         self.rating.setCurrentIndex(mt["rating"])
         self.tags.setText(", ".join(mt["tags"]))
         self.notes.setText(mt["notes"])
+        links = []
+        if p.source == "song":
+            label = self.hooks.song_label(p.song) if self.hooks else p.song
+            links.append(f'Song copy for <a href="open:{p.song}">{label or p.song}</a>')
+            if p.origin:
+                links.append(f'from <a href="pattern:{p.origin}">{p.origin}</a>')
+            self.song_lbl.setText(" · ".join(links))
+        if self.hooks and p.pid:
+            used = self.hooks.songs_using(p.pid)
+            self.used_in.setText(", ".join(f'<a href="open:{sid}">{label}</a>' for sid, label in used) or "no song")
+        else:
+            self.used_in.setText("")
         files = self.deluge_files_for(p)
         st = self.dstates.get(p.pid)
         if files:
@@ -748,12 +764,13 @@ class MainWindow(SendMixin, QMainWindow):
             self.statusBar().showMessage(f"{p.label}: load on the Deluge with LOAD + SCALE + press ◄►, with "
                                          f"{m.note_name(p.root)} on the bottom row.")
         else:
-            ks = self.lib.set(p.set_id) if (self.lib and p.set_id) else None
-            kit = (f" On the Syntakt, select pattern {ks.drum_kit} ({m.SYNTAKT_KITS[ks.drum_kit][0]}).") \
-                if ks and ks.drum_kit else ""
+            kit = m.GENRE_KIT.get(p.genre, "")
+            kit = f" On the Syntakt, select pattern {kit} ({m.SYNTAKT_KITS[kit][0]})." if kit else ""
             self.statusBar().showMessage(f"{p.label}: load into the {p.kit_layout} SYNTAKT kit with AFFECT ENTIRE on, "
                                          "LOAD + SCALE + press ◄►." + kit)
         self.keep_btn.hide()
+        self.copy_btn.setVisible(bool(p.pid) and self.hooks is not None)
+        self.assign_btn.setVisible(p.source in ("imported", "user"))
         self.open_btn.setVisible(bool(p.path))
 
     def _show_dfile(self, f):
@@ -794,13 +811,14 @@ class MainWindow(SendMixin, QMainWindow):
     # ------------------------------------------------------------------ ratings, tags, notes (spec 6.4)
     def _rating_changed(self, i):
         if self.current is not None:
+            if not self.current.pid:
+                return
             self.db.set_meta(self.current.pid, rating=i)
-            self._write_feedback(self.current.set_id)
+            self._write_feedback(self.current)
             self.statusBar().showMessage(f"{self.current.label}: {stars(i) if i else 'not rated'}")
 
     def _rate_key(self, k):
-        if self.current is None or self.tags.hasFocus() or self.notes.hasFocus() or self.search.hasFocus() \
-                or self.set_notes.hasFocus():
+        if self.current is None or self.tags.hasFocus() or self.notes.hasFocus() or self.search.hasFocus():
             return
         self.rating.setCurrentIndex(k)
         self._rating_changed(k)
@@ -809,54 +827,47 @@ class MainWindow(SendMixin, QMainWindow):
     # on, and written a moment later, when another pattern is chosen, or when the window closes. 0.2.0 saved only on
     # Enter or leaving the box, so a note typed just before closing the app was lost.
     def _cur_key(self):
-        return self.current.pid if self.current is not None else None
+        return self.current.pid if self.current is not None and self.current.pid else None
 
     def _cur_set(self):
-        return self.current.set_id if self.current is not None else ""
+        return self.current
 
-    def _view_set_id(self):
-        return self.view[1] if self.view and self.view[0] == "set" else None
-
-    def _edited(self, field, key, text, set_id):
+    def _edited(self, field, key, text, pattern):
         if not key:
             return
-        self._pending[(field, key)] = (text, set_id)
+        self._pending[(field, key)] = (text, pattern)
         self._save_timer.start(800)
 
     def flush_edits(self):
         pending, self._pending = self._pending, {}
-        sets = set()
-        for (field, key), (text, set_id) in pending.items():
+        touched = {}
+        for (field, key), (text, pattern) in pending.items():
             if field == "tags":
                 self.db.set_meta(key, tags=text.split(","))
             else:
                 self.db.set_meta(key, notes=text)
-            if set_id:
-                sets.add(set_id)
-        for sid in sets:
-            self._write_feedback(sid)
+            if pattern is not None:
+                touched[(pattern.genre, pattern.part)] = pattern
+        for p in touched.values():
+            self._write_feedback(p)
 
     def _tags_done(self):
         self.flush_edits()
         if self.current is not None:
             self.tags.setText(", ".join(self.db.meta(self.current.pid)["tags"]))
 
-    def _write_feedback(self, sid):
-        s = self.lib.set(sid) if self.lib and sid else None
-        if s:
-            try:
-                L.write_feedback(s, self.db)
-            except OSError as e:
-                self.statusBar().showMessage(f"Couldn't write feedback.json: {e}")
+    def _write_feedback(self, p):
+        """feedback.json in the pattern's genre-and-part folder, for Claude (spec 11.4); library patterns only."""
+        if not self.lib or p is None or p.source != "claude" or not p.genre or not p.part:
+            return
+        try:
+            L.write_feedback(self.lib, self.db, p.genre, p.part)
+        except OSError as e:
+            self.statusBar().showMessage(f"Couldn't write feedback.json: {e}")
 
     def closeEvent(self, ev):
         self.shutdown()
         super().closeEvent(ev)
-
-    def _set_rating_changed(self, i):
-        if self.view and self.view[0] == "set":
-            self.db.set_meta(self.view[1], rating=i)
-            self._write_feedback(self.view[1])
 
     # ------------------------------------------------------------------ Keep on PC (spec 6.5)
     def _keep(self):
@@ -864,12 +875,75 @@ class MainWindow(SendMixin, QMainWindow):
         if not f:
             return
         try:
+            p = m.read_deluge(f["data"], L._name(os.path.basename(f["path"])), f.get("kind", ""))
+        except m.PatternFileError as e:
+            QMessageBox.warning(self, APP_NAME, f"Couldn't read it: {e}")
+            return
+        p.source = "user"
+        folder = os.path.basename(os.path.dirname(f["path"]))
+        p.part = m.guess_part(p.name, folder, p.kind)
+        p.genre = (m.GENRE_OF_CODE.get(folder[:2], "") if folder[:2].isupper() else "") or \
+            next((g for g in m.CODE_OF_GENRE if g in folder.lower()), "")
+        d = AssignDialog(self, [p], "Keep on PC")
+        if not d.exec() or not d.result_value:
+            return
+        _p, genre, part = d.result_value[0]
+        try:
             path = L.keep_on_pc(self.settings["library_root"], self.db, f["data"],
-                                os.path.basename(f["path"]), f.get("kind", ""))
+                                os.path.basename(f["path"]), f.get("kind", ""), genre, part)
         except (OSError, m.PatternFileError) as e:
             QMessageBox.warning(self, APP_NAME, f"Couldn't keep it on the PC: {e}")
             return
         self.statusBar().showMessage(f"Kept as {os.path.basename(path)} in User.")
+        self.scan(quiet=True, then=lambda: self._refresh_view())
+
+    # ------------------------------------------------------------------ genre and part, song copies (spec 11.3, 11.5)
+    def assign(self, patterns, title="Genre and part") -> bool:
+        ps = [p for p in patterns if p is not None and p.source in ("imported", "user")]
+        if not ps:
+            return False
+        d = AssignDialog(self, ps, title)
+        if not d.exec() or not d.result_value:
+            return False
+        n = L.give_ids(self.lib, self.db, d.result_value)
+        self.statusBar().showMessage(f"{n} pattern{'s' if n != 1 else ''} given an ID.")
+        self.scan(quiet=True, then=lambda: self._refresh_view())
+        return True
+
+    def make_song_copy(self, p=None, song: str = "") -> str:
+        """Make a song copy… (spec 11.5): pick the song, write the copy, put it on the song's card. -> its ID."""
+        p = p or self.current
+        if p is None or not p.pid or not self.hooks:
+            return ""
+        if not song:
+            from sm.ui.song_copy import pick_song
+            song = pick_song(self, self.hooks.songs(), self.hooks.current_song(), p.label)
+        if not song:
+            return ""
+        try:
+            path = L.make_song_copy(self.settings["library_root"], p, song, self.hooks.song_label(song))
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, f"Couldn't make the song copy: {e}")
+            return ""
+        pid = os.path.splitext(os.path.basename(path))[0]
+        self.hooks.add_to_song(song, pid, p.pid)
+        self.statusBar().showMessage(f"Made {pid}, from {p.pid}, for {self.hooks.song_label(song)}.")
+        self.scan(quiet=True, then=lambda: self.show_pattern_id(pid))
+        return pid
+
+    def retire_copy(self, p):
+        if p is None or p.source != "song":
+            return
+        if QMessageBox.question(self, APP_NAME, f"Retire {p.label}? It moves to the song folder's Archive and leaves "
+                                                "the song's card.") != QMessageBox.Yes:
+            return
+        try:
+            L.retire_copy(p)
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, f"Couldn't move it: {e}")
+            return
+        if self.hooks:
+            self.hooks.remove_from_song(p.song, p.pid)
         self.scan(quiet=True, then=lambda: self._refresh_view())
 
     # ------------------------------------------------------------------ search and smart lists (spec 6.6)
@@ -879,7 +953,7 @@ class MainWindow(SendMixin, QMainWindow):
             return
         self.view = ("search", q)
         self.tree.blockSignals(True); self.tree.setCurrentItem(None); self.tree.blockSignals(False)
-        self._list_patterns(srch.run(self.lib, self.db, self.dstates, q, self._mtimes()), "Search", q)
+        self._list_patterns(srch.run(self.lib, self.db, self.dstates, q, self._mtimes(), self.songs_of), "Search", q)
 
     def _save_smart(self):
         q = self.search.text().strip()
@@ -902,16 +976,23 @@ class MainWindow(SendMixin, QMainWindow):
         it = self.tree.itemAt(pos)
         d = it.data(0, Qt.UserRole) if it else None
         menu = QMenu(self)
+        root = self.settings["library_root"]
         if d and d[0] == "smart" and not d[3]:
             menu.addAction("Delete this smart list", lambda: (self.db.delete_smart(d[1]), self._fill_tree()))
-        if d and d[0] == "set":
-            s = self.lib.set(d[1])
-            menu.addAction("Open the set's folder", lambda: open_folder(s.folder))
-            menu.addAction("Revise this set…", lambda: self._request(revise=s.sid))
-            menu.addAction("Send the set to the Deluge…", lambda: self.send_patterns(s.patterns, s.label))
+        if d and d[0] == "gp":
+            ps = self.lib.genres().get(d[1], {}).get(d[2], [])
+            folder = os.path.join(root, "Claude", d[1], PART_NAMES.get(d[2], d[2].title()))
+            menu.addAction("Request more like these…", lambda: self._request(genre=d[1], part=PART_NAMES.get(d[2])))
+            menu.addAction(f"Send these {len(ps)} to the Deluge…", lambda: self.send_patterns(ps, f"{d[1]} {d[2]}"))
+            menu.addAction("Open the folder", lambda: open_folder(folder))
         if d and d[0] == "source":
-            menu.addAction("Open the folder", lambda: open_folder(os.path.join(self.settings["library_root"],
-                                                                               d[1].title())))
+            sub = "Songs" if d[1] == "song" else d[1].title()
+            menu.addAction("Open the folder", lambda: open_folder(os.path.join(root, sub)))
+        if d and d[0] == "song":
+            ps = self.lib.copies_of(d[1])
+            menu.addAction("Send the song's copies to the Deluge…", lambda: self.send_patterns(ps, d[1]))
+            if self.hooks:
+                menu.addAction("Open the song card", lambda: self.hooks.open_song(d[1]))
         if d and d[0] == "deluge":
             menu.addAction("Read the Deluge again", lambda: self.hooks.read_all() if self.hooks else self.read_deluge())
         if not menu.isEmpty():
@@ -922,14 +1003,23 @@ class MainWindow(SendMixin, QMainWindow):
         d = self._row_data(r) if r >= 0 else None
         menu = QMenu(self)
         if d and d[0] == "dfile" and self.dmatch.get(d[1]["path"], ("",))[0] == "yours":
-            menu.addAction("Keep on PC", self._keep)
+            menu.addAction("Keep on PC…", self._keep)
         if d and d[0] == "pattern":
+            p = d[1]
             sel = self._selected_list_patterns()
             menu.addAction(f"Send {len(sel)} pattern{'s' if len(sel) != 1 else ''} to the Deluge…",
                            lambda: self.send_patterns(sel, f"{len(sel)} patterns"))
-        if d and d[0] == "pattern" and d[1].set_id:
-            sid, pid = d[1].set_id, d[1].pid
-            menu.addAction("Show in its set", lambda: self._go_to(sid, pid))
+            if p.pid and self.hooks:
+                menu.addAction("Make a song copy…", lambda: self.make_song_copy(p))
+            if p.source in ("imported", "user"):
+                menu.addAction("Set genre and part…", lambda: self.assign(sel))
+            if p.source == "claude":
+                menu.addAction("Revise with Claude…", lambda: self._request(revise=p.pid))
+            if p.source == "song":
+                if p.origin:
+                    menu.addAction(f"Show {p.origin}, the pattern it came from", lambda: self.show_pattern_id(p.origin))
+                menu.addAction("Revise with Claude…", lambda: self._request(revise=p.pid))
+                menu.addAction("Retire", lambda: self.retire_copy(p))
         if not menu.isEmpty():
             menu.exec(self.table.viewport().mapToGlobal(pos))
 
@@ -941,70 +1031,21 @@ class MainWindow(SendMixin, QMainWindow):
                 out.append(d[1])
         return out
 
-    def _grid_menu(self, pos):
-        s = self.grid.s
-        if s is None:
-            return
-        idx = self.grid.indexAt(pos)
-        menu = QMenu(self)
-        sel = self.grid.selected_patterns()
-        if sel:
-            menu.addAction(f"Send {'this pattern' if len(sel) == 1 else f'these {len(sel)} patterns'} to the Deluge…",
-                           lambda: self.send_patterns(sel, sel[0].label if len(sel) == 1 else f"{len(sel)} patterns"))
-        if idx.isValid():
-            sec = s.sections[idx.column()][1]
-            part = s.parts[idx.row()]["id"]
-            menu.addAction(f"Send the {sec} section…",
-                           lambda: self.send_patterns(self.grid.column_patterns(idx.column()), f"{s.sid} {sec}"))
-            menu.addAction(f"Send {PART_NAMES.get(part, part)} in every section…",
-                           lambda: self.send_patterns(self.grid.row_patterns(idx.row()),
-                                                      f"{s.sid} {PART_NAMES.get(part, part)}"))
-        menu.addAction("Send the whole set…", lambda: self.send_patterns(s.patterns, s.label))
-        menu.exec(self.grid.viewport().mapToGlobal(pos))
-
-    def _header_menu(self, hdr, kind, pos):
-        s = self.grid.s
-        i = hdr.logicalIndexAt(pos)
-        if s is None or i < 0:
-            return
-        menu = QMenu(self)
-        if kind == "section":
-            sec = s.sections[i][1]
-            menu.addAction(f"Send the {sec} section to the Deluge…",
-                           lambda: self.send_patterns(self.grid.column_patterns(i), f"{s.sid} {sec}"))
-        else:
-            part = PART_NAMES.get(s.parts[i]["id"], s.parts[i]["id"])
-            menu.addAction(f"Send {part} in every section to the Deluge…",
-                           lambda: self.send_patterns(self.grid.row_patterns(i), f"{s.sid} {part}"))
-        menu.exec(hdr.mapToGlobal(pos))
-
     def _send_current(self):
         if not self.lib:
             return
-        if self.stack.currentWidget() is self.grid and self.grid.s is not None:
-            s = self.grid.s
-            sel = self.grid.selected_patterns()
-            if len(sel) > 1:
-                self.send_patterns(sel, f"{len(sel)} patterns from {s.sid}")
-            else:
-                self.send_patterns(s.patterns, s.label)
-        elif self.stack.currentWidget() is self.table:
-            sel = self._selected_list_patterns()
-            if sel:
-                self.send_patterns(sel, f"{len(sel)} patterns")
-            else:
-                QMessageBox.information(self, APP_NAME, "Select the patterns to send, or open a set.")
-
-    def _go_to(self, sid, pid):
-        it = self._find_item(("set", sid))
-        if it:
-            self.tree.setCurrentItem(it)
-            self.grid.select_pattern(pid)
+        sel = self._selected_list_patterns() if self.stack.currentWidget() is self.table else []
+        if sel:
+            self.send_patterns(sel, f"{len(sel)} patterns" if len(sel) > 1 else sel[0].label)
+        else:
+            QMessageBox.information(self, APP_NAME, "Select the patterns to send.")
 
     # ------------------------------------------------------------------ dialogs
-    def _request(self, revise=None):
-        d = RequestDialog(self, self.lib.sets if self.lib else [], next_id=self.hooks.next_id if self.hooks else None)
-        if revise:
-            d.kind.setCurrentIndex(max(0, d.kind.findData(revise)))
+    def _request(self, revise=None, genre="", part=""):
+        pats = sorted([p for p in (self.lib.claude + self.lib.copies if self.lib else [])], key=lambda p: p.pid)
+        cur = self.current
+        if not genre and cur is not None and cur.genre:
+            genre, part = cur.genre_title, PART_NAMES.get(cur.part, "")
+        d = RequestDialog(self, pats, next_ids=self.db.next_ids, genre=genre or "Psychill", part=part or "Drums",
+                          revise=revise or "")
         d.exec()
-

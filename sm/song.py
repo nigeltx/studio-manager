@@ -18,7 +18,7 @@ from sm import genres
 FORMAT = "studio-manager-song"
 EXT = ".song"
 STATUSES = ["in-progress", "playable", "finished", "shelved"]
-STATUS_LABELS = {"sketch": "Sketch", "in-progress": "In progress", "playable": "Playable", "finished": "Finished",
+STATUS_LABELS = {"in-progress": "In progress", "playable": "Playable", "finished": "Finished",
                  "shelved": "Shelved"}
 ROLES = ["bass", "sub", "pad", "chords", "lead", "arp", "FX", "drone", "drums"]
 ID_RX = re.compile(r"^([A-Z]{2})(\d{2,3})$")
@@ -85,6 +85,30 @@ class Song:
     def samples(self) -> list[dict]:
         return self.d.setdefault("samples", [])
 
+    def patterns(self) -> list[dict]:
+        """1.1 (spec 4.3, 8.3): the patterns the song uses, by ID: [{"id": "PG04 DR", "from": "PGDR007"},
+        {"id": "PGBS012"}]. Song copies first."""
+        return self.d.setdefault("patterns", [])
+
+    def add_pattern(self, pid: str, origin: str = "") -> bool:
+        if any(x.get("id") == pid for x in self.patterns()):
+            return False
+        line = {"id": pid}
+        if origin:
+            line["from"] = origin
+        ps = self.patterns()
+        if is_copy_id(pid):                         # song copies first
+            k = sum(1 for x in ps if is_copy_id(x.get("id", "")))
+            ps.insert(k, line)
+        else:
+            ps.append(line)
+        return True
+
+    def remove_pattern(self, pid: str) -> bool:
+        before = len(self.patterns())
+        self.d["patterns"] = [x for x in self.patterns() if x.get("id") != pid]
+        return len(self.d["patterns"]) != before
+
     def arrangement(self) -> list[list]:
         return self.d.setdefault("arrangement", [])
 
@@ -103,10 +127,10 @@ class Song:
         return f"{k.get('root', '')} {k.get('scale', '')}".strip()
 
     def uses(self) -> set[str]:
-        """Every library ID on the card: patches, samples, the set."""
+        """Every library ID on the card: patches, samples, patterns (and the 'from' of song copies)."""
         out = {s.get("origin", "") for s in self.sounds()} | {s.get("id", "") for s in self.samples()}
-        if (self.d.get("set") or {}).get("id"):
-            out.add(self.d["set"]["id"])
+        out |= {x.get("id", "") for x in self.patterns()} | {x.get("from", "") for x in self.patterns()}
+        out |= {s.get("from", "") for s in self.samples()} | {s.get("from", "") for s in self.sounds()}
         return {x for x in out if x}
 
     def setup_line(self) -> str:
@@ -155,10 +179,15 @@ def load(path: str) -> Song:
 
 def new(sid: str, name: str, genre: str) -> Song:
     return Song({"format": FORMAT, "schema": 1, "id": sid, "name": name, "genre": genre, "status": "in-progress",
-                 "set": None, "bpm": None, "key": {}, "swing": None, "arrangement": [], "section_names": {},
+                 "patterns": [], "bpm": None, "key": {}, "swing": None, "arrangement": [], "section_names": {},
                  "syntakt": {"kit": genres.kit_for(genre), "played_by": "SYNTAKT"}, "sounds": [],
                  "deluge": {}, "samples": [], "mix": {"cq_scene": "", "notes": ""}, "recordings": [],
                  "from": None, "rating": 0, "tags": [], "notes": "", "started": time.strftime("%Y-%m-%d")})
+
+
+def is_copy_id(pid: str) -> bool:
+    """'PG04 DR', 'PG04 DR2' — a song copy of a pattern (1.1)."""
+    return bool(re.match(r"^[A-Z]{2}\d{2} [A-Z]{2}\d*$", pid or ""))
 
 
 def from_set(pset: dict, sid: str | None = None) -> Song:

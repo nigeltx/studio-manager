@@ -114,54 +114,45 @@ def read(source: str, progress=None, cache=None) -> tuple[list[dict], str]:
 
 # ------------------------------------------------------------------ matching (spec Table 12.2)
 def match(files: list[dict], lib) -> dict:
-    """-> {path: (state, pattern or None)} with state 'current', 'old', 'yours' or 'problem'."""
+    """-> {path: (state, pattern or None)}: 'current' (a library pattern or song copy), 'old' (an older revision of
+    one), 'kept' (an imported or kept pattern), 'retired' (from a pattern set retired in 1.1), 'yours' or 'problem'."""
     current = lib.by_hash()
     out = {}
     for f in files:
+        h = f.get("hash")
         if f.get("problem"):
             out[f["path"]] = ("problem", None)
-        elif f["hash"] in current and current[f["hash"]].source == "claude":
-            out[f["path"]] = ("current", current[f["hash"]])
-        elif f["hash"] in lib.old_hashes:
-            sid, _rev = lib.old_hashes[f["hash"]]
-            out[f["path"]] = ("old", lib.set(sid))
-        elif f["hash"] in current:                    # one of your own, already kept on the PC (or an import)
-            out[f["path"]] = ("kept", current[f["hash"]])
+        elif h in current and current[h].source in ("claude", "song"):
+            out[f["path"]] = ("current", current[h])
+        elif h in lib.old_hashes:
+            out[f["path"]] = ("old", lib.find(lib.old_hashes[h]))
+        elif h in current:                    # one of your own, already kept on the PC (or an import)
+            out[f["path"]] = ("kept", current[h])
+        elif h in getattr(lib, "retired", ()):
+            out[f["path"]] = ("retired", None)
         else:
             out[f["path"]] = ("yours", None)
     return out
 
 
 def states_by_pattern(files: list[dict], lib) -> dict:
-    """-> {pattern id: 'current' | 'old'} for the set grid's dots. Two cells can hold the same notes (a bass that is the
-    same in Groove B and the Drop): one file on the Deluge then stands for both."""
+    """-> {pattern id: 'current' | 'old'}: on the Deluge as it is, or an older revision of it."""
     res = {}
-    by = match(files, lib)
-    on = {f["hash"] for f in files if by[f["path"]][0] == "current"}
-    for p in lib.patterns():
-        if p.source == "claude" and p.hash in on:
-            res[p.pid] = "current"
     for f in files:
-        st, obj = by[f["path"]]
-        if st == "old" and obj is not None:
-            # which cell of the current set does the old file stand for? same part and section, from its name
-            for p in obj.patterns:
-                if p.pid not in res and _same_cell(f["path"], p):
-                    res[p.pid] = "old"
+        st, obj = match([f], lib)[f["path"]]
+        if obj is None:
+            continue
+        if st in ("current", "kept"):
+            res[obj.pid] = "current"
+        elif st == "old":
+            res.setdefault(obj.pid, "old")
     return res
 
 
 def _same_cell(path: str, p) -> bool:
-    """An old revision's file is matched to its cell by name: the ID (PC01 DR2 …) or the M0 names (2 Groove A,
-    BASS 2 Groove A)."""
+    """A file named by the pattern's ID (PCBS014 …, PG01 DR …)."""
     base = os.path.splitext(os.path.basename(path))[0]
-    if base.startswith(p.pid + " ") or base == p.pid:
-        return True
-    tags = {"bass": "BASS", "chords": "CHRD", "lead": "LEAD"}
-    old = f"{p.section_no} {p.name}"
-    if p.kind in ("kit", "drum"):
-        return base == old and "/RHYTHMIC/KIT/" in "/" + path.upper()
-    return base == f"{tags.get(p.part, p.part.upper())} {old}"
+    return base == p.pid or base.startswith(p.pid + " ")
 
 
 def when_text(t: float) -> str:

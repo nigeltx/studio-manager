@@ -5,7 +5,9 @@ How a guess is made, in plain steps:
 2. The file name is checked first. If it names a type, that is the answer.
 3. Otherwise the folders are checked from the one holding the file upwards; the first folder that names
    a type gives the answer. So ".../Snares/Bright 01.wav" is a Snare.
-4. A hat that doesn't say open or closed is judged by length: short = closed, long = open.
+4. A hat whose name doesn't say open or closed takes it from its folders ("Closed Hats/Hat 01.wav" is closed);
+   only when no folder says either is it judged by length: short = closed, long = open (Studio Manager 1.1,
+   spec 16: the name, then the folders, then other clues).
 5. A sample is a loop when its name or folder says loop, or gives a tempo (120 bpm), else a one-shot.
 
 The user's own choice (Set type…) is kept apart from the guess and always wins (see db.py).
@@ -15,7 +17,7 @@ from __future__ import annotations
 
 import re
 
-RULES_VERSION = 2                # 2: Drone added (26 Nov 2026)
+RULES_VERSION = 3                # 2: Drone added (26 Nov 2026); 3: folders before length for hats (29 Nov 2026)
 
 # The groups as the left pane shows them. Each type belongs to one group.
 DRUMS = ["Kick", "Snare", "Clap", "Closed hat", "Open hat", "Hat", "Cymbal", "Tom", "Percussion", "Other drums"]
@@ -94,6 +96,13 @@ def guess(rel: str, seconds: float | None = None) -> tuple[list[str], bool, str]
             types = _types_in(words(f))
             if types:
                 why = f"folder “{f}”"
+                break
+    if types == ["Hat"]:
+        for f in reversed(folders):
+            ft = _types_in(words(f))
+            if "Closed hat" in ft or "Open hat" in ft:
+                types = ["Closed hat" if "Closed hat" in ft else "Open hat"]
+                why += f"; open or closed from the folder “{f}”"
                 break
     if types == ["Hat"] and seconds:
         if seconds < CLOSED_MAX_SECONDS:

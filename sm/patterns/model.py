@@ -60,7 +60,17 @@ SCALES = {"major": [0, 2, 4, 5, 7, 9, 11], "minor": [0, 2, 3, 5, 7, 8, 10], "dor
 NOTE = {"C": 0, "C#": 1, "D": 2, "D#": 3, "E": 4, "F": 5, "F#": 6, "G": 7, "G#": 8, "A": 9, "A#": 10, "B": 11,
         "Db": 1, "Eb": 3, "Gb": 6, "Ab": 8, "Bb": 10}
 NAMES = ["C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
-PART_CODES = {"drums": "DR", "bass": "BA", "chords": "CH", "lead": "LD", "perc": "PX", "fx": "PX"}
+PART_CODES = {"drums": "DR", "bass": "BA", "chords": "CH", "lead": "LD", "perc": "PX", "fx": "PX"}   # sets (0.x)
+# Studio Manager 1.1 (spec Table 11.2): the parts of the pattern library and their codes in a pattern ID
+PARTS = {"drums": "DR", "bass": "BS", "chords": "CH", "lead": "LD", "perc": "PR", "arp": "AR", "fx": "FX"}
+PART_OF_CODE = {v: k for k, v in PARTS.items()}
+PART_TITLES = {"drums": "Drums", "bass": "Bass", "chords": "Chords", "lead": "Lead", "perc": "Perc", "arp": "Arp",
+               "fx": "FX"}
+GENRE_OF_CODE = {"PT": "psytrance", "PP": "psyprog", "PC": "psychill", "PB": "psybient", "PD": "psydub",
+                 "PG": "psygoa", "TC": "techno", "TR": "trance"}
+CODE_OF_GENRE = {v: k for k, v in GENRE_OF_CODE.items()}
+PATTERN_ID = re.compile(r"^([A-Z]{2})(DR|BS|CH|LD|PR|AR|FX)(\d{3,})$")
+COPY_ID = re.compile(r"^([A-Z]{2}\d{2}) (DR|BS|CH|LD|PR|AR|FX)(\d*)$")
 GENRES = {"PT": "Psytrance", "PP": "Psyprog", "PC": "Psychill", "PB": "Psybient", "PD": "Psydub",
           "PG": "Psygoa", "TC": "Techno", "TR": "Trance"}
 # The Syntakt's genre kits (Syntakt_DRUMS-2_Kits): pattern -> (name, its position counted from 0). The genre is picked by
@@ -162,6 +172,14 @@ class Pattern:
     revision: int = 0
     width: int = 0               # ticks; bars * BAR unless a Deluge file says otherwise
     layout: str = ""             # kit patterns: "DRUMS-1" or "DRUMS-2" ("" = DEFAULT_LAYOUT, for files and imports)
+    # Studio Manager 1.1 (spec 11.2): a library of single patterns
+    key_root: str = ""           # "D"; "" for kit patterns or any key
+    scale: str = ""              # "phrygian"
+    bpm: tuple = ()              # (95, 110)
+    style: list = field(default_factory=list)
+    song: str = ""               # a song copy: the song's ID (PG01); else ""
+    origin: str = ""             # a song copy: the pattern it was made from ("from")
+    data: dict = field(default_factory=dict)   # the .pmpat as read
     _hash: str = ""
 
     def __post_init__(self):
@@ -171,6 +189,25 @@ class Pattern:
     @property
     def label(self) -> str:
         return f"{self.pid} {self.name}".strip()
+
+    @property
+    def code(self) -> str:
+        """The part code: DR, BS …"""
+        return PARTS.get(self.part, "")
+
+    @property
+    def genre_title(self) -> str:
+        return (self.genre or "").title()
+
+    @property
+    def key_text(self) -> str:
+        return f"{self.key_root} {self.scale}".strip() if self.key_root else ("" if self.kind != "melodic" else "any")
+
+    @property
+    def bpm_text(self) -> str:
+        if not self.bpm:
+            return ""
+        return f"{self.bpm[0]:g}–{self.bpm[1]:g}" if len(self.bpm) > 1 and self.bpm[1] != self.bpm[0] else f"{self.bpm[0]:g}"
 
     @property
     def hash(self) -> str:
@@ -479,3 +516,124 @@ def convert_d1_to_d2(d: dict) -> dict:
         pat["notes"] = sorted(best.values(), key=lambda n: (n[0], rows("DRUMS-2").index(n[2])))
     out["layout"] = "DRUMS-2"
     return out
+
+
+# ------------------------------------------------------------------ single patterns (Studio Manager 1.1, spec 11.2)
+PATTERN_FORMAT = "pattern-manager-pattern"
+PATTERN_EXT = ".pmpat"
+
+
+def pattern_code(genre: str, part: str) -> str:
+    """('psychill', 'bass') -> 'PCBS'; '' when either is unknown."""
+    g, p = CODE_OF_GENRE.get((genre or "").lower(), ""), PARTS.get((part or "").lower(), "")
+    return g + p if g and p else ""
+
+
+def split_pattern_id(pid: str):
+    """'PCBS014' -> ('psychill', 'bass', 14); None when it isn't a library pattern ID."""
+    mt = PATTERN_ID.match(pid or "")
+    if not mt or mt.group(1) not in GENRE_OF_CODE:
+        return None
+    return GENRE_OF_CODE[mt.group(1)], PART_OF_CODE[mt.group(2)], int(mt.group(3))
+
+
+def guess_part(name: str, folder: str = "", kind: str = "") -> str:
+    """The part a pattern is, by its name first, then its folder, then the Deluge kind (spec 16.1)."""
+    words = {"drums": ("drum", "drums", "kit", "beat", "groove", "kick"), "bass": ("bass", "sub", "bassline"),
+             "chords": ("chord", "chords", "pad", "pads", "stab", "stabs", "keys"), "lead": ("lead", "melody", "hook"),
+             "perc": ("perc", "percussion", "shaker", "hats", "hat", "toms"), "arp": ("arp", "arpeggio", "seq"),
+             "fx": ("fx", "sfx", "riser", "sweep", "noise")}
+    for text in (name, folder):
+        ws = re.findall(r"[a-z]+", re.sub(r"([a-z])([A-Z])", r"\1 \2", text or "").lower())
+        for part, keys in words.items():
+            if any(w in keys for w in ws):
+                return part
+    return "drums" if kind == "kit" else "perc" if kind == "drum" else "lead" if kind == "melodic" else ""
+
+
+def _root_row(d: dict, notes) -> int:
+    """The melodic bottom row: root_midi when given, else the key's root just at or below the lowest note."""
+    if isinstance(d.get("root_midi"), int):
+        return d["root_midi"]
+    keys = [n[2] for n in notes]
+    lo = min(keys) if keys else 48
+    pc = NOTE.get((d.get("key") or {}).get("root", ""), lo % 12)
+    return lo - ((lo - pc) % 12)
+
+
+def check_pattern(d: dict) -> tuple[list, list]:
+    """The checker for one pattern (spec 11.9): the set checker's rules, per pattern. -> (errors, warnings)."""
+    part = (d.get("part") or "").lower()
+    if part not in PARTS:
+        return [f"unknown part '{d.get('part')}'"], []
+    kind = d.get("kind") or ("kit" if part in ("drums", "perc") else "melodic")
+    p = {"id": part, "kind": "kit" if kind in ("kit", "drum") else "melodic",
+         "range": d.get("range") or [0, 127], "voices": d.get("voices", 16)}
+    key = d.get("key") or {}
+    s = {"key": key if key.get("root") else {"root": "C", "scale": "chromatic"}, "layout": d.get("layout") or "DRUMS-2",
+         "parts": [p], "sections": [{"id": "x", "name": "x"}],
+         "patterns": [{"part": part, "section": "x", "bars": d.get("bars", 0), "notes": d.get("notes", [])}]}
+    errs, warns = check(s)
+    errs = [e.replace(f"{part}/x: ", "") for e in errs if e != "the set has no fill anywhere"]
+    return errs, [w.replace(f"{part}/x: ", "") for w in warns]
+
+
+def pattern_from_dict(d: dict, path: str = "", source: str = "claude") -> Pattern:
+    if d.get("format") != PATTERN_FORMAT:
+        raise SetError("not a pattern file")
+    for k in ("id", "name", "part", "bars", "notes"):
+        if k not in d:
+            raise SetError(f"missing field '{k}'")
+    errs, _w = check_pattern(d)
+    if errs:
+        raise SetError("; ".join(errs[:6]) + (f" (and {len(errs) - 6} more)" if len(errs) > 6 else ""))
+    part = d["part"].lower()
+    kind = d.get("kind") or ("kit" if part in ("drums", "perc") else "melodic")
+    layout = (d.get("layout") or "DRUMS-2") if kind in ("kit", "drum") else ""
+    notes = [to_tuple(n, "kit" if kind in ("kit", "drum") else "melodic", layout or "DRUMS-2") for n in d["notes"]]
+    key = d.get("key") or {}
+    bpm = d.get("bpm") or ()
+    if isinstance(bpm, (int, float)):
+        bpm = (bpm, bpm)
+    return Pattern(pid=d["id"], name=d["name"], kind=kind, bars=int(d["bars"]), notes=notes,
+                   root=_root_row(d, notes) if kind == "melodic" else 0, source=source, part=part,
+                   genre=(d.get("genre") or "").lower(), path=path, comment=d.get("comment", ""),
+                   revision=int(d.get("revision", 1) or 1), layout=layout, key_root=key.get("root", ""),
+                   scale=key.get("scale", ""), bpm=tuple(bpm), style=list(d.get("style") or []),
+                   song=d.get("song", "") or "", origin=d.get("from") or "", data=d)
+
+
+def load_pattern(path: str, source: str = "claude") -> Pattern:
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError) as e:
+        raise SetError(f"can't be read: {e}") from e
+    return pattern_from_dict(d, path, source)
+
+
+def pattern_to_dict(p: Pattern) -> dict:
+    """A .pmpat for any pattern — one Claude wrote, or one read from the Deluge or a MIDI file."""
+    if p.data and p.data.get("format") == PATTERN_FORMAT:
+        return json.loads(json.dumps(p.data))
+    kit = p.kind in ("kit", "drum")
+    names = rows(p.kit_layout) if kit else []
+    notes = []
+    for t, ln, k, vel, prob, it, fill in p.notes:
+        key = names[k] if kit and k < len(names) else (k if not kit else names[-1])
+        txt = iter_text(it) if it else ""
+        notes.append([t, ln, key, vel, prob, (it if txt.startswith("?") else txt) or None,
+                      {1: "notfill", 2: "fill"}.get(fill)])
+    d = {"format": PATTERN_FORMAT, "schema": 1, "id": p.pid, "name": p.name, "revision": p.revision or 1,
+         "genre": p.genre, "part": p.part, "kind": p.kind, "bars": p.bars, "notes": notes}
+    if kit:
+        d["layout"] = p.kit_layout
+    else:
+        d["root_midi"] = p.root
+        if p.key_root:
+            d["key"] = {"root": p.key_root, "scale": p.scale}
+    if p.bpm:
+        d["bpm"] = list(p.bpm)
+    if p.style:
+        d["style"] = p.style
+    return d

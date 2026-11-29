@@ -30,6 +30,7 @@ def test_apply_fills_samples_sounds_and_keeps_a_copy(studio):
     ds = D.parse(SONG_XML, "SONGS/PT01.XML", mtime=1764370000)
     D.apply(s, ds, studio)
     assert [x["id"] for x in s.samples()] == ["FX0040", "HO0046", ""]
+    assert D.sample_id_for("SAMPLES/SONGS/PT01/PT01_KK.WAV", []) == "PT01 KK"         # 1.1: a song copy
     dl = [x for x in s.sounds() if x["synth"] == "deluge"]
     assert dl == [{"synth": "deluge", "name": "Deluge Lead", "origin": "LD020", "role": "", "plays_in": []}]
     copies = os.listdir(os.path.join(s.folder, "Deluge"))

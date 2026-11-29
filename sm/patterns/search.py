@@ -1,18 +1,22 @@
-"""Search and smart lists (spec 6.6, Table 6.3).
+"""Search and smart lists (spec 6.6, 11.6).
 
-  velvet hats            words: all must appear in the ID, name, set name, notes or tags
-  genre:psychill         set's genre          part:bass        part (drums, bass, chords, lead, perc)
-  key:D  bpm:95-105      set's key and tempo  rating:>=4       stars (also =3, <=2, >0)
-  source:user            claude, imported, user
-  tag:dark               a tag you gave       ondeluge notondeluge outofdate unrated imported   states
+  velvet roll            words: all must appear in the ID, name, genre, part, style, notes or tags
+  genre:psychill         genre            part:bass          part (drums, bass, chords, lead, perc, arp, fx)
+  key:D  bpm:100         key, and a tempo the pattern suits (or a range, bpm:95-105)
+  bars:4                 the pattern's length      style:rolling      a style word
+  song:PG01              patterns a song uses       rating:>=4         stars (also =3, <=2, >0)
+  source:user            claude, imported, user, song
+  tag:dark               a tag you gave
+  ondeluge notondeluge outofdate unrated imported insong innosong songcopy needsid   states
 """
 from __future__ import annotations
 
 import re
 import time
 
-STATES = ("ondeluge", "notondeluge", "outofdate", "unrated", "imported", "recent")
-BUILTIN = [("Unrated", "unrated"), ("Not on the Deluge", "notondeluge"), ("Out of date", "outofdate"),
+STATES = ("ondeluge", "notondeluge", "outofdate", "unrated", "imported", "recent", "insong", "innosong", "songcopy",
+          "needsid")
+BUILTIN = [("Unrated", "unrated"), ("Not on the Deluge", "notondeluge"), ("Out of date on the Deluge", "outofdate"),
            ("Imported this week", "recent")]
 
 
@@ -31,46 +35,64 @@ def parse(q: str) -> dict:
 
 
 def _num_test(expr: str, value: float) -> bool:
-    m = re.fullmatch(r"(>=|<=|>|<|=)?\s*(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?", expr.strip())
-    if not m:
+    mt = re.fullmatch(r"(>=|<=|>|<|=)?\s*(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?", expr.strip())
+    if not mt:
         return False
-    op, a, b = m.group(1) or "=", float(m.group(2)), m.group(3)
+    op, a, b = mt.group(1) or "=", float(mt.group(2)), mt.group(3)
     if b is not None:
         return a <= value <= float(b)
     return {">=": value >= a, "<=": value <= a, ">": value > a, "<": value < a, "=": value == a}[op]
 
 
+def _bpm_fits(expr: str, bpm: tuple) -> bool:
+    if not bpm:
+        return False
+    lo, hi = bpm[0], bpm[-1]
+    mt = re.fullmatch(r"(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?", expr.strip())
+    if not mt:
+        return False
+    a = float(mt.group(1))
+    b = float(mt.group(2)) if mt.group(2) else a
+    return a <= hi and b >= lo
+
+
 def matches(p, ctx: dict, q: dict) -> bool:
-    """ctx: set (PatternSet or None), meta (dict), set_meta (dict), state ('current' | 'old' | None)."""
-    s, meta, smeta = ctx.get("set"), ctx.get("meta", {}), ctx.get("set_meta", {})
-    tags = set(meta.get("tags", [])) | set(smeta.get("tags", []))
-    hay = " ".join([p.label, p.name, p.part, s.label if s else "", s.genre if s else "", meta.get("notes", ""),
-                    smeta.get("notes", ""), " ".join(tags)]).lower()
+    """ctx: meta (dict), state ('current' | 'old' | None), songs (set of song IDs using it), mtime."""
+    meta = ctx.get("meta", {})
+    songs = ctx.get("songs") or set()
+    tags = set(meta.get("tags", []))
+    hay = " ".join([p.label, p.name, p.part, p.genre, " ".join(p.style), meta.get("notes", ""), " ".join(tags),
+                    p.origin]).lower()
     if any(w not in hay for w in q["words"]):
         return False
     for k, v in q["filters"]:
         v = v.lower()
-        if k == "genre" and not (s and s.genre.lower().startswith(v)):
+        if k == "genre" and not (p.genre or "").lower().startswith(v):
             return False
-        if k == "part" and not p.part.lower().startswith(v) and not (v.startswith("drum") and p.kind != "melodic"):
+        if k == "part" and not (p.part or "").lower().startswith(v) and not (v.startswith("drum") and p.kind != "melodic"
+                                                                              and not p.part):
             return False
-        if k == "key" and not (s and s.root.lower() == v.rstrip("m")):
+        if k == "key" and not (p.key_root or "").lower() == v.rstrip("m"):
             return False
-        if k == "bpm" and not (s and _num_test(v, float(s.bpm))):
+        if k == "bpm" and not _bpm_fits(v, p.bpm):
             return False
-        if k == "rating" and not _num_test(v, float(meta.get("rating", 0) or smeta.get("rating", 0))):
+        if k == "bars" and not _num_test(v, float(p.bars)):
+            return False
+        if k == "style" and not any(s.lower().startswith(v) for s in p.style):
+            return False
+        if k == "song" and v.upper() not in songs and p.song.upper() != v.upper():
+            return False
+        if k == "rating" and not _num_test(v, float(meta.get("rating", 0))):
             return False
         if k == "source" and p.source != v:
             return False
         if k == "tag" and v not in tags:
             return False
-        if k == "set" and not (s and s.sid.lower() == v):
-            return False
     st = ctx.get("state")
     for w in q["states"]:
         if w == "ondeluge" and st != "current":
             return False
-        if w == "notondeluge" and (st or p.source != "claude"):
+        if w == "notondeluge" and (st or p.source not in ("claude", "song")):
             return False
         if w == "outofdate" and st != "old":
             return False
@@ -80,17 +102,25 @@ def matches(p, ctx: dict, q: dict) -> bool:
             return False
         if w == "recent" and not (p.source == "imported" and ctx.get("mtime", 0) > time.time() - 7 * 86400):
             return False
+        if w == "insong" and not songs:
+            return False
+        if w == "innosong" and (songs or p.source == "song"):
+            return False
+        if w == "songcopy" and p.source != "song":
+            return False
+        if w == "needsid" and p.pid:
+            return False
     return True
 
 
-def run(lib, db, deluge_states: dict, query: str, mtimes: dict | None = None) -> list:
+def run(lib, db, deluge_states: dict, query: str, mtimes: dict | None = None, songs_of=None) -> list:
+    """songs_of(pattern ID) -> set of song IDs that list it (Studio Manager's song cards), or None."""
     q = parse(query)
     meta = db.all_meta()
     out = []
     for p in lib.patterns():
-        s = lib.set(p.set_id) if p.set_id else None
-        ctx = {"set": s, "meta": meta.get(p.pid, {}), "set_meta": meta.get(s.sid, {}) if s else {},
-               "state": deluge_states.get(p.pid), "mtime": (mtimes or {}).get(p.path, 0)}
+        ctx = {"meta": meta.get(p.pid, {}), "state": deluge_states.get(p.pid), "mtime": (mtimes or {}).get(p.path, 0),
+               "songs": (songs_of(p.pid) if songs_of and p.pid else set())}
         if matches(p, ctx, q):
             out.append(p)
     return out

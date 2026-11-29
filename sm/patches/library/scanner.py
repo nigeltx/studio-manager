@@ -97,6 +97,8 @@ def classify(rel_parts: list[str]):
         return synth, "unsorted", None
     if sub in (PATCHES.lower(), SAMPLES.lower(), BACKUPS.lower()):
         return synth, "skip", None
+    if sub == "songs":                                            # Studio Manager 1.1: song copies (spec 15.3)
+        return synth, "songs", rel_parts[2] if len(rel_parts) >= 4 else None
     if sub in TYPES:                                              # the old layout, before Reorganize
         pack = rel_parts[2] if len(rel_parts) >= 4 else None
         return synth, TYPES[sub], pack

@@ -4,9 +4,9 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout, QGridLayout,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
-                               QVBoxLayout, QWidget)
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from sm import genres
 from sm import song as S
@@ -298,3 +298,63 @@ class SoundDialog(QDialog):
         if p and p.get("hash"):
             self.line["hash"] = p["hash"]                # 0.4: the card follows the patch if its ID changes
         self.accept()
+
+
+class PatternPickDialog(QDialog):
+    """Add pattern… on a card (spec 4.3): the pattern library, searchable by ID, name, part, genre and style, the
+    song's genre first. result_value: the chosen pattern IDs."""
+
+    def __init__(self, parent, studio, card):
+        super().__init__(parent)
+        self.setWindowTitle(f"Add patterns to {card.label}")
+        self.resize(760, 520)
+        self.result_value: list = []
+        have = {x.get("id") for x in card.patterns()}
+        code, _ = S.split_id(card.sid)
+        genre = (genres.genre_for(code) or card.genre or "").lower()
+        self.items = sorted([p for p in studio.patterns.values() if not p.song and p.pid not in have],
+                            key=lambda p: (p.genre.lower() != genre, p.genre, p.part, p.pid))
+        v = QVBoxLayout(self)
+        self.flt = QLineEdit(); self.flt.setPlaceholderText("Find — ID, name, part, genre, style")
+        self.flt.textChanged.connect(self._fill)
+        v.addWidget(self.flt)
+        self.t = QTableWidget(0, 6)
+        self.t.setHorizontalHeaderLabels(["Pattern", "Genre", "Part", "Bars", "Key", "BPM"])
+        self.t.verticalHeader().hide()
+        self.t.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.t.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        self.t.doubleClicked.connect(lambda *_: self._ok())
+        v.addWidget(self.t, 1)
+        note = QLabel("Fits the song: " + (card.key_text() or "no key yet") + (f" · {card.d.get('bpm')} BPM"
+                                                                              if card.d.get("bpm") else ""))
+        note.setStyleSheet("color:gray")
+        v.addWidget(note)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self._ok)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+        self._fill()
+
+    def _fill(self, *_):
+        words = self.flt.text().lower().split()
+        self.t.setRowCount(0)
+        for p in self.items:
+            hay = f"{p.pid} {p.name} {p.part} {p.genre}".lower()
+            if any(w not in hay for w in words):
+                continue
+            r = self.t.rowCount()
+            self.t.insertRow(r)
+            bpm = "–".join(f"{b:g}" for b in sorted(set(p.bpm))) if p.bpm else ""
+            for c, val in enumerate([p.label, p.genre.title(), p.part.title(), str(p.bars or ""), p.key_text, bpm]):
+                it = QTableWidgetItem(val)
+                if c == 0:
+                    it.setData(Qt.UserRole, p.pid)
+                self.t.setItem(r, c, it)
+        self.t.resizeColumnsToContents()
+        self.t.horizontalHeader().setStretchLastSection(True)
+
+    def _ok(self):
+        rows = sorted({i.row() for i in self.t.selectedIndexes()})
+        self.result_value = [self.t.item(r, 0).data(Qt.UserRole) for r in rows]
+        if self.result_value:
+            self.accept()

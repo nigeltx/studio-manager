@@ -1,56 +1,56 @@
-"""Request a set (spec 4.1, Table 4.1): the form's answers written out as one message to paste into the Music Studio
-chat, so requests are consistent and nothing is forgotten. The app sends nothing anywhere."""
+"""Request patterns (spec 11.4, Table 11.4): the form's answers written out as one message to paste into the Music
+Studio chat, so requests are consistent and nothing is forgotten. The app sends nothing anywhere."""
 from __future__ import annotations
 
-from sm.patterns.model import GENRES, GENRE_KIT, kit_label
+from sm.patterns.model import GENRE_KIT, PART_TITLES, kit_label
 
-DEFAULT_SECTIONS = "Intro, Groove A, Groove B, Break, Build, Drop, Outro"
-PARTS = ["Drums", "Bass", "Chords", "Lead", "Perc / FX"]
-PLAYS_ON = {"Drums": "the SYNTAKT kit (DRUMS-2 rows)", "Bass": "SUB 37", "Chords": "TAKE 5", "Lead": "the Deluge LEAD synth",
-            "Perc / FX": "the SYNTAKT kit's Perc / FX row (Syntakt track 3)"}
+GENRES = ["Psydub", "Psybient", "Psychill", "Psyprog", "Psygoa", "Psytrance", "Techno", "Trance"]
+PARTS = list(PART_TITLES.values())             # Drums, Bass, Chords, Lead, Perc, Arp, FX
+PLAYS_ON = {"Drums": "the SYNTAKT kit, DRUMS-2 rows", "Perc": "the SYNTAKT kit, DRUMS-2 rows",
+            "Bass": "the SUB 37", "Chords": "the TAKE 5", "Lead": "the Deluge LEAD synth or the Take 5",
+            "Arp": "the Take 5 or the Deluge", "FX": "the Deluge"}
 
 
 def build(f: dict) -> str:
-    """f: genre, mood, bpm, key, scale, parts (list), sections, bars, plays (text), build_on, revise (set id),
-    revise_what, extra."""
+    """f: genre, part, count, key, scale, bars, bpm, style, ids (list), revise (pattern ID), revise_what, extra."""
     lines = []
     if f.get("revise"):
         lines.append(f"Pattern Manager — revise {f['revise']}.")
         if f.get("revise_what"):
             lines.append(f"What to change: {f['revise_what'].strip()}")
+        lines.append("Keep its ID; the older revision goes to the folder's Archive.")
     else:
-        g = f.get("genre") or "psychill"
-        lines.append(f"Pattern Manager — a new {g.lower()} set.")
-        if f.get("id"):                       # Studio Manager 0.5: the next free ID from the one registry
-            lines.append(f"Use ID {f['id']}.")
-        if f.get("mood"):
-            lines.append(f"Mood: {f['mood'].strip()}.")
-        tempo = f"{f['bpm']} BPM" if f.get("bpm") else "your choice of tempo for the genre"
+        g = f.get("genre") or "Psychill"
+        part = f.get("part") or "Drums"
+        n = int(f.get("count") or 1)
+        lines.append(f"Pattern Manager — {n} new {g.lower()} {part.lower()} pattern{'s' if n != 1 else ''}, each on "
+                     "its own, for any song.")
+        if f.get("ids"):
+            ids = f["ids"]
+            lines.append(f"Use ID {ids[0]}." if len(ids) == 1 else f"Use IDs {ids[0]} to {ids[-1]}.")
         if f.get("key"):
             key = f"{f['key']} {f.get('scale') or '(your choice of scale)'}"
         elif f.get("scale"):
             key = f"your choice of key, {f['scale']}"
         else:
             key = "your choice of key"
-        lines.append(f"Tempo and key: {tempo}, {key}.")
-        parts = f.get("parts") or PARTS[:4]
-        lines.append("Parts: " + "; ".join(f"{p.lower()} on {PLAYS_ON.get(p, p)}" for p in parts) + ".")
-        kit = f.get("drum_kit") or GENRE_KIT.get(g.lower(), "")
-        if "Drums" in parts and kit:
-            lines.append(f"Drum kit: {kit_label(kit)} — write it in the set's drum_kit field, and the drums' clip as "
-                         "SYNTAKT.")
-        lines.append(f"Sections: {f.get('sections') or DEFAULT_SECTIONS}; {f.get('bars') or 4}-bar patterns, "
-                     "with a fill in each section.")
-        if f.get("plays"):
-            lines.append(f"Where it plays: {f['plays'].strip()}")
-        if f.get("build_on"):
-            lines.append(f"Build on: {f['build_on'].strip()}")
+        if part not in ("Drums", "Perc"):
+            lines.append(f"Key: {key}.")
+        lines.append(f"Length: {f.get('bars') or '4 bars'}.")
+        lines.append(f"Tempo: {f['bpm']} BPM." if f.get("bpm") else "Tempo: a range that suits the genre.")
+        if f.get("style"):
+            lines.append(f"Style: {f['style'].strip()}.")
+        lines.append(f"Plays on {PLAYS_ON.get(part, part)}.")
+        kit = GENRE_KIT.get(g.lower(), "")
+        if part in ("Drums", "Perc") and kit:
+            lines.append(f"Drums play on the Deluge's SYNTAKT kit with {kit_label(kit)} selected on the Syntakt.")
     if f.get("extra"):
         lines.append(f["extra"].strip())
-    lines.append("Please read the feedback.json files for this genre first, check the set, and save it to "
-                 "Studio › Patterns › Claude.")
+    folder = f"Studio › Patterns › Claude › {f.get('genre') or 'Psychill'} › {f.get('part') or 'Drums'}"
+    lines.append("Please read the feedback.json in that genre and part first, check each pattern, and save each one "
+                 f"as its own .pmpat file in {folder}.")
     return "\n".join(lines)
 
 
 def genre_names() -> list[str]:
-    return list(GENRES.values())
+    return list(GENRES)

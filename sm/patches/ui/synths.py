@@ -345,7 +345,9 @@ class ReadDialog(QDialog):
         from PySide6.QtGui import QGuiApplication
         QGuiApplication.setOverrideCursor(Qt.WaitCursor)
         try:
-            kept = factory.keep_in_sources(self.db, self.root, self.synth, items, factory_hashes, not_yours=not_yours)
+            links = getattr(self.parent(), "songs", None)        # Studio Manager 1.1: song folders by song name
+            kept = factory.keep_in_sources(self.db, self.root, self.synth, items, factory_hashes, not_yours=not_yours,
+                                           song_label=links.label if links is not None else None)
             Scanner(self.db.path, [(self.root, "library")]).run()
         finally:
             QGuiApplication.restoreOverrideCursor()

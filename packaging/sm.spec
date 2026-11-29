@@ -5,6 +5,10 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 datas = [(os.path.join(ROOT, "sm", "data", n), os.path.join("sm", "data")) for n in ("icon.png", "icon.ico", "PC01.pmset")]
+# 1.1: the self-test's little pattern library
+for part in ("Bass", "Chords", "Drums", "Lead"):
+    folder = os.path.join(ROOT, "sm", "data", "patterns", part)
+    datas += [(os.path.join(folder, n), os.path.join("sm", "data", "patterns", part)) for n in os.listdir(folder)]
 # 0.4: the Patches section plays samples (soundfile, sounddevice) and talks MIDI through mido as well
 datas += collect_data_files("soundfile") + collect_data_files("sounddevice")
 binaries = collect_dynamic_libs("rtmidi") + collect_dynamic_libs("soundfile") + collect_dynamic_libs("sounddevice")

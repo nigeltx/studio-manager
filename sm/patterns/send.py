@@ -37,17 +37,19 @@ def safe(name: str) -> str:
 
 
 def target_path(p, lib) -> str:
-    if p.source == "claude" and p.set_id:
-        s = lib.set(p.set_id)
-        folder = safe(s.label if s else p.set_id)
+    """Where Send puts a pattern (spec Table 11.7): a library pattern in its genre's folder, a song copy in its song's
+    folder, an imported or kept pattern in Imported or User; always named by its ID."""
+    if p.source == "song":
+        folder = os.path.basename(lib.song_folders.get(p.song, "")) or p.song
+    elif p.source == "claude":
+        folder = p.genre_title or "No genre"
     else:
         folder = "Imported" if p.source == "imported" else "User"
     top = "PATTERNS/MELODIC" if p.kind == "melodic" else \
         "PATTERNS/RHYTHMIC/DRUM" if p.kind == "drum" else "PATTERNS/RHYTHMIC/KIT"
-    return f"{top}/{folder}/{safe(p.label)}.XML"
+    return f"{top}/{safe(folder)}/{safe(p.label)}.XML"
 
 
-# ------------------------------------------------------------------ the plan
 @dataclass
 class Line:
     kind: str                    # new, replace, rename, uptodate, blocked
@@ -113,8 +115,8 @@ def make_plan(patterns: list, files: list[dict], lib) -> Plan:
             plan.lines.append(Line("rename", p.pid, p.label, path, old=f["path"], hash=p.hash,
                                    note=f"currently {os.path.basename(f['path'])}"))
             continue
-        olds = [f for f in files if f.get("hash") in lib.old_hashes and f["path"].lower() not in claimed
-                and _in_set_folder(f["path"], path) and dl._same_cell(f["path"], p)]
+        olds = [f for f in files if lib.old_hashes.get(f.get("hash")) == p.pid and f["path"].lower() not in claimed
+                and _in_set_folder(f["path"], path)]
         if olds:
             f = olds[0]
             claimed.add(f["path"].lower())

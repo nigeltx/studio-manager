@@ -400,7 +400,7 @@ class MainWindow(QMainWindow):
             self.tree.addTopLevelItem(it)
             self._patches_branch(it, syn)
             src = None
-            for t in ("factory", "paid", "free", "user", "unsorted", "backup"):
+            for t in ("factory", "paid", "free", "user", "songs", "unsorted", "backup"):
                 rows = [r for r in packs if r["synth"] == syn and r["type"] == t]
                 if not rows:
                     continue
@@ -442,7 +442,8 @@ class MainWindow(QMainWindow):
             n = self.songs.counts(self.db)
             for label, key, tip in (("In a song", "in", "Patches a song card uses"),
                                     ("In no song", "none", "Sounds no song card uses"),
-                                    ("Song sounds", "sounds", "Patches named with a song ID, like PT01 or PT01A")):
+                                    ("Song sounds", "sounds", "Patches named with a song ID, like PT01 or PT01A"),
+                                    ("Song copies", "copies", "Song copies, kept in <Synth> › Songs (1.1)")):
                 it = QTreeWidgetItem([f"{label}  ({n[key]:,})"]); it.setToolTip(0, tip)
                 it.setData(0, Qt.UserRole, {"songs": key}); sh.addChild(it)
         for c in crates:
@@ -739,6 +740,48 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP, f"Could not load '{r['name']}':\n\n{e}"); return
         self.refresh_row(r["hash"])
 
+    def make_song_copy(self, r, song: str = "") -> str:
+        """Make a song copy… (spec 15.3): the Take 5's and the Syntakt's copies are written renamed into
+        <Synth>\\Songs\\<song>; the Sub 37 can't be written, so it is loaded into the edit buffer to save on the synth.
+        -> the copy's name, or ''."""
+        from ..library import songcopy
+        if self.songs is None:
+            return ""
+        if not song:
+            from sm.ui.song_copy import pick_song
+            song = pick_song(self, self.songs.songs(), self.songs.current_song(), f"{r['pid']} {r['name']}")
+        if not song:
+            return ""
+        synth = r["synth"]
+        name = songcopy.next_name(songcopy.names_for(self.db, synth, song), song)
+        from PySide6.QtWidgets import QInputDialog
+        name, ok = QInputDialog.getText(self, "Make a song copy", f"The {SYNTH_LABEL[synth]} sound's name for "
+                                        f"{self.songs.label(song)} (the song's ID, with a letter when there are more):",
+                                        text=name)
+        name = name.strip().upper()
+        if not ok or not name:
+            return ""
+        data = self.db.one("SELECT data FROM patch WHERE hash=?", (r["hash"],))
+        if synth not in songcopy.RENAMEABLE:
+            msg = self.audition_hash(r["hash"]) if self.session.ready(synth) else "it isn't connected"
+            QMessageBox.information(self, APP, f"The app can't write the {SYNTH_LABEL[synth]}, so its song copy is made "
+                                    "there: " + ("it is loaded now — " if not msg else f"load it ({msg}), then ")
+                                    + f"save it on the synth as {name}, and use Get from synth › Keep. It is kept as "
+                                    f"{self.songs.label(song)}'s copy.")
+            return ""
+        root = self.db.setting("library_root")
+        try:
+            path = songcopy.make_copy(root, synth, data, song, self.songs.label(song), name)
+        except (OSError, ValueError) as e:
+            QMessageBox.warning(self, APP, f"Couldn't make the song copy: {e}")
+            return ""
+        Scanner(self.db.path, [(root, "library")]).run()
+        self.songs.made_copy(song, path, r)
+        self.fill_tree(); self.refresh()
+        self.status_lbl.setText(f"Made {name} for {self.songs.label(song)}, from {r['pid']}: "
+                                f"{os.path.relpath(path, root)}. Send to slot puts it on the synth.")
+        return name
+
     def audition_hash(self, h) -> str:
         """Studio Manager 0.4: a song card's picker plays a patch (spec 10.4). -> '' or why it can't."""
         rows = self.db.q(*search.one(h))
@@ -987,9 +1030,13 @@ class MainWindow(QMainWindow):
         dlg = ReadDialog(self, mode, key, self.session, self.db, self.db.setting("library_root"))
         dlg.exec()
         kept = getattr(dlg, "kept", None)
-        if kept and (kept["n_factory"] or kept["n_user"]):
+        if kept and (kept["n_factory"] or kept["n_user"] or kept.get("n_songs")):
             self.status_lbl.setText(f"Kept {kept['n_user']} sounds in Sources › User"
-                                    + (f" and {kept['n_factory']} in Sources › Factory" if kept["n_factory"] else ""))
+                                    + (f" and {kept['n_factory']} in Sources › Factory" if kept["n_factory"] else "")
+                                    + (f"; {kept['n_songs']} song sounds as song copies ({', '.join(kept['songs'])})"
+                                       if kept.get("n_songs") else ""))
+            if kept.get("n_songs") and self.songs is not None:
+                self.songs.kept_song_sounds()
             self.open_rebuild([key], quiet=True)
         self.fill_tree(); self.refresh()
         rows = self.selected_rows()
@@ -1160,6 +1207,9 @@ class MainWindow(QMainWindow):
             m.addAction(f"Add to '{sslots.FOR_CRATE}' (Sync sends it)",
                         lambda: (self.db.crate_add(sslots.for_crate(self.db), [r["hash"] for r in sy]),
                                  self.fill_tree_counts_only()))
+        if len(sounds) == 1 and self.songs is not None and sounds[0]["synth"] in ("take5", "sub37", "syntakt"):
+            m.addSeparator()
+            m.addAction("Make a song copy…", lambda: self.make_song_copy(sounds[0]))
         rm = m.addMenu("Rate")
         for n in range(5, -1, -1):
             rm.addAction("★" * n if n else "Clear", lambda n=n: self.rate_selected(n))

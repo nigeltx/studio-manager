@@ -23,7 +23,8 @@ from sm.logs import log_dir, open_folder
 from sm.samples.edit import edits as ed
 from sm.samples.edit import factory
 from sm.samples.importer import apply as ap
-from sm.samples.library import getdevice, layout, reorganize
+from sm.samples.library import getdevice, layout, reorganize, songcopies
+from sm.samples.library import ids as lids
 from sm.samples.library import sources as lsrc
 from sm.samples.library import types as stypes
 from sm.samples.library.db import LibraryDB
@@ -635,6 +636,17 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
                     bi = QTreeWidgetItem([f"{b}  ({counts.get((A, st, a, b), 0):,})"])
                     bi.setData(0, Qt.UserRole, ("srcq", {"area": A, "source": st, "level1": a, "level2": b}))
                     ai.addChild(bi)
+        copies = songcopies.scan(root_path) if ok else []           # Studio Manager 1.1 (spec 15.4)
+        if copies:
+            sc = QTreeWidgetItem([f"Songs  ({len(copies):,})"])
+            sc.setData(0, Qt.UserRole, ("songcopies", None))
+            sc.setToolTip(0, "Song copies: a song's own samples, in Samples › Songs — yours to tweak")
+            srcs.addChild(sc)
+            for folder in sorted({c.folder for c in copies}, key=str.lower):
+                n = sum(1 for c in copies if c.folder == folder)
+                fi = QTreeWidgetItem([f"{folder}  ({n})"])
+                fi.setData(0, Qt.UserRole, ("songcopies", songcopies.song_of(folder)))
+                sc.addChild(fi)
         tg = QTreeWidgetItem(["TARGETS"])
         tg.setData(0, Qt.UserRole, ("targetsroot", None))
         tg.setToolTip(0, "The devices the samples go to, with what is on each one, by type")
@@ -669,6 +681,10 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
                 it = QTreeWidgetItem([f"{name}  ({n:,})"])
                 it.setData(0, Qt.UserRole, ("libsmart", name))
                 hdr.addChild(it)
+        if copies or self.hooks:
+            it = QTreeWidgetItem([f"Song copies  ({len(copies):,})"])
+            it.setData(0, Qt.UserRole, ("songcopies", None))
+            hdr.addChild(it)
         for name, n in (("On the Deluge", n_on if self.card else 0),
                         ("Not on the Deluge", max(0, n_samples - n_on)),
                         ("Won't play on the Deluge", len(self.libdb.query(listed=True, wont_play=True))),
@@ -687,7 +703,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self._saved_tree(hdr)
         hdr.setExpanded(True)
         self.tree.blockSignals(False)
-        if sel and sel[0] in ("samples", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot", "saved"):
+        if sel and sel[0] in ("samples", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot", "saved",
+                              "songcopies"):
             it = self._find_tree_item(sel)
             if it:
                 self.tree.setCurrentItem(it)
@@ -793,6 +810,16 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
                          "sid": r["sid"]})
         return rows
 
+    def _copy_rows(self, copies) -> list[dict]:
+        """Rows for song copies (spec 15.4): a file of your own in Samples › Songs, named by its ID (PG04 KK)."""
+        rows = []
+        for c in copies:
+            rows.append({"where": "lib", "abs": c.path, "librel": c.rel, "rel": songcopies.card_rel(c), "name": c.sid,
+                         "file_name": os.path.basename(c.path), "pack": c.folder, "info": None, "audio": "",
+                         "area": "Songs", "in_zip": False, "types": [stypes.UNKNOWN], "is_loop": False,
+                         "type_why": "song copy", "type_by_user": False, "sid": c.sid, "copy": c})
+        return rows
+
     def _tree_expand(self, item):
         return
 
@@ -823,6 +850,9 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             q = dict(val)
             title = " › ".join(["Library"] + [q[k] for k in ("source", "level1", "level2") if q.get(k)])
             self._list_library(self.libdb.query(**q), title)
+        elif kind == "songcopies":
+            cs = [c for c in songcopies.scan(self.settings["library_root"]) if not val or c.song == val]
+            self._fill_rows(self._copy_rows(cs), f"Song copies{' › ' + val if val else ''}")
         elif kind == "alerts":
             self._open_alerts()
         elif kind == "saved":
@@ -1208,6 +1238,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         return None if rel.startswith("..") else rel
 
     def _origin(self, row) -> str:
+        if row.get("copy"):
+            return "Song copy"
         if row["where"] == "card":
             o = factory.origin(row["rel"], on_card=True)
             if o == "Other" and row.get("audio") in self.origin_by_audio:    # sorted by type: ask the library
@@ -1225,6 +1257,9 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             return True
         if not self.card:
             return False
+        if row.get("copy"):
+            rel = songcopies.card_rel(row["copy"])
+            return next((v for k, v in self.card.files.items() if k == rel.lower()), False)
         return self.on_deluge.get(row.get("audio"), False)
 
     def _row_at(self, r):
@@ -1641,6 +1676,17 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         if lib_fact:
             a = m.addAction(f"🔒 {len(lib_fact)} factory sample{'s' if len(lib_fact) != 1 else ''} — locked")
             a.setEnabled(False)
+        copy_rows = [r for r in lib_rows if r.get("copy")]          # 1.1 song copies (spec 15.4)
+        lib_rows = [r for r in lib_rows if not r.get("copy")]
+        if len(lib_rows) == 1 and lib_rows[0].get("audio") and self.hooks:
+            acts[m.addAction("Make a song copy…")] = "songcopy"
+        elif len(lib_fact) == 1 and not lib_rows and lib_fact[0].get("audio") and self.hooks:
+            acts[m.addAction("Make a song copy…")] = "songcopy"
+        if copy_rows:
+            acts[m.addAction(f"Send {len(copy_rows)} song cop{'ies' if len(copy_rows) != 1 else 'y'} to the card…")] = \
+                "copy-send"
+            acts[m.addAction(f"Retire {len(copy_rows)} song cop{'ies' if len(copy_rows) != 1 else 'y'}")] = "copy-retire"
+            m.addSeparator()
         send = [r for r in lib_rows if not r.get("on_card")]
         on = [r for r in lib_rows if isinstance(r.get("on_card"), str)]
         if send:
@@ -1661,7 +1707,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
                 acts[m.addAction(f"Move {len(unused)} unused to the card trash")] = "trash"
         syn_rows = [r for r in rows if r and r["where"] == "syntakt"]
         if self.syn:                             # factory library samples can be sent too (0.12.1)
-            to_syn = [r for r in rows if r and r["where"] == "lib" and r.get("audio") not in self.on_syntakt]
+            to_syn = [r for r in rows if r and r["where"] == "lib" and r.get("audio") and
+                      r.get("audio") not in self.on_syntakt]
             if to_syn:
                 acts[m.addAction(f"Send {len(to_syn)} to the Syntakt…")] = "syn-send"
             if syn_rows:
@@ -1669,6 +1716,12 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         if not acts:
             return
         what = acts.get(m.exec(self.table.viewport().mapToGlobal(pos)))
+        if what == "songcopy":
+            self.make_song_copy((lib_rows or lib_fact)[0])
+        elif what == "copy-send":
+            self._send_copies([r["copy"] for r in copy_rows])
+        elif what == "copy-retire":
+            self._retire_copies([r["copy"] for r in copy_rows])
         if what == "syn-send":
             self._syn_send(to_syn)
         elif what == "syn-remove":
@@ -2113,6 +2166,90 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
                                 "This moves them under SAMPLES/FACTORY, records them, copies them into the library, "
                                 "and locks them. You see everything before it happens.") == QMessageBox.Yes:
             self._initialize_factory()
+
+    # ------------------------------------------------------------------ song copies (Studio Manager 1.1, spec 15.4)
+    def make_song_copy(self, row, song: str = "") -> str:
+        """Make a song copy…: the sample's file copied, as it is, into Samples › Songs › <song> as PG04 KK, and put on
+        the song's card. -> its ID."""
+        if not self.hooks or not row.get("abs"):
+            return ""
+        if not song:
+            from sm.ui.song_copy import pick_song
+            song = pick_song(self, self.hooks.songs(), self.hooks.current_song(), row.get("name", ""))
+        if not song:
+            return ""
+        sid = self._sid_of(row)
+        code = sid[:2] if sid else lids.code_for(row.get("types") or [])
+        src = row["abs"]
+        if row.get("in_zip"):
+            src = lsrc.materialize(self.settings["library_root"], row["librel"], os.path.join(app_dir(), "cache"))
+        try:
+            path = songcopies.make_copy(self.settings["library_root"], src, song, self.hooks.song_label(song), code, sid)
+        except OSError as e:
+            QMessageBox.warning(self, APP_NAME, f"Couldn't make the song copy: {e}")
+            return ""
+        c = next((x for x in songcopies.scan(self.settings["library_root"]) if x.path == path), None)
+        if c is None:
+            return ""
+        self.hooks.add_sample_to_song(song, c.sid, songcopies.card_rel(c), sid)
+        self.status_lbl.setText(f"Made {c.sid} for {self.hooks.song_label(song)}, from {sid or row.get('name')}. "
+                                "Tweak it if you like; Send it to the card when it's ready.")
+        self._build_library_root()
+        return c.sid
+
+    def _send_copies(self, copies):
+        """Song copies to the card, into SAMPLES/SONGS/<song>, through the pending tray. A copy changed since it was
+        sent goes again: the new file takes over every use of the old one, which goes to the card trash."""
+        if not self.card:
+            QMessageBox.information(self, APP_NAME, "Open the card first, then send.")
+            return
+        from sm.samples.importer.convert import PROFILES
+        from sm.samples.importer.naming import unique
+        from sm.samples.importer.plan import build_plan
+        lib = self.settings["library_root"]
+        taken = [i.card_rel for b in self.pending if getattr(b, "kind", "import") != "edit" for i in b.active]
+        by_song: dict = {}
+        for c in copies:
+            by_song.setdefault(c.song, []).append(c)
+        for song, cs in by_song.items():
+            b = build_plan([(c.path, None) for c in cs], "SONGS", "", song, PROFILES["Deluge native"], self.card, lib,
+                           self.mapping, taken_extra=taken, names={c.rel: c.sid for c in cs})
+            repoints, trash = [], []
+            for c, item in zip(cs, b.items):
+                links = self.mapping.for_library(c.rel)
+                if item.skip and item.skip.startswith("already on the card") and \
+                        songcopies.changed_since_sent(c, links):
+                    old = next((x.card for x in links if x.card.lower() in self.card.files), "")
+                    item.skip = None
+                    item.card_rel = unique(item.card_rel, set(self.card.files) | {t.lower() for t in taken})
+                    item.note = "changed since it was sent: replaces " + os.path.basename(old)
+                    if old:
+                        repoints.append((old, item.card_rel))
+                        trash.append(old)
+                taken.append(item.card_rel)
+            if b.active:
+                self.pending.append(b)
+            if repoints:
+                self.pending.append(ed.EditBatch(f"{song}: the changed song copies take over from the old ones "
+                                                 "(old ones to the card trash)", repoints=repoints, trash=trash))
+        self._update_tray()
+        n = sum(len(b.active) for b in self.pending)
+        self.status_lbl.setText(f"{n} change{'s' if n != 1 else ''} waiting — Apply writes them to the card." if n else
+                                "The song copies are on the card already, unchanged.")
+
+    def _retire_copies(self, copies):
+        if QMessageBox.question(self, APP_NAME, f"Retire {len(copies)} song cop{'ies' if len(copies) != 1 else 'y'}? "
+                                "They move to the song folder's Archive and leave the song's card.") != QMessageBox.Yes:
+            return
+        for c in copies:
+            try:
+                songcopies.retire(c)
+            except OSError as e:
+                QMessageBox.warning(self, APP_NAME, f"Couldn't move {c.sid}: {e}")
+                continue
+            if self.hooks:
+                self.hooks.remove_sample_from_song(c.song, c.sid)
+        self._build_library_root()
 
     def _send_lib(self, rels):
         """Send library samples to the card. A sample inside a zip is unpacked to the PC cache first and sent from

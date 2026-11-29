@@ -46,9 +46,7 @@ def seed_libraries():
 
 def build(where: str) -> tuple[str, str]:
     root = os.path.join(where, "Studio")
-    dest = os.path.join(root, "Patterns", "Claude", "Psychill", "PC01 Velvet Dusk")
-    os.makedirs(dest, exist_ok=True)
-    shutil.copy(data_file("PC01.pmset"), os.path.join(dest, "PC01.pmset"))
+    shutil.copytree(data_file("patterns"), os.path.join(root, "Patterns", "Claude", "Psychill"))   # 1.1: patterns
     os.makedirs(os.path.join(root, "Songs", "PS01 Fractal Dawn"), exist_ok=True)
     from sm.samples.library import layout as sample_layout
     sample_layout.make_library(os.path.join(root, "Samples"))      # 0.6: a real (empty) sample library
@@ -93,13 +91,15 @@ def run(where: str) -> int:
     st = step("open the studio", lambda: ST.open_studio(root, DB(), LibraryDB(os.path.join(app_dir(), "library.db"))))
 
     def make():
-        s = st.make_song("PC01")
+        s = st.new_song("PC", "Velvet Dusk")
+        assert s.sid == "PC01", s.sid
+        s.add_pattern("PCBS001")
         s.sounds().append({"synth": "take5", "origin": "PD003", "role": "pad", "plays_in": ["grvA"]})
         s.save()
         line = s.sounds()[0]
         assert st.slot_of(line) == [16, 15], line
         return f"{s.label}, Take 5 {st.name_of(line)} in {S.slot_text('take5', st.slot_of(line))}"
-    step("make song PC01 and add a sound", make)
+    step("make a card for PC01 and add a sound and a pattern", make)
 
     def read():
         files = deluge.read_card(card)
@@ -140,8 +140,8 @@ def run(where: str) -> int:
         end = _t.time() + 15
         while _t.time() < end and (w.patterns.lib is None or w.patterns.scanning):
             app.processEvents(); _t.sleep(0.05)
-        assert w.patterns.lib is not None and w.patterns.lib.set("PC01"), "Patterns didn't read the test library"
-        w.open_pattern("PC01", w.patterns.lib.set("PC01").patterns[0].pid)
+        assert w.patterns.lib is not None and w.patterns.lib.find("PCBS001"), "Patterns didn't read the test library"
+        w.open_pattern("PCBS001")
         for _ in range(20):
             app.processEvents(); _t.sleep(0.05)
         w.grab().save(os.path.join(where, "patterns.png"))

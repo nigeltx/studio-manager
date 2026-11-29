@@ -1,6 +1,6 @@
 """IDs kept on Drive (spec 1.0, 13.2): a small ids.json beside each library, so every PC gives a sound or pattern the
 same ID. The same idea as the Patch Manager's _Patch Manager\\ids.json, for the Samples (HO0046) and the Patterns
-section's imported and user patterns (IM0001, US0001).
+section's patterns (IM0001, US0001; from Studio Manager 1.1 every pattern, PCBS014).
 
     {"ids": {"<key>": "HO0046", …}, "last": {"HO": 46, …}}
 
@@ -14,7 +14,7 @@ import json
 import os
 import re
 
-ID_RX = re.compile(r"^([A-Z]{2})(\d{3,})$")
+ID_RX = re.compile(r"^([A-Z]{2,4})(\d{3,})$")      # HO0046, IM0001; 1.1 patterns PCBS014
 
 
 def read(path) -> tuple[dict[str, str], dict[str, int]]:

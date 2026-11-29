@@ -49,6 +49,15 @@ def build_html(card, studio) -> str:
                  f"<td>{_e(S.slot_text(s.get('synth'), sl) if sl else '')}</td>"
                  f"<td>{_e(S.program_text(s.get('synth'), sl) if sl else '')}</td></tr>")
     h.append("</table>")
+    if card.patterns():                                   # 1.1: the patterns the song uses, song copies first
+        h.append("<h2>Patterns</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Pattern</th><th>Part</th>"
+                 "<th>Bars</th><th>On the Deluge</th></tr>")
+        for x in card.patterns():
+            p = studio.pattern(x.get("id", ""))
+            folder = card.label if S.is_copy_id(x.get("id", "")) else (p.genre.title() if p else "")
+            h.append(f"<tr><td>{_e(p.label if p else x.get('id', ''))}</td><td>{_e(p.part.title() if p else '')}</td>"
+                     f"<td>{_e(p.bars if p else '')}</td><td>{_e('PATTERNS … / ' + folder if folder else '')}</td></tr>")
+        h.append("</table>")
     if card.samples():
         h.append("<h2>Samples</h2><p class='small'>" + "; ".join(
             _e(studio.label_for(x["id"]) if x.get("id") else os.path.basename(x.get("path", "")) + " (not in the library)")

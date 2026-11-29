@@ -255,11 +255,16 @@ def new_sounds(db, synth: str, reads: list[SlotRead], factory_banks: set[int] | 
 
 
 def keep_in_sources(db, root: str, synth: str, items, factory_hashes: set[str], when=None, label=None,
-                    not_yours: set[str] = frozenset()) -> dict:
+                    not_yours: set[str] = frozenset(), song_label=None) -> dict:
     """Split a read of a synth into Sources: factory sounds → Sources\\Factory\\<date> Factory read, sounds of yours that
-    are in no source → Sources\\User\\<date> <Synth> read. items: (hash, place, name, data, blank). Each sound once."""
+    are in no source → Sources\\User\\<date> <Synth> read. items: (hash, place, name, data, blank). Each sound once.
+    Studio Manager 1.1 (spec 15.3): a sound named with a song ID (PG04, PG04A) is a song copy, kept in
+    <Synth>\\Songs\\<song folder> instead; song_label(ID) -> 'PG04 Ember Gate' names a new folder."""
+    from . import songcopy
     from .layout import sources_dir, stamp
     have = library_hashes(db, synth) | blank_hashes(db, synth) | factory_slot_hashes(db, synth) | set(not_yours)
+    have |= songcopy.song_hashes(db, synth)
+    songs: dict = {}
     fac, usr, seen = [], [], set()
     counts = Counter(i[0] for i in items)
     for h, place, name, data, blank in items:
@@ -268,10 +273,17 @@ def keep_in_sources(db, root: str, synth: str, items, factory_hashes: set[str], 
         seen.add(h)
         if h in factory_hashes:
             fac.append((place, name, data))
+        elif h not in have and songcopy.song_of(name):
+            songs.setdefault(songcopy.song_of(name), []).append((place, name, data))
         elif h not in have:
             usr.append((place, name, data))
     st = label or stamp(when)
-    res = {"factory": None, "user": None, "n_factory": len(fac), "n_user": len(usr)}
+    res = {"factory": None, "user": None, "n_factory": len(fac), "n_user": len(usr), "songs": {},
+           "n_songs": sum(len(v) for v in songs.values())}
+    for sid, items_ in songs.items():
+        folder = songcopy.folder_for(root, synth, sid, song_label(sid) if song_label else sid)
+        write_sounds(folder, synth, items_)
+        res["songs"][sid] = folder
     if fac:
         res["factory"] = os.path.join(sources_dir(root, synth, "Factory"), f"{st} Factory read")
         write_sounds(res["factory"], synth, fac)

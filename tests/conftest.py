@@ -26,23 +26,11 @@ def _no_retiring(monkeypatch):
 
 
 def make_studio(root, seed=True):
-    """Studio with: PC01 (a real set), PT01 and PG03 (small sets), the TR01 and PS01 song folders from before the app,
-    and a few patches and samples in the Patches and Samples databases (seed_libraries)."""
-    os.makedirs(os.path.join(root, "Patterns", "Claude", "Psychill", "PC01 Velvet Dusk"))
-    shutil.copy(os.path.join(DATA, "PC01.pmset"), os.path.join(root, "Patterns", "Claude", "Psychill",
-                                                               "PC01 Velvet Dusk", "PC01.pmset"))
-    for sid, name, genre, key in (("PT01", "Obsidian Current", "psytrance", "F#"), ("PG03", "Saffron Coil", "psygoa", "E")):
-        d = os.path.join(root, "Patterns", "Claude", genre.title(), f"{sid} {name}")
-        os.makedirs(d)
-        with open(os.path.join(d, sid + ".pmset"), "w", encoding="utf-8") as f:
-            json.dump({"format": "pattern-manager-set", "schema": 1, "revision": 1, "id": sid, "name": name,
-                       "genre": genre, "bpm": 145, "swing": 50, "key": {"root": key, "scale": "minor"},
-                       "drum_kit": "A06" if sid == "PT01" else "A05",
-                       "sections": [{"id": "intro", "name": "Intro", "bars": 16}, {"id": "grv", "name": "Groove", "bars": 32},
-                                    {"id": "drop", "name": "Drop", "bars": 32}, {"id": "outro", "name": "Outro", "bars": 16}],
-                       "arrangement": [["intro", 16], ["grv", 32], ["drop", 32], ["outro", 16]],
-                       "parts": [], "patterns": [{"id": f"{sid} DR1 Intro", "part": "drums", "section": "intro"}]}, f)
-    os.makedirs(os.path.join(root, "Patterns", "Claude", "Psytrance", "PT01 Obsidian Current", "Archive"))
+    """Studio with: a small pattern library (PCDR001, PCDR002, PCBS001, PCCH001, PCLD001 — sm/data/patterns), the
+    TR01 and PS01 song folders from before the app, and a few patches and samples in the Patches and Samples databases
+    (seed_libraries)."""
+    lib = os.path.join(root, "Patterns", "Claude", "Psychill")
+    shutil.copytree(os.path.join(HERE, "..", "sm", "data", "patterns"), lib)
     for d in ("TR01", "PS01 Fractal Dawn"):
         os.makedirs(os.path.join(root, "Songs", d))
     os.makedirs(os.path.join(root, "Patches"))
@@ -142,3 +130,19 @@ def old_index_files(root):
         os.makedirs(os.path.join(root, lib, "_" + app), exist_ok=True)
         with open(os.path.join(root, lib, "_" + app, "index.json"), "w", encoding="utf-8") as f:
             json.dump({"format": "old index"}, f)
+
+
+SONGS = {"PC01": ("Velvet Dusk", "psychill", 100, "D", "phrygian"),
+         "PT01": ("Obsidian Current", "psytrance", 145, "F#", "minor"),
+         "PG03": ("Saffron Coil", "psygoa", 145, "E", "minor")}
+
+
+def make_song(studio, sid):
+    """A card for one of the test songs, with its key, tempo and a four-section arrangement (1.1: the card's own)."""
+    from sm import song as S
+    name, genre, bpm, root, scale = SONGS[sid]
+    s = S.new(sid, name, genre)
+    s.d.update({"bpm": bpm, "key": {"root": root, "scale": scale},
+                "arrangement": [["intro", 16], ["grv", 32], ["drop", 32], ["outro", 16]],
+                "section_names": {"intro": "Intro", "grv": "Groove", "drop": "Drop", "outro": "Outro"}})
+    return studio._add(s)

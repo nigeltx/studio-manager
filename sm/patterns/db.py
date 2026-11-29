@@ -21,6 +21,7 @@ CREATE TABLE IF NOT EXISTS smart (name TEXT PRIMARY KEY, query TEXT, builtin INT
 CREATE TABLE IF NOT EXISTS deluge (path TEXT PRIMARY KEY, size INTEGER, mtime REAL, hash TEXT, kind TEXT,
                                    problem TEXT, data BLOB);
 CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT);
+CREATE TABLE IF NOT EXISTS assign (hash TEXT PRIMARY KEY, genre TEXT, part TEXT);
 """
 
 
@@ -78,8 +79,8 @@ class DB:
                 new = k                                  # the ID another PC gave this pattern
                 n = max(n, idfile.split(k)[1])
             else:
-                n += 1
-                new = f"{code}{n:04d}"
+                n = max(n, self.used.get(code, 0)) + 1
+                new = f"{code}{n:04d}" if len(code) == 2 else f"{code}{n:03d}"    # 1.1: PCBS014
             self.c.execute("INSERT OR REPLACE INTO id_last (code, n) VALUES (?,?)", (code, n))
             self.c.execute("INSERT OR REPLACE INTO ids (hash, id, source) VALUES (?,?,?)", (h, new, source))
             self.c.commit()
@@ -87,6 +88,44 @@ class DB:
                 mine = {hh: i for hh, i in self.c.execute("SELECT hash, id FROM ids")}
                 idfile.save(path, mine, {c: nn for c, nn in self.c.execute("SELECT code, n FROM id_last")})
             return new
+
+    used: dict = {}        # 1.1: the highest number per code among the library's own patterns (set by the scan)
+
+    def next_ids(self, code: str, count: int = 1) -> list[str]:
+        """1.1 (spec 11.4): the next free pattern IDs for a code (PCBS), without handing them out: for Request
+        patterns. Claude writes them; the scan then sees them as used."""
+        from sm import idfile
+        _kept, kept_last = idfile.read(getattr(self, "ids_path", None))
+        with self.lock:
+            last = self.c.execute("SELECT n FROM id_last WHERE code=?", (code,)).fetchone()
+        n = max(last[0] if last else 0, kept_last.get(code, 0), self.used.get(code, 0))
+        return [f"{code}{n + i:03d}" for i in range(1, count + 1)]
+
+    def note_used(self, used: dict):
+        """1.1: the library's own IDs, so a number Claude used is never handed out again; kept in ids.json too."""
+        from sm import idfile
+        self.used = dict(used)
+        path = getattr(self, "ids_path", None)
+        with self.lock:
+            for code, n in used.items():
+                r = self.c.execute("SELECT n FROM id_last WHERE code=?", (code,)).fetchone()
+                if not r or r[0] < n:
+                    self.c.execute("INSERT OR REPLACE INTO id_last (code, n) VALUES (?,?)", (code, n))
+            self.c.commit()
+            if path:
+                mine = {hh: i for hh, i in self.c.execute("SELECT hash, id FROM ids")}
+                idfile.save(path, mine, {c: nn for c, nn in self.c.execute("SELECT code, n FROM id_last")})
+
+    # ---------------------------------------------------------------- genre and part of imported and kept patterns
+    def assignment(self, h: str):
+        with self.lock:
+            r = self.c.execute("SELECT genre, part FROM assign WHERE hash=?", (h,)).fetchone()
+        return (r[0], r[1]) if r else None
+
+    def assign(self, h: str, genre: str, part: str):
+        with self.lock:
+            self.c.execute("INSERT OR REPLACE INTO assign (hash, genre, part) VALUES (?,?,?)", (h, genre, part))
+            self.c.commit()
 
     # ---------------------------------------------------------------- smart lists
     def smart_lists(self) -> list[tuple[str, str]]:

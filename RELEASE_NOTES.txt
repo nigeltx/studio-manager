@@ -1,3 +1,22 @@
+Studio Manager. Version 1.1.0 — a pattern library, and song copies everywhere.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patterns is now a library of single, reusable patterns: one part each (drums, bass, chords, lead, perc, arp, FX),
+  grouped by genre and part, for any song. Each has an ID from its genre and part — PCBS014 is psychill bass 14 — with
+  the same genre codes as songs. Request patterns… asks Claude for a genre, a part and how many, and names the IDs.
+- The pattern sets are retired: PC01 and PT01 move to Patterns › Claude › Archive › Sets on the first start. Their song
+  cards stay, without the set link. Sketches, Make song and Set changed are gone; every song starts with New song.
+- Song cards list their patterns (Add pattern…), say if a pattern's key or tempo doesn't fit the song, and have their
+  own arrangement line.
+- Song copies in every section, the same way: right-click › Make a song copy…, pick the song. Patterns: PG04 DR in
+  Patterns › Songs. Patches: PG04A in <Synth> › Songs — made in the app for the Take 5 and Syntakt (then Send to slot),
+  or saved on the synth as now and kept by Get from synth. Samples: PG04 KK in Samples › Songs, yours to tweak; Send
+  puts it in SAMPLES/SONGS/PG04 on the card. A song copy of a song copies all of them for the new song.
+- Imported and kept patterns get IDs from their genre and part (you're asked once); IM and US IDs are gone.
+- The name comes first: a hat named "Hat" in a "Closed Hats" folder is closed, however long it rings; a pattern
+  called "Velvet Bass" is bass.
+
 Studio Manager. Version 1.0.1 — tidier and more consistent.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

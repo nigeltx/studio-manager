@@ -171,6 +171,9 @@ def sample_id_for(path: str, index: list) -> str:
     """A card path → its Sample Manager ID: from the ID the card's file name starts with, else by library path."""
     from sm.studio import SAMPLE_ID
     base = os.path.basename(path)
+    parts = path.replace("\\", "/").upper().split("/")
+    if len(parts) >= 4 and parts[0] == "SAMPLES" and parts[1] == "SONGS":       # 1.1: a song copy, PG04 KK
+        return os.path.splitext(base)[0].upper().replace("_", " ")
     m = SAMPLE_ID.match(base.upper())
     if m:
         return m.group(1)
@@ -190,6 +193,7 @@ def apply(card, ds: DelugeSong, studio) -> list[str]:
         line = dict(old.get(p.lower(), {}))
         line.update({"path": p, "id": sample_id_for(p, studio.samples)})
         new.append(line)
+    new.sort(key=lambda x: not x.get("path", "").upper().startswith("SAMPLES/SONGS/"))     # song copies first
     if [s["path"] for s in new] != [s.get("path") for s in card.samples()]:
         said.append(f"{len(new)} samples")
     card.d["samples"] = new

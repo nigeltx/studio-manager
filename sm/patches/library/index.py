@@ -38,12 +38,16 @@ def build(db) -> list[dict]:
                   "ORDER BY synth, bank, slot"):
         slots.setdefault(r["hash"], []).append({"bank": r["bank"], "slot": r["slot"], "place": r["place"] or "",
                                                 "name": r["name"] or ""})
+    copies = {r["hash"] for r in db.q(                # Studio Manager 1.1: song copies (spec 15.3)
+        "SELECT DISTINCT p.hash FROM patch p JOIN live_origin po ON po.patch_id=p.id JOIN source_file sf "
+        "ON sf.id=po.file_id JOIN source s ON s.id=sf.source_id WHERE s.type='songs'")}
     out = []
     for r in rows:
         t = ptypes.unpack(r["types"])
         out.append({"id": ids.fmt(r["code"], r["num"]), "name": r["name"], "synth": r["synth"],
                     "type": t[0] if t else ptypes.UNKNOWN, "hash": r["hash"], "factory": bool(r["factory"]),
-                    "file": files.get(r["hash"], ""), "slots": slots.get(r["hash"], [])})
+                    "file": files.get(r["hash"], ""), "slots": slots.get(r["hash"], []),
+                    "song_copy": r["hash"] in copies})
     return out
 
 
