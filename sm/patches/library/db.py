@@ -50,13 +50,6 @@ CREATE TABLE IF NOT EXISTS patch_file (path TEXT PRIMARY KEY, synth TEXT NOT NUL
     folder TEXT, size INTEGER, mtime REAL, written_at REAL);
 CREATE TABLE IF NOT EXISTS dup_aside (hash TEXT NOT NULL, rel TEXT NOT NULL, idx INTEGER NOT NULL,
     PRIMARY KEY(hash, rel, idx));
-DROP VIEW IF EXISTS live_origin;
-CREATE VIEW live_origin AS
-    SELECT po.* FROM patch_origin po JOIN patch p ON p.id=po.patch_id JOIN source_file sf ON sf.id=po.file_id
-    WHERE NOT EXISTS(SELECT 1 FROM dup_aside da WHERE da.hash=p.hash AND da.rel=sf.rel AND da.idx=po.idx)
-       OR NOT EXISTS(SELECT 1 FROM patch_origin k JOIN source_file ksf ON ksf.id=k.file_id
-                     WHERE k.patch_id=po.patch_id AND NOT EXISTS(SELECT 1 FROM dup_aside d2
-                         WHERE d2.hash=p.hash AND d2.rel=ksf.rel AND d2.idx=k.idx));
 CREATE TABLE IF NOT EXISTS synth_init (id INTEGER PRIMARY KEY, synth TEXT NOT NULL, model TEXT, firmware TEXT,
     run_at REAL, slots_read INTEGER, marked_factory INTEGER, backup TEXT);
 """
@@ -92,12 +85,25 @@ def default_path() -> str:
     return os.path.join(d, "patches.db")
 
 
+# The view of the copies that count. Made only when missing or changed (Studio Manager 0.6): dropping it at every
+# open let a scan's own connection, opened in a background thread, remove it under the window's queries.
+LIVE_ORIGIN = """CREATE VIEW live_origin AS
+    SELECT po.* FROM patch_origin po JOIN patch p ON p.id=po.patch_id JOIN source_file sf ON sf.id=po.file_id
+    WHERE NOT EXISTS(SELECT 1 FROM dup_aside da WHERE da.hash=p.hash AND da.rel=sf.rel AND da.idx=po.idx)
+       OR NOT EXISTS(SELECT 1 FROM patch_origin k JOIN source_file ksf ON ksf.id=k.file_id
+                     WHERE k.patch_id=po.patch_id AND NOT EXISTS(SELECT 1 FROM dup_aside d2
+                         WHERE d2.hash=p.hash AND d2.rel=ksf.rel AND d2.idx=k.idx))"""
+
+
 class DB:
     def __init__(self, path: str | None = None):
         self.path = path or default_path()
         self.con = sqlite3.connect(self.path, check_same_thread=False)
         self.con.row_factory = sqlite3.Row
         self.con.executescript(SCHEMA)
+        have = self.con.execute("SELECT sql FROM sqlite_master WHERE type='view' AND name='live_origin'").fetchone()
+        if not have or have[0].strip() != LIVE_ORIGIN.strip():
+            self.con.executescript("DROP VIEW IF EXISTS live_origin;\n" + LIVE_ORIGIN + ";")
         for table, cols in MIGRATIONS.items():
             have = {r[1] for r in self.con.execute(f"PRAGMA table_info({table})")}
             for name, decl in cols:
