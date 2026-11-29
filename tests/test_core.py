@@ -72,7 +72,11 @@ def test_slots_from_the_top_skipping_init_and_your_sounds(studio):
     assert slots["PT01A"] == ("take5", [16, 14]) and slots["PT01B"] == ("take5", [16, 13])
     assert slots["PT01"] == ("sub37", [16, 16])
     assert S.program_text("take5", [16, 14]) == "Bank NONE · Sub 15 · Pgm 13"
-    assert S.program_for("sub37", [16, 16]) is None                  # bench test 3 first
+    # Sub 37, proven 28 Nov 2026: two halves of 128 (Sub 0 / 1), program within the half
+    assert S.program_for("sub37", [16, 16]) == (None, 1, 127)
+    assert S.program_for("sub37", [9, 4]) == (None, 1, 3)
+    assert S.program_for("sub37", [8, 16]) == (None, 0, 127) and S.program_for("sub37", [10, 1]) == (None, 1, 16)
+    assert S.program_text("sub37", [16, 16]) == "Bank NONE · Sub 1 · Pgm 127"
     s.save()
     other = studio.new_song("PG", "Ember Gate")
     other.sounds().append({"synth": "take5", "origin": "PD003", "plays_in": []})

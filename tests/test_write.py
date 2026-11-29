@@ -41,8 +41,9 @@ def test_plan_and_apply_on_a_card(studio, tmp_path):
     (card / "SONGS" / "Pt01.XML").write_bytes(data)
     plan, t = W.prepare(str(card), s, "SONGS/Pt01.XML")
     acts = {c.synth: c.action for c in plan.changes}
-    assert acts == {"sub37": "skip", "take5": "set"}
-    assert "Sub 15 · Pgm 13" in plan.todo[0].label and "PT01A" in plan.todo[0].label
+    assert acts == {"sub37": "set", "take5": "set"}
+    labels = " | ".join(c.label for c in plan.todo)
+    assert "Sub 1 · Pgm 127" in labels and "Sub 15 · Pgm 13" in labels and "PT01A" in labels
     trash = W.apply(plan, t, s, stamp="2026-11-28 200000")
     assert trash == "SM_TRASH/2026-11-28 200000/SONGS/Pt01.XML"
     assert (card / "SM_TRASH" / "2026-11-28 200000" / "SONGS" / "Pt01.XML").read_bytes() == data
@@ -50,9 +51,9 @@ def test_plan_and_apply_on_a_card(studio, tmp_path):
     assert b'midiPGM="13"' in now and not (card / "SONGS" / "~SM0001.TMP").exists()
     assert os.listdir(os.path.join(s.folder, "Deluge"))         # the old song kept on Drive
     D.apply(s, D.parse(now, "SONGS/Pt01.XML"), studio)
-    assert not any("TAKE 5" in c for c in D.program_checks(s))
+    assert D.program_checks(s) == []
     plan2, _ = W.prepare(str(card), s, "SONGS/Pt01.XML")
-    assert [c.action for c in plan2.changes] == ["skip", "ok"] and W.apply(plan2, t, s) == ""
+    assert [c.action for c in plan2.changes] == ["ok", "ok"] and W.apply(plan2, t, s) == ""
 
 
 def test_changed_on_the_deluge_meanwhile_writes_nothing(studio, tmp_path):
@@ -91,4 +92,6 @@ def test_two_clips_on_a_channel_are_left_alone(studio):
     two = data[:j] + data[i:j] + data[j:]
     plan = W.make_plan(s, "SONGS/Pt01.XML", two)
     c = [c for c in plan.changes if c.synth == "take5"][0]
-    assert c.action == "skip" and "2 clips" in c.reason and plan.new == two
+    assert c.action == "skip" and "2 clips" in c.reason
+    after = [m for m in D.parse(plan.new, "x").midi if m["channel"] == 16]
+    assert len(after) == 2 and all(m["pgm"] is None for m in after)      # both TAKE 5 clips left as they were

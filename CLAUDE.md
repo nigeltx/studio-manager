@@ -22,8 +22,9 @@ pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything;
   once written: the Deluge song selects it by program change when the song is opened (proven 28 Nov 2026).
 - Song slots fill from the top down (Take 5 U16-15 down, never U16-16 the init; Sub 37 16-16 down, never banks 1–9),
   skipping slots other cards use and slots the Patch Manager last saw holding a sound of his (not blank, not this
-  song's). Programs: Take 5 user bank Un = Sub n-1, slot s = Pgm s-1, Bank NONE (proven 27 Nov 2026). Sub 37
-  numbering not proven yet (bench test 3) → song.program_for returns None for it.
+  song's). Programs: Take 5 user bank Un = Sub n-1, slot s = Pgm s-1, Bank NONE (proven 27 Nov 2026). Sub 37: 256
+  presets in two halves of 128 — Sub 0 for 1-01…8-16, Sub 1 for 9-01…16-16, Pgm 0–127 within the half (proven 28 Nov
+  2026: Sub 1 Pgm 127 = 16-16; Sub 12 Pgm 3 = 9-04).
 
 ## Layout
 - `sm/song.py` — the card (PG04.song JSON, spec section 8; unknown fields kept), copy names, slots, programs, run sheet.
@@ -48,8 +49,8 @@ pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything;
 - 0.1 writes only to Studio\Songs — except Copy as new song, which also writes the new set into Patterns\Claude, and
   (0.1.2, Nigel asked 28 Nov 2026) Set programs in the Deluge song, `sm/deluge_write.py`: only the MIDI clip's start
   tag changes (midiBank/midiSub/midiPGM), plan shown first against a fresh read, old song kept in the song's Deluge
-  folder and SM_TRASH on the card, temp name + read-back + rename. Take 5 only (W.SYNTHS) until the Sub 37's
-  numbering is proven; only when the song has one clip on that channel. Nothing is ever written to the synths in 0.1.
+  folder and SM_TRASH on the card, temp name + read-back + rename. Sub 37 and Take 5 clips (W.SYNTHS); only when
+  the song has one clip on that channel. Nothing is ever written to the synths in 0.1.
 - Never rename or move anything in Studio\Songs that the app didn't make.
 - Bump `sm/__init__.py` `__version__` and `RELEASE_NOTES.txt` for each release.
 - After each release, put the Setup .exe and a source zip (`git archive`, named `Studio Manager X.Y.Z - source.zip`)

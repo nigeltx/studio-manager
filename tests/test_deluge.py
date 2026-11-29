@@ -76,7 +76,7 @@ def test_nigels_real_pt01_song(studio):
     checks = D.program_checks(s)
     assert checks == [
         "The SUB 37 clip (channel 15) sends no program change yet. To select PT01 when the song opens, set its "
-        "MIDI program to preset 16-16 (numbers after bench test 3).",
+        "MIDI program to Bank NONE · Sub 1 · Pgm 127.",
         "The TAKE 5 clip (channel 16) sends no program change yet. To select PT01A when the song opens, set its "
         "MIDI program to Bank NONE · Sub 15 · Pgm 13."]
     copies = os.listdir(os.path.join(s.folder, "Deluge"))

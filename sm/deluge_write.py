@@ -1,8 +1,8 @@
 """Set programs in the Deluge song (0.1.2, Nigel 28 Nov 2026): Studio Manager writes the bank / sub-bank / program
 each MIDI clip must send, so loading the song selects the song's copies on the synths with nothing set by hand.
 
-Only the TAKE 5 clip is set for now — the Sub 37's numbering isn't proven yet (bench test 3) — and only when the song
-has exactly one clip on that synth's channel; a song with more is listed, and left for you.
+The SUB 37 and TAKE 5 clips are set, only when the song has exactly one clip on that synth's channel; a song
+with more is listed, and left for you.
 
 How a song file is changed (the Pattern Manager's safe write, pm/send.py):
 1. The song is read from the Deluge again; the plan is made against that fresh copy, and shown first.
@@ -24,7 +24,7 @@ from sm import genres
 from sm import song as S
 
 TRASH = "SM_TRASH"
-SYNTHS = ("take5",)                 # synths whose program numbers are proven; add "sub37" after bench test 3
+SYNTHS = ("sub37", "take5")         # synths whose program numbers are proven (Sub 37: 28 Nov 2026)
 _TAG = re.compile(rb"<instrumentClip\b[^>]*>", re.S)
 _CH = re.compile(rb'(\s+)midiChannel="(\d+)"')
 
@@ -92,7 +92,7 @@ def make_plan(card, path: str, data: bytes) -> Plan:
             m = clips[0]
             c.now = fmt((m["bank"], m["sub"], m["pgm"]) if any(m[k] is not None for k in ("bank", "sub", "pgm")) else None)
         if synth not in SYNTHS:
-            c.action, c.reason = "skip", "the Sub 37's program numbers come after bench test 3"
+            c.action, c.reason = "skip", "this synth's program numbers aren't known yet"
         elif not first.get("slot"):
             c.action, c.reason = "skip", f"{c.name} has no song slot yet"
         elif not clips:
