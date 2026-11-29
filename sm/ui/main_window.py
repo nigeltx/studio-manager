@@ -529,6 +529,8 @@ class MainWindow(QMainWindow):
             self.read_deluge()
         elif act == "programs":
             self.set_programs()
+        elif act == "prepare":
+            self.prepare_song()
 
     def _after_sounds(self, s, plan=True):
         s.refresh_names()
@@ -596,6 +598,54 @@ class MainWindow(QMainWindow):
             prog.close()
             QMessageBox.warning(self, "Read Deluge", f"Couldn't read the Deluge.\n\n{msg}")
         run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
+
+    def prepare_song(self):
+        """Prepare song (0.2): plan with the synths, show it, write, then offer Set programs in the Deluge song."""
+        from sm import prepare as P
+        s = self.card.card
+        if not s:
+            return
+        if not any(genres.SYNTHS.get(x.get("synth"), {}).get("copies") for x in s.sounds()):
+            QMessageBox.information(self, "Prepare song", "The card has no Take 5 or Sub 37 sounds yet.")
+            return
+        self.statusBar().showMessage("Prepare song: looking at the synths…")
+
+        def planned(plan):
+            lines = "\n".join(("• " if ln.action == "write" else "   ") + ln.label for ln in plan.lines)
+            if not plan.todo:
+                plan.close()
+                QMessageBox.information(self, "Prepare song", f"Nothing to write:\n\n{lines}")
+                return
+            box = QMessageBox(self)
+            box.setWindowTitle(f"Prepare song {s.sid}")
+            box.setText(f"<b>{len(plan.todo)} cop{'y' if len(plan.todo) == 1 else 'ies'} to write.</b> Lines marked • "
+                        "are written; nothing else on the synths changes.")
+            box.setInformativeText(lines + "\n\nThe Take 5's old programs are kept in the song's Backups folder. "
+                                   "Close the Patch Manager first.")
+            ok = box.addButton("Write", QMessageBox.AcceptRole)
+            box.addButton(QMessageBox.Cancel)
+            box.exec()
+            if box.clickedButton() is not ok:
+                plan.close()
+                return
+
+            def work():
+                try:
+                    return P.apply(plan, s)
+                finally:
+                    plan.close()
+
+            def done(p2):
+                res = "\n".join(f"{ln.place} {ln.name}: {ln.result}" for ln in p2.todo)
+                self.studio.journal("prepare song", s.sid, res.replace("\n", " | "))
+                self.card.show_card(s, self.studio)
+                failed = any(ln.result.startswith("failed") for ln in p2.todo)
+                QMessageBox.information(self, "Prepare song", ("Some copies failed:\n\n" if failed else "Done.\n\n") + res)
+                if (s.d.get("deluge") or {}).get("file") and deluge.program_checks(s):
+                    self.set_programs()
+            run_job(Job(work), done, lambda m: QMessageBox.warning(self, "Prepare song", m))
+        run_job(Job(P.make_plan, s, self.studio), planned,
+                lambda m: QMessageBox.warning(self, "Prepare song", f"Couldn't reach the synths.\n\n{m}"))
 
     def set_programs(self):
         """Set programs in the Deluge song (0.1.2): read the song again, show the plan, write it safely."""

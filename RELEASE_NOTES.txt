@@ -1,3 +1,17 @@
+Studio Manager. Version 0.2.0 — Prepare song.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- New button on the song card: "Prepare song…". It puts the song's sounds on the Take 5 and Sub 37, each named for
+  the song (PT01, or PT01A, PT01B …), in the slots the card planned.
+- It looks at the synths first and lists what it will write. It only writes over a blank sound (Basic Program, Init
+  Preset) or an older copy for the same song — never over a sound of yours.
+- Take 5: the old program is saved in the song's Backups folder, the copy is written and read back; if it doesn't
+  match, the old program is put back. Sub 37: the slot is selected and the copy sent; its screen shows the new name.
+- Afterwards it offers "Set programs in the Deluge song", so loading the song selects the copies.
+- The card's Sounds list shows ● on the synth for each copy that has been written.
+- Close the Patch Manager before preparing a song.
+
 Studio Manager. Version 0.1.3 — the Sub 37 too.
 
 Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.

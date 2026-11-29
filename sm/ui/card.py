@@ -134,6 +134,11 @@ class CardView(QScrollArea):
         self.warn.setStyleSheet("color:#9a3412;")
         v.addWidget(self.warn)
         row = QHBoxLayout()
+        self.prep = QPushButton("Prepare song…")
+        self.prep.setToolTip("Put the song's copies on the Take 5 and Sub 37, named for the song, in their song slots. "
+                             "Shown first; only blank slots or this song's own copies are written.")
+        self.prep.clicked.connect(lambda: self.action.emit("prepare"))
+        row.addWidget(self.prep)
         self.set_prog = QPushButton("Set programs in the Deluge song…")
         self.set_prog.setToolTip("Write the program each MIDI clip must send into the Deluge song, so loading it "
                                  "selects the song's copies. Shown first; the old song is kept.")
@@ -250,8 +255,12 @@ class CardView(QScrollArea):
             warn = self.studio.slot_warning(c, s) if copies else ""
             if copies and not s.get("slot"):
                 state = "no slot yet"
+            elif copies and s.get("hash") and s.get("name") == name:
+                state = "● on the synth" + (f" ({s['written'].replace('T', ' ')})" if s.get("written") else "")
+            elif copies and s.get("hash"):
+                state = "○ name changed — Prepare song again"
             elif copies:
-                state = "○ not on the synth yet (Prepare song comes in 0.2)"
+                state = "○ not on the synth yet — Prepare song"
             else:
                 state = "in the Deluge song" if (c.d.get("deluge") or {}).get("file") else ""
             if warn:

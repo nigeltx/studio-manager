@@ -114,3 +114,35 @@ def test_set_programs_from_the_card(win, tmp_path, monkeypatch):
     assert "Sub 15 · Pgm 13" in clicked["text"]
     assert b'midiPGM="13"' in open(os.path.join(card, "SONGS", "PT01.XML"), "rb").read()
     assert not any("TAKE 5" in c for c in deluge.program_checks(w.studio.song("PT01")))
+
+
+def test_prepare_song_from_the_card(win, tmp_path, monkeypatch):
+    from PySide6.QtCore import QThreadPool
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from sm import prepare as P
+    from tests.fake_synths import FakeSub37, FakeTake5
+    from tests.test_prepare import T5, _setup
+    w = win
+    s, _ = _setup(w.studio, tmp_path)
+    w._go_song(s.sid)
+    t5 = FakeTake5(T5)
+    real = P.make_plan
+    monkeypatch.setattr(P, "make_plan", lambda card, studio: real(card, studio, {"take5": t5, "sub37": FakeSub37()}.get))
+    shown = []
+
+    def fake_exec(box):
+        shown.append(box.informativeText())
+        for b in box.buttons():
+            if b.text() == "Write":
+                box.clickedButton = lambda b=b: b
+        return 0
+    monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: shown.append(a[2] if len(a) > 2 else ""))
+    w.prepare_song()
+    for _ in range(60):
+        QThreadPool.globalInstance().waitForDone(100)
+        QApplication.processEvents()
+    assert "PT01A" in shown[0] and any(x.startswith("Done.") for x in shown[1:])
+    card = w.card.card
+    assert w.card.sounds.item(0, 7).text().startswith("● on the synth")
+    assert all(x.get("hash") for x in card.sounds() if x["synth"] in ("take5", "sub37"))
