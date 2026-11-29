@@ -18,6 +18,14 @@ def _appdata(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _no_retiring(monkeypatch):
+    """1.0's one-time tidy (uninstall offer, index files to Archive) would move the test Studio's index files: it has
+    its own test, which calls it directly."""
+    from sm.ui.main_window import MainWindow
+    monkeypatch.setattr(MainWindow, "retire_old_apps", lambda self, ask=True: None)
+
+
+@pytest.fixture(autouse=True)
 def _no_first_run_guide(monkeypatch):
     """The Samples section's first-run guide is modal. A window left over from an earlier Samples test can still have
     it on a timer, and then it opened during a later test and hung the run: close it at once in every test."""

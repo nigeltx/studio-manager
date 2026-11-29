@@ -64,16 +64,28 @@ class DB:
     # ---------------------------------------------------------------- IDs for imported and user patterns
     def id_for(self, h: str, code: str, source: str) -> str:
         """A stable ID per pattern content: IM0001, US0001 … numbers are never reused."""
+        from sm import idfile
+        path = getattr(self, "ids_path", None)       # Studio Manager 1.0: _Pattern Manager\ids.json (spec 13.2)
         with self.lock:
             r = self.c.execute("SELECT id FROM ids WHERE hash=?", (h,)).fetchone()
             if r and r[0].startswith(code):
                 return r[0]
+            kept, kept_last = idfile.read(path)
+            k = kept.get(h)
             last = self.c.execute("SELECT n FROM id_last WHERE code=?", (code,)).fetchone()
-            n = (last[0] if last else 0) + 1
-            new = f"{code}{n:04d}"
+            n = max((last[0] if last else 0), kept_last.get(code, 0))
+            if k and k.startswith(code) and not self.c.execute("SELECT 1 FROM ids WHERE id=?", (k,)).fetchone():
+                new = k                                  # the ID another PC gave this pattern
+                n = max(n, idfile.split(k)[1])
+            else:
+                n += 1
+                new = f"{code}{n:04d}"
             self.c.execute("INSERT OR REPLACE INTO id_last (code, n) VALUES (?,?)", (code, n))
             self.c.execute("INSERT OR REPLACE INTO ids (hash, id, source) VALUES (?,?,?)", (h, new, source))
             self.c.commit()
+            if path:
+                mine = {hh: i for hh, i in self.c.execute("SELECT hash, id FROM ids")}
+                idfile.save(path, mine, {c: nn for c, nn in self.c.execute("SELECT code, n FROM id_last")})
             return new
 
     # ---------------------------------------------------------------- smart lists

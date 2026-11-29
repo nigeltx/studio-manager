@@ -1,3 +1,17 @@
+Studio Manager. Version 1.0.0 — one app for the whole studio.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The old apps are retired. On its first start 1.0 offers to uninstall Patch Manager, Pattern Manager and Sample
+  Manager if they're still installed (their data stays on the PC; their installers stay in Drive), and moves the two
+  old index files into Archive — nothing reads them any more.
+- Settings, History and Help are at the foot of the left rail, so every section has them. Settings has a button for
+  Samples' own settings; History shows Songs' history with buttons for Patterns' and Samples' (with Undo).
+- Any PC: a PC that never had the old apps sets itself up from Drive — choose the Studio folder, then Patches,
+  Patterns and Samples each read their library once.
+- Sample IDs and the IDs of imported and kept patterns are now saved on Drive (ids.json beside each library), as
+  patch IDs already were, so every PC shows the same IDs.
+
 Studio Manager. Version 0.6.2 — a card's sample opens in Samples.
 
 Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.

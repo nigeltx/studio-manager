@@ -77,19 +77,19 @@ def test_clearing_a_type_sticks(tmp_path):
 
 
 def test_index_for_studio_manager(tmp_path):
-    """0.13: _Patch Manager\\index.json lists every patch with its ID, for Studio Manager's song cards."""
+    """index.build lists every patch with its ID for Studio Manager's song cards. Studio Manager 1.0: built in memory
+    from the database; the _Patch Manager\\index.json file is no longer written."""
+    import os
     from sm.patches.library import index
     root = _library(tmp_path, ["Kick 1", "Fat Bass"])
     dbp = str(tmp_path / "l.db")
     db = DB(dbp); db.set_setting("library_root", str(root)); db.con.close()
     Scanner(dbp, [(str(root), "library")]).run()
     db = DB(dbp)
-    data = json.load(open(index.path(str(root)), encoding="utf-8"))
-    assert data["format"] == "patch-manager-index" and data["schema"] == 1
-    got = {p["id"]: (p["name"], p["synth"], p["type"]) for p in data["patches"]}
+    got = {p["id"]: (p["name"], p["synth"], p["type"]) for p in index.build(db)}
     assert got == {"KK001": ("Kick 1", "take5", "Kick"), "BS001": ("Fat Bass", "take5", "Bass")}
-    h = data["patches"][0]["hash"]
+    h = index.build(db)[0]["hash"]
     db.set_slots("take5", [{"bank": 15, "slot": 14, "place": "U16-15", "name": "Kick 1", "hash": h}])
-    data = json.load(open(index.path(str(root)), encoding="utf-8"))
-    row = next(p for p in data["patches"] if p["hash"] == h)
+    row = next(p for p in index.build(db) if p["hash"] == h)
     assert row["slots"] == [{"bank": 15, "slot": 14, "place": "U16-15", "name": "Kick 1"}]
+    assert not os.path.exists(index.path(str(root)))

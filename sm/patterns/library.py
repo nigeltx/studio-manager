@@ -98,6 +98,7 @@ def _archived(path: str) -> bool:
 
 def scan(root: str, db: DB, progress=None) -> Library:
     lib = Library(root=root, scanned_at=time.time())
+    db.ids_path = os.path.join(root, "_Pattern Manager", "ids.json")    # Studio Manager 1.0 (spec 13.2)
     files = set_files(root)
     for i, f in enumerate(files):
         if progress:

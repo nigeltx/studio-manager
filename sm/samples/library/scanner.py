@@ -115,10 +115,9 @@ def scan(db: LibraryDB, root: str, progress=None) -> dict:
             out["missing"] += 1
     db.refresh_types(progress)
     db.adopt_old_user_types()
+    db.library_root = root                 # Studio Manager 1.0: sample IDs kept in _Sample Manager\ids.json
     out["listed"] = db.refresh_view()
     save_fingerprints(db, root)
-    from sm.samples.library import index
-    index.write(db, root)                  # Studio Manager reads the IDs from here (1.1)
     if progress:
         progress(len(files), len(files), "")
     return out

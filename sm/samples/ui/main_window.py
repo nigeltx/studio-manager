@@ -88,6 +88,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.factory_rec = None
         self._offered_init = set()
         self.libdb = LibraryDB()
+        self.libdb.library_root = settings.get("library_root")      # Studio Manager 1.0: IDs on Drive
         self._lib_scanning = False
         self.on_deluge: dict[str, str] = {}      # audio identity → its path on the open card
         self.origin_by_audio: dict[str, str] = {} # audio identity → Factory/Paid/Free/User of the copy that counts
@@ -165,10 +166,12 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.record_act.setVisible(False)
         self.record_act.triggered.connect(self._record_dialog)
         tb.addAction(self.record_act)
-        s = QAction("Settings", self)
-        s.triggered.connect(self._settings_dialog)
-        tb.addAction(s)
+        if self.hooks is None:          # in Studio Manager: ⚙ Settings and the log folder are on the rail (1.0)
+            s = QAction("Settings", self)
+            s.triggered.connect(self._settings_dialog)
+            tb.addAction(s)
         lg = QAction("Log folder", self)
+        lg.setVisible(self.hooks is None)
         lg.setToolTip("Open the folder with the app's log file")
         lg.triggered.connect(lambda: open_folder(log_dir()))
         tb.addAction(lg)

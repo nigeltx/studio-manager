@@ -271,10 +271,17 @@ class LibraryDB:
         """Give every sample in the listed view an ID (ids.py), and a new one when its type code changed.
         Numbers are handed out in a fixed order (type, then path) and never reused. Returns how many were new."""
         from sm.samples.library import ids
+        from sm import idfile
+        root = getattr(self, "library_root", None)       # set by the scanner and the window (Studio Manager 1.0)
+        path = os.path.join(root, "_Sample Manager", "ids.json") if root and os.path.isdir(root) else None
+        kept, kept_last = idfile.read(path)              # the IDs other PCs gave (spec 13.2)
         with self.lock:
             have = {r["audio"]: (r["code"], r["num"], r["name"]) for r in self.con.execute("SELECT * FROM sid")}
             last = {r["code"]: r["last"] for r in self.con.execute("SELECT * FROM sid_last")}
-            todo = []
+            for c, n in kept_last.items():
+                last[c] = max(last.get(c, 0), n)
+            taken = {(c, n) for c, n, _ in have.values()}
+            todo, from_file = [], 0
             for r in self.con.execute("SELECT l.audio, l.rel, COALESCE(u.types, g.types) AS types FROM listed l "
                                       "LEFT JOIN stype g ON g.rel = l.rel LEFT JOIN user_type u ON u.audio = l.audio"):
                 code = ids.code_for(stypes.unpack(r["types"]) or [stypes.UNKNOWN])
@@ -284,6 +291,13 @@ class LibraryDB:
                     if old[2] != name:
                         self.con.execute("UPDATE sid SET name = ? WHERE audio = ?", (name, r["audio"]))
                     continue
+                k = kept.get(r["audio"])
+                if k and idfile.split(k)[0] == code and idfile.split(k) not in taken:     # another PC's ID for it
+                    kc, kn = idfile.split(k)
+                    self.con.execute("INSERT OR REPLACE INTO sid (audio, code, num, name) VALUES (?,?,?,?)",
+                                     (r["audio"], kc, kn, name))
+                    taken.add((kc, kn)); last[kc] = max(last.get(kc, 0), kn); from_file += 1
+                    continue
                 todo.append((code, r["rel"].lower(), r["audio"], name))
             for code, _rel, audio, name in sorted(todo):
                 last[code] = last.get(code, 0) + 1
@@ -291,6 +305,9 @@ class LibraryDB:
                                  (audio, code, last[code], name))
             self.con.executemany("INSERT OR REPLACE INTO sid_last (code, last) VALUES (?,?)", list(last.items()))
             self.con.commit()
+            if path and (todo or from_file or not os.path.isfile(path)):
+                mine = {r["audio"]: f"{r['code']}{r['num']:04d}" for r in self.con.execute("SELECT * FROM sid")}
+                idfile.save(path, mine, last)
         return len(todo)
 
     def id_labels(self) -> dict[str, str]:

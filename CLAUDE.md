@@ -8,13 +8,15 @@ of and how to set it up on every instrument. The other three sections still open
 the run sheet and slot planning: Nigel saves song sounds on the synths and sets the Deluge clips' programs by hand.
 0.4 (29 Nov 2026) folded the Patch Manager in as the Patches section (sm/patches); 0.5 (29 Nov 2026) the Pattern
 Manager as the Patterns section (sm/patterns); 0.6 (29 Nov 2026) the Sample Manager as the Samples section
-(sm/samples). 1.0 retires the old apps. The design is the spec PDF in Google Drive: Studio → Software → Studio
+(sm/samples). 1.0 (29 Nov 2026) retired the old apps (sm/retire.py), put Settings/History/Help on the rail, kept
+sample and pattern IDs on Drive (sm/idfile.py) and stopped writing the index files. The old repos are archived. The design is the spec PDF in Google Drive: Studio → Software → Studio
 Manager → Studio_Manager_Spec_vX.Y.pdf; the spec's number matches the app's major.minor. Its build sources are in the
 claude.ai Music Studio project at claude/studio-manager-spec/vX.Y/.
 
 The owner (Nigel) does not code or debug. Keep the code easy for Claude to change:
 plain modules, tests for every core behaviour, no clever metaprogramming. The UI follows the other three apps: left
-pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything; Help ▾ with the updater.
+pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything; ⚙ Settings, History and ? Help (with
+the updater) at the foot of the section rail (1.0).
 
 ## The model (spec section 3)
 - One ID per piece of music: genre code + two digits (PG04). A song and its pattern set share it. A set with no card
@@ -35,7 +37,7 @@ pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything;
 - `sm/song.py` — the card (PG04.song JSON, spec section 8; unknown fields kept), slot text and programs.
 - `sm/studio.py` — the Studio folder: Songs (one folder per song "<ID> <name>", card + Deluge/Sheets/Recordings; old
   folders like TR01 get their card in place), pattern sets read from Patterns\Claude (Archive skipped), the other apps'
-  index files (Patches\_Patch Manager\index.json, Samples\_Sample Manager\index.json), the ID registry, Make song,
+  index files as a fallback only (no longer written since 1.0), the ID registry, Make song,
   New song, Copy as new song (also writes the new set into Patterns\Claude), history.txt.
 - `sm/deluge.py` — Read Deluge: SONGS over USB (`sm/usb/link.py`, copied from the Pattern Manager) or the card;
   parse() takes sample paths, synth and kit names, MIDI clips: <instrumentClip midiChannel="15"> (from 0, so 15 = channel 16) with
@@ -68,8 +70,13 @@ pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything;
   holds them while open and hands them over via release() unless changes are pending; showing Patches takes the
   Syntakt/Deluge back from Samples; showing Samples takes back what it handed over. Songs' Read Deluge reads SONGS
   and then asks Patterns to read PATTERNS.
+- `sm/idfile.py` — 1.0: ids.json beside a library ({key: ID}, {code: last}), merged on save. Used by Samples
+  (_Sample Manager\ids.json, key = audio hash; LibraryDB.library_root) and Patterns (_Pattern Manager\ids.json, IM/US,
+  key = content hash; DB.ids_path). Patches has its own (sm/patches/library/ids.py, since Patch Manager 0.12).
+- `sm/retire.py` — 1.0's one-time tidy (settings one_oh_done): offer to uninstall the old apps, archive the index
+  files. A new PC's first run calls MainWindow.build_sections() instead (opens each section once to build it).
 - `sm/sheet.py` — the song sheet PDF (Qt's QPdfWriter, Kindle page; _fix_info repairs Qt 6.8.1's info dictionary).
-- `sm/search.py` — filters and smart lists (Songs\_Studio Manager\smart-lists.json). `sm/apps.py` — start the old apps.
+- `sm/search.py` — filters and smart lists (Songs\_Studio Manager\smart-lists.json).
 - `sm/ui` — main_window (no file logic), card (CardView), dialogs (Settings/first run, New song, Sound), jobs.
 - `sm/updater.py` — self-update from GitHub releases (same file as the other apps; repo must be public).
 - `sm/selftest.py` — `StudioManager.exe --selftest <folder>`; `sm/data/PC01.pmset` ships with the app for it.

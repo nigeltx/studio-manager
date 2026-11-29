@@ -15,7 +15,7 @@ from sm.updater import MODES
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, parent, settings, first_run=False):
+    def __init__(self, parent, settings, first_run=False, extras=()):
         super().__init__(parent)
         self.settings = settings
         self.setWindowTitle("Welcome to Studio Manager" if first_run else "Settings")
@@ -60,6 +60,15 @@ class SettingsDialog(QDialog):
         self.read_on.setChecked(bool(settings.get("read_synths_on_connect")))
         form.addRow("Synths", self.read_on)
         v.addLayout(form)
+        if extras:                             # 1.0 (spec 13.3): each section's own settings, from here
+            er = QHBoxLayout()
+            er.addWidget(QLabel("Sections:"))
+            for text, fn in extras:
+                b = QPushButton(text)
+                b.clicked.connect(fn)
+                er.addWidget(b)
+            er.addStretch(1)
+            v.addLayout(er)
         note = QLabel("Songs <b>reads</b> the Deluge and writes only to Studio › Songs. Patches writes the patch "
                       "library and the synths as the Patch Manager did, always after showing its plan.")
         note.setWordWrap(True)

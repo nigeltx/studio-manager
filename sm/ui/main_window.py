@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
                                QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget, QDialog, QDialogButtonBox)
 
-from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, apps, deluge, genres, search, sheet
+from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, genres, search, sheet
 from sm import song as S
 from sm.logs import log_dir, open_folder
 from sm.studio import is_studio, open_studio
@@ -53,6 +53,8 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self._first_run)
         else:
             self.rescan()
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(800, self.retire_old_apps)        # 1.0, once
 
     # ------------------------------------------------------------------ layout
     def _toolbar(self):
@@ -64,9 +66,7 @@ class MainWindow(QMainWindow):
         for text, fn, tip in (("New song…", self.new_song, "A song with no pattern set yet: the next free ID in its genre"),
                               ("Read Deluge", self.read_deluge, "Read the songs on the Deluge and fill in their cards"),
                               ("Song sheet", self.song_sheet, "The selected card as a PDF for the music stand"),
-                              ("Rescan", self.rescan, "Read Studio › Songs, the pattern sets and the other apps' lists again"),
-                              ("History", self.show_history, "Every card made or changed by the app"),
-                              ("Settings", self.open_settings, "")):
+                              ("Rescan", self.rescan, "Read Studio › Songs, the pattern sets and the libraries again")):
             a = QAction(text, self)
             a.setToolTip(tip)
             a.triggered.connect(fn)
@@ -77,12 +77,8 @@ class MainWindow(QMainWindow):
             self.settings.save()
         self.updates = UpdateManager(self, APP_NAME, REPO, SETUP_PREFIX, __version__, self.settings.get, _save)
         hb = QToolButton(); hb.setText("Help ▾"); hb.setPopupMode(QToolButton.InstantPopup)
-        hm = QMenu(self)
-        hm.addAction("Check for updates…", lambda: self.updates.check(asked=True))
-        hm.addAction("Update settings…", self.updates.settings_dialog)
+        hm = QMenu(self)                           # Songs' own help; updates and About are on the rail (1.0)
         hm.addAction("Search filters…", lambda: QMessageBox.information(self, "Search", search.HELP))
-        hm.addAction("Open the log folder", lambda: open_folder(log_dir()))
-        hm.addAction(f"About {APP_NAME} {__version__}", self._about)
         hb.setMenu(hm)
         tb.addWidget(hb)
         tb.addSeparator()
@@ -117,21 +113,37 @@ class MainWindow(QMainWindow):
             b.setMinimumHeight(54)
             b.setSizePolicy(b.sizePolicy().horizontalPolicy(), b.sizePolicy().verticalPolicy())
             b.setFixedWidth(76)
-            if key in ("songs", "patches", "patterns", "samples"):
-                b.setToolTip({"songs": "Song cards",
-                              "samples": "The sample library, the Deluge's card and the Syntakt's samples (the Sample "
-                                         "Manager, moved in)",
-                              "patches": "The patch library, audition, Get from synth and the synths' slots (the Patch "
-                                         "Manager, moved in)",
-                              "patterns": "Pattern sets, Request a set, Read and Send to the Deluge (the Pattern Manager, "
-                                          "moved in)"}[key])
-                b.clicked.connect(lambda _=False, k=key: self.show_section(k))
-            else:
-                b.setToolTip(f"Opens {apps.APPS[key][0]} until it becomes this section ({apps.APPS[key][2]})")
-                b.clicked.connect(lambda _=False, k=key, btn=b: (btn.setChecked(False), self._open_app(k)))
+            b.setToolTip({"songs": "Song cards",
+                          "samples": "The sample library, the Deluge's card and the Syntakt's samples",
+                          "patches": "The patch library, audition, Get from synth and the synths' slots",
+                          "patterns": "Pattern sets, Request a set, Read and Send to the Deluge"}[key])
+            b.clicked.connect(lambda _=False, k=key: self.show_section(k))
             rv.addWidget(b)
             setattr(self, f"rail_{key}", b)
         rv.addStretch(1)
+        # 1.0 (spec 13.3): what every section shares, at the foot of the rail
+        for key, text, tip, fn in (("settings", "⚙ Settings", "Studio folder, the Deluge, updates, the synths — and "
+                                    "each section's own settings", self.open_settings),
+                                   ("history", "History", "What each section changed, with Undo", self.show_history),
+                                   ("help", "? Help", "Check for updates, the spec, the log folder, About", None)):
+            b = QToolButton()
+            b.setText(text)
+            b.setToolTip(tip)
+            b.setToolButtonStyle(Qt.ToolButtonTextOnly)
+            b.setMinimumWidth(64)
+            if fn:
+                b.clicked.connect(fn)
+            else:
+                m = QMenu(self)
+                m.addAction("Check for updates…", lambda: self.updates.check(asked=True))
+                m.addAction("Update settings…", self.updates.settings_dialog)
+                m.addAction("Open the spec (Drive)", self._open_spec)
+                m.addAction("Open the log folder", lambda: open_folder(log_dir()))
+                m.addAction(f"About {APP_NAME} {__version__}", self._about)
+                b.setMenu(m)
+                b.setPopupMode(QToolButton.InstantPopup)
+            rv.addWidget(b)
+            setattr(self, f"rail_{key}", b)
         ver = QLabel(__version__)
         ver.setAlignment(Qt.AlignCenter)
         rv.addWidget(ver)
@@ -253,6 +265,37 @@ class MainWindow(QMainWindow):
         self.rescan()
         if self.studio:
             self.studio.sync_registry()
+        self.build_sections()
+
+    def build_sections(self):
+        """1.0 (spec 13.2): on a new PC, open Patches, Patterns and Samples once so each builds its library from
+        Drive (the old apps' data, if this PC has it, is copied first), then come back to Songs."""
+        from PySide6.QtCore import QTimer
+        QMessageBox.information(self, APP_NAME, "Studio Manager will now read the patch, pattern and sample libraries "
+                                "on Drive, once. The samples take longest. You can carry on while it works.")
+        for key in ("patches", "patterns", "samples"):
+            self.show_section(key)
+            w = getattr(self, key)
+            if key == "patches" and w is not None and not self.patch_db.q("SELECT 1 FROM patch LIMIT 1"):
+                QTimer.singleShot(0, w.scan)
+        self.show_section("songs")
+        self.settings["one_oh_done"] = True     # a new PC has nothing to retire
+        self.settings.save()
+
+    def retire_old_apps(self, ask=True):
+        """1.0 (spec 13.1, 13.4), once: offer to uninstall the old apps; move the old index files to Archive."""
+        from sm import retire
+
+        def question(names, n):
+            return QMessageBox.question(self, APP_NAME, f"{names} {'is' if n == 1 else 'are'} still installed. "
+                                        "Everything they did is in Studio Manager now.\n\nUninstall "
+                                        f"{'it' if n == 1 else 'them'}? Their data stays on this PC, and their "
+                                        "installers stay in Drive.", QMessageBox.Yes | QMessageBox.No) \
+                == QMessageBox.Yes
+        bad = retire.run_once(self.settings, question if ask else (lambda *a: False),
+                              self.studio.journal if self.studio else (lambda *a: None))
+        if bad:
+            QMessageBox.warning(self, APP_NAME, "Couldn't uninstall:\n" + "\n".join(bad))
 
     def rescan(self):
         root = self.settings.get("studio_root")
@@ -1078,14 +1121,6 @@ class MainWindow(QMainWindow):
             self.patterns.shutdown()
         super().closeEvent(e)
 
-    def _open_app(self, key):
-        ok, msg = apps.start(key)
-        if ok:
-            self.statusBar().showMessage(msg)
-        else:
-            QMessageBox.information(self, apps.APPS[key][0], msg)
-
-    # ------------------------------------------------------------------ menus, settings, history
     def _tree_menu(self, pos):
         it = self.tree.itemAt(pos)
         d = it.data(0, ROLE) if it else None
@@ -1117,7 +1152,12 @@ class MainWindow(QMainWindow):
 
     def open_settings(self):
         old = self.settings["studio_root"]
-        if SettingsDialog(self, self.settings).exec() == QDialog.Accepted:
+        def samples_settings():
+            w = self._samples_window()
+            if w is not None:
+                w._settings_dialog()
+        extras = [("Samples — backups, conversion, audition…", samples_settings)]
+        if SettingsDialog(self, self.settings, extras=extras).exec() == QDialog.Accepted:
             self._pill()
             if self.settings["studio_root"] != old:
                 self.current = None
@@ -1125,20 +1165,59 @@ class MainWindow(QMainWindow):
             self.rescan()
 
     def show_history(self):
+        """1.0 (spec 13.3): Songs' history, and a button for each section's own History (with its Undo)."""
         lines = self.studio.history() if self.studio else []
         d = QDialog(self)
         d.setWindowTitle("History")
         d.resize(900, 500)
         v = QVBoxLayout(d)
+        v.addWidget(QLabel("<b>Songs</b> — every card made or changed"))
         t = QPlainTextEdit("\n".join(lines) or "Nothing yet.")
         t.setReadOnly(True)
         v.addWidget(t)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("With Undo:"))
+
+        def go(fn):
+            d.accept()
+            fn()
+        for text, fn in (("Patterns — sends to the Deluge…", self._patterns_history),
+                         ("Samples — changes to the card…", self._samples_history)):
+            b = QPushButton(text)
+            b.clicked.connect(lambda _=False, f=fn: go(f))
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
         bb = QDialogButtonBox(QDialogButtonBox.Close)
         bb.rejected.connect(d.reject)
         v.addWidget(bb)
         d.exec()
 
+    def _patterns_history(self):
+        w = self._patterns_window()
+        if w is not None:
+            self.show_section("patterns")
+            w.show_history()
+
+    def _samples_history(self):
+        w = self._samples_window()
+        if w is not None:
+            self.show_section("samples")
+            from sm.samples.ui.apply_dialog import HistoryDialog
+            HistoryDialog(w, w).exec()
+
+    def _open_spec(self):
+        name = f"Studio_Manager_Spec_v{'.'.join(__version__.split('.')[:2])}.pdf"
+        pdf = os.path.join(self.settings.get("studio_root") or "", "Software", "Studio Manager", name)
+        if os.path.isfile(pdf):
+            open_folder(pdf)
+            return
+        QMessageBox.information(self, APP_NAME, "The spec is in Google Drive: Studio → Software → Studio Manager → "
+                                f"Studio_Manager_Spec_v{'.'.join(__version__.split('.')[:2])}.pdf")
+
     def _about(self):
-        QMessageBox.about(self, APP_NAME, f"<b>{APP_NAME} {__version__}</b><br>The shell and the Songs section.<br><br>"
+        QMessageBox.about(self, APP_NAME, f"<b>{APP_NAME} {__version__}</b><br>Songs, Patterns, Patches and Samples."
+                          "<br><br>"
                           f"Studio folder: {self.settings.get('studio_root')}<br>Logs: {log_dir()}<br>"
-                          "Design: Studio → Software → Studio Manager → Studio_Manager_Spec_v0.1.pdf")
+                          "Design: Studio → Software → Studio Manager → Studio_Manager_Spec_v"
+                          f"{'.'.join(__version__.split('.')[:2])}.pdf")
