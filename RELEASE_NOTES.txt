@@ -1,3 +1,20 @@
+Studio Manager. Version 0.5.0 — the Pattern Manager moves in as Patterns.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- PATTERNS on the left now opens the Pattern Manager inside Studio Manager: the same sets, grid, step view, Request a
+  set, Read Deluge, Send to Deluge, History and Undo as Pattern Manager 0.3.5.
+- First time you press PATTERNS: close the Pattern Manager when asked. Its ratings, tags, notes and Send history are
+  copied in once; from then on use Patterns here. Its library folder and Deluge setting come from Settings.
+- A set shows its song card as a link ("Song: PT01 Obsidian Current · In progress"); a set with no card shows Make
+  song.
+- On a song card: click a pattern in its grid to open it in Patterns; Open the set shows the whole set (and says
+  when a newer revision is there).
+- One Read Deluge: from Songs or Patterns, it reads the Deluge's songs and patterns together.
+- Request a set names the next free ID for the genre (e.g. "Use ID PC02.").
+- Sending patterns to the Deluge stays in Patterns; the song card writes nothing to the Deluge.
+- Only one section uses the Deluge at a time; the others wait.
+
 Studio Manager. Version 0.4.0 — the Patch Manager moves in as Patches.
 
 Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.

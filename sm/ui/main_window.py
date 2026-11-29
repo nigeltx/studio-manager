@@ -99,6 +99,8 @@ class MainWindow(QMainWindow):
     def _body(self):
         split = QSplitter()
         self.patches = None               # the Patches section's window, made the first time it's opened
+        self.patterns = None              # the Patterns section's window (0.5), the same
+        self.deluge_user = None           # the section using the Deluge's USB link now (spec 11.3)
         self.patch_db = None
         self.links = None
         rail = QWidget()
@@ -113,9 +115,12 @@ class MainWindow(QMainWindow):
             b.setMinimumHeight(54)
             b.setSizePolicy(b.sizePolicy().horizontalPolicy(), b.sizePolicy().verticalPolicy())
             b.setFixedWidth(76)
-            if key in ("songs", "patches"):
-                b.setToolTip("Song cards" if key == "songs" else "The patch library, audition, Get from synth and "
-                             "the synths' slots (the Patch Manager, moved in)")
+            if key in ("songs", "patches", "patterns"):
+                b.setToolTip({"songs": "Song cards",
+                              "patches": "The patch library, audition, Get from synth and the synths' slots (the Patch "
+                                         "Manager, moved in)",
+                              "patterns": "Pattern sets, Request a set, Read and Send to the Deluge (the Pattern Manager, "
+                                          "moved in)"}[key])
                 b.clicked.connect(lambda _=False, k=key: self.show_section(k))
             else:
                 b.setToolTip(f"Opens {apps.APPS[key][0]} until it becomes this section ({apps.APPS[key][2]})")
@@ -174,6 +179,7 @@ class MainWindow(QMainWindow):
         self.card.changed.connect(self._card_changed)
         self.card.selected.connect(self._inspect)
         self.card.action.connect(self._card_action)
+        self.card.open_pattern.connect(self.open_pattern)
         self.stack.addWidget(self.card)
         # page 3: TARGETS › DELUGE › SONGS
         dp = QWidget(); dv = QVBoxLayout(dp)
@@ -466,6 +472,17 @@ class MainWindow(QMainWindow):
             self._fill_tree()
 
     # ------------------------------------------------------------------ making songs
+    def make_song_from_set(self, sid):
+        """Patterns' Make song on a sketch (spec 11.4): its card, then stay in Patterns."""
+        if not self.studio:
+            return
+        try:
+            self.studio.make_song(sid)
+        except (S.SongError, OSError) as e:
+            QMessageBox.warning(self, APP_NAME, str(e))
+            return
+        self._fill_tree()
+
     def _make_current(self):
         c = self.current
         if not c or not self.studio:
@@ -506,6 +523,11 @@ class MainWindow(QMainWindow):
         s = self.card.card
         st = self.studio
         if not s:
+            return
+        if act == "openset":
+            sid = (s.d.get("set") or {}).get("id")
+            if sid:
+                self.open_pattern(sid, "")
             return
         if act == "add":
             d = SoundDialog(self, st, s, **self._picker_hooks())
@@ -593,16 +615,20 @@ class MainWindow(QMainWindow):
 
         def done(res):
             prog.close()
-            self.take_back_deluge()
+            self.give_deluge("songs")
             files, how = res
             self._deluge_read(files, how)
+            if self.patterns is not None:          # one Read Deluge: the patterns too (spec 11.4)
+                self.patterns.read_deluge()
 
         def failed(msg):
             prog.close()
-            self.take_back_deluge()
+            self.give_deluge("songs")
             QMessageBox.warning(self, "Read Deluge", f"Couldn't read the Deluge.\n\n{msg}")
-        if src == "usb":
-            self.lend_deluge()
+        if not self.take_deluge("songs"):
+            QMessageBox.information(self, "Read Deluge", "Another section is using the Deluge. Try again in a moment.")
+            prog.close()
+            return
         run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
 
     def _deluge_read(self, files, how):
@@ -815,24 +841,120 @@ class MainWindow(QMainWindow):
             return {}
         return {"audition": audition, "get_from_synth": get}
 
+    def _rail(self, key):
+        for k in ("songs", "patches", "patterns"):
+            getattr(self, f"rail_{k}").setChecked(k == key)
+
     def show_section(self, key):
-        if key == "patches":
-            w = self._patches_window()
+        if key in ("patches", "patterns"):
+            w = self._patches_window() if key == "patches" else self._patterns_window()
             if w is None:
-                self.rail_patches.setChecked(False); self.rail_songs.setChecked(True)
+                self._rail("songs" if self.sections.currentIndex() == 0 else
+                           ("patches" if self.sections.currentWidget() is self.patches else "patterns"))
                 return
             self.sections.setCurrentWidget(w)
             self.tb.hide()
             self.statusBar().hide()
-            self.rail_songs.setChecked(False); self.rail_patches.setChecked(True)
-            w.fill_tree(); w.refresh()
+            self._rail(key)
+            if key == "patches":
+                w.fill_tree(); w.refresh()
+            else:
+                self._sync_pattern_settings()
+                if w.view and w.view[0] == "set" and w.lib and w.lib.set(w.view[1]):
+                    w._song_line(w.lib.set(w.view[1]))
         else:
             was = self.sections.currentIndex() != 0
             self.sections.setCurrentIndex(0)
             self.tb.show(); self.statusBar().show()
-            self.rail_songs.setChecked(True); self.rail_patches.setChecked(False)
+            self._rail("songs")
             if was:
-                self.rescan()                          # sounds kept or retyped in Patches show on the cards
+                self.rescan()                          # sounds kept or retyped in Patches, sets made, show here
+
+    # ------------------------------------------------------------------ the Patterns section (spec 11)
+    def _sync_pattern_settings(self):
+        """The Patterns section takes its library folder and Deluge setting from Studio Manager's Settings."""
+        ps = getattr(self, "pattern_settings", None)
+        if ps is None or not self.settings.get("studio_root"):
+            return
+        lib = os.path.join(self.settings["studio_root"], "Patterns")
+        changed = ps.get("library_root") != lib or ps.get("deluge") != self.settings.get("deluge", "usb")
+        ps["library_root"], ps["deluge"], ps["first_run_done"] = lib, self.settings.get("deluge", "usb"), True
+        ps.save()
+        if changed and self.patterns is not None:
+            self.patterns.scan()
+
+    def _patterns_window(self):
+        if self.patterns is not None:
+            return self.patterns
+        from sm import patchlinks
+        if patchlinks.patterns_need_copy():
+            while patchlinks.pattern_manager_running():
+                if QMessageBox.question(self, APP_NAME, "Patterns is now part of Studio Manager. Close the Pattern "
+                                        "Manager, then press Retry to copy its library.\n\nCancel opens Patterns "
+                                        "later, without the copy.", QMessageBox.Retry | QMessageBox.Cancel) \
+                        != QMessageBox.Retry:
+                    return None
+            try:
+                n = patchlinks.copy_patterns()
+                QMessageBox.information(self, APP_NAME, "Patterns: the Pattern Manager's ratings, tags, notes and Send "
+                                        f"history were copied in ({n:,} rated or noted items). From now on use "
+                                        "Patterns here; the Pattern Manager is kept only as a fallback.")
+            except Exception as e:  # noqa: BLE001
+                log.exception("copying the Pattern Manager's database")
+                QMessageBox.warning(self, APP_NAME, f"Couldn't copy the Pattern Manager's library: {e}")
+                return None
+        from sm.patterns.settings import Settings as PSettings
+        from sm.patterns.ui.main_window import MainWindow as PatternsWindow
+        self.pattern_settings = PSettings.load()
+        self.pattern_settings["first_run_done"] = True
+        if self.settings.get("studio_root"):
+            self.pattern_settings["library_root"] = os.path.join(self.settings["studio_root"], "Patterns")
+        self.pattern_settings["deluge"] = self.settings.get("deluge", "usb")
+        self.pattern_settings.save()
+        w = PatternsWindow(self.pattern_settings, hooks=patchlinks.PatternHooks(self))
+        w.setWindowFlags(Qt.Widget)
+        self.sections.addWidget(w)
+        self.patterns = w
+        return w
+
+    def open_pattern(self, sid, pid):
+        """A card's pattern grid or Open the set: show the set (and the pattern) in Patterns."""
+        w = self._patterns_window()
+        if w is None:
+            return
+        self.show_section("patterns")
+
+        def go():
+            if w.lib and w.lib.set(sid):
+                it = w._find_item(("set", sid))
+                if it:
+                    w.tree.setCurrentItem(it)
+                if pid:
+                    w.grid.select_pattern(pid)
+        from PySide6.QtCore import QTimer
+
+        def when_read(tries=40):                       # the section may still be reading its library
+            if w.lib and not w.scanning:
+                go()
+            elif tries:
+                QTimer.singleShot(250, lambda: when_read(tries - 1))
+        when_read()
+
+    # ------------------------------------------------------------------ the Deluge, one section at a time (11.3)
+    def take_deluge(self, who) -> bool:
+        if self.deluge_user not in (None, who):
+            return False
+        self.deluge_user = who
+        if self.patches is not None:
+            self.patches.session.pause("deluge")
+        return True
+
+    def give_deluge(self, who):
+        if self.deluge_user != who:
+            return
+        self.deluge_user = None
+        if self.patches is not None:
+            self.patches.session.resume("deluge")
 
     def open_song(self, sid):
         self.show_section("songs")
@@ -848,18 +970,11 @@ class MainWindow(QMainWindow):
         self.show_section("patches")
         w.show_patch(pid)
 
-    def lend_deluge(self):
-        """Read Deluge: the Patches section lets go of the Deluge's ports until the read is done (spec 10.3)."""
-        if self.patches is not None:
-            self.patches.session.pause("deluge")
-
-    def take_back_deluge(self):
-        if self.patches is not None:
-            self.patches.session.resume("deluge")
-
     def closeEvent(self, e):
         if self.patches is not None:
             self.patches.shutdown()
+        if self.patterns is not None:
+            self.patterns.shutdown()
         super().closeEvent(e)
 
     def _open_app(self, key):

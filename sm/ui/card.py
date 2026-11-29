@@ -60,7 +60,8 @@ def _heading(text):
 class CardView(QScrollArea):
     changed = Signal()                  # the card was saved
     selected = Signal(object)           # ("sound", line) | ("sample", line) | None
-    action = Signal(str)                # "sheet", "copy", "folder", "read", "add", "edit", "remove", "plan"
+    action = Signal(str)                # "sheet", "copy", "folder", "read", "add", "edit", "remove", "openset"
+    open_pattern = Signal(str, str)     # 0.5: set ID, pattern ID — a cell of the card's pattern grid was clicked
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -127,11 +128,19 @@ class CardView(QScrollArea):
         v.addLayout(row)
 
         v.addWidget(_heading("Patterns"))
+        prow = QHBoxLayout()
         self.pat_label = QLabel()
         self.pat_label.setWordWrap(True)
-        v.addWidget(self.pat_label)
+        prow.addWidget(self.pat_label, 1)
+        self.open_set = QPushButton("Open the set")
+        self.open_set.setToolTip("Show this song's pattern set in Patterns")
+        self.open_set.clicked.connect(lambda: self.action.emit("openset"))
+        prow.addWidget(self.open_set)
+        v.addLayout(prow)
         self.patterns = _table([])
         self.patterns.setSelectionMode(QAbstractItemView.NoSelection)
+        self.patterns.setToolTip("Click a pattern to open it in Patterns")
+        self.patterns.cellClicked.connect(self._pattern_clicked)
         v.addWidget(self.patterns)
 
         v.addWidget(_heading("Samples"))
@@ -252,8 +261,12 @@ class CardView(QScrollArea):
             self.pat_label.setText("No pattern set." if not setd else f"Pattern set {setd.get('id')} isn't in "
                                    "Studio › Patterns › Claude.")
             t.setVisible(False)
+            self.open_set.setVisible(False)
             return
         t.setVisible(True)
+        self.open_set.setVisible(True)
+        newer = p.revision > int(setd.get("revision", p.revision) or p.revision)
+        self.open_set.setText(f"Open the set — revision {p.revision} is newer" if newer else "Open the set")
         d = p.data
         secs = [x.get("id") for x in d.get("sections") or []]
         parts = [x.get("id") for x in d.get("parts") or []]
@@ -263,6 +276,13 @@ class CardView(QScrollArea):
         self.pat_label.setText(f"{p.label} · revision {p.revision} · {len(cells)} pattern{'s' if len(cells) != 1 else ''} · "
                                f"{d.get('bpm', '—')} BPM · {d.get('key', {}).get('root', '')} "
                                f"{d.get('key', {}).get('scale', '')}")
+        pids = {}                                  # (part, section) -> pattern ID, as the Patterns section names it
+        try:
+            from sm.patterns import model as pmodel
+            for pat in pmodel.load_set(p.path).patterns:
+                pids.setdefault((pat.part, pat.section), pat.pid)
+        except Exception:  # noqa: BLE001 — a set Patterns can't read still shows its grid
+            pass
         t.clear()
         t.setColumnCount(len(secs) + 1)
         t.setHorizontalHeaderLabels([""] + [self.card.section_label(s) for s in secs])
@@ -273,7 +293,17 @@ class CardView(QScrollArea):
                 x = cells.get((part, sec))
                 t.setItem(r, c + 1, _item(f"{x.get('bars', '')} bars" if x and x.get("bars") else ("●" if x else ""),
                                           tip=x.get("id") if x else None))
+                pid = pids.get((part, sec)) or (" ".join(x["id"].split()[:2]) if x and x.get("id") else "")
+                if x and pid:
+                    t.item(r, c + 1).setData(Qt.UserRole, pid)                              # e.g. PT01 DR2
         _fit(t)
+
+    def _pattern_clicked(self, r, c):
+        it = self.patterns.item(r, c)
+        pid = it.data(Qt.UserRole) if it and c > 0 else None
+        setd = (self.card.d.get("set") or {}) if self.card else {}
+        if pid and setd.get("id"):
+            self.open_pattern.emit(setd["id"], pid)
 
     def _fill_samples(self):
         t = self.samples

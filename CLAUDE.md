@@ -6,8 +6,8 @@ of and how to set it up on every instrument. The other three sections still open
 (nigeltx/patch-manager, nigeltx/pattern-manager, nigeltx/sample-manager) until they fold in. 0.3 (28 Nov 2026, Nigel:
 "Just remove prepare song. I will do it manually") took out Prepare song (0.2), Set programs in the Deluge song (0.1.2),
 the run sheet and slot planning: Nigel saves song sounds on the synths and sets the Deluge clips' programs by hand.
-0.4 (29 Nov 2026) folded the Patch Manager in as the Patches section (sm/patches); Patterns comes next (0.5), then
-Samples (0.6). The design is the spec PDF in Google Drive: Studio → Software → Studio
+0.4 (29 Nov 2026) folded the Patch Manager in as the Patches section (sm/patches); 0.5 (29 Nov 2026) the Pattern
+Manager as the Patterns section (sm/patterns); Samples comes next (0.6). The design is the spec PDF in Google Drive: Studio → Software → Studio
 Manager → Studio_Manager_Spec_vX.Y.pdf; the spec's number matches the app's major.minor. Its build sources are in the
 claude.ai Music Studio project at claude/studio-manager-spec/vX.Y/.
 
@@ -47,20 +47,32 @@ pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything;
   Details' Used in. Its database is %LOCALAPPDATA%\StudioManager\patches.db, copied once from
   PatchManager\library.db (`sm/patchlinks.py`). Its rules are the Patch Manager's: see that repo's CLAUDE.md.
   The window is built the first time PATCHES is pressed (or a card needs it) and added to MainWindow.sections.
+- `sm/patterns/` — the Patterns section (0.5, spec section 11): the Pattern Manager 0.3.5's `pm` package moved in
+  (`pm` → `sm.patterns`; updater and selftest removed). Additions only: MainWindow takes `hooks` (a
+  `sm.patchlinks.PatternHooks`: deluge_busy/take/give, song_for, open_song, make_song, read_all, next_id);
+  `reading` is a property that takes and gives the Deluge; the song line under the set's header (song_lbl);
+  Request a set's "Use ID …" line; no Settings button when hooked (its library_root = <Studio>\Patterns and its
+  Deluge setting come from Studio Manager's Settings, _sync_pattern_settings). Its data folder is
+  %LOCALAPPDATA%\StudioManager\Patterns (library.db, settings.json), copied once from PatternManager
+  (patchlinks.copy_patterns). Sending patterns stays in this section (Nigel, 29 Nov 2026): the card never writes.
+- The Deluge's USB link is used by one section at a time: MainWindow.take_deluge(who)/give_deluge(who) pause the
+  Patches session's Deluge port; Songs' Read Deluge reads SONGS and then asks Patterns to read PATTERNS.
 - `sm/sheet.py` — the song sheet PDF (Qt's QPdfWriter, Kindle page; _fix_info repairs Qt 6.8.1's info dictionary).
 - `sm/search.py` — filters and smart lists (Songs\_Studio Manager\smart-lists.json). `sm/apps.py` — start the old apps.
 - `sm/ui` — main_window (no file logic), card (CardView), dialogs (Settings/first run, New song, Sound), jobs.
 - `sm/updater.py` — self-update from GitHub releases (same file as the other apps; repo must be public).
 - `sm/selftest.py` — `StudioManager.exe --selftest <folder>`; `sm/data/PC01.pmset` ships with the app for it.
 - `tests` — `python -m pytest -q` must pass (QT_QPA_PLATFORM=offscreen); conftest.make_studio builds a small Studio.
-  `tests/patches` are the Patch Manager's own tests; `tests/test_patches_section.py` the 0.4 joins.
+  `tests/patches` and `tests/patterns` are the two old apps' own tests; `tests/test_patches_section.py` and
+  `tests/test_patterns_section.py` the joins.
 - `packaging` + `.github/workflows/build.yml` — installer built, installed and self-tested on a clean Windows PC, then
   released, on every push to main.
 
 ## Rules
 - Songs writes only to Studio\Songs — except Copy as new song, which also writes the new set into Patterns\Claude.
   Songs never writes the Deluge or the synths (0.3; Set programs and Prepare song were removed at Nigel's request).
-  The Patches section writes Studio\Patches and the synths exactly as the Patch Manager did, under its rules.
+  The Patches section writes Studio\Patches and the synths exactly as the Patch Manager did, under its rules; the
+  Patterns section writes the Deluge's PATTERNS (Send) and feedback.json exactly as the Pattern Manager did.
 - Never rename or move anything in Studio\Songs that the app didn't make.
 - Bump `sm/__init__.py` `__version__` and `RELEASE_NOTES.txt` for each release.
 - After each release, put the Setup .exe and a source zip (`git archive`, named `Studio Manager X.Y.Z - source.zip`)

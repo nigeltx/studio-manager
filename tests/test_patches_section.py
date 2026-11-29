@@ -127,10 +127,10 @@ def test_patches_section_in_the_window(win):
     p.details.usedin.linkActivated.emit("PT01"); app.processEvents()
     assert w.sections.currentIndex() == 0 and w.current == ("song", "PT01") and w.tb.isVisible()
     # Read Deluge borrows the Deluge's ports from Patches
-    w.lend_deluge()
-    assert "deluge" in p.session.paused
-    w.take_back_deluge()
-    assert "deluge" not in p.session.paused
+    assert w.take_deluge("songs")
+    assert "deluge" in p.session.paused and not w.take_deluge("patterns")
+    w.give_deluge("songs")
+    assert "deluge" not in p.session.paused and w.deluge_user is None
     # the setting
     w.settings["read_synths_on_connect"] = True
     assert p.read_on_connect()

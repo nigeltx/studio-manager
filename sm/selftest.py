@@ -116,8 +116,18 @@ def run(where: str) -> int:
         app.processEvents()
         assert w.patches is not None and w.sections.currentWidget() is w.patches
         w.grab().save(os.path.join(where, "patches.png"))
+        w.show_section("patterns")                 # 0.5: the Pattern Manager, moved in
+        import time as _t
+        end = _t.time() + 15
+        while _t.time() < end and (w.patterns.lib is None or w.patterns.scanning):
+            app.processEvents(); _t.sleep(0.05)
+        assert w.patterns.lib is not None and w.patterns.lib.set("PC01"), "Patterns didn't read the test library"
+        w.open_pattern("PC01", w.patterns.lib.set("PC01").patterns[0].pid)
+        for _ in range(20):
+            app.processEvents(); _t.sleep(0.05)
+        w.grab().save(os.path.join(where, "patterns.png"))
         w.close()
-        return "drawn, with Patches"
+        return "drawn, with Patches and Patterns"
     step("open the window", window)
 
     def sound_libs():

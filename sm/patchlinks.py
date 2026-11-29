@@ -100,3 +100,93 @@ class SongLinks:
     def open_song(self, sid: str):
         if self.open_song_fn:
             self.open_song_fn(sid)
+
+
+# ---------------------------------------------------------------------------------------------- Patterns (0.5)
+def old_patterns_dir() -> str:
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/.local/share")
+    return os.path.join(base, "PatternManager")
+
+
+def pattern_manager_running() -> bool:
+    try:
+        import psutil
+    except ImportError:
+        return False
+    return any((p.info.get("name") or "").lower() == "patternmanager.exe" for p in psutil.process_iter(["name"]))
+
+
+def patterns_need_copy(new_dir=None, old_dir=None) -> bool:
+    from sm.patterns.settings import app_dir
+    new_dir, old_dir = new_dir or app_dir(), old_dir or old_patterns_dir()
+    return not os.path.exists(os.path.join(new_dir, "library.db")) and os.path.exists(os.path.join(old_dir, "library.db"))
+
+
+def copy_patterns(new_dir=None, old_dir=None) -> int:
+    """Spec 11.2: copy the Pattern Manager's database (ratings, tags, notes, IM/US IDs, smart lists, Send history) and
+    its settings once. -> the number of ratings, tags and notes rows copied (for the message)."""
+    import shutil
+    from sm.patterns.settings import app_dir
+    new_dir, old_dir = new_dir or app_dir(), old_dir or old_patterns_dir()
+    os.makedirs(new_dir, exist_ok=True)
+    new = os.path.join(new_dir, "library.db")
+    tmp = new + ".copying"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    src = sqlite3.connect(f"file:{os.path.join(old_dir, 'library.db')}?mode=ro", uri=True)
+    dst = sqlite3.connect(tmp)
+    try:
+        src.backup(dst)
+        n = dst.execute("SELECT COUNT(*) FROM sqlite_master WHERE type='table'").fetchone()[0]
+        try:
+            n = dst.execute("SELECT COUNT(*) FROM meta").fetchone()[0]
+        except sqlite3.Error:
+            pass
+    finally:
+        dst.close(); src.close()
+    os.replace(tmp, new)
+    old_settings = os.path.join(old_dir, "settings.json")
+    if os.path.exists(old_settings) and not os.path.exists(os.path.join(new_dir, "settings.json")):
+        shutil.copy2(old_settings, os.path.join(new_dir, "settings.json"))
+    return n
+
+
+class PatternHooks:
+    """What the Patterns window asks of Studio Manager (spec 11.3, 11.4)."""
+
+    def __init__(self, win):
+        self.win = win
+
+    # the Deluge, one section at a time
+    def deluge_busy(self, who):
+        return self.win.deluge_user not in (None, who)
+
+    def take_deluge(self, who):
+        return self.win.take_deluge(who)
+
+    def give_deluge(self, who):
+        self.win.give_deluge(who)
+
+    # songs
+    def song_for(self, sid):
+        st = self.win.studio
+        s = st.song(sid) if st else None
+        if not s:
+            return ""
+        from sm import song as S
+        return f"{s.label} · {S.STATUS_LABELS.get(s.status, s.status)}"
+
+    def open_song(self, sid):
+        self.win.open_song(sid)
+
+    def make_song(self, sid):
+        self.win.make_song_from_set(sid)
+
+    def read_all(self):
+        self.win.read_deluge()
+
+    def next_id(self, genre_name):
+        from sm import genres
+        st = self.win.studio
+        code = genres.code_for((genre_name or "").lower())
+        return st.next_id(code) if st and code else ""
