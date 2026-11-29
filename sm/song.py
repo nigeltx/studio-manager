@@ -1,8 +1,9 @@
 """A song card (spec section 4) and its file, PG04.song (spec section 8).
 
 The card is kept as the JSON dict it was read from, so fields this version doesn't know are written back unchanged
-(spec 8.3). The helpers here work out what the card shows but doesn't store: the song copies' names (PG04, or PG04A,
-PG04B …), the slot each copy should go to, the program the Deluge clip sends to select it, and the run sheet.
+(spec 8.3). 0.3 (Nigel, 28 Nov 2026): you make the song's sounds on the synths yourself — saved there under the song's
+name (PT01, PT01A …) — the Patch Manager picks them up, and the card points to them. The card shows the slot each
+sound is in (from the Patch Manager's last read) and the program a Deluge clip sends to select it.
 """
 from __future__ import annotations
 
@@ -23,8 +24,6 @@ ROLES = ["bass", "sub", "pad", "chords", "lead", "arp", "FX", "drone", "drums"]
 ID_RX = re.compile(r"^([A-Z]{2})(\d{2,3})$")
 ID_AT_START = re.compile(r"^([A-Z]{2}\d{2,3})(?![0-9])")
 
-# names a synth's blank sound goes by; a slot holding one counts as free (spec 5.2)
-BLANK_NAMES = {"basic program", "init preset", "init", "init program", "initial program"}
 
 
 class SongError(ValueError):
@@ -110,76 +109,11 @@ class Song:
             out.add(self.d["set"]["id"])
         return {x for x in out if x}
 
-    # ---------------------------------------------------------------- song copies
-    def copy_sounds(self, synth: str) -> list[dict]:
-        """The sound lines on a synth that get a song copy, in the order they first play (spec 3.6)."""
-        lines = [s for s in self.sounds() if s.get("synth") == synth]
-        order = [a[0] for a in self.arrangement()]
-
-        def first(s):
-            idx = [order.index(x) for x in s.get("plays_in", []) if x in order]
-            return min(idx) if idx else len(order)
-        return sorted(lines, key=lambda s: (first(s), self.sounds().index(s)))
-
-    def copy_name(self, line: dict) -> str:
-        """PG04 for the only sound on its synth; PG04A, PG04B … when there are more."""
-        synth = line.get("synth")
-        if not genres.SYNTHS.get(synth, {}).get("copies"):
-            return ""
-        lines = self.copy_sounds(synth)
-        if len(lines) <= 1:
-            return self.sid
-        return self.sid + "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[lines.index(line)]
-
-    def refresh_names(self):
-        for s in self.sounds():
-            n = self.copy_name(s)
-            if n:
-                s["name"] = n
-
-    # ---------------------------------------------------------------- run sheet (spec 4.4)
-    def run_sheet(self) -> tuple[list[dict], list[str]]:
-        """→ (rows, warnings). Rows: {where, bar, synth, name, program, sent_by}."""
-        rows, warns = [], []
-        order = self.arrangement()
-        bar = 1
-        current = {}
-        for synth in ("sub37", "take5"):
-            lines = self.copy_sounds(synth)
-            if lines:
-                current[synth] = lines[0]
-                rows.append({"where": "Song opened", "bar": 1, "synth": synth, "name": self.copy_name(lines[0]),
-                             "program": program_text(synth, lines[0].get("slot")),
-                             "sent_by": f"{genres.SYNTHS[synth]['clip']} clip"})
-        for sec, bars in order:
-            for synth in ("sub37", "take5"):
-                here = [s for s in self.copy_sounds(synth) if sec in s.get("plays_in", [])]
-                if len(here) > 1:
-                    warns.append(f"{genres.synth_label(synth)} has {len(here)} sounds in {self.section_label(sec)} "
-                                 f"({', '.join(self.copy_name(s) for s in here)}) but can play only one at a time. "
-                                 "Move one part to the Deluge or another synth.")
-                if here and current.get(synth) is not here[0]:
-                    current[synth] = here[0]
-                    rows.append({"where": self.section_label(sec), "bar": bar, "synth": synth,
-                                 "name": self.copy_name(here[0]), "program": program_text(synth, here[0].get("slot")),
-                                 "sent_by": f"a {genres.SYNTHS[synth]['clip']} clip starting at bar {bar}"})
-            try:
-                bar += int(bars)
-            except (TypeError, ValueError):
-                pass
-        if self.kit:
-            rows.append({"where": "By hand", "bar": 0, "synth": "syntakt", "name": f"pattern {genres.kit_label(self.kit)}",
-                         "program": "", "sent_by": "You"})
-        return rows, warns
-
     def setup_line(self) -> str:
-        parts = []
+        """What to do before playing: the Deluge song and the Syntakt kit. The synths follow the Deluge song's
+        program changes, which you set on its MIDI clips from the numbers on the card."""
         dl = (self.d.get("deluge") or {}).get("file", "")
-        parts.append(f"open Deluge song {os.path.splitext(os.path.basename(dl))[0] if dl else self.sid}")
-        for synth in ("sub37", "take5"):
-            lines = self.copy_sounds(synth)
-            if lines:
-                parts.append(f"{genres.synth_label(synth)} {self.copy_name(lines[0])}")
+        parts = [f"open Deluge song {os.path.splitext(os.path.basename(dl))[0] if dl else self.sid}"]
         if self.kit:
             parts.append(f"Syntakt pattern {genres.kit_label(self.kit)} by hand")
         return " · ".join(parts)
@@ -258,8 +192,6 @@ def parse_slot(synth: str, text: str):
     b, n = int(m.group(1)), int(m.group(2))
     if not (1 <= b <= 16 and 1 <= n <= 16):
         return None
-    if synth == "sub37" and b < 10:          # banks 1–9 are the Sub 37's factory presets
-        return None
     return [b, n]
 
 
@@ -286,36 +218,3 @@ def program_text(synth: str, slot) -> str:
         return ""
     bank, sub, pgm = p
     return f"Bank {'NONE' if bank is None else bank} · Sub {sub} · Pgm {pgm}"
-
-
-def slot_order(synth: str, lowest=None):
-    """Song slots from the top down (spec 5.2). Take 5: U16-15 down, never U16-16 (the init). Sub 37: 16-16 down."""
-    if synth == "take5":
-        low = lowest or [9, 1]
-        for b in range(16, 0, -1):
-            for n in range(16, 0, -1):
-                if [b, n] == [16, 16]:
-                    continue
-                if [b, n] < low:
-                    return
-                yield [b, n]
-    elif synth == "sub37":
-        low = lowest or [13, 1]
-        for b in range(16, 9, -1):
-            for n in range(16, 0, -1):
-                if [b, n] < low:
-                    return
-                yield [b, n]
-
-
-def plan_slot(synth: str, taken: set, occupied: dict, sid: str):
-    """The next free song slot: not used by another card (taken = {(b, n)}) and not holding a sound of yours per the
-    Patch Manager's last read (occupied = {(b, n): name}); a blank or this song's own copy counts as free."""
-    for b, n in slot_order(synth):
-        if (b, n) in taken:
-            continue
-        name = (occupied.get((b, n)) or "").strip()
-        if name and name.lower() not in BLANK_NAMES and id_in(name) != sid:
-            continue
-        return [b, n]
-    return None

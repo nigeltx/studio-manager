@@ -1,3 +1,16 @@
+Studio Manager. Version 0.3.0 — simpler: you set up the synths, the card keeps track.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- Gone: Prepare song, Set programs in the Deluge song, the run sheet and slot planning. You save the song's sounds
+  on the synths yourself and set the programs on the Deluge's clips by hand.
+- How it works now: save the sound on the synth under the song's name (PT01, PT01A …), let the Patch Manager read
+  the synth, then Add sound… on the card — the song's own sounds are at the top of the list.
+- Each sound on the card shows its slot (where the Patch Manager last saw it) and the program a Deluge clip sends
+  to select it. "not seen on the synth" means the Patch Manager hasn't seen it in a slot yet.
+- New smart list: Not on a synth yet. Needs Prepare and Program check are gone.
+- Nothing on the Deluge or the synths is written by Studio Manager any more.
+
 Studio Manager. Version 0.2.0 — Prepare song.
 
 Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.

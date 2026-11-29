@@ -7,7 +7,7 @@ import html
 import os
 import time
 
-from sm import deluge, genres
+from sm import genres
 from sm import song as S
 
 PAGE_IN = (7.4, 9.87)
@@ -19,7 +19,6 @@ def _e(t) -> str:
 
 def build_html(card, studio) -> str:
     d = card.d
-    rows, warns = card.run_sheet()
     key = card.key_text()
     facts = " · ".join(x for x in [genres.genre_for(S.split_id(card.sid)[0]) or card.genre,
                                     f"{d.get('bpm')} BPM" if d.get("bpm") else "", key,
@@ -28,20 +27,12 @@ def build_html(card, studio) -> str:
                                     S.STATUS_LABELS.get(card.status, card.status)] if x)
     h = [f"<h1>{_e(card.sid)} {_e(card.name)}</h1><p class='facts'>{_e(facts)}</p>",
          f"<p class='setup'><b>To play:</b> {_e(card.setup_line())}</p>"]
-    h.append("<h2>Run sheet</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th width='17%'>Where</th><th width='7%'>Bar</th><th width='28%'>Change</th><th width='26%'>Program</th><th>Sent by</th></tr>")
-    for r in rows:
-        h.append(f"<tr><td>{_e(r['where'])}</td><td>{r['bar'] or ''}</td>"
-                 f"<td>{_e(genres.synth_label(r['synth']))} → {_e(r['name'])}</td><td>{_e(r['program'])}</td>"
-                 f"<td>{_e(r['sent_by'])}</td></tr>")
-    h.append("</table>")
-    for w in warns + deluge.program_checks(card):
-        h.append(f"<p class='warn'>{_e(w)}</p>")
     arr = card.arrangement()
     if arr:
         h.append("<h2>Arrangement</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Section</th><th>Bars</th><th>From bar</th><th>Plays</th></tr>")
         bar = 1
         for sec, bars in arr:
-            who = ", ".join(f"{genres.synth_label(s['synth'])} {card.copy_name(s) or s.get('name', '')}"
+            who = ", ".join(f"{genres.synth_label(s['synth'])} {studio.name_of(s)}"
                             for s in card.sounds() if sec in s.get("plays_in", []))
             h.append(f"<tr><td>{_e(card.section_label(sec))}</td><td>{_e(bars)}</td><td>{bar}</td><td>{_e(who)}</td></tr>")
             try:
@@ -49,12 +40,14 @@ def build_html(card, studio) -> str:
             except (TypeError, ValueError):
                 pass
         h.append("</table>")
-    h.append("<h2>Sounds</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Synth</th><th>Name</th><th>Patch</th><th>Role</th><th>Slot</th></tr>")
+    h.append("<h2>Sounds</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Synth</th><th>Name</th><th>Patch</th><th>Role</th><th>Slot</th><th>Program</th></tr>")
     for s in card.sounds():
+        sl = studio.slot_of(s) if genres.SYNTHS.get(s.get("synth"), {}).get("copies") else None
         origin = studio.label_for(s.get("origin", "")) if s.get("origin") else ("the song's own" if s.get("synth") == "deluge" else "")
-        h.append(f"<tr><td>{_e(genres.synth_label(s.get('synth')))}</td><td>{_e(card.copy_name(s) or s.get('name', ''))}</td>"
+        h.append(f"<tr><td>{_e(genres.synth_label(s.get('synth')))}</td><td>{_e(studio.name_of(s))}</td>"
                  f"<td>{_e(origin)}</td><td>{_e(s.get('role', ''))}</td>"
-                 f"<td>{_e(S.slot_text(s.get('synth'), s.get('slot')))}</td></tr>")
+                 f"<td>{_e(S.slot_text(s.get('synth'), sl) if sl else '')}</td>"
+                 f"<td>{_e(S.program_text(s.get('synth'), sl) if sl else '')}</td></tr>")
     h.append("</table>")
     if card.samples():
         h.append("<h2>Samples</h2><p class='small'>" + "; ".join(

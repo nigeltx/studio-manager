@@ -33,7 +33,8 @@ def build(where: str) -> tuple[str, str]:
     os.makedirs(os.path.join(root, "Songs", "PS01 Fractal Dawn"), exist_ok=True)
     os.makedirs(os.path.join(root, "Patches", "_Patch Manager"), exist_ok=True)
     with open(os.path.join(root, "Patches", "_Patch Manager", "index.json"), "w", encoding="utf-8") as f:
-        json.dump({"patches": [{"id": "PD003", "name": "Glass Choir", "synth": "take5", "type": "Pad", "slots": []}]}, f)
+        json.dump({"patches": [{"id": "PD003", "name": "Glass Choir", "synth": "take5", "type": "Pad",
+                              "slots": [{"bank": 15, "slot": 14, "place": "U16-15", "name": "Glass Choir"}]}]}, f)
     os.makedirs(os.path.join(root, "Samples", "_Sample Manager"), exist_ok=True)
     with open(os.path.join(root, "Samples", "_Sample Manager", "index.json"), "w", encoding="utf-8") as f:
         json.dump({"samples": [{"id": "HO0046", "label": "HO0046 Fun Hat", "file": "Paid/V/Fun_Hat.wav"}]}, f)
@@ -69,17 +70,17 @@ def run(where: str) -> int:
     lines.append(f"Studio Manager {__version__} self-test, {time.strftime('%Y-%m-%d %H:%M:%S')}")
     root, card = step("build a test studio and card", lambda: build(where)) or ("", "")
     from sm import deluge, studio as ST
+    from sm import song as S
     st = step("open the studio", lambda: ST.open_studio(root))
 
     def make():
         s = st.make_song("PC01")
         s.sounds().append({"synth": "take5", "origin": "PD003", "role": "pad", "plays_in": ["grvA"]})
-        s.refresh_names()
-        st.plan_slots(s)
         s.save()
-        assert s.sounds()[0]["slot"] == [16, 15], s.sounds()[0]
-        return f"{s.label}, Take 5 {s.copy_name(s.sounds()[0])} in U16-15"
-    step("make song PC01 and plan a slot", make)
+        line = s.sounds()[0]
+        assert st.slot_of(line) == [16, 15], line
+        return f"{s.label}, Take 5 {st.name_of(line)} in {S.slot_text('take5', st.slot_of(line))}"
+    step("make song PC01 and add a sound", make)
 
     def read():
         files = deluge.read_card(card)
@@ -87,7 +88,7 @@ def run(where: str) -> int:
         deluge.apply(s, files[0], st)
         s.save()
         assert [x["id"] for x in s.samples()] == ["HO0046"]
-        return f"{len(files)} song, {len(s.samples())} sample, checks: {deluge.program_checks(s) or 'all good'}"
+        return f"{len(files)} song, {len(s.samples())} sample, read"
     step("read the card's songs", read)
 
     from PySide6.QtWidgets import QApplication

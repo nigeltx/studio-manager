@@ -510,15 +510,10 @@ class MainWindow(QMainWindow):
         elif act == "remove":
             line = self.card.current_sound()
             if line is not None and QMessageBox.question(
-                    self, "Remove sound", f"Remove {s.copy_name(line) or line.get('name', '')} "
+                    self, "Remove sound", f"Remove {st.name_of(line)} "
                     f"({st.label_for(line.get('origin', '')) or 'the song’s own'}) from the card?") == QMessageBox.Yes:
                 s.sounds().remove(line)
                 self._after_sounds(s, plan=False)
-        elif act == "plan":
-            for x in s.sounds():
-                if genres.SYNTHS.get(x.get("synth"), {}).get("copies") and st.slot_warning(s, x):
-                    x.pop("slot", None)
-            self._after_sounds(s)
         elif act == "sheet":
             self.song_sheet()
         elif act == "copy":
@@ -527,15 +522,8 @@ class MainWindow(QMainWindow):
             open_folder(s.folder)
         elif act == "read":
             self.read_deluge()
-        elif act == "programs":
-            self.set_programs()
-        elif act == "prepare":
-            self.prepare_song()
 
     def _after_sounds(self, s, plan=True):
-        s.refresh_names()
-        if plan:
-            self.studio.plan_slots(s)
         s.save()
         self.card.show_card(s, self.studio)
         self._card_changed()
@@ -548,7 +536,7 @@ class MainWindow(QMainWindow):
         nid = self.studio.next_id(code)
         name, ok = QInputDialog.getText(self, "Copy as new song",
                                         f"{s.sid} becomes {nid}, “from {s.sid}”, with a copy of its pattern set.\n"
-                                        "Every sound still points at the same library patch; new song slots are planned.\n\n"
+                                        "Every sound still points at the same patch.\n\n"
                                         "Name:", text=s.name)
         if not ok:
             return
@@ -598,108 +586,6 @@ class MainWindow(QMainWindow):
             prog.close()
             QMessageBox.warning(self, "Read Deluge", f"Couldn't read the Deluge.\n\n{msg}")
         run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
-
-    def prepare_song(self):
-        """Prepare song (0.2): plan with the synths, show it, write, then offer Set programs in the Deluge song."""
-        from sm import prepare as P
-        s = self.card.card
-        if not s:
-            return
-        if not any(genres.SYNTHS.get(x.get("synth"), {}).get("copies") for x in s.sounds()):
-            QMessageBox.information(self, "Prepare song", "The card has no Take 5 or Sub 37 sounds yet.")
-            return
-        self.statusBar().showMessage("Prepare song: looking at the synths…")
-
-        def planned(plan):
-            lines = "\n".join(("• " if ln.action == "write" else "   ") + ln.label for ln in plan.lines)
-            if not plan.todo:
-                plan.close()
-                QMessageBox.information(self, "Prepare song", f"Nothing to write:\n\n{lines}")
-                return
-            box = QMessageBox(self)
-            box.setWindowTitle(f"Prepare song {s.sid}")
-            box.setText(f"<b>{len(plan.todo)} cop{'y' if len(plan.todo) == 1 else 'ies'} to write.</b> Lines marked • "
-                        "are written; nothing else on the synths changes.")
-            box.setInformativeText(lines + "\n\nThe Take 5's old programs are kept in the song's Backups folder. "
-                                   "Close the Patch Manager first.")
-            ok = box.addButton("Write", QMessageBox.AcceptRole)
-            box.addButton(QMessageBox.Cancel)
-            box.exec()
-            if box.clickedButton() is not ok:
-                plan.close()
-                return
-
-            def work():
-                try:
-                    return P.apply(plan, s)
-                finally:
-                    plan.close()
-
-            def done(p2):
-                res = "\n".join(f"{ln.place} {ln.name}: {ln.result}" for ln in p2.todo)
-                self.studio.journal("prepare song", s.sid, res.replace("\n", " | "))
-                self.card.show_card(s, self.studio)
-                failed = any(ln.result.startswith("failed") for ln in p2.todo)
-                QMessageBox.information(self, "Prepare song", ("Some copies failed:\n\n" if failed else "Done.\n\n") + res)
-                if (s.d.get("deluge") or {}).get("file") and deluge.program_checks(s):
-                    self.set_programs()
-            run_job(Job(work), done, lambda m: QMessageBox.warning(self, "Prepare song", m))
-        run_job(Job(P.make_plan, s, self.studio), planned,
-                lambda m: QMessageBox.warning(self, "Prepare song", f"Couldn't reach the synths.\n\n{m}"))
-
-    def set_programs(self):
-        """Set programs in the Deluge song (0.1.2): read the song again, show the plan, write it safely."""
-        from sm import deluge_write as W
-        s = self.card.card
-        path = (s.d.get("deluge") or {}).get("file") if s else ""
-        if not path:
-            QMessageBox.information(self, "Set programs", "Read the Deluge first, so the card knows its song.")
-            return
-        src = self.settings.get("deluge", "usb")
-
-        def failed(msg):
-            QMessageBox.warning(self, "Set programs", f"Couldn't read {path} from the Deluge.\n\n{msg}")
-
-        def planned(res):
-            plan, t = res
-            lines = "\n".join(("• " if c.action == "set" else "   ") + c.label for c in plan.changes)
-            if not plan.todo:
-                t.close()
-                QMessageBox.information(self, "Set programs", f"Nothing to change in {path}:\n\n{lines}")
-                return
-            box = QMessageBox(self)
-            box.setWindowTitle("Set programs in the Deluge song")
-            box.setText(f"<b>{path}</b> on the Deluge ({t.how}). Changes marked • are written; nothing else in the "
-                        "song changes.")
-            box.setInformativeText(
-                lines + "\n\nThe song as it is now is kept in the song's Deluge folder on Drive, and in SM_TRASH on "
-                "the Deluge's card.\n\nIf this song is loaded on the Deluge right now, load it again afterwards — "
-                "saving it on the Deluge before that would put the old settings back.")
-            ok = box.addButton("Write", QMessageBox.AcceptRole)
-            box.addButton(QMessageBox.Cancel)
-            box.exec()
-            if box.clickedButton() is not ok:
-                t.close()
-                return
-
-            def work():
-                try:
-                    return W.apply(plan, t, s), plan.new
-                finally:
-                    t.close()
-
-            def done(res2):
-                trash, new = res2
-                ds = deluge.parse(new, path, mtime=time.time())
-                deluge.apply(s, ds, self.studio)
-                s.save()
-                self.studio.journal("set programs", s.sid, f"{path} (old file: {trash})")
-                self.card.show_card(s, self.studio)
-                self.statusBar().showMessage(f"Programs written into {path}. Load the song on the Deluge to use them.")
-                QMessageBox.information(self, "Set programs", f"Done. {path} now selects the song's copies when it "
-                                        "is loaded.\n\nLoad the song on the Deluge again to use it.")
-            run_job(Job(work), done, lambda m: QMessageBox.warning(self, "Set programs", f"Nothing was changed.\n\n{m}"))
-        run_job(Job(W.prepare, src, s, path), planned, failed)
 
     def _deluge_read(self, files, how):
         self.dl_files = files
@@ -790,24 +676,21 @@ class MainWindow(QMainWindow):
         if kind == "sound":
             synth = line.get("synth")
             p = st.patch(line.get("origin", "")) if line.get("origin") else None
-            name = s.copy_name(line) or line.get("name", "")
+            name = st.name_of(line)
             self.insp_title.setText(f"{genres.synth_label(synth)} · {name}")
             rows = [("Patch", f"{p['id']} {p.get('name', '')}" if p else ("the song's own" if synth == "deluge" else "—")),
                     ("Type", p.get("type", "") if p else ""), ("Role", line.get("role", "")),
                     ("Plays in", ", ".join(s.section_label(x) for x in line.get("plays_in", [])))]
             if genres.SYNTHS.get(synth, {}).get("copies"):
-                rows += [("Song slot", S.slot_text(synth, line.get("slot")) or "not planned"),
-                         ("Program", S.program_text(synth, line.get("slot"))),
-                         ("Written", "not yet — Prepare song comes in 0.2")]
-                warn = st.slot_warning(s, line)
-                if warn:
-                    rows.append(("⚠", warn))
+                sl = st.slot_of(line)
+                rows += [("Slot", S.slot_text(synth, sl) if sl else "not in a user slot at the Patch Manager's last read"),
+                         ("Program", S.program_text(synth, sl) if sl else "")]
             if p:
                 others = [x.sid for x in st.songs_using(p["id"]) if x.sid != s.sid]
                 rows.append(("Also in", ", ".join(others) or "no other song"))
                 where = ", ".join(x.get("place", "") for x in p.get("slots") or [])
                 if where:
-                    rows.append(("On the synth", where + " (Patch Manager's last read)"))
+                    rows.append(("Seen in", where + " (Patch Manager's last read)"))
                 self.insp_open.setText("Open Patch Manager")
                 self.insp_open.show(); self.insp_using.show()
             self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))

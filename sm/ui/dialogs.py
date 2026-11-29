@@ -131,7 +131,9 @@ class NewSongDialog(QDialog):
 
 class SoundDialog(QDialog):
     """One sound line (spec Table 4.2): the synth, the library patch it is a copy of, role, the sections it plays in
-    and — for the Sub 37 and Take 5 — the slot its song copy goes to and the program the Deluge clip sends."""
+    and — for the Sub 37 and Take 5 — where the patch is on the synth and the program the Deluge clip sends to select
+    it. Save the song's sounds on the synth yourself (named for the song, e.g. PT01A); after the Patch Manager reads
+    the synth they are in this list, at the top."""
 
     def __init__(self, parent, studio, card, line: dict | None = None):
         super().__init__(parent)
@@ -177,10 +179,6 @@ class SoundDialog(QDialog):
         if not self.secs:
             grid.addWidget(QLabel("The card has no arrangement yet."), 0, 0)
         form2.addRow("Plays in", secs)
-        self.slot = QLineEdit(S.slot_text(self.line.get("synth"), self.line.get("slot")))
-        self.slot.setPlaceholderText("planned for you — or type one, e.g. U16-14 or 16-16")
-        self.slot.textChanged.connect(self._slot_note)
-        form2.addRow("Song slot", self.slot)
         self.note = QLabel()
         self.note.setWordWrap(True)
         form2.addRow("", self.note)
@@ -195,13 +193,14 @@ class SoundDialog(QDialog):
         synth = self.synth.currentData()
         q = self.find.text().strip().lower()
         self.list.clear()
+        sid = (self.card.sid or "").lower()
         none = QListWidgetItem("— none (the song's own sound)" if synth == "deluge" else "— choose a patch")
         none.setData(Qt.UserRole, "")
         self.list.addItem(none)
         pick = none
-        for p in self.studio.patches:
-            if p.get("synth") != synth:
-                continue
+        mine = sorted((p for p in self.studio.patches if p.get("synth") == synth),
+                      key=lambda p: (not (p.get("name") or "").lower().startswith(sid), p.get("id", "")))
+        for p in mine:
             text = f"{p['id']}  {p.get('name', '')}  ·  {p.get('type', '')}" + ("  · factory" if p.get("factory") else "")
             if q and q not in text.lower():
                 continue
@@ -212,7 +211,6 @@ class SoundDialog(QDialog):
                 pick = it
         self.list.setCurrentItem(pick)
         copies = genres.SYNTHS[synth]["copies"]
-        self.slot.setEnabled(copies)
         self.name.setEnabled(not copies)
         if not self.studio.patches:
             self.note.setText("No patches: the Patch Manager's index is missing. Install Patch Manager 0.13 or later "
@@ -222,24 +220,21 @@ class SoundDialog(QDialog):
     def _slot_note(self):
         synth = self.synth.currentData()
         if not genres.SYNTHS[synth]["copies"]:
-            self.note.setText("The Deluge keeps its synths inside the song file: no copy, no slot.")
+            self.note.setText("The Deluge keeps its synths inside the song file: no slot.")
             return
-        t = self.slot.text().strip()
-        if not t:
-            self.note.setText("A free song slot is planned for you, from the top of the user banks down.")
+        it = self.list.currentItem()
+        origin = it.data(Qt.UserRole) if it else ""
+        if not origin:
+            self.note.setText("Save the song's sound on the synth under the song's name (e.g. "
+                              f"{self.card.sid}A), let the Patch Manager read the synth, then pick it here.")
             return
-        sl = S.parse_slot(synth, t)
+        sl = self.studio.slot_of({"synth": synth, "origin": origin})
         if not sl:
-            self.note.setText("<span style='color:#9a3412'>Not a user slot: Take 5 U1-01 … U16-15, Sub 37 10-01 … "
-                              "16-16.</span>")
+            self.note.setText("<span style='color:#9a3412'>The Patch Manager hasn't seen this patch in a slot on the "
+                              "synth. Save it there, then let the Patch Manager read the synth.</span>")
             return
-        if synth == "take5" and sl == [16, 16]:
-            self.note.setText("<span style='color:#9a3412'>U16-16 is the Take 5's init program.</span>")
-            return
-        warn = self.studio.slot_warning(self.card, {**self.line, "synth": synth, "slot": sl})
-        prog = S.program_text(synth, sl)
-        self.note.setText(f"The Deluge clip sends <b>{prog}</b>." + (f"<br><span style='color:#9a3412'>{warn}</span>"
-                                                                     if warn else ""))
+        self.note.setText(f"In slot <b>{S.slot_text(synth, sl)}</b>. Set the Deluge clip to send "
+                          f"<b>{S.program_text(synth, sl)}</b>.")
 
     def _ok(self):
         synth = self.synth.currentData()
@@ -248,20 +243,10 @@ class SoundDialog(QDialog):
         if genres.SYNTHS[synth]["copies"] and not origin:
             QMessageBox.warning(self, "Sound", "Choose the library patch this sound is a copy of.")
             return
-        slot = None
-        if genres.SYNTHS[synth]["copies"] and self.slot.text().strip():
-            slot = S.parse_slot(synth, self.slot.text())
-            if not slot or (synth == "take5" and slot == [16, 16]):
-                QMessageBox.warning(self, "Sound", "That isn't a song slot. Leave it empty to have one planned.")
-                return
         self.line.update({"synth": synth, "origin": origin, "role": self.role.currentText().strip(),
                           "plays_in": [k for k, cb in self.secs.items() if cb.isChecked()]})
         if synth == "deluge":
             self.line["name"] = self.name.text().strip() or (self.studio.patch(origin) or {}).get("name", "")
-            self.line.pop("slot", None)
-        else:
-            if slot:
-                self.line["slot"] = slot
-            elif self.line.get("synth") != synth or not self.slot.text().strip():
-                self.line.pop("slot", None)
+        for k in ("slot", "hash", "written"):          # from 0.1–0.2; the slot now comes from the Patch Manager
+            self.line.pop(k, None)
         self.accept()

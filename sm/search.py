@@ -7,10 +7,9 @@ import re
 
 from sm import genres
 
-BUILT_IN = {"Needs Prepare": "needsprepare", "Set changed": "setchanged", "Program check": "programcheck",
-            "Shelved": "status:shelved"}
+BUILT_IN = {"Set changed": "setchanged", "Not on a synth yet": "notonsynth", "Shelved": "status:shelved"}
 HELP = ("Text matches ID, name, notes and tags. Filters: genre:psygoa  status:playable  uses:BS014  synth:take5  "
-        "key:F#  bpm:140-148  rating:>=4  needsprepare  setchanged  programcheck")
+        "key:F#  bpm:140-148  rating:>=4  setchanged  notonsynth")
 
 
 def parse(q: str) -> tuple[list[str], dict]:
@@ -19,7 +18,7 @@ def parse(q: str) -> tuple[list[str], dict]:
         if ":" in tok:
             k, v = tok.split(":", 1)
             filt[k.lower()] = v
-        elif tok.lower() in ("needsprepare", "setchanged", "programcheck", "originchanged"):
+        elif tok.lower() in ("setchanged", "notonsynth"):
             filt[tok.lower()] = True
         else:
             words.append(tok.lower())
@@ -62,20 +61,15 @@ def matches(song, q: str, studio=None) -> bool:
         op, n = m.group(1) or "=", int(m.group(2))
         if not {">=": r >= n, "<=": r <= n, ">": r > n, "<": r < n, "=": r == n}[op]:
             return False
-    if f.get("needsprepare"):
-        if not any(genres.SYNTHS.get(s.get("synth"), {}).get("copies") and not s.get("hash") for s in song.sounds()):
-            return False
     if f.get("setchanged"):
         cur = (song.d.get("set") or {})
         p = studio.sets.get(cur.get("id")) if studio and cur else None
         if not p or p.revision <= int(cur.get("revision") or 0):
             return False
-    if f.get("programcheck"):
-        from sm.deluge import program_checks
-        if not program_checks(song):
+    if f.get("notonsynth"):
+        if not studio or not any(genres.SYNTHS.get(x.get("synth"), {}).get("copies") and not studio.slot_of(x)
+                                 for x in song.sounds()):
             return False
-    if f.get("originchanged"):
-        return False                     # from 0.2, when copies are written
     return True
 
 

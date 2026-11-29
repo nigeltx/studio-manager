@@ -16,7 +16,6 @@ import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
-from sm import genres
 from sm import song as S
 
 log = logging.getLogger("sm.deluge")
@@ -231,48 +230,6 @@ def keep_copy(card, ds: DelugeSong) -> str:
     with open(path, "wb") as f:
         f.write(ds.data)
     return path
-
-
-def program_checks(card) -> list[str]:
-    """Do the song's SUB 37 and TAKE 5 clips select the card's song copies? (spec Table 7.1)"""
-    midi = (card.d.get("deluge") or {}).get("midi")
-    if midi is None or not (card.d.get("deluge") or {}).get("file"):
-        return []
-    out = []
-    for synth in ("sub37", "take5"):
-        lines = card.copy_sounds(synth)
-        if not lines:
-            continue
-        ch = genres.SYNTHS[synth]["channel"]
-        clip = genres.SYNTHS[synth]["clip"]
-        label = genres.synth_label(synth)
-        clips = [m for m in midi if m.get("channel") == ch]
-        first = lines[0]
-        target = S.program_text(synth, first.get("slot")) or "its slot's program"
-        if not clips:
-            out.append(f"The Deluge song has no {clip} clip (MIDI channel {ch}).")
-            continue
-        sending = [m for m in clips if any(m.get(k) is not None for k in ("bank", "sub", "pgm"))]
-        if not sending:
-            out.append(f"The {clip} clip (channel {ch}) sends no program change yet. To select "
-                       f"{card.copy_name(first)} when the song opens, set its MIDI program to {target}.")
-            continue
-        want = {}
-        for line in lines:
-            p = S.program_for(synth, line.get("slot"))
-            if p:
-                want[p] = card.copy_name(line)
-        if not want:
-            continue
-        for m in sending:
-            got = (m.get("bank"), m.get("sub"), m.get("pgm"))
-            if got not in want:
-                out.append(f"A {clip} clip selects Bank {_t(m.get('bank'))} · Sub {_t(m.get('sub'))} · "
-                           f"Pgm {_t(m.get('pgm'))}, which is none of this song's copies.")
-        p0 = S.program_for(synth, first.get("slot"))
-        if p0 and not any((m.get("bank"), m.get("sub"), m.get("pgm")) == p0 for m in sending):
-            out.append(f"No {clip} clip selects {card.copy_name(first)} ({target}) when the song opens.")
-    return out
 
 
 def _t(v):

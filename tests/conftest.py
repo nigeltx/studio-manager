@@ -46,6 +46,10 @@ def make_studio(root):
              "file": "", "slots": [{"bank": 15, "slot": 14, "place": "U16-15", "name": "Glass Choir"}]},
             {"id": "LD011", "name": "Acid Gate", "synth": "take5", "type": "Lead", "hash": "l1", "factory": False,
              "file": "", "slots": []},
+            {"id": "PD050", "name": "PT01", "synth": "sub37", "type": "Pad", "hash": "s1", "factory": False,
+             "file": "", "slots": [{"bank": 15, "slot": 15, "place": "16-16", "name": "PT01"}]},
+            {"id": "BL024", "name": "PT01A", "synth": "take5", "type": "Bell", "hash": "t1", "factory": False,
+             "file": "", "slots": [{"bank": 15, "slot": 13, "place": "U16-14", "name": "PT01A"}]},
             {"id": "LD020", "name": "Deluge Lead", "synth": "deluge", "type": "Lead", "hash": "d1", "factory": False,
              "file": "", "slots": []}]}, f)
     os.makedirs(os.path.join(root, "Samples", "_Sample Manager"))

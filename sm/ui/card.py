@@ -1,4 +1,4 @@
-"""The song card view (spec 6.2): header, sounds, patterns, samples, run sheet, mix and notes. Every edit is saved to
+"""The song card view (spec 6.2): header, sounds, patterns, samples, mix and notes. Every edit is saved to
 the song file at once. No file logic here beyond calling Song.save()."""
 from __future__ import annotations
 
@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame
                                QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
-from sm import deluge, genres
+from sm import genres
 from sm import song as S
 
 ROOTS = ["", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -119,31 +119,10 @@ class CardView(QScrollArea):
         self.sounds.doubleClicked.connect(lambda *_: self.action.emit("edit"))
         v.addWidget(self.sounds)
         row = QHBoxLayout()
-        for text, act in (("Add sound…", "add"), ("Edit…", "edit"), ("Remove", "remove"), ("Plan slots", "plan")):
+        for text, act in (("Add sound…", "add"), ("Edit…", "edit"), ("Remove", "remove")):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, a=act: self.action.emit(a))
             row.addWidget(b)
-        row.addStretch(1)
-        v.addLayout(row)
-
-        v.addWidget(_heading("Run sheet"))
-        self.run = _table(["Where", "Bar", "Change", "Program", "Sent by"])
-        v.addWidget(self.run)
-        self.warn = QLabel()
-        self.warn.setWordWrap(True)
-        self.warn.setStyleSheet("color:#9a3412;")
-        v.addWidget(self.warn)
-        row = QHBoxLayout()
-        self.prep = QPushButton("Prepare song…")
-        self.prep.setToolTip("Put the song's copies on the Take 5 and Sub 37, named for the song, in their song slots. "
-                             "Shown first; only blank slots or this song's own copies are written.")
-        self.prep.clicked.connect(lambda: self.action.emit("prepare"))
-        row.addWidget(self.prep)
-        self.set_prog = QPushButton("Set programs in the Deluge song…")
-        self.set_prog.setToolTip("Write the program each MIDI clip must send into the Deluge song, so loading it "
-                                 "selects the song's copies. Shown first; the old song is kept.")
-        self.set_prog.clicked.connect(lambda: self.action.emit("programs"))
-        row.addWidget(self.set_prog)
         row.addStretch(1)
         v.addLayout(row)
 
@@ -232,7 +211,6 @@ class CardView(QScrollArea):
         self.mix.setText(mix.get("notes", ""))
         self.notes.setPlainText(d.get("notes", ""))
         self._fill_sounds()
-        self._fill_run()
         self._fill_patterns()
         self._fill_samples()
         rec = os.path.join(card.folder, "Recordings") if card.folder else ""
@@ -246,44 +224,25 @@ class CardView(QScrollArea):
         t.setRowCount(0)
         for i, s in enumerate(c.sounds()):
             synth = s.get("synth", "")
-            name = c.copy_name(s) or s.get("name", "")
+            name = self.studio.name_of(s)
             origin = self.studio.label_for(s["origin"]) if s.get("origin") else ("the song's own" if synth == "deluge" else "—")
             plays = ", ".join(c.section_label(x) for x in s.get("plays_in", []))
             copies = genres.SYNTHS.get(synth, {}).get("copies")
-            slot = S.slot_text(synth, s.get("slot")) if copies else ""
-            prog = S.program_text(synth, s.get("slot")) if copies else ""
-            warn = self.studio.slot_warning(c, s) if copies else ""
-            if copies and not s.get("slot"):
-                state = "no slot yet"
-            elif copies and s.get("hash") and s.get("name") == name:
-                state = "● on the synth" + (f" ({s['written'].replace('T', ' ')})" if s.get("written") else "")
-            elif copies and s.get("hash"):
-                state = "○ name changed — Prepare song again"
+            sl = self.studio.slot_of(s) if copies else None
+            slot = S.slot_text(synth, sl) if sl else ""
+            prog = S.program_text(synth, sl) if sl else ""
+            warn = ""
+            if copies and not sl:
+                state = "not seen on the synth"
+                warn = "not in a user slot at the Patch Manager's last read"
             elif copies:
-                state = "○ not on the synth yet — Prepare song"
+                state = "● on the synth"
             else:
                 state = "in the Deluge song" if (c.d.get("deluge") or {}).get("file") else ""
-            if warn:
-                state = "⚠ " + warn
             t.insertRow(i)
             for j, v in enumerate([genres.synth_label(synth), name, origin, s.get("role", ""), plays, slot, prog, state]):
                 t.setItem(i, j, _item(v, i if j == 0 else None, warn or None))
         _fit(t)
-
-    def _fill_run(self):
-        rows, warns = self.card.run_sheet()
-        t = self.run
-        t.setRowCount(0)
-        for i, r in enumerate(rows):
-            t.insertRow(i)
-            for j, v in enumerate([r["where"], r["bar"] or "", f"{genres.synth_label(r['synth'])} → {r['name']}",
-                                   r["program"], r["sent_by"]]):
-                t.setItem(i, j, _item(v))
-        _fit(t)
-        msgs = warns + deluge.program_checks(self.card)
-        self.warn.setText("\n".join("⚠ " + m for m in msgs))
-        self.warn.setVisible(bool(msgs))
-        self.set_prog.setEnabled(bool((self.card.d.get("deluge") or {}).get("file")))
 
     def _fill_patterns(self):
         setd = self.card.d.get("set") or {}

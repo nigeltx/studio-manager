@@ -165,51 +165,27 @@ class Studio:
         code, _ = S.split_id(sid)
         return genres.genre_for(code) or (genre or "No genre").title()
 
-    # ---------------------------------------------------------------- slots (spec 5.2)
-    def occupied(self, synth: str) -> dict:
-        """{(bank, slot): name} of what the Patch Manager last read in each user slot of a synth."""
-        out = {}
-        for p in self.patches:
-            if p.get("synth") != synth:
-                continue
-            for s in p.get("slots") or []:
-                sl = S.parse_slot(synth, s.get("place", ""))
-                if sl:
-                    out[tuple(sl)] = s.get("name") or p.get("name", "")
+    # ---------------------------------------------------------------- where a sound is on its synth
+    def slots_of(self, line) -> list:
+        """The user slots where the Patch Manager last saw this sound on its synth: [[bank, slot], …]."""
+        p = self.patch(line.get("origin", "")) if line.get("origin") else None
+        synth = line.get("synth")
+        out = []
+        for x in (p or {}).get("slots") or []:
+            sl = S.parse_slot(synth, x.get("place", ""))
+            if sl and sl not in out:
+                out.append(sl)
         return out
 
-    def taken(self, synth: str, but: str = "") -> set:
-        return {tuple(x["slot"]) for s in self.songs if s.sid != but
-                for x in s.sounds() if x.get("synth") == synth and x.get("slot")}
+    def name_of(self, line) -> str:
+        """The sound's name: the patch's own name from the Patch Manager (e.g. PT01A), else what the card says."""
+        p = self.patch(line.get("origin", "")) if line.get("origin") else None
+        return (p or {}).get("name") or line.get("name", "")
 
-    def plan_slots(self, song) -> int:
-        """Give every copy sound without a slot the next free song slot. Returns how many were planned."""
-        n = 0
-        for synth in ("sub37", "take5"):
-            taken = self.taken(synth, but=song.sid) | {tuple(x["slot"]) for x in song.sounds()
-                                                      if x.get("synth") == synth and x.get("slot")}
-            occ = self.occupied(synth)
-            for line in song.copy_sounds(synth):
-                if line.get("slot"):
-                    continue
-                sl = S.plan_slot(synth, taken, occ, song.sid)
-                if sl:
-                    line["slot"] = sl
-                    taken.add(tuple(sl))
-                    n += 1
-        return n
-
-    def slot_warning(self, song, line) -> str:
-        sl, synth = line.get("slot"), line.get("synth")
-        if not sl:
-            return ""
-        for s in self.songs:
-            if s.sid != song.sid and any(x.get("synth") == synth and x.get("slot") == sl for x in s.sounds()):
-                return f"{S.slot_text(synth, sl)} is also {s.sid}'s slot"
-        name = self.occupied(synth).get(tuple(sl), "")
-        if name and name.strip().lower() not in S.BLANK_NAMES and S.id_in(name) != song.sid:
-            return f"{S.slot_text(synth, sl)} holds {name} (Patch Manager's last read)"
-        return ""
+    def slot_of(self, line):
+        """The one slot to show for a sound line: the first user slot it was seen in, or None."""
+        found = self.slots_of(line)
+        return found[0] if found else None
 
     # ---------------------------------------------------------------- the ID registry (spec 9.3)
     def _registry_path(self):
@@ -312,9 +288,6 @@ class Studio:
         s = src.clone()
         s.d.update({"id": sid, "name": name, "from": src.sid, "status": "in-progress", "deluge": {},
                     "started": time.strftime("%Y-%m-%d"), "recordings": []})
-        for line in s.sounds():
-            line.pop("slot", None)
-            line.pop("hash", None)
         p = self.sets.get(src.sid)
         if p:
             new = self._copy_set(p, sid, name)
@@ -322,11 +295,7 @@ class Studio:
             self.sets[sid] = new
         else:
             s.d["set"] = None
-        s.refresh_names()
-        out = self._add(s)
-        self.plan_slots(out)
-        out.save()
-        return out
+        return self._add(s)
 
     def _copy_set(self, p: PatternSet, sid: str, name: str) -> PatternSet:
         d = json.loads(json.dumps(p.data))
