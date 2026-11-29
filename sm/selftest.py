@@ -13,9 +13,9 @@ import time
 import traceback
 
 SONG = b"""<?xml version="1.0" encoding="UTF-8"?>
-<song firmwareVersion="c1.3.0"><instruments><midiChannel channel="15" />
+<song firmwareVersion="c1.3.0"><instruments><midi channel="15" suffix="-1" />
 <kit presetName="SYNTAKT"><soundSources><sound name="HAT"><osc1 type="sample" fileName="SAMPLES/DRUMS/OPEN HAT/HO0046_FUN_HAT.WAV" /></sound></soundSources></kit>
-</instruments><sessionClips><instrumentClip instrumentPresetSlot="15" midiBank="128" midiSub="15" midiPGM="14" /></sessionClips></song>
+</instruments><sessionClips><instrumentClip midiChannel="15" midiSub="15" midiPGM="14" /></sessionClips></song>
 """
 
 

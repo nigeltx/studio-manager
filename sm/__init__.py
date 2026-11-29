@@ -1,5 +1,0 @@
-"""Studio Manager — one app for the studio's songs, patterns, patches and samples. 0.1: the shell and Songs."""
-__version__ = "0.1.0"
-APP_NAME = "Studio Manager"
-REPO = "nigeltx/studio-manager"
-SETUP_PREFIX = "StudioManager-Setup-"

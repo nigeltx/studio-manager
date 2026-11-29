@@ -84,17 +84,15 @@ def parse(data: bytes, path: str = "", size: int = 0, mtime: float = 0.0) -> Del
                 ds.synths.append(el.get("presetName") or el.get("name") or "")
             elif el.tag == "kit":
                 ds.kits.append(el.get("presetName") or el.get("name") or "")
-    for el in root.iter():
-        if not any(k in el.attrib for k in ("midiPGM", "midiBank", "midiSub")):
+    # MIDI clips (checked on Nigel's PT01, 28 Nov 2026): <instrumentClip midiChannel="15"> with the channel counted
+    # from 0 (15 = channel 16); the program is in midiBank / midiSub / midiPGM, left out when it is NONE.
+    for el in root.iter("instrumentClip"):
+        ch = _int(el.get("midiChannel"))
+        if ch is None:
             continue
-        ch = None
-        for a in ("midiChannel", "channel", "instrumentPresetSlot"):
-            if _int(el.get(a)) is not None:
-                ch = _int(el.get(a)) + 1                     # the Deluge stores channels from 0
-                break
         vals = {k: _int(el.get(a)) for k, a in (("bank", "midiBank"), ("sub", "midiSub"), ("pgm", "midiPGM"))}
         vals = {k: (None if v is None or v == NONE else v) for k, v in vals.items()}
-        ds.midi.append({"channel": ch, **vals, "name": el.get("name") or el.get("trackName") or ""})
+        ds.midi.append({"channel": ch + 1, **vals, "name": el.get("clipName") or ""})
     return ds
 
 
@@ -227,7 +225,8 @@ def keep_copy(card, ds: DelugeSong) -> str:
             except OSError:
                 pass
             break
-    stamp = time.strftime("%Y-%m-%d %H%M", time.localtime(ds.mtime or time.time()))
+    when = ds.mtime if ds.mtime and ds.mtime > 631152000 else time.time()   # over USB the Deluge gives no date
+    stamp = time.strftime("%Y-%m-%d %H%M", time.localtime(when))
     path = os.path.join(d, f"{ds.base} {stamp}.XML")
     with open(path, "wb") as f:
         f.write(ds.data)
@@ -237,7 +236,7 @@ def keep_copy(card, ds: DelugeSong) -> str:
 def program_checks(card) -> list[str]:
     """Do the song's SUB 37 and TAKE 5 clips select the card's song copies? (spec Table 7.1)"""
     midi = (card.d.get("deluge") or {}).get("midi")
-    if midi is None:
+    if midi is None or not (card.d.get("deluge") or {}).get("file"):
         return []
     out = []
     for synth in ("sub37", "take5"):
@@ -245,27 +244,34 @@ def program_checks(card) -> list[str]:
         if not lines:
             continue
         ch = genres.SYNTHS[synth]["channel"]
+        clip = genres.SYNTHS[synth]["clip"]
+        label = genres.synth_label(synth)
         clips = [m for m in midi if m.get("channel") == ch]
+        first = lines[0]
+        target = S.program_text(synth, first.get("slot")) or "its slot's program"
+        if not clips:
+            out.append(f"The Deluge song has no {clip} clip (MIDI channel {ch}).")
+            continue
+        sending = [m for m in clips if any(m.get(k) is not None for k in ("bank", "sub", "pgm"))]
+        if not sending:
+            out.append(f"The {clip} clip (channel {ch}) sends no program change yet. To select "
+                       f"{card.copy_name(first)} when the song opens, set its MIDI program to {target}.")
+            continue
         want = {}
         for line in lines:
             p = S.program_for(synth, line.get("slot"))
             if p:
-                want[(p[0], p[1], p[2])] = card.copy_name(line)
-        label = genres.synth_label(synth)
-        if not clips:
-            out.append(f"No {label} clip in the Deluge song sends a program change (channel {ch}).")
-            continue
+                want[p] = card.copy_name(line)
         if not want:
             continue
-        for m in clips:
+        for m in sending:
             got = (m.get("bank"), m.get("sub"), m.get("pgm"))
             if got not in want:
-                out.append(f"A {label} clip selects Bank {_t(m.get('bank'))} · Sub {_t(m.get('sub'))} · "
+                out.append(f"A {clip} clip selects Bank {_t(m.get('bank'))} · Sub {_t(m.get('sub'))} · "
                            f"Pgm {_t(m.get('pgm'))}, which is none of this song's copies.")
-        first = S.program_for(synth, lines[0].get("slot"))
-        if first and not any((m.get("bank"), m.get("sub"), m.get("pgm")) == first for m in clips):
-            out.append(f"No {label} clip selects {card.copy_name(lines[0])} "
-                       f"({S.program_text(synth, lines[0].get('slot'))}) when the song opens.")
+        p0 = S.program_for(synth, first.get("slot"))
+        if p0 and not any((m.get("bank"), m.get("sub"), m.get("pgm")) == p0 for m in sending):
+            out.append(f"No {clip} clip selects {card.copy_name(first)} ({target}) when the song opens.")
     return out
 
 

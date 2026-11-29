@@ -623,9 +623,11 @@ class MainWindow(QMainWindow):
                               "DELUGE › SONGS — not read yet. Press Read Deluge.")
         for i, f in enumerate(sorted(self.dl_files, key=lambda f: f.path)):
             card = self.studio.song(f.sid) if f.sid else None
-            prog = "; ".join(f"ch {m['channel']}: Bank {m['bank'] if m['bank'] is not None else 'NONE'} · "
-                             f"Sub {m['sub'] if m['sub'] is not None else 'NONE'} · "
-                             f"Pgm {m['pgm'] if m['pgm'] is not None else 'NONE'}" for m in f.midi)
+            prog = "; ".join(
+                f"ch {m['channel']}: " + ("no program" if m["bank"] is m["sub"] is m["pgm"] is None else
+                                          f"Bank {m['bank'] if m['bank'] is not None else 'NONE'} · "
+                                          f"Sub {m['sub'] if m['sub'] is not None else 'NONE'} · "
+                                          f"Pgm {m['pgm'] if m['pgm'] is not None else 'NONE'}") for m in f.midi)
             t.insertRow(i)
             for j, v in enumerate([f.base, card.label if card else ("problem: " + f.problem if f.problem else "no card"),
                                    deluge.when_text(f.mtime), len(f.samples), prog]):

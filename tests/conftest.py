@@ -67,8 +67,8 @@ def studio(tmp_path):
 SONG_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
 <song firmwareVersion="c1.3.0">
  <instruments>
-  <midiChannel channel="14" />
-  <midiChannel channel="15" />
+  <midi channel="14" suffix="-1" />
+  <midi channel="15" suffix="-1" />
   <sound presetName="Deluge Lead" />
   <kit presetName="SYNTAKT">
    <soundSources>
@@ -79,8 +79,8 @@ SONG_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
   </kit>
  </instruments>
  <sessionClips>
-  <instrumentClip instrumentPresetSlot="14" midiBank="128" midiSub="128" midiPGM="128" />
-  <instrumentClip instrumentPresetSlot="15" midiBank="128" midiSub="15" midiPGM="14" />
+  <instrumentClip midiChannel="14" midiBank="128" />
+  <instrumentClip midiChannel="15" midiSub="15" midiPGM="14" />
  </sessionClips>
 </song>
 """

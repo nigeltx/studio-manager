@@ -40,8 +40,8 @@ def test_apply_fills_samples_sounds_and_keeps_a_copy(studio):
     # Take 5 opens on PT01A = U16-14 = Sub 15 Pgm 13, but the clip sends Pgm 14; the Sub 37 clip sends nothing
     checks = D.program_checks(s)
     assert any("Pgm 14, which is none" in c for c in checks)
-    assert any("No Take 5 clip selects PT01A" in c for c in checks)
-    assert not any("Sub 37" in c and "No Sub 37 clip in" in c for c in checks)
+    assert any("No TAKE 5 clip selects PT01A" in c for c in checks)
+    assert any("SUB 37 clip (channel 15) sends no program change yet" in c for c in checks)
 
 
 def test_read_card_and_usb(tmp_path):
@@ -57,3 +57,27 @@ def test_read_card_and_usb(tmp_path):
     link = DelugeLink(FakeDeluge(str(card)), timeout=2)
     got = D.read_usb(link=link)
     assert [g.sid for g in got] == ["PT01", ""] and got[0].midi[1]["pgm"] == 14
+
+
+def test_nigels_real_pt01_song(studio):
+    """The PT01 song on Nigel's Deluge (28 Nov 2026): MIDI clips on channels 15 and 16 with no program set yet."""
+    from tests.conftest import DATA
+    data = open(os.path.join(DATA, "real_pt01.XML"), "rb").read()
+    ds = D.parse(data, "SONGS/Pt01.XML", mtime=315532800)            # the USB listing's empty date = 1 Jan 1980
+    assert ds.sid == "PT01" and not ds.problem
+    assert ds.synths == ["Ps01 Lead", "Ps01 Acid"] and ds.kits == ["Syntakt", "Drums Groove A"]
+    assert sorted(m["channel"] for m in ds.midi) == [15, 16]
+    assert all(m["bank"] is m["sub"] is m["pgm"] is None for m in ds.midi)
+    from tests.test_core import _two_take5
+    s = _two_take5(studio)
+    studio.plan_slots(s)
+    s.save()
+    D.apply(s, ds, studio)
+    checks = D.program_checks(s)
+    assert checks == [
+        "The SUB 37 clip (channel 15) sends no program change yet. To select PT01 when the song opens, set its "
+        "MIDI program to preset 16-16 (numbers after bench test 3).",
+        "The TAKE 5 clip (channel 16) sends no program change yet. To select PT01A when the song opens, set its "
+        "MIDI program to Bank NONE · Sub 15 · Pgm 13."]
+    copies = os.listdir(os.path.join(s.folder, "Deluge"))
+    assert len(copies) == 1 and "1980" not in copies[0]

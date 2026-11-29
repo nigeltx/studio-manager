@@ -32,8 +32,8 @@ pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything;
   index files (Patches\_Patch Manager\index.json, Samples\_Sample Manager\index.json), the ID registry, Make song,
   New song, Copy as new song (also writes the new set into Patterns\Claude), history.txt.
 - `sm/deluge.py` — Read Deluge: SONGS over USB (`sm/usb/link.py`, copied from the Pattern Manager) or the card;
-  parse() takes sample paths, synth and kit names, MIDI clips' midiBank/midiSub/midiPGM (128 = NONE; channel from
-  instrumentPresetSlot/channel + 1 — to confirm on a real song, bench test 2); apply() fills a card and keeps a
+  parse() takes sample paths, synth and kit names, MIDI clips: <instrumentClip midiChannel="15"> (from 0, so 15 = channel 16) with
+  midiBank/midiSub/midiPGM, left out or 128 when NONE — format checked on Nigel's PT01, tests/data/real_pt01.XML; apply() fills a card and keeps a
   dated copy in the song's Deluge folder; program_checks().
 - `sm/sheet.py` — the song sheet PDF (Qt's QPdfWriter, Kindle page; _fix_info repairs Qt 6.8.1's info dictionary).
 - `sm/search.py` — filters and smart lists (Songs\_Studio Manager\smart-lists.json). `sm/apps.py` — start the old apps.
