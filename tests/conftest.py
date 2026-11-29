@@ -17,6 +17,14 @@ def _appdata(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
 
 
+@pytest.fixture(autouse=True)
+def _no_first_run_guide(monkeypatch):
+    """The Samples section's first-run guide is modal. A window left over from an earlier Samples test can still have
+    it on a timer, and then it opened during a later test and hung the run: close it at once in every test."""
+    from sm.samples.ui import first_run
+    monkeypatch.setattr(first_run.FirstRunGuide, "exec", lambda self: 0)
+
+
 def make_studio(root):
     """Studio with: PC01 (a real set), PT01 and PG03 (small sets), the TR01 and PS01 song folders from before the app,
     and the Patch Manager's and Sample Manager's index files."""

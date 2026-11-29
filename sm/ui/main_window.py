@@ -763,8 +763,8 @@ class MainWindow(QMainWindow):
         kind, line = self._insp_item
         if kind == "sound" and line.get("origin"):
             self.open_patch(line["origin"])
-        elif kind != "sound" and line.get("id"):
-            self.open_sample(line["id"])
+        elif kind != "sound" and (line.get("id") or line.get("path")):
+            self.open_sample(line.get("id") or "", line.get("path") or "")
 
     def _insp_using(self):
         if not self._insp_item:
@@ -1011,12 +1011,14 @@ class MainWindow(QMainWindow):
             self.studio.sample_db = w.libdb
         return w
 
-    def open_sample(self, sid):
+    def open_sample(self, sid, path=""):
         w = self._samples_window()
         if w is None:
             return
         self.show_section("samples")
-        w.show_sample(sid)
+        if not w.show_sample(sid, path):
+            QMessageBox.information(self, APP_NAME, f"{sid or path} isn't in the sample library"
+                                    + (" or on the open card." if path else "."))
 
     # ------------------------------------------------------------------ the Deluge and the Syntakt (11.3, 12.3)
     @property

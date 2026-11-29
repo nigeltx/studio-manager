@@ -62,7 +62,7 @@ class CardView(QScrollArea):
     selected = Signal(object)           # ("sound", line) | ("sample", line) | None
     action = Signal(str)                # "sheet", "copy", "folder", "read", "add", "edit", "remove", "openset"
     open_pattern = Signal(str, str)     # 0.5: set ID, pattern ID — a cell of the card's pattern grid was clicked
-    open_sample = Signal(str)           # 0.6: a sample ID — double-clicked in the card's Samples list
+    open_sample = Signal(str, str)      # 0.6: a sample's ID and card path — double-clicked in the card's Samples list
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -326,8 +326,8 @@ class CardView(QScrollArea):
         it = self.samples.item(r, 0)
         i = it.data(Qt.UserRole) if it else None
         lines = self.card.samples() if self.card else []
-        if i is not None and i < len(lines) and lines[i].get("id"):
-            self.open_sample.emit(lines[i]["id"])
+        if i is not None and i < len(lines) and (lines[i].get("id") or lines[i].get("path")):
+            self.open_sample.emit(lines[i].get("id") or "", lines[i].get("path") or "")
 
     # ---------------------------------------------------------------- edits
     def _save_fields(self):

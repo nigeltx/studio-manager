@@ -72,7 +72,14 @@ def test_samples_section_in_the_window(win):
     s.save()
     w.show_section("songs")                       # rescans with the Samples database
     assert w.studio.sample(sid) is not None
-    # the card opens it in Samples; Used in links back
+    # the card opens it in Samples, whatever the left pane had selected (0.6.2); Used in links back
+    sw._build_library_root()
+    lib = next(sw.tree.topLevelItem(i) for i in range(sw.tree.topLevelItemCount())
+               if sw.tree.topLevelItem(i).text(0).startswith("TARGETS"))
+    sw.tree.setCurrentItem(lib.child(0))
+    # the case that came up empty on the studio: the list showed some of the card's files, and the search box only
+    # looks inside the list it is showing
+    sw.search_base = ([{"where": "card", "rel": "SAMPLES/DRUMS/KICK/KK0001 Other.wav"}], "Deluge › Kick")
     w.open_sample(sid)
     assert w.sections.currentWidget() is sw and sw.current and sw._sid_of(sw.current) == sid
     assert "PC01 Velvet Dusk" in sw.f_songs.text()

@@ -2360,13 +2360,33 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             self._handed_over.discard("syntakt")
             self._syn_connect()
 
-    def show_sample(self, sid: str) -> bool:
-        """A song card's sample: find it by ID and select it (spec 12.4)."""
-        self.search.setText(sid)
-        self._do_search()
-        for r in range(self.table.rowCount()):
-            row = self._row_at(r)
-            if row and (row.get("sid") == sid or (row.get("name") or "").startswith(sid + " ")):
-                self.table.selectRow(r)
-                return True
+    def show_sample(self, sid: str, path: str = "") -> bool:
+        """A song card's sample: list it on its own and select it (spec 12.4). By its ID in the library — the copy
+        that counts, else any copy — or, for a sample with no library copy, by its path on the open card.
+        (0.6.2: the first version searched for the ID, and the search box only looks inside what the left pane has
+        selected, so with a type or the card selected it found nothing.)"""
+        self.search.blockSignals(True)
+        self.search.clear()
+        self.search.blockSignals(False)
+        self.tree.blockSignals(True)
+        self.tree.clearSelection()
+        self.tree.setCurrentItem(None)
+        self.tree.blockSignals(False)
+        rows = []
+        if sid:
+            rows = [r for r in self.libdb.query(text=sid.lower(), listed=True, limit=50) if r["sid"] == sid] or \
+                   [r for r in self.libdb.query(text=sid.lower(), limit=50) if r["sid"] == sid]
+        if rows:
+            self._list_library(rows[:1], f"{sid} — from a song card")
+        elif path and self.card is not None:
+            rel = next((f for f in self.card.files.values() if f.lower() == path.lower()), None) \
+                if isinstance(getattr(self.card, "files", None), dict) else None
+            if not rel:
+                return False
+            self._list_card([rel], f"{os.path.basename(rel)} — from a song card")
+        else:
+            return False
+        if self.table.rowCount():
+            self.table.selectRow(0)
+            return True
         return False
