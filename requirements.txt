@@ -1,5 +1,5 @@
 PySide6==6.8.1
-lxml>=5.2
+lxml==6.2.0         # 6.2.1 came out 29 Nov 2026 with no Windows wheels: pin until it has them
 mido>=1.3
 numpy>=1.26,<3
 psutil>=5.9
