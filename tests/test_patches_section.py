@@ -1,0 +1,151 @@
+"""0.4, the Patches section (spec section 10): the database copied in, patches read from it, IDs followed, the Songs
+smart lists, Used in, the window inside Studio Manager, the Deluge's ports lent, the background-read setting."""
+import os
+import sqlite3
+
+import pytest
+from PySide6.QtWidgets import QApplication
+
+from sm import patchlinks
+from sm import studio as ST
+from sm.patches.library.db import DB
+from tests.conftest import make_studio
+
+
+def _patch_db(path, root):
+    """A small Patches database: PT01A (Take 5, U16-15), PT01 (Sub 37, 16-16), Glass Choir (no slot)."""
+    db = DB(path)
+    db.set_setting("library_root", os.path.join(root, "Patches"))
+    for h, synth, name, code, num, place in (("h1", "take5", "PT01A", "UN", 1559, "U16-15"),
+                                             ("h2", "sub37", "PT01", "BS", 218, "16-16"),
+                                             ("h3", "take5", "Glass Choir", "PD", 3, None)):
+        db.con.execute("INSERT INTO patch(synth, name, hash, data, fmt, kind, first_seen) VALUES(?,?,?,?,?,?,0)",
+                       (synth, name, h, b"x", "program", "sound"))
+        db.con.execute("INSERT INTO pid(hash, code, num) VALUES(?,?,?)", (h, code, num))
+        if place:
+            db.con.execute("INSERT INTO slot_state(synth, bank, slot, hash, read_at, place, name) VALUES(?,?,?,?,0,?,?)",
+                           (synth, 15, 14, h, place, name))
+    db.con.commit()
+    return db
+
+
+def test_first_start_copies_the_patch_manager_database(tmp_path):
+    old = tmp_path / "old.db"
+    _patch_db(str(old), str(tmp_path))
+    new = tmp_path / "new.db"
+    assert patchlinks.needs_copy(str(new), str(old))
+    assert patchlinks.copy_db(str(new), str(old)) == 3
+    assert not patchlinks.needs_copy(str(new), str(old))           # only once
+    assert sqlite3.connect(str(new)).execute("SELECT COUNT(*) FROM pid").fetchone()[0] == 3
+    assert os.path.exists(old)                                       # the Patch Manager's copy is left alone
+
+
+def test_patches_from_the_database_and_ids_followed(tmp_path):
+    root = make_studio(str(tmp_path / "Studio"))
+    db = _patch_db(str(tmp_path / "p.db"), root)
+    st = ST.open_studio(root, db)
+    assert {p["id"] for p in st.patches} == {"UN1559", "BS218", "PD003"}
+    s = st.make_song("PT01")
+    s.sounds().append({"synth": "take5", "origin": "UN1559", "role": "pad", "plays_in": []})
+    s.save()
+    st = ST.open_studio(root, db)
+    line = st.song("PT01").sounds()[0]
+    assert line["hash"] == "h1" and st.slot_of(line) == [16, 15] and st.name_of(line) == "PT01A"
+    # Set type gives PT01A a new ID: the card follows it by its sound hash, and History says so
+    db.con.execute("UPDATE pid SET code='PD', num=91 WHERE hash='h1'"); db.con.commit()
+    st = ST.open_studio(root, db)
+    assert st.song("PT01").sounds()[0]["origin"] == "PD091"
+    assert any("PD091" in h for h in st.history())
+
+
+def test_song_links(tmp_path):
+    root = make_studio(str(tmp_path / "Studio"))
+    db = _patch_db(str(tmp_path / "p.db"), root)
+    st = ST.open_studio(root, db)
+    s = st.make_song("PT01")
+    s.sounds().append({"synth": "take5", "origin": "UN1559", "hash": "h1", "role": "pad", "plays_in": []})
+    links = patchlinks.SongLinks(lambda: st)
+    assert links.using("UN1559") == [("PT01", s.label)] and links.using("PD003") == []
+    rows = [{"name": "PT01A", "pid": "UN1559", "hash": "h1", "kind": "sound"},
+            {"name": "PT01", "pid": "BS218", "hash": "h2", "kind": "sound"},
+            {"name": "Glass Choir", "pid": "PD003", "hash": "h3", "kind": "sound"}]
+    assert [r["name"] for r in links.filter("sounds", rows)] == ["PT01A", "PT01"]
+    assert [r["name"] for r in links.filter("in", rows)] == ["PT01A"]
+    assert [r["name"] for r in links.filter("none", rows)] == ["PT01", "Glass Choir"]
+
+
+@pytest.fixture
+def win(tmp_path, monkeypatch):
+    app = QApplication.instance() or QApplication([])
+    from PySide6.QtWidgets import QMessageBox
+    shown = []
+    for name in ("information", "warning", "question"):
+        monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: shown.append(a[2] if len(a) > 2 else "")
+                                                             or QMessageBox.Ok))
+    from sm.settings import Settings
+    from sm.ui.main_window import MainWindow
+    root = make_studio(str(tmp_path / "Studio"))
+    # the Patch Manager's database, where Studio Manager 0.4 copies it from
+    pm = tmp_path / "appdata" / "PatchManager"
+    pm.mkdir(parents=True)
+    _patch_db(str(pm / "library.db"), root)
+    s = Settings.load()
+    s.update({"studio_root": root, "first_run_done": True, "deluge": str(tmp_path), "update_check": "manual"})
+    w = MainWindow(s)
+    w.show()
+    app.processEvents()
+    w.shown = shown
+    yield w
+    w.close()
+
+
+def test_patches_section_in_the_window(win):
+    w = win
+    app = QApplication.instance()
+    assert os.path.exists(os.path.join(os.environ["LOCALAPPDATA"], "StudioManager", "patches.db"))
+    assert {p["id"] for p in w.studio.patches} == {"UN1559", "BS218", "PD003"}
+    app.processEvents()
+    assert any("copied in (3 patches)" in t for t in w.shown)
+    s = w.studio.make_song("PT01")
+    s.sounds().append({"synth": "take5", "origin": "UN1559", "hash": "h1", "role": "pad", "plays_in": []})
+    s.save()
+    w.show_section("patches")
+    app.processEvents()
+    p = w.patches
+    assert w.sections.currentWidget() is p and not w.tb.isVisible()
+    assert not p.read_on_connect()                         # off by default (spec 10.3)
+    # SONGS › Song sounds in the Patches left pane
+    item = next(p.tree.topLevelItem(i) for i in range(p.tree.topLevelItemCount())
+                if p.tree.topLevelItem(i).text(0) == "Songs")
+    p.tree.setCurrentItem(item.child(0)); app.processEvents()
+    assert sorted(r["name"] for r in p.model.rows) == ["PT01", "PT01A"]
+    # Open in Patches from the card, and Used in on the patch
+    w.open_song("PT01")
+    w.open_patch("UN1559"); app.processEvents()
+    assert p.details.row and p.details.row["pid"] == "UN1559"
+    assert "PT01 Obsidian Current" in p.details.usedin.text()
+    p.details.usedin.linkActivated.emit("PT01"); app.processEvents()
+    assert w.sections.currentIndex() == 0 and w.current == ("song", "PT01") and w.tb.isVisible()
+    # Read Deluge borrows the Deluge's ports from Patches
+    w.lend_deluge()
+    assert "deluge" in p.session.paused
+    w.take_back_deluge()
+    assert "deluge" not in p.session.paused
+    # the setting
+    w.settings["read_synths_on_connect"] = True
+    assert p.read_on_connect()
+
+
+def test_sound_picker_hooks(win):
+    from sm.ui.dialogs import SoundDialog
+    w = win
+    s = w.studio.make_song("PT01")
+    d = SoundDialog(w, w.studio, s, **w._picker_hooks())
+    d.synth.setCurrentIndex(d.synth.findData("take5"))
+    assert not d.play_btn.isHidden() and not d.get_btn.isHidden()
+    assert d.list.item(1).data(256) == "UN1559"           # PT01A, the song's own, at the top
+    d.list.setCurrentRow(1)
+    d._play()
+    assert "isn't connected" in d.note.text()
+    d._ok()
+    assert d.line["origin"] == "UN1559" and d.line["hash"] == "h1"

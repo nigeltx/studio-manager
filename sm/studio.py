@@ -57,6 +57,7 @@ class Studio:
     notes: list = field(default_factory=list)            # what is missing, for the status bar
     deluge_names: set = field(default_factory=set)       # song files last seen on the Deluge (for next_id)
     scanned_at: float = 0.0
+    patch_db: object = None                              # 0.4: the Patches section's database (else its index file)
 
     # ---------------------------------------------------------------- places
     @property
@@ -106,7 +107,16 @@ class Studio:
             old = self.sets.get(sid)
             if old is None or int(d.get("revision", 1) or 1) > old.revision:
                 self.sets[sid] = PatternSet(sid, d.get("name", ""), d.get("genre", ""), path, d)
-        self.patches = self._index(self.patch_index_path(), "patches", "Patch Manager 0.13")
+        if self.patch_db is not None:                    # 0.4: straight from the Patches section (spec 2.5)
+            from sm.patches.library import index as patch_index
+            try:
+                self.patches = patch_index.build(self.patch_db)
+            except Exception as e:  # noqa: BLE001
+                self.problems.append(("Patches", f"Can't read the patch library: {e}"))
+                self.patches = []
+        if not self.patches:                             # no Patches database yet, or it hasn't scanned: the file
+            self.patches = self._index(self.patch_index_path(), "patches", "Patch Manager 0.13")
+        self.follow_ids()
         self.samples = self._index(self.sample_index_path(), "samples", "Sample Manager 1.1")
         self.scanned_at = time.time()
         return self
@@ -132,6 +142,38 @@ class Studio:
 
     def patch(self, pid: str):
         return next((p for p in self.patches if p.get("id") == pid), None)
+
+    def patch_by_hash(self, h: str):
+        return next((p for p in self.patches if h and p.get("hash") == h), None) if h else None
+
+    def follow_ids(self) -> list:
+        """0.4 (spec 10.4): each sound line keeps its patch's sound hash too. A line whose patch ID is gone (Set type
+        gave the patch a new one) is moved to the ID its hash now has; a line with no hash yet gets one. Returns
+        [(song ID, old ID, new ID)] for the IDs that changed."""
+        if not self.patches:
+            return []
+        changed = []
+        for song in self.songs:
+            dirty = False
+            for line in song.sounds():
+                pid = line.get("origin")
+                if not pid:
+                    continue
+                p = self.patch(pid)
+                if p and line.get("hash") != p.get("hash"):
+                    line["hash"] = p.get("hash"); dirty = True
+                elif not p and line.get("hash"):
+                    q = self.patch_by_hash(line["hash"])
+                    if q:
+                        line["origin"] = q["id"]; dirty = True
+                        changed.append((song.sid, pid, q["id"]))
+                        self.journal("patch ID followed", song.sid, f"{pid} → {q['id']}")
+            if dirty:
+                try:
+                    song.save()
+                except OSError as e:
+                    self.problems.append((song.path, f"Can't save: {e}"))
+        return changed
 
     def sample(self, sid: str):
         return next((p for p in self.samples if p.get("id") == sid), None)
@@ -344,9 +386,9 @@ def is_studio(root: str) -> bool:
         os.path.isdir(os.path.join(root, d)) for d in ("Songs", "Patterns", "Patches", "Samples"))
 
 
-def open_studio(root: str) -> Studio:
+def open_studio(root: str, patch_db=None) -> Studio:
     os.makedirs(os.path.join(root, "Songs"), exist_ok=True)
-    return Studio(root).scan()
+    return Studio(root, patch_db=patch_db).scan()
 
 
 def copy_file(src, dst):

@@ -54,9 +54,14 @@ class SettingsDialog(QDialog):
         mode = settings.get("update_check") or "start_and_every"
         self.upd.setCurrentIndex(max(0, list(MODES).index(mode) if mode in MODES else 0))
         form.addRow("Check for updates", self.upd)
+        self.read_on = QCheckBox("Read the Take 5 and Syntakt when they connect")
+        self.read_on.setToolTip("Patches: a quiet read (about 80 seconds for the Take 5) that keeps the green rows "
+                                "current. Off: they show the last Get from synth, Back up or Read again.")
+        self.read_on.setChecked(bool(settings.get("read_synths_on_connect")))
+        form.addRow("Synths", self.read_on)
         v.addLayout(form)
-        note = QLabel("Version 0.1 only <b>reads</b> the Deluge and the other apps' libraries. It writes only to "
-                      "Studio › Songs.")
+        note = QLabel("Songs <b>reads</b> the Deluge and writes only to Studio › Songs. Patches writes the patch "
+                      "library and the synths as the Patch Manager did, always after showing its plan.")
         note.setWordWrap(True)
         v.addWidget(note)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -88,6 +93,7 @@ class SettingsDialog(QDialog):
         self.settings["studio_root"] = root
         self.settings["deluge"] = self.deluge.currentData() or "usb"
         self.settings["update_check"] = self.upd.currentData()
+        self.settings["read_synths_on_connect"] = self.read_on.isChecked()
         self.settings["first_run_done"] = True
         self.settings.save()
         self.accept()
@@ -135,9 +141,10 @@ class SoundDialog(QDialog):
     it. Save the song's sounds on the synth yourself (named for the song, e.g. PT01A); after the Patch Manager reads
     the synth they are in this list, at the top."""
 
-    def __init__(self, parent, studio, card, line: dict | None = None):
+    def __init__(self, parent, studio, card, line: dict | None = None, audition=None, get_from_synth=None):
         super().__init__(parent)
         self.studio, self.card = studio, card
+        self.audition, self.get_from_synth = audition, get_from_synth     # 0.4: from the Patches section
         self.line = dict(line or {"synth": "take5", "origin": "", "role": "", "plays_in": []})
         self.setWindowTitle("Sound" if line else "Add sound")
         self.setMinimumSize(640, 600)
@@ -150,7 +157,7 @@ class SoundDialog(QDialog):
         self.synth.currentIndexChanged.connect(self._fill)
         form.addRow("Synth", self.synth)
         v.addLayout(form)
-        v.addWidget(QLabel("Library patch (from the Patch Manager):"))
+        v.addWidget(QLabel("Library patch (from Patches):"))
         self.find = QLineEdit()
         self.find.setPlaceholderText("Search ID, name or type — e.g. bs014, pad, choir")
         self.find.textChanged.connect(self._fill)
@@ -158,6 +165,16 @@ class SoundDialog(QDialog):
         self.list = QListWidget()
         self.list.currentItemChanged.connect(lambda *_: self._slot_note())
         v.addWidget(self.list, 1)
+        row = QHBoxLayout()
+        self.play_btn = QPushButton("▶ Play")
+        self.play_btn.setToolTip("Play the highlighted patch on its synth before you pick it")
+        self.play_btn.clicked.connect(self._play)
+        self.get_btn = QPushButton("Get from synth…")
+        self.get_btn.setToolTip("Read the synth and keep the sounds you saved on it, then list them here")
+        self.get_btn.clicked.connect(self._get)
+        row.addWidget(self.play_btn); row.addWidget(self.get_btn); row.addStretch(1)
+        self.play_btn.setVisible(audition is not None); self.get_btn.setVisible(get_from_synth is not None)
+        v.addLayout(row)
         form2 = QFormLayout()
         self.role = QComboBox()
         self.role.setEditable(True)
@@ -212,10 +229,29 @@ class SoundDialog(QDialog):
         self.list.setCurrentItem(pick)
         copies = genres.SYNTHS[synth]["copies"]
         self.name.setEnabled(not copies)
+        self.play_btn.setEnabled(copies); self.get_btn.setEnabled(copies)
         if not self.studio.patches:
-            self.note.setText("No patches: the Patch Manager's index is missing. Install Patch Manager 0.13 or later "
-                              "and let it scan once.")
+            self.note.setText("No patches yet: open PATCHES and let it scan the library.")
         self._slot_note()
+
+    def _current_patch(self):
+        it = self.list.currentItem()
+        pid = it.data(Qt.UserRole) if it else ""
+        return self.studio.patch(pid) if pid else None
+
+    def _play(self):
+        p = self._current_patch()
+        if not p or not self.audition:
+            return
+        why = self.audition(p.get("hash", ""))
+        if why:
+            self.note.setText(f"<span style='color:#9a3412'>{why}</span>")
+
+    def _get(self):
+        if not self.get_from_synth:
+            return
+        self.get_from_synth(self.synth.currentData())       # reads, keeps, and refreshes studio.patches
+        self._fill()
 
     def _slot_note(self):
         synth = self.synth.currentData()
@@ -247,6 +283,9 @@ class SoundDialog(QDialog):
                           "plays_in": [k for k, cb in self.secs.items() if cb.isChecked()]})
         if synth == "deluge":
             self.line["name"] = self.name.text().strip() or (self.studio.patch(origin) or {}).get("name", "")
-        for k in ("slot", "hash", "written"):          # from 0.1–0.2; the slot now comes from the Patch Manager
+        for k in ("slot", "hash", "written"):          # from 0.1–0.2; the slot now comes from the Patches library
             self.line.pop(k, None)
+        p = self.studio.patch(self.line.get("origin", "")) if self.line.get("origin") else None
+        if p and p.get("hash"):
+            self.line["hash"] = p["hash"]                # 0.4: the card follows the patch if its ID changes
         self.accept()

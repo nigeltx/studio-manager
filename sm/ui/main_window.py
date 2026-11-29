@@ -57,6 +57,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ layout
     def _toolbar(self):
         tb = QToolBar("Main")
+        self.tb = tb
         tb.setMovable(False)
         tb.setToolButtonStyle(Qt.ToolButtonTextOnly)
         self.addToolBar(tb)
@@ -97,6 +98,9 @@ class MainWindow(QMainWindow):
 
     def _body(self):
         split = QSplitter()
+        self.patches = None               # the Patches section's window, made the first time it's opened
+        self.patch_db = None
+        self.links = None
         rail = QWidget()
         rail.setFixedWidth(84)
         rv = QVBoxLayout(rail)
@@ -109,18 +113,19 @@ class MainWindow(QMainWindow):
             b.setMinimumHeight(54)
             b.setSizePolicy(b.sizePolicy().horizontalPolicy(), b.sizePolicy().verticalPolicy())
             b.setFixedWidth(76)
-            if key == "songs":
-                b.setToolTip("Song cards — this section")
+            if key in ("songs", "patches"):
+                b.setToolTip("Song cards" if key == "songs" else "The patch library, audition, Get from synth and "
+                             "the synths' slots (the Patch Manager, moved in)")
+                b.clicked.connect(lambda _=False, k=key: self.show_section(k))
             else:
                 b.setToolTip(f"Opens {apps.APPS[key][0]} until it becomes this section ({apps.APPS[key][2]})")
                 b.clicked.connect(lambda _=False, k=key, btn=b: (btn.setChecked(False), self._open_app(k)))
             rv.addWidget(b)
+            setattr(self, f"rail_{key}", b)
         rv.addStretch(1)
         ver = QLabel(__version__)
         ver.setAlignment(Qt.AlignCenter)
         rv.addWidget(ver)
-        split.addWidget(rail)
-
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
         self.tree.itemSelectionChanged.connect(self._tree_clicked)
@@ -206,7 +211,7 @@ class MainWindow(QMainWindow):
         self.insp.setTextFormat(Qt.RichText)
         self.insp.setAlignment(Qt.AlignTop)
         iv.addWidget(self.insp)
-        self.insp_open = QPushButton("Open in Patch Manager")
+        self.insp_open = QPushButton("Open in Patches")
         self.insp_open.clicked.connect(self._insp_open_app)
         iv.addWidget(self.insp_open)
         self.insp_using = QPushButton("Find songs using it")
@@ -216,9 +221,13 @@ class MainWindow(QMainWindow):
         self.insp_open.hide(); self.insp_using.hide()
         self._insp_item = None
         split.addWidget(insp)
-        split.setSizes([84, 250, 860, 280])
-        split.setStretchFactor(2, 1)
-        self.setCentralWidget(split)
+        split.setSizes([250, 860, 280])
+        split.setStretchFactor(1, 1)
+        self.sections = QStackedWidget()
+        self.sections.addWidget(split)                 # 0: Songs; 1: Patches, added when first opened
+        central = QWidget(); ch = QHBoxLayout(central); ch.setContentsMargins(0, 0, 0, 0); ch.setSpacing(0)
+        ch.addWidget(rail); ch.addWidget(self.sections, 1)
+        self.setCentralWidget(central)
 
     # ------------------------------------------------------------------ studio
     def _first_run(self):
@@ -240,7 +249,8 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("The Studio folder isn't there — check Settings.")
             return
         try:
-            self.studio = open_studio(root)
+            self._open_patch_db()
+            self.studio = open_studio(root, self.patch_db)
         except OSError as e:
             QMessageBox.warning(self, APP_NAME, f"Can't read {root}: {e}")
             return
@@ -252,6 +262,10 @@ class MainWindow(QMainWindow):
         extra = self.studio.notes + [f"Problem: {os.path.basename(p)} — {r}" for p, r in self.studio.problems]
         self.statusBar().showMessage(msg + ("  ·  " + "  ·  ".join(extra) if extra else ""))
         self._pill()
+        note, self.studio_note = getattr(self, "studio_note", None), None
+        if note:
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, lambda: QMessageBox.information(self, APP_NAME, note))
 
     def _pill(self):
         src = self.settings.get("deluge", "usb")
@@ -494,7 +508,7 @@ class MainWindow(QMainWindow):
         if not s:
             return
         if act == "add":
-            d = SoundDialog(self, st, s)
+            d = SoundDialog(self, st, s, **self._picker_hooks())
             if d.exec() == QDialog.Accepted:
                 s.sounds().append(d.line)
                 self._after_sounds(s)
@@ -502,7 +516,7 @@ class MainWindow(QMainWindow):
             line = self.card.current_sound()
             if line is None:
                 return
-            d = SoundDialog(self, st, s, line)
+            d = SoundDialog(self, st, s, line, **self._picker_hooks())
             if d.exec() == QDialog.Accepted:
                 line.clear()
                 line.update(d.line)
@@ -579,12 +593,16 @@ class MainWindow(QMainWindow):
 
         def done(res):
             prog.close()
+            self.take_back_deluge()
             files, how = res
             self._deluge_read(files, how)
 
         def failed(msg):
             prog.close()
+            self.take_back_deluge()
             QMessageBox.warning(self, "Read Deluge", f"Couldn't read the Deluge.\n\n{msg}")
+        if src == "usb":
+            self.lend_deluge()
         run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
 
     def _deluge_read(self, files, how):
@@ -708,8 +726,13 @@ class MainWindow(QMainWindow):
             self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))
 
     def _insp_open_app(self):
-        if self._insp_item:
-            self._open_app("patches" if self._insp_item[0] == "sound" else "samples")
+        if not self._insp_item:
+            return
+        kind, line = self._insp_item
+        if kind == "sound" and line.get("origin"):
+            self.open_patch(line["origin"])
+        elif kind != "sound":
+            self._open_app("samples")
 
     def _insp_using(self):
         if not self._insp_item:
@@ -719,6 +742,125 @@ class MainWindow(QMainWindow):
         if ident:
             self.search.setText(f"uses:{ident}")
             self.show_list(f"uses:{ident}", f"Songs using {self.studio.label_for(ident)}")
+
+    # ------------------------------------------------------------------ the Patches section (spec 10)
+    def _open_patch_db(self):
+        """The Patches database: copied from the Patch Manager on the first start (spec 10.2), then opened once."""
+        if self.patch_db is not None:
+            return self.patch_db
+        from sm import patchlinks
+        from sm.patches.library.db import DB
+        if patchlinks.needs_copy():
+            while patchlinks.patch_manager_running():
+                if QMessageBox.question(self, APP_NAME, "Patches is now part of Studio Manager. Close the Patch "
+                                        "Manager, then press Retry to copy its library.\n\nCancel opens Patches "
+                                        "later, without the copy.", QMessageBox.Retry | QMessageBox.Cancel) \
+                        != QMessageBox.Retry:
+                    return None
+            try:
+                n = patchlinks.copy_db()
+                self._copied = n
+                self.studio_note = (f"Patches: the Patch Manager's library was copied in ({n:,} patches). From now on "
+                                    "use Patches here; the Patch Manager is kept only as a fallback.")
+            except Exception as e:  # noqa: BLE001
+                log.exception("copying the Patch Manager's database")
+                QMessageBox.warning(self, APP_NAME, f"Couldn't copy the Patch Manager's library: {e}")
+                return None
+        try:
+            self.patch_db = DB()
+        except Exception as e:  # noqa: BLE001
+            log.exception("opening the Patches database")
+            QMessageBox.warning(self, APP_NAME, f"Couldn't open the patch library: {e}")
+            self.patch_db = None
+        if self.patch_db is not None and not self.patch_db.setting("library_root") and self.settings.get("studio_root"):
+            lib = os.path.join(self.settings["studio_root"], "Patches")
+            if os.path.isdir(lib):
+                self.patch_db.set_setting("library_root", lib)
+        return self.patch_db
+
+    def _patches_window(self):
+        if self.patches is not None:
+            return self.patches
+        if self._open_patch_db() is None:
+            return None
+        from sm import patchlinks
+        from sm.patches.ui.main_window import MainWindow as PatchesWindow
+        self.links = patchlinks.SongLinks(lambda: self.studio, self.open_song)
+        w = PatchesWindow(self.patch_db, songs=self.links,
+                          read_on_connect=lambda: bool(self.settings.get("read_synths_on_connect")))
+        w.setWindowFlags(Qt.Widget)
+        self.sections.addWidget(w)
+        self.patches = w
+        if getattr(self, "_copied", None) is not None:
+            self._copied = None
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, w.scan)               # anything new on Drive since the Patch Manager last scanned
+        return w
+
+    def _picker_hooks(self):
+        """Add sound…'s Play and Get from synth buttons (spec 10.4), both through the Patches section."""
+        def audition(h):
+            w = self._patches_window()
+            return w.audition_hash(h) if w else "Patches couldn't be opened."
+
+        def get(synth):
+            w = self._patches_window()
+            if w is None:
+                return
+            w.open_read("get", synth)
+            if self.studio and self.patch_db is not None:
+                from sm.patches.library import index as patch_index
+                self.studio.patches = patch_index.build(self.patch_db)
+        if self._open_patch_db() is None:
+            return {}
+        return {"audition": audition, "get_from_synth": get}
+
+    def show_section(self, key):
+        if key == "patches":
+            w = self._patches_window()
+            if w is None:
+                self.rail_patches.setChecked(False); self.rail_songs.setChecked(True)
+                return
+            self.sections.setCurrentWidget(w)
+            self.tb.hide()
+            self.statusBar().hide()
+            self.rail_songs.setChecked(False); self.rail_patches.setChecked(True)
+            w.fill_tree(); w.refresh()
+        else:
+            was = self.sections.currentIndex() != 0
+            self.sections.setCurrentIndex(0)
+            self.tb.show(); self.statusBar().show()
+            self.rail_songs.setChecked(True); self.rail_patches.setChecked(False)
+            if was:
+                self.rescan()                          # sounds kept or retyped in Patches show on the cards
+
+    def open_song(self, sid):
+        self.show_section("songs")
+        if self.studio and self.studio.song(sid):
+            self.current = ("song", sid)
+            self._select_current_in_tree()
+            self._show_current()
+
+    def open_patch(self, pid):
+        w = self._patches_window()
+        if w is None:
+            return
+        self.show_section("patches")
+        w.show_patch(pid)
+
+    def lend_deluge(self):
+        """Read Deluge: the Patches section lets go of the Deluge's ports until the read is done (spec 10.3)."""
+        if self.patches is not None:
+            self.patches.session.pause("deluge")
+
+    def take_back_deluge(self):
+        if self.patches is not None:
+            self.patches.session.resume("deluge")
+
+    def closeEvent(self, e):
+        if self.patches is not None:
+            self.patches.shutdown()
+        super().closeEvent(e)
 
     def _open_app(self, key):
         ok, msg = apps.start(key)

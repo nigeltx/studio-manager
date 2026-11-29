@@ -112,9 +112,23 @@ def run(where: str) -> int:
         w.show()
         app.processEvents()
         w.grab().save(os.path.join(where, "window.png"))
+        w.show_section("patches")                  # 0.4: the Patch Manager, moved in
+        app.processEvents()
+        assert w.patches is not None and w.sections.currentWidget() is w.patches
+        w.grab().save(os.path.join(where, "patches.png"))
         w.close()
-        return "drawn"
+        return "drawn, with Patches"
     step("open the window", window)
+
+    def sound_libs():
+        import sys
+        import mido  # noqa: F401
+        import soundfile  # noqa: F401
+        if sys.platform == "win32":                # PortAudio comes inside the Windows wheel only
+            import sounddevice  # noqa: F401
+            return "soundfile, sounddevice, mido"
+        return "soundfile, mido"
+    step("load the Patches section's sound and MIDI libraries", sound_libs)
     lines.append("PASS" if not failed else "FAIL")
     with open(os.path.join(where, "selftest.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

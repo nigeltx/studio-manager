@@ -23,6 +23,7 @@ DEFAULTS = {
     "studio_root": None,        # the Studio folder on Google Drive; Songs, Patterns, Patches and Samples are under it
     "deluge": "usb",            # "usb", or the card's drive / folder (e.g. "E:\\")
     "first_run_done": False,
+    "read_synths_on_connect": False,   # 0.4 (spec 10.3): the Patches section's quiet read when a synth connects
 }
 
 

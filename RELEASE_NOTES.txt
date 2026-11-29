@@ -1,3 +1,18 @@
+Studio Manager. Version 0.4.0 — the Patch Manager moves in as Patches.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- PATCHES on the left now opens the Patch Manager inside Studio Manager: the same library, list, details, audition,
+  Get from synth, Synths ▾ and Library ▾ as Patch Manager 0.13.1.
+- First start: close the Patch Manager when asked. Its library (ratings, crates, types …) is copied in once; from then
+  on use Patches here. The old Patch Manager stays installed as a fallback but no longer sees changes made here.
+- The quiet read of the Take 5 and Syntakt when they connect is now off. Turn it on in Settings › Synths.
+- A patch shows the songs that use it (Used in), with a link to each card. New in the Patches left pane: Songs ›
+  Song sounds, In a song, In no song.
+- On a card: Open in Patches shows the sound's patch. Add sound… has ▶ Play and Get from synth….
+- Cards follow a patch whose ID changes (Set type): the card is updated and History says so.
+- Read Deluge borrows the Deluge from Patches while it reads, so the two never clash.
+
 Studio Manager. Version 0.3.0 — simpler: you set up the synths, the card keeps track.
 
 Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
