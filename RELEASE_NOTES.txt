@@ -1,3 +1,20 @@
+Studio Manager. Version 0.6.0 — the Sample Manager moves in as Samples. All four sections are in.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- SAMPLES on the left now opens the Sample Manager inside Studio Manager: the same library, card, Syntakt, import,
+  edits, tags, search, History and Undo as Sample Manager 1.1.
+- First time you press SAMPLES: close the Sample Manager when asked. Its database, History (so Undo still works),
+  Syntakt record and backups are copied in once. Its caches fill again as needed, so the first read of the card over
+  USB is slow once more. Its library folder comes from Settings.
+- On a song card: double-click a sample (or Open in Samples on the right) to open it in Samples.
+- A sample shows the songs that use it (Used in), with a link to each card. New smart lists: In a song, In no song.
+- Songs reads sample IDs straight from Samples.
+- The Deluge and the Syntakt are used by one section at a time. Samples keeps them open while you use it and hands
+  them over when another section needs them — unless it has changes waiting to be applied — and opens them again
+  when you come back. Opening Patches takes the Syntakt back from Samples.
+- Keeping samples from the Deluge stays in Samples (Get from Deluge); the song card only lists them.
+
 Studio Manager. Version 0.5.0 — the Pattern Manager moves in as Patterns.
 
 Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.

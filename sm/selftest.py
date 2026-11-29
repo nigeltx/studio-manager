@@ -35,6 +35,8 @@ def build(where: str) -> tuple[str, str]:
     with open(os.path.join(root, "Patches", "_Patch Manager", "index.json"), "w", encoding="utf-8") as f:
         json.dump({"patches": [{"id": "PD003", "name": "Glass Choir", "synth": "take5", "type": "Pad",
                               "slots": [{"bank": 15, "slot": 14, "place": "U16-15", "name": "Glass Choir"}]}]}, f)
+    from sm.samples.library import layout as sample_layout
+    sample_layout.make_library(os.path.join(root, "Samples"))      # 0.6: a real (empty) sample library
     os.makedirs(os.path.join(root, "Samples", "_Sample Manager"), exist_ok=True)
     with open(os.path.join(root, "Samples", "_Sample Manager", "index.json"), "w", encoding="utf-8") as f:
         json.dump({"samples": [{"id": "HO0046", "label": "HO0046 Fun Hat", "file": "Paid/V/Fun_Hat.wav"}]}, f)
@@ -126,8 +128,13 @@ def run(where: str) -> int:
         for _ in range(20):
             app.processEvents(); _t.sleep(0.05)
         w.grab().save(os.path.join(where, "patterns.png"))
+        w.show_section("samples")                  # 0.6: the Sample Manager, moved in
+        for _ in range(40):
+            app.processEvents(); _t.sleep(0.05)
+        assert w.samples is not None and w.sections.currentWidget() is w.samples
+        w.grab().save(os.path.join(where, "samples.png"))
         w.close()
-        return "drawn, with Patches and Patterns"
+        return "drawn, with Patches, Patterns and Samples"
     step("open the window", window)
 
     def sound_libs():

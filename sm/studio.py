@@ -58,6 +58,7 @@ class Studio:
     deluge_names: set = field(default_factory=set)       # song files last seen on the Deluge (for next_id)
     scanned_at: float = 0.0
     patch_db: object = None                              # 0.4: the Patches section's database (else its index file)
+    sample_db: object = None                             # 0.6: the Samples section's database (else its index file)
 
     # ---------------------------------------------------------------- places
     @property
@@ -117,7 +118,15 @@ class Studio:
         if not self.patches:                             # no Patches database yet, or it hasn't scanned: the file
             self.patches = self._index(self.patch_index_path(), "patches", "Patch Manager 0.13")
         self.follow_ids()
-        self.samples = self._index(self.sample_index_path(), "samples", "Sample Manager 1.1")
+        self.samples = []
+        if self.sample_db is not None:                   # 0.6: straight from the Samples section
+            from sm.samples.library import index as sample_index
+            try:
+                self.samples = sample_index.build(self.sample_db)
+            except Exception as e:  # noqa: BLE001
+                self.problems.append(("Samples", f"Can't read the sample library: {e}"))
+        if not self.samples:
+            self.samples = self._index(self.sample_index_path(), "samples", "Sample Manager 1.1")
         self.scanned_at = time.time()
         return self
 
@@ -386,9 +395,9 @@ def is_studio(root: str) -> bool:
         os.path.isdir(os.path.join(root, d)) for d in ("Songs", "Patterns", "Patches", "Samples"))
 
 
-def open_studio(root: str, patch_db=None) -> Studio:
+def open_studio(root: str, patch_db=None, sample_db=None) -> Studio:
     os.makedirs(os.path.join(root, "Songs"), exist_ok=True)
-    return Studio(root, patch_db=patch_db).scan()
+    return Studio(root, patch_db=patch_db, sample_db=sample_db).scan()
 
 
 def copy_file(src, dst):

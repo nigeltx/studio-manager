@@ -62,6 +62,7 @@ class CardView(QScrollArea):
     selected = Signal(object)           # ("sound", line) | ("sample", line) | None
     action = Signal(str)                # "sheet", "copy", "folder", "read", "add", "edit", "remove", "openset"
     open_pattern = Signal(str, str)     # 0.5: set ID, pattern ID — a cell of the card's pattern grid was clicked
+    open_sample = Signal(str)           # 0.6: a sample ID — double-clicked in the card's Samples list
 
     def __init__(self, parent=None):
         super().__init__(parent)
@@ -148,6 +149,8 @@ class CardView(QScrollArea):
         v.addWidget(self.smp_label)
         self.samples = _table(["Sample", "On the Deluge card"])
         self.samples.itemSelectionChanged.connect(self._sample_selected)
+        self.samples.setToolTip("Double-click a sample to open it in Samples")
+        self.samples.cellDoubleClicked.connect(self._sample_open)
         v.addWidget(self.samples)
 
         v.addWidget(_heading("Mix and notes"))
@@ -318,6 +321,13 @@ class CardView(QScrollArea):
             t.setItem(i, 1, _item(s.get("path", "")))
         _fit(t, 0)
         t.setVisible(bool(lines))
+
+    def _sample_open(self, r, c):
+        it = self.samples.item(r, 0)
+        i = it.data(Qt.UserRole) if it else None
+        lines = self.card.samples() if self.card else []
+        if i is not None and i < len(lines) and lines[i].get("id"):
+            self.open_sample.emit(lines[i]["id"])
 
     # ---------------------------------------------------------------- edits
     def _save_fields(self):

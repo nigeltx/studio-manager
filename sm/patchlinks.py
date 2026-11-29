@@ -190,3 +190,94 @@ class PatternHooks:
         st = self.win.studio
         code = genres.code_for((genre_name or "").lower())
         return st.next_id(code) if st and code else ""
+
+
+# ---------------------------------------------------------------------------------------------- Samples (0.6)
+SAMPLE_CACHES = {"cache", "usbcache", "syntakt-cache", "logs"}     # fill again as needed: not copied (spec 12.2)
+
+
+def old_samples_dir() -> str:
+    base = os.environ.get("LOCALAPPDATA") or os.path.expanduser("~/.local/share")
+    return os.path.join(base, "SampleManager")
+
+
+def sample_manager_running() -> bool:
+    try:
+        import psutil
+    except ImportError:
+        return False
+    return any((p.info.get("name") or "").lower() == "samplemanager.exe" for p in psutil.process_iter(["name"]))
+
+
+def samples_need_copy(new_dir=None, old_dir=None) -> bool:
+    from sm.samples.settings import app_dir
+    new_dir, old_dir = new_dir or app_dir(), old_dir or old_samples_dir()
+    return not os.path.exists(os.path.join(new_dir, "library.db")) and os.path.exists(os.path.join(old_dir, "library.db"))
+
+
+def copy_samples(new_dir=None, old_dir=None) -> list:
+    """Spec 12.2: copy %LOCALAPPDATA%\\SampleManager — database (with SQLite's backup), settings, journal (Undo),
+    Syntakt record, mapping, backups — leaving the caches and logs behind. -> the names copied."""
+    import shutil
+    from sm.samples.settings import app_dir
+    new_dir, old_dir = new_dir or app_dir(), old_dir or old_samples_dir()
+    os.makedirs(new_dir, exist_ok=True)
+    copied = []
+    for e in sorted(os.scandir(old_dir), key=lambda e: e.name):
+        if e.name in SAMPLE_CACHES or e.name.startswith("library.db"):
+            continue
+        dest = os.path.join(new_dir, e.name)
+        if os.path.exists(dest):
+            continue
+        if e.is_dir():
+            shutil.copytree(e.path, dest)
+        else:
+            shutil.copy2(e.path, dest)
+        copied.append(e.name)
+    new = os.path.join(new_dir, "library.db")
+    tmp = new + ".copying"
+    if os.path.exists(tmp):
+        os.remove(tmp)
+    src = sqlite3.connect(f"file:{os.path.join(old_dir, 'library.db')}?mode=ro", uri=True)
+    dst = sqlite3.connect(tmp)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close(); src.close()
+    os.replace(tmp, new)
+    return ["library.db"] + copied
+
+
+class SampleHooks:
+    """What the Samples window asks of Studio Manager (spec 12.3, 12.4)."""
+
+    def __init__(self, win):
+        self.win = win
+
+    def take(self, dev):
+        return self.win.take_device(dev, "samples")
+
+    def give(self, dev):
+        self.win.give_device(dev, "samples")
+
+    def holder(self, dev):
+        return {"songs": "Songs", "patterns": "Patterns", "patches": "Patches"}.get(self.win.holders.get(dev), "another "
+                                                                                                             "section")
+
+    def open_song(self, sid):
+        self.win.open_song(sid)
+
+    def songs_using_sample(self, sid, rel=""):
+        st = self.win.studio
+        if not st:
+            return []
+        out = []
+        for s in st.songs:
+            if any((sid and x.get("id") == sid) or (rel and (x.get("path") or "").lower() == rel.lower())
+                   for x in s.samples()):
+                out.append((s.sid, s.label))
+        return out
+
+    def used_sample_ids(self) -> set:
+        st = self.win.studio
+        return {x.get("id") for s in (st.songs if st else []) for x in s.samples() if x.get("id")}

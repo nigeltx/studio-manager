@@ -100,7 +100,9 @@ class MainWindow(QMainWindow):
         split = QSplitter()
         self.patches = None               # the Patches section's window, made the first time it's opened
         self.patterns = None              # the Patterns section's window (0.5), the same
-        self.deluge_user = None           # the section using the Deluge's USB link now (spec 11.3)
+        self.samples = None               # the Samples section's window (0.6), the same
+        self.sample_db = None
+        self.holders = {"deluge": None, "syntakt": None}     # the section using each now (spec 11.3, 12.3)
         self.patch_db = None
         self.links = None
         rail = QWidget()
@@ -115,8 +117,10 @@ class MainWindow(QMainWindow):
             b.setMinimumHeight(54)
             b.setSizePolicy(b.sizePolicy().horizontalPolicy(), b.sizePolicy().verticalPolicy())
             b.setFixedWidth(76)
-            if key in ("songs", "patches", "patterns"):
+            if key in ("songs", "patches", "patterns", "samples"):
                 b.setToolTip({"songs": "Song cards",
+                              "samples": "The sample library, the Deluge's card and the Syntakt's samples (the Sample "
+                                         "Manager, moved in)",
                               "patches": "The patch library, audition, Get from synth and the synths' slots (the Patch "
                                          "Manager, moved in)",
                               "patterns": "Pattern sets, Request a set, Read and Send to the Deluge (the Pattern Manager, "
@@ -180,6 +184,7 @@ class MainWindow(QMainWindow):
         self.card.selected.connect(self._inspect)
         self.card.action.connect(self._card_action)
         self.card.open_pattern.connect(self.open_pattern)
+        self.card.open_sample.connect(self.open_sample)
         self.stack.addWidget(self.card)
         # page 3: TARGETS › DELUGE › SONGS
         dp = QWidget(); dv = QVBoxLayout(dp)
@@ -256,7 +261,8 @@ class MainWindow(QMainWindow):
             return
         try:
             self._open_patch_db()
-            self.studio = open_studio(root, self.patch_db)
+            self._open_sample_db()
+            self.studio = open_studio(root, self.patch_db, self.sample_db)
         except OSError as e:
             QMessageBox.warning(self, APP_NAME, f"Can't read {root}: {e}")
             return
@@ -735,7 +741,7 @@ class MainWindow(QMainWindow):
                 where = ", ".join(x.get("place", "") for x in p.get("slots") or [])
                 if where:
                     rows.append(("Seen in", where + " (Patch Manager's last read)"))
-                self.insp_open.setText("Open Patch Manager")
+                self.insp_open.setText("Open in Patches")
                 self.insp_open.show(); self.insp_using.show()
             self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))
         else:
@@ -745,7 +751,7 @@ class MainWindow(QMainWindow):
             if smp:
                 rows += [("Type", smp.get("type", "")), ("Library file", smp.get("file", "")),
                          ("Also in", ", ".join(x.sid for x in st.songs_using(smp["id"]) if x.sid != s.sid) or "no other song")]
-                self.insp_open.setText("Open Sample Manager")
+                self.insp_open.setText("Open in Samples")
                 self.insp_open.show(); self.insp_using.show()
             else:
                 rows.append(("", "Not in the Sample Manager's library: keep it on the PC before the card is wiped."))
@@ -757,8 +763,8 @@ class MainWindow(QMainWindow):
         kind, line = self._insp_item
         if kind == "sound" and line.get("origin"):
             self.open_patch(line["origin"])
-        elif kind != "sound":
-            self._open_app("samples")
+        elif kind != "sound" and line.get("id"):
+            self.open_sample(line["id"])
 
     def _insp_using(self):
         if not self._insp_item:
@@ -842,22 +848,34 @@ class MainWindow(QMainWindow):
         return {"audition": audition, "get_from_synth": get}
 
     def _rail(self, key):
-        for k in ("songs", "patches", "patterns"):
+        for k in ("songs", "patches", "patterns", "samples"):
             getattr(self, f"rail_{k}").setChecked(k == key)
 
+    def _section_on_screen(self):
+        cur = self.sections.currentWidget()
+        return next((k for k, w in (("patches", self.patches), ("patterns", self.patterns), ("samples", self.samples))
+                     if w is not None and cur is w), "songs")
+
     def show_section(self, key):
-        if key in ("patches", "patterns"):
-            w = self._patches_window() if key == "patches" else self._patterns_window()
+        if key in ("patches", "patterns", "samples"):
+            w = {"patches": self._patches_window, "patterns": self._patterns_window,
+                 "samples": self._samples_window}[key]()
             if w is None:
-                self._rail("songs" if self.sections.currentIndex() == 0 else
-                           ("patches" if self.sections.currentWidget() is self.patches else "patterns"))
+                self._rail(self._section_on_screen())
                 return
             self.sections.setCurrentWidget(w)
             self.tb.hide()
             self.statusBar().hide()
             self._rail(key)
             if key == "patches":
+                # the section on screen gets the instruments: Samples hands back the Syntakt and the Deluge
+                for dev in ("syntakt", "deluge"):
+                    if self.holders[dev] == "samples" and self.samples is not None and self.samples.release(dev):
+                        self.give_device(dev, "samples")
                 w.fill_tree(); w.refresh()
+            elif key == "samples":
+                w.take_back()
+                w._build_library_root()
             else:
                 self._sync_pattern_settings()
                 if w.view and w.view[0] == "set" and w.lib and w.lib.set(w.view[1]):
@@ -940,21 +958,97 @@ class MainWindow(QMainWindow):
                 QTimer.singleShot(250, lambda: when_read(tries - 1))
         when_read()
 
-    # ------------------------------------------------------------------ the Deluge, one section at a time (11.3)
-    def take_deluge(self, who) -> bool:
-        if self.deluge_user not in (None, who):
-            return False
-        self.deluge_user = who
+    # ------------------------------------------------------------------ the Samples section (spec 12)
+    def _open_sample_db(self):
+        """The Samples database, if Samples has been opened here (so its data was copied); else None."""
+        if self.sample_db is not None:
+            return self.sample_db
+        from sm.samples.settings import app_dir
+        path = os.path.join(app_dir(), "library.db")
+        if os.path.exists(path):
+            try:
+                from sm.samples.library.db import LibraryDB
+                self.sample_db = LibraryDB(path)
+            except Exception:  # noqa: BLE001
+                log.exception("opening the Samples database")
+        return self.sample_db
+
+    def _samples_window(self):
+        if self.samples is not None:
+            return self.samples
+        from sm import patchlinks
+        if patchlinks.samples_need_copy():
+            while patchlinks.sample_manager_running():
+                if QMessageBox.question(self, APP_NAME, "Samples is now part of Studio Manager. Close the Sample "
+                                        "Manager, then press Retry to copy its library.\n\nCancel opens Samples "
+                                        "later, without the copy.", QMessageBox.Retry | QMessageBox.Cancel) \
+                        != QMessageBox.Retry:
+                    return None
+            try:
+                names = patchlinks.copy_samples()
+                QMessageBox.information(self, APP_NAME, "Samples: the Sample Manager's library database, History "
+                                        "(for Undo), Syntakt record and backups were copied in "
+                                        f"({len(names)} items). Its caches fill again as needed, so the first USB "
+                                        "read of the card is slow once more. From now on use Samples here; the "
+                                        "Sample Manager is kept only as a fallback.")
+            except Exception as e:  # noqa: BLE001
+                log.exception("copying the Sample Manager's data")
+                QMessageBox.warning(self, APP_NAME, f"Couldn't copy the Sample Manager's library: {e}")
+                return None
+        from sm.samples.settings import Settings as SSettings
+        from sm.samples.ui.main_window import MainWindow as SamplesWindow
+        ss = SSettings.load()
+        if self.settings.get("studio_root"):
+            ss["library_root"] = os.path.join(self.settings["studio_root"], "Samples")
+        ss["first_run_done"] = True
+        ss.save()
+        w = SamplesWindow(ss, hooks=patchlinks.SampleHooks(self))
+        w.setWindowFlags(Qt.Widget)
+        self.sections.addWidget(w)
+        self.samples = w
+        self.sample_db = w.libdb
+        if self.studio is not None:
+            self.studio.sample_db = w.libdb
+        return w
+
+    def open_sample(self, sid):
+        w = self._samples_window()
+        if w is None:
+            return
+        self.show_section("samples")
+        w.show_sample(sid)
+
+    # ------------------------------------------------------------------ the Deluge and the Syntakt (11.3, 12.3)
+    @property
+    def deluge_user(self):
+        return self.holders["deluge"]
+
+    def take_device(self, dev, who) -> bool:
+        """One section at a time. Samples, which keeps the Deluge and the Syntakt open, hands them over when it can;
+        the Patches session lets go while anyone else has them."""
+        h = self.holders[dev]
+        if h not in (None, who):
+            if h == "samples" and self.samples is not None and self.samples.release(dev):
+                self.holders[dev] = None
+            else:
+                return False
+        self.holders[dev] = who
         if self.patches is not None:
-            self.patches.session.pause("deluge")
+            self.patches.session.pause(dev)
         return True
 
-    def give_deluge(self, who):
-        if self.deluge_user != who:
+    def give_device(self, dev, who):
+        if self.holders[dev] != who:
             return
-        self.deluge_user = None
+        self.holders[dev] = None
         if self.patches is not None:
-            self.patches.session.resume("deluge")
+            self.patches.session.resume(dev)
+
+    def take_deluge(self, who) -> bool:
+        return self.take_device("deluge", who)
+
+    def give_deluge(self, who):
+        self.give_device("deluge", who)
 
     def open_song(self, sid):
         self.show_section("songs")
@@ -971,6 +1065,11 @@ class MainWindow(QMainWindow):
         w.show_patch(pid)
 
     def closeEvent(self, e):
+        if self.samples is not None and not self.samples.may_close():
+            e.ignore()
+            return
+        if self.samples is not None:
+            self.samples.shutdown()
         if self.patches is not None:
             self.patches.shutdown()
         if self.patterns is not None:
