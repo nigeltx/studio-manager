@@ -75,3 +75,42 @@ def test_song_sheet(win):
     p = sheet.write_pdf(s, win.studio)
     assert os.path.getsize(p) > 1000 and open(p, "rb").read(5) == b"%PDF-"
     assert b"/Trapped/False\n>>" in open(p, "rb").read(3000)
+
+
+def test_set_programs_from_the_card(win, tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    from sm import deluge
+    from tests.conftest import DATA
+    w = win
+    card = w.settings["deluge"]
+    data = open(os.path.join(DATA, "real_pt01.XML"), "rb").read()
+    with open(os.path.join(card, "SONGS", "PT01.XML"), "wb") as f:
+        f.write(data)
+    w.current = ("sketch", "PT01")
+    w._make_current()
+    s = w.card.card
+    s.sounds().append({"synth": "take5", "origin": "LD011", "role": "lead", "plays_in": ["intro"]})
+    w._after_sounds(s)
+    files, how = deluge.read(card)
+    w._deluge_read(files, how)
+    assert w.card.set_prog.isEnabled()
+    clicked = {}
+
+    def fake_exec(box):
+        clicked["text"] = box.informativeText()
+        box.done(0)
+        for b in box.buttons():
+            if b.text() == "Write":
+                box.clickedButton = lambda b=b: b
+        return 0
+    monkeypatch.setattr(QMessageBox, "exec", fake_exec)
+    monkeypatch.setattr(QMessageBox, "information", lambda *a, **k: None)
+    w.set_programs()
+    from PySide6.QtCore import QThreadPool
+    from PySide6.QtWidgets import QApplication
+    for _ in range(50):
+        QThreadPool.globalInstance().waitForDone(100)
+        QApplication.processEvents()
+    assert "Sub 15 · Pgm 13" in clicked["text"]
+    assert b'midiPGM="13"' in open(os.path.join(card, "SONGS", "PT01.XML"), "rb").read()
+    assert not any("TAKE 5" in c for c in deluge.program_checks(w.studio.song("PT01")))

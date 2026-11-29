@@ -45,8 +45,11 @@ pane LIBRARY / STATUS / TARGETS / SMART LISTS with no colour; IDs on everything;
   released, on every push to main.
 
 ## Rules
-- 0.1 writes only to Studio\Songs — except Copy as new song, which also writes the new set into Patterns\Claude.
-  Nothing is ever written to the Deluge or the synths in 0.1.
+- 0.1 writes only to Studio\Songs — except Copy as new song, which also writes the new set into Patterns\Claude, and
+  (0.1.2, Nigel asked 28 Nov 2026) Set programs in the Deluge song, `sm/deluge_write.py`: only the MIDI clip's start
+  tag changes (midiBank/midiSub/midiPGM), plan shown first against a fresh read, old song kept in the song's Deluge
+  folder and SM_TRASH on the card, temp name + read-back + rename. Take 5 only (W.SYNTHS) until the Sub 37's
+  numbering is proven; only when the song has one clip on that channel. Nothing is ever written to the synths in 0.1.
 - Never rename or move anything in Studio\Songs that the app didn't make.
 - Bump `sm/__init__.py` `__version__` and `RELEASE_NOTES.txt` for each release.
 - After each release, put the Setup .exe and a source zip (`git archive`, named `Studio Manager X.Y.Z - source.zip`)

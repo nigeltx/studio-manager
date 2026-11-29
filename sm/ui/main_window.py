@@ -527,6 +527,8 @@ class MainWindow(QMainWindow):
             open_folder(s.folder)
         elif act == "read":
             self.read_deluge()
+        elif act == "programs":
+            self.set_programs()
 
     def _after_sounds(self, s, plan=True):
         s.refresh_names()
@@ -595,6 +597,60 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "Read Deluge", f"Couldn't read the Deluge.\n\n{msg}")
         run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
 
+    def set_programs(self):
+        """Set programs in the Deluge song (0.1.2): read the song again, show the plan, write it safely."""
+        from sm import deluge_write as W
+        s = self.card.card
+        path = (s.d.get("deluge") or {}).get("file") if s else ""
+        if not path:
+            QMessageBox.information(self, "Set programs", "Read the Deluge first, so the card knows its song.")
+            return
+        src = self.settings.get("deluge", "usb")
+
+        def failed(msg):
+            QMessageBox.warning(self, "Set programs", f"Couldn't read {path} from the Deluge.\n\n{msg}")
+
+        def planned(res):
+            plan, t = res
+            lines = "\n".join(("• " if c.action == "set" else "   ") + c.label for c in plan.changes)
+            if not plan.todo:
+                t.close()
+                QMessageBox.information(self, "Set programs", f"Nothing to change in {path}:\n\n{lines}")
+                return
+            box = QMessageBox(self)
+            box.setWindowTitle("Set programs in the Deluge song")
+            box.setText(f"<b>{path}</b> on the Deluge ({t.how}). Changes marked • are written; nothing else in the "
+                        "song changes.")
+            box.setInformativeText(
+                lines + "\n\nThe song as it is now is kept in the song's Deluge folder on Drive, and in SM_TRASH on "
+                "the Deluge's card.\n\nIf this song is loaded on the Deluge right now, load it again afterwards — "
+                "saving it on the Deluge before that would put the old settings back.")
+            ok = box.addButton("Write", QMessageBox.AcceptRole)
+            box.addButton(QMessageBox.Cancel)
+            box.exec()
+            if box.clickedButton() is not ok:
+                t.close()
+                return
+
+            def work():
+                try:
+                    return W.apply(plan, t, s), plan.new
+                finally:
+                    t.close()
+
+            def done(res2):
+                trash, new = res2
+                ds = deluge.parse(new, path, mtime=time.time())
+                deluge.apply(s, ds, self.studio)
+                s.save()
+                self.studio.journal("set programs", s.sid, f"{path} (old file: {trash})")
+                self.card.show_card(s, self.studio)
+                self.statusBar().showMessage(f"Programs written into {path}. Load the song on the Deluge to use them.")
+                QMessageBox.information(self, "Set programs", f"Done. {path} now selects the song's copies when it "
+                                        "is loaded.\n\nLoad the song on the Deluge again to use it.")
+            run_job(Job(work), done, lambda m: QMessageBox.warning(self, "Set programs", f"Nothing was changed.\n\n{m}"))
+        run_job(Job(W.prepare, src, s, path), planned, failed)
+
     def _deluge_read(self, files, how):
         self.dl_files = files
         self.dl_how = f"{how} {deluge.when_text(time.time())}"
@@ -613,8 +669,9 @@ class MainWindow(QMainWindow):
         self._fill_tree()
         self._show_current()
         self._pill()
-        self.statusBar().showMessage(f"Read {len(files)} songs from the Deluge ({how}) · {len(filled)} cards filled in"
-                                     f" · {len(no_card)} with no card")
+        pl = lambda n, w: f"{n} {w}{'' if n == 1 else 's'}"
+        self.statusBar().showMessage(f"Read {pl(len(files), 'song')} from the Deluge ({how}) · "
+                                     f"{pl(len(filled), 'card')} filled in · {len(no_card)} with no card")
 
     def _show_deluge(self):
         t = self.dl_table

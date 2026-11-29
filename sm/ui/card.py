@@ -133,6 +133,14 @@ class CardView(QScrollArea):
         self.warn.setWordWrap(True)
         self.warn.setStyleSheet("color:#9a3412;")
         v.addWidget(self.warn)
+        row = QHBoxLayout()
+        self.set_prog = QPushButton("Set programs in the Deluge song…")
+        self.set_prog.setToolTip("Write the program each MIDI clip must send into the Deluge song, so loading it "
+                                 "selects the song's copies. Shown first; the old song is kept.")
+        self.set_prog.clicked.connect(lambda: self.action.emit("programs"))
+        row.addWidget(self.set_prog)
+        row.addStretch(1)
+        v.addLayout(row)
 
         v.addWidget(_heading("Patterns"))
         self.pat_label = QLabel()
@@ -266,6 +274,7 @@ class CardView(QScrollArea):
         msgs = warns + deluge.program_checks(self.card)
         self.warn.setText("\n".join("⚠ " + m for m in msgs))
         self.warn.setVisible(bool(msgs))
+        self.set_prog.setEnabled(bool((self.card.d.get("deluge") or {}).get("file")))
 
     def _fill_patterns(self):
         setd = self.card.d.get("set") or {}

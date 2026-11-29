@@ -1,3 +1,17 @@
+Studio Manager. Version 0.1.2 — Set programs in the Deluge song.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- New button on the song card, under the run sheet: "Set programs in the Deluge song…". It writes the program the
+  TAKE 5 clip must send into the Deluge song, so loading the song selects the song's Take 5 copy — nothing to set
+  by hand on the Deluge.
+- It reads the song from the Deluge again first and shows exactly what will change before writing. Only that clip's
+  program changes; the rest of the song stays exactly as the Deluge saved it. The song as it was is kept in the
+  song's Deluge folder on Drive and in SM_TRASH on the Deluge's card.
+- If the song is loaded on the Deluge while you do this, load it again afterwards.
+- The Sub 37 clip comes once its program numbers are known (bench test 3). A song with two clips on the same synth
+  is left for you to set.
+
 Studio Manager. Version 0.1.1 — clearer program checks.
 
 Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
