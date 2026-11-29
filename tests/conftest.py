@@ -104,3 +104,20 @@ SONG_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
  </sessionClips>
 </song>
 """
+
+
+@pytest.hookimpl(trylast=True)
+def pytest_unconfigure(config):
+    """Leave as soon as the run is over, with pytest's own result. Tearing down the many Qt windows the section tests
+    leave (and their reader threads) at interpreter exit crashes now and then — a segfault on Linux, exit code 1 on
+    the Windows build of 1.0.0 after '233 passed' — and that isn't a test result."""
+    import os
+    import sys
+    sys.stdout.flush(); sys.stderr.flush()
+    status = getattr(config, "_sm_exitstatus", None)
+    if status is not None:
+        os._exit(int(status))
+
+
+def pytest_sessionfinish(session, exitstatus):
+    session.config._sm_exitstatus = exitstatus

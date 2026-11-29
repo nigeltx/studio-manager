@@ -113,6 +113,10 @@ def test_rail_has_settings_history_help(win):
         assert getattr(w, f"rail_{k}").isVisible()
     w.show_section("patterns")
     assert w.rail_settings.isVisible() and w.rail_help.isVisible()     # whichever section is open
+    import time
+    end = time.time() + 15                     # let Patterns finish reading its library before the window closes
+    while time.time() < end and (w.patterns.lib is None or w.patterns.scanning):
+        QApplication.instance().processEvents(); time.sleep(0.02)
     texts = [a.text() for a in w.rail_help.menu().actions()]
     assert "Check for updates…" in texts and any(t.startswith("About") for t in texts)
     assert not any(a.text() in ("History", "Settings") for a in w.tb.actions())
