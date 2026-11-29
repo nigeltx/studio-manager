@@ -1,5 +1,5 @@
 """TARGETS › DELUGE, read-only (spec 12.3): list every file under PATTERNS on the Deluge — over USB with the Community
-Firmware's file commands (sm.patterns.usb.link, proven for the Sample Manager), or from the card in a reader — read each one
+Firmware's file commands (sm.usb.link, proven for the Sample Manager), or from the card in a reader — read each one
 and work out which library pattern it is. Nothing is ever written to the Deluge in version 0.1."""
 from __future__ import annotations
 
@@ -69,7 +69,7 @@ def read_card(root: str, progress=None) -> list[dict]:
 
 def read_usb(progress=None, link=None, cache: dict | None = None) -> list[dict]:
     """cache: {(path, size, mtime): data} from the last read, so unchanged files aren't fetched again."""
-    from sm.patterns.usb.link import connect, fat_time
+    from sm.usb.link import connect, fat_time
     own = link is None
     link = link or connect()
     try:

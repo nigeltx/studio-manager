@@ -4,7 +4,7 @@
   is <ID>.song inside it; Deluge, Sheets and Recordings sub-folders hold the Deluge copies, song sheets and recordings.
   Studio\\Songs\\_Studio Manager holds the ID registry (ids.json) and the History.
 - Studio\\Patterns\\Claude: the pattern sets (.pmset, read directly; Archive folders are older revisions).
-- Studio\\Patches\\_Patch Manager\\index.json and Studio\\Samples\\_Sample Manager\\index.json: the other apps' IDs.
+- The Patches and Samples databases (patch_db, sample_db): the patches and samples a card can point at, by ID.
 
 Nothing here writes anywhere but Studio\\Songs — except Copy as new song, which also writes the new song's set into
 Studio\\Patterns\\Claude (spec 3.5).
@@ -51,14 +51,14 @@ class Studio:
     songs: list = field(default_factory=list)            # Song
     folders: dict = field(default_factory=dict)          # song ID → folder with no card yet (TR01, PS01)
     sets: dict = field(default_factory=dict)             # set ID → PatternSet
-    patches: list = field(default_factory=list)          # lines of the Patch Manager's index
-    samples: list = field(default_factory=list)          # lines of the Sample Manager's index
+    patches: list = field(default_factory=list)          # one line per patch (sm.patches.library.index.build)
+    samples: list = field(default_factory=list)          # one line per sample (sm.samples.library.index.build)
     problems: list = field(default_factory=list)         # (path, reason)
     notes: list = field(default_factory=list)            # what is missing, for the status bar
     deluge_names: set = field(default_factory=set)       # song files last seen on the Deluge (for next_id)
     scanned_at: float = 0.0
-    patch_db: object = None                              # 0.4: the Patches section's database (else its index file)
-    sample_db: object = None                             # 0.6: the Samples section's database (else its index file)
+    patch_db: object = None                              # 0.4: the Patches section's database 
+    sample_db: object = None                             # 0.6: the Samples section's database 
 
     # ---------------------------------------------------------------- places
     @property
@@ -72,12 +72,6 @@ class Studio:
     @property
     def patterns_dir(self) -> str:
         return os.path.join(self.root, "Patterns")
-
-    def patch_index_path(self) -> str:
-        return os.path.join(self.root, "Patches", "_Patch Manager", "index.json")
-
-    def sample_index_path(self) -> str:
-        return os.path.join(self.root, "Samples", "_Sample Manager", "index.json")
 
     # ---------------------------------------------------------------- scan
     def scan(self) -> "Studio":
@@ -108,6 +102,14 @@ class Studio:
             old = self.sets.get(sid)
             if old is None or int(d.get("revision", 1) or 1) > old.revision:
                 self.sets[sid] = PatternSet(sid, d.get("name", ""), d.get("genre", ""), path, d)
+        self.read_libraries()
+        self.scanned_at = time.time()
+        return self
+
+    def read_libraries(self):
+        """The patch and sample lists, straight from the Patches and Samples databases. A full scan calls this; so
+        does coming back to Songs from another section (1.0.1), which needs nothing else re-read."""
+        self.patches = []
         if self.patch_db is not None:                    # 0.4: straight from the Patches section (spec 2.5)
             from sm.patches.library import index as patch_index
             try:
@@ -115,8 +117,6 @@ class Studio:
             except Exception as e:  # noqa: BLE001
                 self.problems.append(("Patches", f"Can't read the patch library: {e}"))
                 self.patches = []
-        if not self.patches:                             # no Patches database yet, or it hasn't scanned: the file
-            self.patches = self._index(self.patch_index_path(), "patches", "Patch Manager 0.13")
         self.follow_ids()
         self.samples = []
         if self.sample_db is not None:                   # 0.6: straight from the Samples section
@@ -125,20 +125,7 @@ class Studio:
                 self.samples = sample_index.build(self.sample_db)
             except Exception as e:  # noqa: BLE001
                 self.problems.append(("Samples", f"Can't read the sample library: {e}"))
-        if not self.samples:
-            self.samples = self._index(self.sample_index_path(), "samples", "Sample Manager 1.1")
-        self.scanned_at = time.time()
         return self
-
-    def _index(self, path, key, app):
-        try:
-            with open(path, encoding="utf-8") as f:
-                return list(json.load(f).get(key) or [])
-        except FileNotFoundError:
-            self.notes.append(f"No {key} index yet: install {app} or later and let it scan once.")
-        except (OSError, ValueError) as e:
-            self.problems.append((path, f"Can't read: {e}"))
-        return []
 
     # ---------------------------------------------------------------- lookups
     def song(self, sid: str):

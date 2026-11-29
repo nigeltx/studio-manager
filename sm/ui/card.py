@@ -246,7 +246,7 @@ class CardView(QScrollArea):
             warn = ""
             if copies and not sl:
                 state = "not seen on the synth"
-                warn = "not in a user slot at the Patch Manager's last read"
+                warn = "not in a user slot when Patches last read the synth"
             elif copies:
                 state = "● on the synth"
             else:

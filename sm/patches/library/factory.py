@@ -158,8 +158,8 @@ def write_backup(folder: str, synth: str, reads: list[SlotRead], whole: bytes | 
         for r in reads:
             put(r.place, r.data)
     with open(os.path.join(folder, "README.txt"), "w", encoding="utf-8") as f:
-        f.write(f"{SYNTH_LABEL[synth]} read by the Patch Manager on {time.strftime('%d %B %Y at %H:%M')}.\n"
-                f"{len(reads)} slots. The Patch Manager lists this folder as a backup source.\n")
+        f.write(f"{SYNTH_LABEL[synth]} read by Studio Manager (Patches) on {time.strftime('%d %B %Y at %H:%M')}.\n"
+                f"{len(reads)} slots. Patches lists this folder as a backup source.\n")
     return written
 
 

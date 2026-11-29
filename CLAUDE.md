@@ -9,7 +9,9 @@ the run sheet and slot planning: Nigel saves song sounds on the synths and sets 
 0.4 (29 Nov 2026) folded the Patch Manager in as the Patches section (sm/patches); 0.5 (29 Nov 2026) the Pattern
 Manager as the Patterns section (sm/patterns); 0.6 (29 Nov 2026) the Sample Manager as the Samples section
 (sm/samples). 1.0 (29 Nov 2026) retired the old apps (sm/retire.py), put Settings/History/Help on the rail, kept
-sample and pattern IDs on Drive (sm/idfile.py) and stopped writing the index files. The old repos are archived. The design is the spec PDF in Google Drive: Studio → Software → Studio
+sample and pattern IDs on Drive (sm/idfile.py) and stopped writing the index files. 1.0.1 (29 Nov 2026, Nigel's
+review): one name, one Deluge setting, one USB link, one log, one job helper, SMART LISTS with song counts in every
+section, a light refresh on coming back to Songs, and the old apps' leftovers removed. The old repos are archived. The design is the spec PDF in Google Drive: Studio → Software → Studio
 Manager → Studio_Manager_Spec_vX.Y.pdf; the spec's number matches the app's major.minor. Its build sources are in the
 claude.ai Music Studio project at claude/studio-manager-spec/vX.Y/.
 
@@ -28,7 +30,7 @@ the updater) at the foot of the section rail (1.0).
   one by patch ID (`origin`), and its name and slot come from the Patch Manager's index (studio.name_of / slot_of —
   the first slot it was last seen in). 0.4: the line also keeps the patch's sound `hash`; Studio.follow_ids moves a
   line to the new ID when Set type changes it. Studio.patches comes from the Patches database (index.build), else
-  from the index file. The card shows the program a Deluge clip sends to select that slot:
+  (Studio.read_libraries). The card shows the program a Deluge clip sends to select that slot:
   Take 5 user bank Un = Sub n-1, slot s = Pgm s-1, Bank NONE (proven 27 Nov 2026). Sub 37: 256 presets in two halves
   of 128 — Sub 0 for 1-01…8-16, Sub 1 for 9-01…16-16, Pgm 0–127 within the half (proven 28 Nov 2026).
   Lines from 0.1–0.2 may still hold slot/hash/written; they are ignored.
@@ -36,34 +38,34 @@ the updater) at the foot of the section rail (1.0).
 ## Layout
 - `sm/song.py` — the card (PG04.song JSON, spec section 8; unknown fields kept), slot text and programs.
 - `sm/studio.py` — the Studio folder: Songs (one folder per song "<ID> <name>", card + Deluge/Sheets/Recordings; old
-  folders like TR01 get their card in place), pattern sets read from Patterns\Claude (Archive skipped), the other apps'
-  index files as a fallback only (no longer written since 1.0), the ID registry, Make song,
+  folders like TR01 get their card in place), pattern sets read from Patterns\Claude (Archive skipped), the patch and sample
+  lists from the two databases (read_libraries; 1.0.1 no index-file fallback), the ID registry, Make song,
   New song, Copy as new song (also writes the new set into Patterns\Claude), history.txt.
-- `sm/deluge.py` — Read Deluge: SONGS over USB (`sm/usb/link.py`, copied from the Pattern Manager) or the card;
+- `sm/deluge.py` — Read Deluge: SONGS over USB (`sm/usb/link.py`, the one copy every section uses since 1.0.1) or the card;
   parse() takes sample paths, synth and kit names, MIDI clips: <instrumentClip midiChannel="15"> (from 0, so 15 = channel 16) with
   midiBank/midiSub/midiPGM, left out or 128 when NONE — format checked on Nigel's PT01, tests/data/real_pt01.XML; apply() fills a card and keeps a
   dated copy in the song's Deluge folder.
 - `sm/patches/` — the Patches section (0.4, spec section 10): the Patch Manager 0.13.1's `patchmgr` package moved in
   with its imports changed (`patchmgr` → `sm.patches`), its updater removed, and these additions only: MainWindow takes
   `songs` (a `sm.patchlinks.SongLinks`) and `read_on_connect` (Settings › Synths, off by default); shutdown(),
-  show_patch(), audition_hash(); Session.pause/resume (ports lent to Read Deluge); the Songs group in the left pane;
+  show_patch(), audition_hash(); Session.pause/resume (ports lent to Read Deluge); SMART LISTS › In a song / In no song / Song sounds with counts (SongLinks.counts; 1.0.1, was a Songs group);
   Details' Used in. Its database is %LOCALAPPDATA%\StudioManager\patches.db, copied once from
   PatchManager\library.db (`sm/patchlinks.py`). Its rules are the Patch Manager's: see that repo's CLAUDE.md.
   The window is built the first time PATCHES is pressed (or a card needs it) and added to MainWindow.sections.
 - `sm/patterns/` — the Patterns section (0.5, spec section 11): the Pattern Manager 0.3.5's `pm` package moved in
-  (`pm` → `sm.patterns`; updater and selftest removed). Additions only: MainWindow takes `hooks` (a
+  (`pm` → `sm.patterns`; updater and selftest removed; 1.0.1 its Settings/first-run window and About too). Additions only: MainWindow takes `hooks` (a
   `sm.patchlinks.PatternHooks`: deluge_busy/take/give, song_for, open_song, make_song, read_all, next_id);
-  `reading` is a property that takes and gives the Deluge; the song line under the set's header (song_lbl);
+  `reading` is a property that takes and gives the Deluge; the song line under the set's header (song_lbl); SMART LISTS › Sets with a song / Sketches (1.0.1);
   Request a set's "Use ID …" line; no Settings button when hooked (its library_root = <Studio>\Patterns and its
   Deluge setting come from Studio Manager's Settings, _sync_pattern_settings). Its data folder is
   %LOCALAPPDATA%\StudioManager\Patterns (library.db, settings.json), copied once from PatternManager
   (patchlinks.copy_patterns). Sending patterns stays in this section (Nigel, 29 Nov 2026): the card never writes.
 - `sm/samples/` — the Samples section (0.6, spec section 12): the Sample Manager 1.1's `dsm` package moved in
   (`dsm` → `sm.samples`; updater, selftest and __main__ removed). Additions only: MainWindow takes `hooks` (a
-  `sm.patchlinks.SampleHooks`: take/give/holder, open_song, songs_using_sample, used_sample_ids); release(dev) /
-  take_back() / may_close() / shutdown() / show_sample(); _open_usb and _syn_connect take the device, _close_usb and
-  _syn_close give it back; Used in (f_songs); SMART LISTS In a song / In no song; no first-run guide when hooked
-  (library_root = <Studio>\Samples). Data folder %LOCALAPPDATA%\StudioManager\Samples, copied once from
+  `sm.patchlinks.SampleHooks`: take/give/holder, deluge_chosen, open_song, songs_using_sample, used_sample_ids);
+  release(dev) / take_back() / may_close() / shutdown() / show_sample() / use_deluge(); _open_usb and _syn_connect take the device, _close_usb and
+  _syn_close give it back; Used in (f_songs); SMART LISTS In a song / In no song (no ★ since 1.0.1); its first-run guide and About were removed
+  in 1.0.1 (library_root = <Studio>\Samples; last_card follows Studio Manager's Deluge setting, both ways). Data folder %LOCALAPPDATA%\StudioManager\Samples, copied once from
   SampleManager without its caches (patchlinks.copy_samples). Keeping samples stays in Samples (Nigel, 29 Nov 2026).
 - The Deluge and the Syntakt are used by one section at a time: MainWindow.holders, take_device(dev, who) /
   give_device(dev, who) (take_deluge/give_deluge for "deluge"). Taking pauses the Patches session's port; Samples
@@ -77,10 +79,14 @@ the updater) at the foot of the section rail (1.0).
   files. A new PC's first run calls MainWindow.build_sections() instead (opens each section once to build it).
 - `sm/sheet.py` — the song sheet PDF (Qt's QPdfWriter, Kindle page; _fix_info repairs Qt 6.8.1's info dictionary).
 - `sm/search.py` — filters and smart lists (Songs\_Studio Manager\smart-lists.json).
-- `sm/ui` — main_window (no file logic), card (CardView), dialogs (Settings/first run, New song, Sound), jobs.
+- `sm/ui` — main_window (no file logic), card (CardView), dialogs (Settings/first run, New song, Sound), jobs (the one
+  background-job helper; Patterns and Samples use it too since 1.0.1).
+- `sm/logs.py` — the one log file (1.0.1); loggers are named sm.patches.* / sm.patterns.* / sm.samples.* so each line
+  says its section.
 - `sm/updater.py` — self-update from GitHub releases (same file as the other apps; repo must be public).
 - `sm/selftest.py` — `StudioManager.exe --selftest <folder>`; `sm/data/PC01.pmset` ships with the app for it.
-- `tests` — `python -m pytest -q` must pass (QT_QPA_PLATFORM=offscreen); conftest.make_studio builds a small Studio.
+- `tests` — `python -m pytest -q` must pass (QT_QPA_PLATFORM=offscreen); conftest.make_studio builds a small Studio
+  and seed_libraries puts a few patches and samples into the test's Patches and Samples databases.
   `tests/patches`, `tests/patterns` and `tests/samples` are the old apps' own tests; `tests/test_*_section.py`
   the joins.
 - `packaging` + `.github/workflows/build.yml` — installer built, installed and self-tested on a clean Windows PC, then

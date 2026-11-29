@@ -48,7 +48,7 @@ def test_request_text():
 def test_usb_read_with_a_fake_deluge(tmp_path, pc01):
     """Read Deluge over USB, against a pretend Deluge answering the file commands from a folder."""
     from sm.patterns import deluge as dl
-    from sm.patterns.usb.link import DelugeLink
+    from sm.usb.link import DelugeLink
     from tests.patterns.fake_deluge import FakeDeluge
     card = tmp_path / "card"
     p = pc01.patterns[0]
@@ -64,7 +64,7 @@ def test_usb_read_with_a_fake_deluge(tmp_path, pc01):
 
 def test_session_reply_with_id_zero(tmp_path):
     """The Deluge answers 'session' with id 0 (0.1.0 timed out on it)."""
-    from sm.patterns.usb.link import DelugeLink
+    from sm.usb.link import DelugeLink
     from tests.patterns.fake_deluge import FakeDeluge
     link = DelugeLink(FakeDeluge(str(tmp_path)), timeout=1)
     link.start_session()

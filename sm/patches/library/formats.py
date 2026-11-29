@@ -227,7 +227,7 @@ def read_deluge(data: bytes, path: str) -> list[Patch]:
         raise FormatError("not a Deluge preset (no XML header)")
     if b"<sound" not in data:
         if b"<kit" in data:
-            raise FormatError("a Deluge kit, not a synth preset (kits belong to the Deluge Sample Manager)")
+            raise FormatError("a Deluge kit, not a synth preset (kits belong to the Samples section)")
         if b"<song" in data:
             raise FormatError("a Deluge song, not a synth preset")
         raise FormatError("XML without a <sound> preset in it")

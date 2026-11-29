@@ -24,7 +24,7 @@ def test_make_song_takes_the_sets_id_key_tempo_and_kit(studio):
     assert os.path.isfile(os.path.join(studio.songs_dir, "PT01 Obsidian Current", "PT01.song"))
     for sub in ("Deluge", "Sheets", "Recordings"):
         assert os.path.isdir(os.path.join(s.folder, sub))
-    again = open_studio(studio.root)
+    again = open_studio(studio.root, studio.patch_db, studio.sample_db)
     assert again.song("PT01").label == "PT01 Obsidian Current" and "PT01" not in [p.sid for p in again.sketches()]
     with pytest.raises(S.SongError):
         studio.make_song("PT01")

@@ -25,17 +25,9 @@ def _no_retiring(monkeypatch):
     monkeypatch.setattr(MainWindow, "retire_old_apps", lambda self, ask=True: None)
 
 
-@pytest.fixture(autouse=True)
-def _no_first_run_guide(monkeypatch):
-    """The Samples section's first-run guide is modal. A window left over from an earlier Samples test can still have
-    it on a timer, and then it opened during a later test and hung the run: close it at once in every test."""
-    from sm.samples.ui import first_run
-    monkeypatch.setattr(first_run.FirstRunGuide, "exec", lambda self: 0)
-
-
-def make_studio(root):
+def make_studio(root, seed=True):
     """Studio with: PC01 (a real set), PT01 and PG03 (small sets), the TR01 and PS01 song folders from before the app,
-    and the Patch Manager's and Sample Manager's index files."""
+    and a few patches and samples in the Patches and Samples databases (seed_libraries)."""
     os.makedirs(os.path.join(root, "Patterns", "Claude", "Psychill", "PC01 Velvet Dusk"))
     shutil.copy(os.path.join(DATA, "PC01.pmset"), os.path.join(root, "Patterns", "Claude", "Psychill",
                                                                "PC01 Velvet Dusk", "PC01.pmset"))
@@ -53,35 +45,17 @@ def make_studio(root):
     os.makedirs(os.path.join(root, "Patterns", "Claude", "Psytrance", "PT01 Obsidian Current", "Archive"))
     for d in ("TR01", "PS01 Fractal Dawn"):
         os.makedirs(os.path.join(root, "Songs", d))
-    os.makedirs(os.path.join(root, "Patches", "_Patch Manager"))
-    with open(os.path.join(root, "Patches", "_Patch Manager", "index.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": "patch-manager-index", "schema": 1, "patches": [
-            {"id": "BS014", "name": "Rolling Sub", "synth": "sub37", "type": "Bass", "hash": "b1", "factory": False,
-             "file": "", "slots": [{"bank": 9, "slot": 0, "place": "10-01", "name": "Rolling Sub"}]},
-            {"id": "PD003", "name": "Glass Choir", "synth": "take5", "type": "Pad", "hash": "p1", "factory": False,
-             "file": "", "slots": [{"bank": 15, "slot": 14, "place": "U16-15", "name": "Glass Choir"}]},
-            {"id": "LD011", "name": "Acid Gate", "synth": "take5", "type": "Lead", "hash": "l1", "factory": False,
-             "file": "", "slots": []},
-            {"id": "PD050", "name": "PT01", "synth": "sub37", "type": "Pad", "hash": "s1", "factory": False,
-             "file": "", "slots": [{"bank": 15, "slot": 15, "place": "16-16", "name": "PT01"}]},
-            {"id": "BL024", "name": "PT01A", "synth": "take5", "type": "Bell", "hash": "t1", "factory": False,
-             "file": "", "slots": [{"bank": 15, "slot": 13, "place": "U16-14", "name": "PT01A"}]},
-            {"id": "LD020", "name": "Deluge Lead", "synth": "deluge", "type": "Lead", "hash": "d1", "factory": False,
-             "file": "", "slots": []}]}, f)
-    os.makedirs(os.path.join(root, "Samples", "_Sample Manager"))
-    with open(os.path.join(root, "Samples", "_Sample Manager", "index.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": "sample-manager-index", "schema": 1, "samples": [
-            {"id": "HO0046", "label": "HO0046 Fun Hat", "name": "Fun Hat", "type": "Open hat", "audio": "a",
-             "file": "Paid/V/Fun_Hat.wav"},
-            {"id": "FX0040", "label": "FX0040 Transient", "name": "Transient", "type": "FX", "audio": "b",
-             "file": "Free/X/transient.wav"}]}, f)
+    os.makedirs(os.path.join(root, "Patches"))
+    if seed:
+        seed_libraries()
     return root
 
 
 @pytest.fixture
 def studio(tmp_path):
     from sm.studio import open_studio
-    return open_studio(make_studio(str(tmp_path / "Studio")))
+    root = make_studio(str(tmp_path / "Studio"))
+    return open_studio(root, *seed_libraries())
 
 
 SONG_XML = b"""<?xml version="1.0" encoding="UTF-8"?>
@@ -121,3 +95,50 @@ def pytest_unconfigure(config):
 
 def pytest_sessionfinish(session, exitstatus):
     session.config._sm_exitstatus = exitstatus
+
+
+PATCHES = [  # id, name, synth, type, hash, slots (bank, slot, place)
+    ("BS014", "Rolling Sub", "sub37", "Bass", "b1", [(9, 0, "10-01")]),
+    ("PD003", "Glass Choir", "take5", "Pad", "p1", [(15, 14, "U16-15")]),
+    ("LD011", "Acid Gate", "take5", "Lead", "l1", []),
+    ("PD050", "PT01", "sub37", "Pad", "s1", [(15, 15, "16-16")]),
+    ("BL024", "PT01A", "take5", "Bell", "t1", [(15, 13, "U16-14")]),
+    ("LD020", "Deluge Lead", "deluge", "Lead", "d1", [])]
+SAMPLES = [  # code, number, name, type list, audio, library file
+    ("HO", 46, "Fun Hat", "Open hat", "a", "Paid/V/Fun_Hat.wav"),
+    ("FX", 40, "Transient", "FX", "b", "Free/X/transient.wav")]
+
+
+def seed_libraries():
+    """Put PATCHES and SAMPLES straight into this test's Patches and Samples databases (in its own LOCALAPPDATA), as
+    if each section had scanned them. Returns the two databases."""
+    from sm.patches.library.db import DB
+    from sm.samples.library.db import LibraryDB
+    from sm.samples.settings import app_dir
+    pdb = DB()
+    for pid, name, synth, typ, h, slots in PATCHES:
+        pdb.con.execute("INSERT OR IGNORE INTO patch(synth, name, hash, data, kind) VALUES (?,?,?,?,'sound')",
+                        (synth, name, h, b""))
+        pdb.con.execute("INSERT OR IGNORE INTO pid(hash, code, num) VALUES (?,?,?)", (h, pid[:2], int(pid[2:])))
+        pdb.con.execute("INSERT OR REPLACE INTO pid_last(code, last) VALUES (?, MAX(?, COALESCE((SELECT last FROM "
+                        "pid_last WHERE code=?), 0)))", (pid[:2], int(pid[2:]), pid[:2]))
+        pdb.con.execute("INSERT OR IGNORE INTO type_user(hash, types) VALUES (?,?)", (h, "," + typ + ","))
+        for bank, slot, place in slots:
+            pdb.con.execute("INSERT OR IGNORE INTO slot_state(synth, bank, slot, hash, place, name) VALUES (?,?,?,?,?,?)",
+                            (synth, bank, slot, h, place, name))
+    pdb.con.commit()
+    sdb = LibraryDB(os.path.join(app_dir(), "library.db"))
+    for code, num, name, folder, audio, rel in SAMPLES:
+        sdb.con.execute("INSERT OR IGNORE INTO sid(audio, code, num, name) VALUES (?,?,?,?)", (audio, code, num, name))
+        sdb.con.execute("INSERT OR IGNORE INTO sid_last(code, last) VALUES (?,?)", (code, num))
+        sdb.con.execute("INSERT OR IGNORE INTO listed(audio, rel, folder, loop) VALUES (?,?,?,0)", (audio, rel, folder))
+    sdb.con.commit()
+    return pdb, sdb
+
+
+def old_index_files(root):
+    """The index files the Patch Manager and Sample Manager wrote before 1.0 (for 1.0's tidy, which archives them)."""
+    for lib, app in (("Patches", "Patch Manager"), ("Samples", "Sample Manager")):
+        os.makedirs(os.path.join(root, lib, "_" + app), exist_ok=True)
+        with open(os.path.join(root, lib, "_" + app, "index.json"), "w", encoding="utf-8") as f:
+            json.dump({"format": "old index"}, f)

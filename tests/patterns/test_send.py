@@ -117,7 +117,7 @@ def test_a_bad_read_back_replaces_nothing(tmp_path, db):
 
 
 def test_send_over_usb_to_a_fake_deluge(tmp_path, db):
-    from sm.patterns.usb.link import DelugeLink
+    from sm.usb.link import DelugeLink
     from tests.patterns.fake_deluge import FakeDeluge
     root, card, lib = lib_and_card(tmp_path, db)
     link = DelugeLink(FakeDeluge(card), timeout=2)

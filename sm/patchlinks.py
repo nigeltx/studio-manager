@@ -83,6 +83,15 @@ class SongLinks:
                     hashes.add(x["hash"])
         return ids, hashes
 
+    def counts(self, db) -> dict:
+        """How many patches are in each Songs smart list: {'in': n, 'none': n, 'sounds': n}."""
+        from sm.patches.library import ids as pids
+        rows = [{"pid": pids.fmt(r["code"], r["num"]) if r["code"] else "", "hash": r["hash"], "name": r["name"],
+                 "kind": r["kind"]}
+                for r in db.q("SELECT p.hash, p.name, p.kind, pid.code, pid.num FROM patch p "
+                              "LEFT JOIN pid ON pid.hash=p.hash WHERE p.kind='sound'")]
+        return {k: len(self.filter(k, rows)) for k in ("in", "none", "sounds")}
+
     def filter(self, key: str, rows):
         """The Songs smart lists: 'sounds' (named with a song ID), 'in' (a card uses it), 'none' (no card does)."""
         if key == "sounds":
@@ -266,6 +275,10 @@ class SampleHooks:
 
     def open_song(self, sid):
         self.win.open_song(sid)
+
+    def deluge_chosen(self, where):
+        """The Card box in Samples opened the Deluge another way: that becomes Studio Manager's Deluge setting."""
+        self.win.set_deluge(where)
 
     def songs_using_sample(self, sid, rel=""):
         st = self.win.studio

@@ -7,7 +7,7 @@ import pytest
 from PySide6.QtWidgets import QApplication
 
 from sm import idfile, retire
-from tests.conftest import make_studio
+from tests.conftest import make_studio, old_index_files
 from tests.samples.fixture import write_wav
 
 
@@ -77,6 +77,7 @@ def test_old_apps_found_and_uninstalled(tmp_path, monkeypatch):
 
 def test_index_files_archived(tmp_path):
     root = make_studio(str(tmp_path / "Studio"))
+    old_index_files(root)
     assert os.path.isfile(os.path.join(root, "Patches", "_Patch Manager", "index.json"))
     moved = retire.archive_index_files(root)
     assert len(moved) == 2 and not any(os.path.exists(p) for p in moved)
@@ -124,6 +125,7 @@ def test_rail_has_settings_history_help(win):
 
 def test_retire_once(tmp_path, monkeypatch):
     root = make_studio(str(tmp_path / "Studio"))
+    old_index_files(root)
 
     class S(dict):
         saved = 0

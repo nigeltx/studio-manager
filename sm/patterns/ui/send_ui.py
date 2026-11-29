@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, Q
 from sm.patterns import APP_NAME
 from sm.patterns import deluge as dl
 from sm.patterns import send as sd
-from sm.patterns.ui.jobs import Job, run_job
+from sm.ui.jobs import Job, run_job
 
 KIND_TEXT = {"new": "New", "replace": "Replace", "rename": "Rename", "uptodate": "Up to date", "blocked": "Blocked"}
 KIND_COLOUR = {"new": "#1d4ed8", "replace": "#b45309", "rename": "#065f46", "uptodate": "#9aa0a8",

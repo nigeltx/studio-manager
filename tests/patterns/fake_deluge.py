@@ -8,7 +8,7 @@ import queue
 import shutil
 import time
 
-from sm.patterns.usb.link import HDR, PING, PONG, REPLY, pack7, unpack7
+from sm.usb.link import HDR, PING, PONG, REPLY, pack7, unpack7
 
 
 def fat_words(t: float):

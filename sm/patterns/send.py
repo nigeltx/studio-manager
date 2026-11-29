@@ -171,7 +171,7 @@ class CardTarget:
 
 class UsbTarget:
     def __init__(self, link=None):
-        from sm.patterns.usb.link import connect
+        from sm.usb.link import connect
         self.link = link or connect()
         self.how = "USB"
 

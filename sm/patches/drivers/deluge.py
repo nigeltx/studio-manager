@@ -106,8 +106,8 @@ class Deluge:
         if self.hub is not None and not self.find():
             tried = "; ".join(self.tried) or "no port names mention the Deluge"
             return Preflight(False, [("bad", "The Deluge did not answer on any of its USB ports. Check it is switched "
-                                             "on, its own USB cable reaches the PC, and no other program (Deluge "
-                                             "Sample Manager, a bench test, an editor) has its ports open. Tried: "
+                                             "on, its own USB cable reaches the PC, and no other program (a bench "
+                                             "test, an editor) has its ports open. Tried: "
                                       + tried)])
         lines = [("ok", f"Answers on in '{self.dev.in_name}' · out '{self.dev.out_name}'")]
         try:

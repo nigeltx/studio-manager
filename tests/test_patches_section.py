@@ -84,7 +84,7 @@ def win(tmp_path, monkeypatch):
                                                              or QMessageBox.Ok))
     from sm.settings import Settings
     from sm.ui.main_window import MainWindow
-    root = make_studio(str(tmp_path / "Studio"))
+    root = make_studio(str(tmp_path / "Studio"), seed=False)
     # the Patch Manager's database, where Studio Manager 0.4 copies it from
     pm = tmp_path / "appdata" / "PatchManager"
     pm.mkdir(parents=True)
@@ -116,8 +116,10 @@ def test_patches_section_in_the_window(win):
     assert not p.read_on_connect()                         # off by default (spec 10.3)
     # SONGS › Song sounds in the Patches left pane
     item = next(p.tree.topLevelItem(i) for i in range(p.tree.topLevelItemCount())
-                if p.tree.topLevelItem(i).text(0) == "Songs")
-    p.tree.setCurrentItem(item.child(0)); app.processEvents()
+                if p.tree.topLevelItem(i).text(0) == "SMART LISTS")
+    texts = [item.child(k).text(0) for k in range(item.childCount())]
+    assert texts[:3] == ["In a song  (1)", "In no song  (2)", "Song sounds  (2)"]      # 1.0.1: counts, in this order
+    p.tree.setCurrentItem(item.child(2)); app.processEvents()
     assert sorted(r["name"] for r in p.model.rows) == ["PT01", "PT01A"]
     # Open in Patches from the card, and Used in on the patch
     w.open_song("PT01")

@@ -1,94 +1,12 @@
-"""Settings (also the first-run window, spec 12.1) and Request a set (spec 4.1)."""
+"""Request a set (spec 4.1)."""
 from __future__ import annotations
 
-import os
-
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-                               QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QPushButton,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+                               QGridLayout, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit,
                                QSpinBox, QVBoxLayout, QWidget)
 
 from sm.patterns import request
-from sm.patterns.deluge import find_cards
 from sm.patterns.model import NAMES, SCALES
-from sm.updater import MODES
-
-
-class SettingsDialog(QDialog):
-    def __init__(self, parent, settings, updates=None, first_run=False):
-        super().__init__(parent)
-        self.settings = settings
-        self.setWindowTitle("Welcome to Pattern Manager" if first_run else "Settings")
-        self.setMinimumWidth(560)
-        v = QVBoxLayout(self)
-        if first_run:
-            intro = QLabel("<b>Three things to set once.</b> You can change them later in Settings.<br><br>"
-                           "The library is the folder Claude saves your pattern sets to. Pattern Manager makes "
-                           "<i>Claude</i>, <i>Imported</i>, <i>User</i> and <i>_Pattern Manager</i> in it if they "
-                           "are missing, and moves nothing else.")
-            intro.setWordWrap(True)
-            v.addWidget(intro)
-        form = QFormLayout()
-        row = QHBoxLayout()
-        self.lib = QLineEdit(settings["library_root"])
-        b = QPushButton("Browse…")
-        b.clicked.connect(self._browse)
-        row.addWidget(self.lib, 1)
-        row.addWidget(b)
-        w = QWidget(); w.setLayout(row)
-        form.addRow("Library folder", w)
-        self.deluge = QComboBox()
-        self.deluge.addItem("USB — the Deluge's own cable to this PC", "usb")
-        for r in find_cards():
-            self.deluge.addItem(f"Card in the reader — {r}", r)
-        cur = settings.get("deluge", "usb")
-        if self.deluge.findData(cur) < 0:
-            self.deluge.addItem(f"Card in the reader — {cur}", cur)
-        self.deluge.addItem("Card in the reader — choose the drive…", "__pick__")
-        self.deluge.setCurrentIndex(max(0, self.deluge.findData(cur)))
-        self.deluge.activated.connect(self._deluge_pick)
-        form.addRow("Read the Deluge from", self.deluge)
-        self.upd = QComboBox()
-        for k, text in MODES.items():
-            self.upd.addItem(text, k)
-        mode = settings.get("update_check") or "start_and_every"
-        self.upd.setCurrentIndex(max(0, list(MODES).index(mode) if mode in MODES else 0))
-        form.addRow("Check for updates", self.upd)
-        v.addLayout(form)
-        note = QLabel("Version 0.1 only <b>reads</b> the Deluge. Nothing is written to it.")
-        note.setStyleSheet("color:#065f46;")
-        v.addWidget(note)
-        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
-        bb.accepted.connect(self._ok)
-        bb.rejected.connect(self.reject)
-        v.addWidget(bb)
-
-    def _browse(self):
-        d = QFileDialog.getExistingDirectory(self, "Library folder", self.lib.text())
-        if d:
-            self.lib.setText(os.path.normpath(d))
-
-    def _deluge_pick(self, i):
-        if self.deluge.itemData(i) != "__pick__":
-            return
-        d = QFileDialog.getExistingDirectory(self, "The Deluge's card (its drive)", "")
-        if d:
-            d = os.path.normpath(d)
-            self.deluge.insertItem(i, f"Card in the reader — {d}", d)
-            self.deluge.setCurrentIndex(i)
-        else:
-            self.deluge.setCurrentIndex(0)
-
-    def _ok(self):
-        root = self.lib.text().strip()
-        if not root:
-            QMessageBox.warning(self, "Settings", "Choose the library folder.")
-            return
-        self.settings["library_root"] = root
-        self.settings["deluge"] = self.deluge.currentData() or "usb"
-        self.settings["update_check"] = self.upd.currentData()
-        self.settings["first_run_done"] = True
-        self.settings.save()
-        self.accept()
 
 
 class RequestDialog(QDialog):

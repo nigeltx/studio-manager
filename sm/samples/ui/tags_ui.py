@@ -21,7 +21,7 @@ from sm.samples.library import tags as ltags
 from sm.samples.library import tempokey
 from sm.samples.library import types as stypes
 from sm.samples.ui.tag_widgets import SearchHelp, TagBox, TagsDialog, VocabDialog
-from sm.samples.ui.widgets import Job, run_job
+from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.tags")
 GREY = QColor("#6b6f77")
@@ -494,7 +494,7 @@ class TagsMixin:
     def _saved_tree(self, hdr):
         for x in self.saved_lists:
             n = self._saved_counts.get(x["query"])
-            it = QTreeWidgetItem([f"★ {x['name']}" + (f"  ({n:,})" if n is not None else "")])
+            it = QTreeWidgetItem([x["name"] + (f"  ({n:,})" if n is not None else "")])
             it.setData(0, Qt.UserRole, ("saved", x["name"]))
             it.setToolTip(0, f"Your search: {x['query']}\nRight-click to rename, change the search or delete it.")
             hdr.addChild(it)
@@ -549,7 +549,7 @@ class TagsMixin:
             if d and d[0] == "saved":
                 x = next((s for s in self.saved_lists if s["name"] == d[1]), None)
                 if x:
-                    it.setText(0, f"★ {x['name']}  ({self._saved_counts.get(x['query'], 0):,})")
+                    it.setText(0, f"{x['name']}  ({self._saved_counts.get(x['query'], 0):,})")
 
     def _saved_select(self, name):
         x = next((s for s in self.saved_lists if s["name"] == name), None)
@@ -558,7 +558,7 @@ class TagsMixin:
         rows, ctxs = self._all_library()
         terms, _ = lsearch.parse(x["query"])
         hits = [r for r, c in zip(rows, ctxs) if lsearch.matches(terms, c)]
-        self._fill_rows(hits, f"★ {name} · {x['query']}")
+        self._fill_rows(hits, f"{name} · {x['query']}")
 
     def _saved_menu(self, d, pos):
         x = next((s for s in self.saved_lists if s["name"] == d[1]), None)

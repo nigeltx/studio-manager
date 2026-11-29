@@ -70,7 +70,7 @@ class SettingsDialog(QDialog):
             er.addStretch(1)
             v.addLayout(er)
         note = QLabel("Songs <b>reads</b> the Deluge and writes only to Studio › Songs. Patches writes the patch "
-                      "library and the synths as the Patch Manager did, always after showing its plan.")
+                      "library and the synths, always after showing its plan.")
         note.setWordWrap(True)
         v.addWidget(note)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
@@ -147,7 +147,7 @@ class NewSongDialog(QDialog):
 class SoundDialog(QDialog):
     """One sound line (spec Table 4.2): the synth, the library patch it is a copy of, role, the sections it plays in
     and — for the Sub 37 and Take 5 — where the patch is on the synth and the program the Deluge clip sends to select
-    it. Save the song's sounds on the synth yourself (named for the song, e.g. PT01A); after the Patch Manager reads
+    it. Save the song's sounds on the synth yourself (named for the song, e.g. PT01A); after Patches reads
     the synth they are in this list, at the top."""
 
     def __init__(self, parent, studio, card, line: dict | None = None, audition=None, get_from_synth=None):
@@ -271,12 +271,12 @@ class SoundDialog(QDialog):
         origin = it.data(Qt.UserRole) if it else ""
         if not origin:
             self.note.setText("Save the song's sound on the synth under the song's name (e.g. "
-                              f"{self.card.sid}A), let the Patch Manager read the synth, then pick it here.")
+                              f"{self.card.sid}A), use Get from synth in Patches (or the button below), then pick it here.")
             return
         sl = self.studio.slot_of({"synth": synth, "origin": origin})
         if not sl:
-            self.note.setText("<span style='color:#9a3412'>The Patch Manager hasn't seen this patch in a slot on the "
-                              "synth. Save it there, then let the Patch Manager read the synth.</span>")
+            self.note.setText("<span style='color:#9a3412'>Patches hasn't seen this patch in a slot on the "
+                              "synth. Save it there, then use Get from synth.</span>")
             return
         self.note.setText(f"In slot <b>{S.slot_text(synth, sl)}</b>. Set the Deluge clip to send "
                           f"<b>{S.program_text(synth, sl)}</b>.")

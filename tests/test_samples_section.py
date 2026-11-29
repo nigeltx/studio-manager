@@ -45,9 +45,9 @@ def win(tmp_path, monkeypatch):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: QMessageBox.Ok))
     from sm.settings import Settings
     from sm.ui.main_window import MainWindow
-    root = make_studio(str(tmp_path / "Studio"))
-    for d in ("Factory", "Paid", "User", "Backups"):
-        os.makedirs(os.path.join(root, "Samples", d), exist_ok=True)
+    root = make_studio(str(tmp_path / "Studio"), seed=False)
+    from sm.samples.library import layout
+    layout.make_library(os.path.join(root, "Samples"))
     write_wav(os.path.join(root, "Samples", "Free", "Psy Hats", "Fun Hat.wav"))
     s = Settings.load()
     s.update({"studio_root": root, "first_run_done": True, "deluge": str(tmp_path / "nocard"), "update_check": "manual"})
@@ -90,7 +90,7 @@ def test_samples_section_in_the_window(win):
     sw._build_library_root()
     names = [sw.tree.topLevelItem(i) for i in range(sw.tree.topLevelItemCount())]
     smart = next(i for i in names if i.text(0).startswith("SMART LISTS"))
-    assert any(smart.child(k).text(0).startswith("★ In a song  (1)") for k in range(smart.childCount()))
+    assert any(smart.child(k).text(0).startswith("In a song  (1)") for k in range(smart.childCount()))
 
 
 def test_devices_handed_between_sections(win, monkeypatch):

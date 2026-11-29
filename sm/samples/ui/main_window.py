@@ -19,7 +19,7 @@ from sm.samples.audio.inspect import AUDIO_EXTS, inspect
 from sm.samples.card.card import DELUGE_OWN_SAMPLE_DIRS, Card, find_cards
 from sm.samples.index.health import check, library_files
 from sm.samples.index.index import build_index, snippet, unused_samples
-from sm.samples.logs import log_dir, open_folder
+from sm.logs import log_dir, open_folder
 from sm.samples.edit import edits as ed
 from sm.samples.edit import factory
 from sm.samples.importer import apply as ap
@@ -39,7 +39,8 @@ from sm.samples.ui.library_dialogs import AlertsDialog, GetDialog, ReorganizeDia
 from sm.samples.ui.syntakt_ui import SyntaktMixin
 from sm.samples.ui.tags_ui import TagsMixin
 from sm.samples.ui.type_dialog import TypeDialog
-from sm.samples.ui.widgets import Job, Waveform, run_job
+from sm.samples.ui.widgets import Waveform
+from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.ui")
 AMBER, RED, GREEN, GREY = QColor("#9a3412"), QColor("#b91c1c"), QColor("#065f46"), QColor("#6b6f77")
@@ -175,14 +176,6 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         lg.setToolTip("Open the folder with the app's log file")
         lg.triggered.connect(lambda: open_folder(log_dir()))
         tb.addAction(lg)
-        from .. import APP_NAME, __version__
-        hb = QToolButton(); hb.setText("Help ▾"); hb.setPopupMode(QToolButton.InstantPopup)
-        hm = QMenu(self)
-        if self.hooks is None:
-            hm.addAction("First-run guide…", lambda: self._first_run(asked=True))
-            hm.addSeparator()
-        hm.addAction(f"About {APP_NAME} {__version__}", self._about)
-        hb.setMenu(hm); tb.addWidget(hb)
         tb.addSeparator()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search — e.g.  kick 808   type:bass loop tag:dark bpm:140-150 key:F#m")
@@ -366,58 +359,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
 
     # ------------------------------------------------------------------ cards
     def _startup(self):
-        if self.hooks is not None:                 # in Studio Manager: the library folder comes from its Settings
-            self.settings["first_run_done"] = True
-        if not self.settings.get("first_run_done"):
-            from sm.samples.ui.first_run import describe
-            if describe(self.settings["library_root"])[1]:       # a library is there already: nothing to set up
-                self.settings["first_run_done"] = True
-                self.settings.save()
-            else:
-                self._build_library_root()
-                QTimer.singleShot(300, self._first_run)
-                return
-        self._startup_devices()
-
-    def _about(self):
-        from sm.samples import REPO
-        from sm.samples.settings import app_dir
-        QMessageBox.about(self, f"About {APP_NAME}", (
-            f"<h3>{APP_NAME} {__version__}</h3>"
-            "<p>One sample library for the Synthstrom Deluge and the Elektron Syntakt.</p>"
-            f"<p><b>Library:</b> {self.settings['library_root']}<br/>"
-            f"<b>Backups:</b> {self._backup_root()}<br/>"
-            f"<b>The app's data and logs:</b> {app_dir()}</p>"
-            f"<p>The design is the spec in Google Drive: Studio › Software › Sample Manager › "
-            f"Sample_Manager_Spec_v{'.'.join(__version__.split('.')[:2])}.pdf, which matches this version. "
-            f"What changed in each release: github.com/{REPO}/releases</p>"))
-
-    def _first_run(self, asked=False):
-        """The first-run guide (1.0): library, backups, how the Deluge connects. Then the usual start."""
-        from sm.samples.ui.first_run import FirstRunGuide
-        dlg = FirstRunGuide(self, self.settings["library_root"], self.settings.get("backup_root") or "")
-        if not dlg.exec() or not dlg.result_value:
-            if not asked:                         # closed without finishing: start as usual, ask again next time
-                self._startup_devices()
-            return
-        v = dlg.result_value
-        if v["make"]:
-            try:
-                layout.make_library(v["library_root"])
-            except OSError as e:
-                QMessageBox.warning(self, APP_NAME, f"Couldn't make the library folders:\n{e}")
-                return
-        old = self.settings["library_root"]
-        self.settings["library_root"] = v["library_root"]
-        if v["backup_root"]:
-            self.settings["backup_root"] = v["backup_root"]
+        """In Studio Manager the library folder comes from its Settings; the usual start follows."""
         self.settings["first_run_done"] = True
-        self.settings.save()
-        if v["library_root"] != old:
-            self.libdb.clear()
-        self.mapping = Mapping(self.settings["library_root"])
-        if v["deluge"] == "usb":
-            self.settings["last_card"] = USB
         self._startup_devices()
 
     def _startup_devices(self):
@@ -503,7 +446,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.health_act.setEnabled(False)
 
         def work(progress):
-            from sm.samples.usb.link import connect
+            from sm.usb.link import connect
             from sm.samples.usb.usbcard import UsbCard
             c = old or UsbCard(connect())
             c.scan(progress=progress)
@@ -538,6 +481,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.prog.hide()
         self.settings["last_card"] = USB if self.card.is_usb else self.card.root
         self.settings.save()
+        if self.hooks is not None:                 # 1.0.1: one Deluge setting, in Studio Manager's Settings
+            self.hooks.deluge_chosen(self.settings["last_card"])
         self._fill_card_box()
         f = self.card.facts
         n_s, n_x = len(self.card.sample_files()), len(self.index.docs)
@@ -721,21 +666,21 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             all_listed = self.libdb.query(listed=True, limit=10 ** 6)
             n_in = sum(1 for r in all_listed if r["sid"] in used)
             for name, n in (("In a song", n_in), ("In no song", len(all_listed) - n_in)):
-                it = QTreeWidgetItem([f"★ {name}  ({n:,})"])
+                it = QTreeWidgetItem([f"{name}  ({n:,})"])
                 it.setData(0, Qt.UserRole, ("libsmart", name))
                 hdr.addChild(it)
         for name, n in (("On the Deluge", n_on if self.card else 0),
                         ("Not on the Deluge", max(0, n_samples - n_on)),
                         ("Won't play on the Deluge", len(self.libdb.query(listed=True, wont_play=True))),
                         ("Duplicates in the library", len(dups))):
-            it = QTreeWidgetItem([f"★ {name}  ({n:,})"])
+            it = QTreeWidgetItem([f"{name}  ({n:,})"])
             it.setData(0, Qt.UserRole, ("libsmart", name))
             hdr.addChild(it)
         if self.card:                            # lists of the card's own files (0.11.1: moved here from DELUGE)
             for name, tip in (("Unused on the card", "Card samples no kit, synth or song uses"),
                               ("Won't play on the card", "Card files the Deluge can't play (from the health check)"),
                               ("Duplicates on the card", "The same sound in more than one card file — tidy them")):
-                it = QTreeWidgetItem([f"★ {name}"])
+                it = QTreeWidgetItem([name])
                 it.setData(0, Qt.UserRole, ("smart", name))
                 it.setToolTip(0, tip)
                 hdr.addChild(it)
@@ -2322,6 +2267,19 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         super().closeEvent(e)
 
     # ------------------------------------------------------------------ Studio Manager (0.6)
+    def use_deluge(self, where: str):
+        """1.0.1: Studio Manager's Settings changed how the Deluge connects ("usb" or the card's folder). Open it that
+        way now, unless changes are waiting or a job is running (then it is used at the next Refresh)."""
+        self.settings["last_card"] = where
+        self.settings.save()
+        now = None if self.card is None else (USB if self.card.is_usb else self.card.root)
+        if where == now or self.pending or self.prog.isVisible():
+            return
+        if where == USB:
+            self._open_usb()
+        elif os.path.isdir(where):
+            self._open_card(where)
+
     def may_close(self) -> bool:
         return not self.pending or QMessageBox.question(
             self, APP_NAME, "There are pending changes that haven't been applied. Quit and discard them?") \

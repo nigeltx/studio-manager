@@ -149,14 +149,14 @@ class Syntakt:
 
     @classmethod
     def connect(cls, cache_dir: str):
-        from sm.samples.usb.link import MidiTransport
+        from sm.usb.link import MidiTransport
         ins, outs = ports()
         if not ins or not outs:
             raise proto.SyntaktError("No Syntakt MIDI ports: is it on and connected by USB?")
         try:
             t = MidiTransport(ins[0], outs[0])
         except Exception as e:  # noqa: BLE001
-            raise proto.SyntaktError(f"Could not open the Syntakt's MIDI ports — is the Patch Manager, Overbridge "
+            raise proto.SyntaktError(f"Could not open the Syntakt's MIDI ports — is Overbridge "
                                      f"or Elektron Transfer using them? ({e})") from e
         dev = cls(proto.Elektron(t), t, cache_dir)
         try:
@@ -261,10 +261,10 @@ class Syntakt:
 def ports() -> tuple[list[str], list[str]]:
     import sys
 
-    from sm.samples.usb.link import _rtmidi_ins, _rtmidi_outs
+    from sm.usb.link import _rtmidi_ins, _rtmidi_outs
     outs = [n for n in _rtmidi_outs() if "syntakt" in n.lower()]
     if sys.platform == "win32":
-        from sm.samples.usb import winmm_in
+        from sm.usb import winmm_in
         ins = [n for n in winmm_in.input_names() if "syntakt" in n.lower()]
     else:
         ins = [n for n in _rtmidi_ins() if "syntakt" in n.lower()]

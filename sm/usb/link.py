@@ -219,7 +219,8 @@ class DelugeLink:
                     continue
                 rid, obj, d = decode(m)
                 # The firmware answers "session" as a fresh message with id 0 (smsysex.cpp startDirect), not as a
-                # reply carrying our id — found when Pattern Manager 0.1.0 timed out on it (27 Nov 2026).
+                # reply carrying our id — found when Pattern Manager 0.1.0 timed out on it (27 Nov 2026). The one copy of this
+                # module since Studio Manager 1.0.1: Songs, Patterns and Samples all use it.
                 if rid != mid and not (rid == 0 and ("^" + cmd) in obj):
                     continue
                 body = obj.get("^" + cmd) or obj.get(cmd) or {}
@@ -234,7 +235,7 @@ class DelugeLink:
 
     # ---- session and listing
     def start_session(self):
-        body, _ = self.request("session", {"tag": "PatternManager"})
+        body, _ = self.request("session", {"tag": "StudioManager"})
         lo, hi = body.get("midMin"), body.get("midMax")
         if isinstance(lo, int) and isinstance(hi, int) and 0 < lo <= hi < 128:
             self.mid_lo, self.mid_hi = lo, hi
@@ -346,6 +347,6 @@ def connect() -> DelugeLink:
             link.port_name = t.name
             return link
         t.close()
-    hint = (" Another program may have the Deluge's ports open — close the Patch Manager, Sample Manager or any DAW and try again."
+    hint = (" Another program may have the Deluge's ports open — close any DAW or editor using it and try again."
             if problems else " The Deluge needs Community Firmware 1.3 or later.")
     raise UsbError("The Deluge didn't answer on USB." + hint + ("\n\n" + "\n".join(problems[:4]) if problems else ""))

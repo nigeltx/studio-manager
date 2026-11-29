@@ -310,6 +310,25 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP_NAME, f"Can't read {root}: {e}")
             return
         self.studio.deluge_names = {os.path.basename(f.path) for f in self.dl_files}
+        self._shown_again()
+        note, self.studio_note = getattr(self, "studio_note", None), None
+        if note:
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, lambda: QMessageBox.information(self, APP_NAME, note))
+
+    def refresh_libraries(self):
+        """1.0.1: back in Songs from another section. Only the patch and sample lists can have changed there (sounds
+        kept or retyped in Patches, samples read in Samples; a set made into a song is already in the list), so they
+        are read again from the two databases and nothing else on Drive is. A full read is Rescan, start-up and Read
+        Deluge."""
+        if self.studio is None:
+            return self.rescan()
+        self.studio.patch_db, self.studio.sample_db = self._open_patch_db(), self._open_sample_db()
+        self.studio.problems = [p for p in self.studio.problems if p[0] not in ("Patches", "Samples")]
+        self.studio.read_libraries()
+        self._shown_again()
+
+    def _shown_again(self):
         self._fill_tree()
         self._show_current()
         msg = (f"{len(self.studio.songs)} songs · {len(self.studio.sketches())} sketches · "
@@ -317,10 +336,6 @@ class MainWindow(QMainWindow):
         extra = self.studio.notes + [f"Problem: {os.path.basename(p)} — {r}" for p, r in self.studio.problems]
         self.statusBar().showMessage(msg + ("  ·  " + "  ·  ".join(extra) if extra else ""))
         self._pill()
-        note, self.studio_note = getattr(self, "studio_note", None), None
-        if note:
-            from PySide6.QtCore import QTimer
-            QTimer.singleShot(0, lambda: QMessageBox.information(self, APP_NAME, note))
 
     def _pill(self):
         src = self.settings.get("deluge", "usb")
@@ -525,12 +540,16 @@ class MainWindow(QMainWindow):
         """Patterns' Make song on a sketch (spec 11.4): its card, then stay in Patterns."""
         if not self.studio:
             return
+        if sid not in self.studio.sets:             # a set that came in since Songs last read Drive
+            self.rescan()
         try:
             self.studio.make_song(sid)
         except (S.SongError, OSError) as e:
             QMessageBox.warning(self, APP_NAME, str(e))
             return
         self._fill_tree()
+        if self.patterns is not None and self.patterns.lib is not None:
+            self.patterns._fill_tree(keep=True)        # SMART LISTS › Sets with a song / Sketches counts
 
     def _make_current(self):
         c = self.current
@@ -776,14 +795,14 @@ class MainWindow(QMainWindow):
                     ("Plays in", ", ".join(s.section_label(x) for x in line.get("plays_in", [])))]
             if genres.SYNTHS.get(synth, {}).get("copies"):
                 sl = st.slot_of(line)
-                rows += [("Slot", S.slot_text(synth, sl) if sl else "not in a user slot at the Patch Manager's last read"),
+                rows += [("Slot", S.slot_text(synth, sl) if sl else "not in a user slot when Patches last read the synth"),
                          ("Program", S.program_text(synth, sl) if sl else "")]
             if p:
                 others = [x.sid for x in st.songs_using(p["id"]) if x.sid != s.sid]
                 rows.append(("Also in", ", ".join(others) or "no other song"))
                 where = ", ".join(x.get("place", "") for x in p.get("slots") or [])
                 if where:
-                    rows.append(("Seen in", where + " (Patch Manager's last read)"))
+                    rows.append(("Seen in", where + " (when Patches last read the synth)"))
                 self.insp_open.setText("Open in Patches")
                 self.insp_open.show(); self.insp_using.show()
             self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))
@@ -797,7 +816,7 @@ class MainWindow(QMainWindow):
                 self.insp_open.setText("Open in Samples")
                 self.insp_open.show(); self.insp_using.show()
             else:
-                rows.append(("", "Not in the Sample Manager's library: keep it on the PC before the card is wiped."))
+                rows.append(("", "Not in the sample library: keep it with Get from Deluge in Samples before the card is wiped."))
             self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))
 
     def _insp_open_app(self):
@@ -929,7 +948,7 @@ class MainWindow(QMainWindow):
             self.tb.show(); self.statusBar().show()
             self._rail("songs")
             if was:
-                self.rescan()                          # sounds kept or retyped in Patches, sets made, show here
+                self.refresh_libraries()               # sounds kept or retyped in Patches, samples read in Samples
 
     # ------------------------------------------------------------------ the Patterns section (spec 11)
     def _sync_pattern_settings(self):
@@ -1044,6 +1063,7 @@ class MainWindow(QMainWindow):
         if self.settings.get("studio_root"):
             ss["library_root"] = os.path.join(self.settings["studio_root"], "Samples")
         ss["first_run_done"] = True
+        ss["last_card"] = self.settings.get("deluge") or "usb"     # 1.0.1: one Deluge setting for every section
         ss.save()
         w = SamplesWindow(ss, hooks=patchlinks.SampleHooks(self))
         w.setWindowFlags(Qt.Widget)
@@ -1150,8 +1170,19 @@ class MainWindow(QMainWindow):
         if not m.isEmpty():
             m.exec(self.tree.viewport().mapToGlobal(pos))
 
+    def set_deluge(self, where):
+        """1.0.1: one Deluge setting ("usb" or the card's folder) for every section. Samples' Card box sets it too."""
+        where = where or "usb"
+        if self.settings.get("deluge") == where:
+            return
+        self.settings["deluge"] = where
+        self.settings.save()
+        self._sync_pattern_settings()
+        self._pill()
+
     def open_settings(self):
         old = self.settings["studio_root"]
+        old_deluge = self.settings.get("deluge")
         def samples_settings():
             w = self._samples_window()
             if w is not None:
@@ -1162,6 +1193,10 @@ class MainWindow(QMainWindow):
             if self.settings["studio_root"] != old:
                 self.current = None
                 self.dl_files = []
+            if self.settings.get("deluge") != old_deluge:
+                self._sync_pattern_settings()
+                if self.samples is not None:
+                    self.samples.use_deluge(self.settings.get("deluge") or "usb")
             self.rescan()
 
     def show_history(self):

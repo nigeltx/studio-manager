@@ -11,7 +11,7 @@ from sm.samples.importer.mapping import Mapping
 from sm.samples.importer.plan import build_plan, expand
 from sm.samples.index.health import check
 from sm.samples.index.index import build_index
-from sm.samples.usb.link import DelugeLink, pack7, unpack7
+from sm.usb.link import DelugeLink, pack7, unpack7
 from sm.samples.usb.usbcard import UsbCard
 from tests.samples.fake_deluge import FakeDeluge
 from tests.samples.fixture import build_card, write_extensible, write_wav

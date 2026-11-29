@@ -15,7 +15,7 @@ import threading
 
 from sm.samples.card.card import Card, VolumeFacts
 from sm.samples.settings import app_dir
-from sm.samples.usb.link import DelugeLink, UsbError, fat_time
+from sm.usb.link import DelugeLink, UsbError, fat_time
 
 CACHE_EXTS = (".xml",)
 SLOW_BYTES_PER_S = 30_000

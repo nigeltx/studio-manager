@@ -14,17 +14,17 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QHBoxL
                                QStackedWidget, QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from sm.patterns import APP_NAME, REPO, __version__
+from sm.patterns import APP_NAME, __version__
 from sm.patterns import deluge as dl
 from sm.patterns import library as L
 from sm.patterns import model as m
 from sm.patterns import search as srch
 from sm.patterns.db import DB
-from sm.patterns.logs import log_dir, open_folder
-from sm.patterns.settings import Settings, app_dir
-from sm.patterns.ui.dialogs import RequestDialog, SettingsDialog
+from sm.logs import log_dir, open_folder
+from sm.patterns.settings import Settings
+from sm.patterns.ui.dialogs import RequestDialog
 from sm.patterns.ui.send_ui import SendMixin
-from sm.patterns.ui.jobs import Job, run_job
+from sm.ui.jobs import Job, run_job
 from sm.patterns.ui.set_grid import PART_NAMES, SetGrid
 from sm.patterns.ui.step_view import StepView
 
@@ -134,15 +134,11 @@ class MainWindow(SendMixin, QMainWindow):
         a.setToolTip("Every send to the Deluge, with Undo")
         a.triggered.connect(self.show_history)
         tb.addAction(a)
-        if self.hooks is None:                 # in Studio Manager its own Settings has the library and the Deluge
-            a = QAction("Settings", self); a.triggered.connect(self._settings)
-            tb.addAction(a)
 
         hb = QToolButton(); hb.setText("Help ▾"); hb.setPopupMode(QToolButton.InstantPopup)
         hm = QMenu(self)
         hm.addAction("Search filters…", self._search_help)
         hm.addAction("Open the log folder", lambda: open_folder(log_dir()))
-        hm.addAction(f"About {APP_NAME} {__version__}", self._about)
         hb.setMenu(hm)
         tb.addWidget(hb)
         tb.addSeparator()
@@ -283,10 +279,6 @@ class MainWindow(SendMixin, QMainWindow):
     # ------------------------------------------------------------------ start-up
     def _startup(self):
         root = self.settings["library_root"]
-        if self.hooks is None and (not self.settings.get("first_run_done") or not os.path.isdir(root)):
-            d = SettingsDialog(self, self.settings, first_run=True)
-            d.exec()
-            root = self.settings["library_root"]
         if os.path.isdir(os.path.dirname(root.rstrip("\\/")) or root) or os.path.isdir(root):
             try:
                 made = L.make_folders(root)
@@ -355,7 +347,7 @@ class MainWindow(SendMixin, QMainWindow):
         src = self.settings.get("deluge", "usb")
         if src == "usb":
             try:
-                from sm.patterns.usb.link import deluge_port_pairs
+                from sm.usb.link import deluge_port_pairs
                 return bool(deluge_port_pairs())
             except Exception:  # noqa: BLE001
                 return False
@@ -448,6 +440,10 @@ class MainWindow(SendMixin, QMainWindow):
         if not self.dinfo.get("when"):
             d.setText(0, "DELUGE  (not read yet)")
         h = self._head("SMART LISTS")
+        if self.hooks is not None:                 # 1.0.1: sets by the song cards, as Patches and Samples list theirs
+            with_song = sum(1 for st in lib.sets if self.hooks.song_for(st.sid))
+            for name, key, n in (("Sets with a song", "with", with_song), ("Sketches", "sketch", len(lib.sets) - with_song)):
+                QTreeWidgetItem(h, [f"{name}  ({n})"]).setData(0, Qt.UserRole, ("songs", key))
         for name, q in srch.BUILTIN:
             QTreeWidgetItem(h, [name]).setData(0, Qt.UserRole, ("smart", name, q, True))
         for name, q in self.db.smart_lists():
@@ -511,6 +507,11 @@ class MainWindow(SendMixin, QMainWindow):
             self._list_problems()
         elif kind == "deluge":
             self._list_deluge(d[1])
+        elif kind == "songs":
+            with_song = d[1] == "with"
+            sets = [st for st in self.lib.sets if bool(self.hooks and self.hooks.song_for(st.sid)) == with_song]
+            self._list_patterns([p for st in sets for p in st.patterns], "Sets with a song" if with_song else "Sketches",
+                                f"{len(sets)} sets" + ("" if with_song else " with no song card yet"))
         elif kind == "smart":
             self._list_patterns(srch.run(self.lib, self.db, self.dstates, d[2], self._mtimes()), d[1],
                                 f"Smart list: {d[2]}")
@@ -1007,22 +1008,3 @@ class MainWindow(SendMixin, QMainWindow):
             d.kind.setCurrentIndex(max(0, d.kind.findData(revise)))
         d.exec()
 
-    def _settings(self):
-        before = (self.settings["library_root"], self.settings.get("deluge"))
-        if SettingsDialog(self, self.settings).exec():
-            if self.settings["library_root"] != before[0]:
-                try:
-                    L.make_folders(self.settings["library_root"])
-                except OSError:
-                    pass
-                self.scan()
-            if self.settings.get("deluge") != before[1]:
-                self.deluge_seen = False
-                self._look_for_deluge()
-
-    def _about(self):
-        QMessageBox.about(self, APP_NAME,
-                          f"<b>{APP_NAME} {__version__}</b><br>Song-ready pattern sets written by Claude.<br><br>"
-                          f"Library: {self.settings['library_root']}<br>App data and logs: {app_dir()}<br>"
-                          f"Updates: github.com/{REPO}<br><br>Nothing is written to the Deluge until you press Apply "
-                          "in Send to Deluge; replaced files go to PM_TRASH on the card.")

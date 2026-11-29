@@ -1,3 +1,21 @@
+Studio Manager. Version 1.0.1 — tidier and more consistent.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- One name: titles, messages and hints say Studio Manager or the section (Patches, Patterns, Samples), not the old
+  apps. The old About items are gone from the sections' Help menus.
+- One Deluge setting: ⚙ Settings › Deluge (USB or a card reader) is used by every section. Samples' Card box starts
+  from it, and choosing another way in the Card box changes Settings too.
+- Quicker back to Songs: coming back from another section re-reads only the patch and sample lists (from the
+  databases), not the whole Studio folder on Drive. Rescan, start-up and Read Deluge still read everything.
+- SMART LISTS in every section, with counts, for the songs: Patches — In a song, In no song, Song sounds (moved from
+  the Songs group; its saved searches are here too, and Save as smart list… replaces Save as smart crate); Samples —
+  In a song, In no song (no ★ on the lists any more); Patterns — Sets with a song, Sketches.
+- One log file for the whole app (? Help › Open the log folder); each line says which section wrote it.
+- Leftovers removed: one copy of the Deluge USB code (it was in three places), one background-job helper, the old
+  apps' start-up code and welcome screens, and the old index-file reading in Songs (the databases are read directly
+  since 1.0).
+
 Studio Manager. Version 1.0.0 — one app for the whole studio.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

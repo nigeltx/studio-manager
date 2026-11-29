@@ -21,7 +21,7 @@ from sm.samples.library import types as stypes
 from sm.samples.settings import app_dir
 from sm.samples.syntakt import device as sdev
 from sm.samples.syntakt import proto
-from sm.samples.ui.widgets import Job, run_job
+from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.syntakt")
 RESTART = "Restart the Syntakt before using the changed samples — it reads its samples when it starts."

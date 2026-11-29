@@ -5,7 +5,6 @@ Windows machine after installing the Setup .exe, so a release whose installed ap
 card, write a song sheet or draw its window is never published."""
 from __future__ import annotations
 
-import json
 import os
 import shutil
 import sys
@@ -25,21 +24,36 @@ def data_file(name: str) -> str:
     return p if os.path.exists(p) else os.path.join(os.path.dirname(os.path.abspath(__file__)), "data", name)
 
 
+def seed_libraries():
+    """1.0.1: one patch (PD003 Glass Choir, Take 5 U16-15) and one sample (HO0046 Fun Hat) put straight into the
+    Patches and Samples databases, as if each section had scanned them. -> the two databases."""
+    from sm.patches.library.db import DB
+    from sm.samples.library.db import LibraryDB
+    from sm.samples.settings import app_dir
+    pdb = DB()
+    pdb.con.execute("INSERT OR IGNORE INTO patch(synth, name, hash, data, kind) VALUES ('take5','Glass Choir','p1',x'','sound')")
+    pdb.con.execute("INSERT OR IGNORE INTO pid(hash, code, num) VALUES ('p1','PD',3)")
+    pdb.con.execute("INSERT OR IGNORE INTO type_user(hash, types) VALUES ('p1',',Pad,')")
+    pdb.con.execute("INSERT OR IGNORE INTO slot_state(synth, bank, slot, hash, place, name) "
+                    "VALUES ('take5',15,14,'p1','U16-15','Glass Choir')")
+    pdb.con.commit()
+    sdb = LibraryDB(os.path.join(app_dir(), "library.db"))
+    sdb.con.execute("INSERT OR IGNORE INTO sid(audio, code, num, name) VALUES ('a','HO',46,'Fun Hat')")
+    sdb.con.execute("INSERT OR IGNORE INTO listed(audio, rel, folder, loop) VALUES ('a','Paid/V/Fun_Hat.wav','Open hat',0)")
+    sdb.con.commit()
+    return pdb, sdb
+
+
 def build(where: str) -> tuple[str, str]:
     root = os.path.join(where, "Studio")
     dest = os.path.join(root, "Patterns", "Claude", "Psychill", "PC01 Velvet Dusk")
     os.makedirs(dest, exist_ok=True)
     shutil.copy(data_file("PC01.pmset"), os.path.join(dest, "PC01.pmset"))
     os.makedirs(os.path.join(root, "Songs", "PS01 Fractal Dawn"), exist_ok=True)
-    os.makedirs(os.path.join(root, "Patches", "_Patch Manager"), exist_ok=True)
-    with open(os.path.join(root, "Patches", "_Patch Manager", "index.json"), "w", encoding="utf-8") as f:
-        json.dump({"patches": [{"id": "PD003", "name": "Glass Choir", "synth": "take5", "type": "Pad",
-                              "slots": [{"bank": 15, "slot": 14, "place": "U16-15", "name": "Glass Choir"}]}]}, f)
     from sm.samples.library import layout as sample_layout
     sample_layout.make_library(os.path.join(root, "Samples"))      # 0.6: a real (empty) sample library
-    os.makedirs(os.path.join(root, "Samples", "_Sample Manager"), exist_ok=True)
-    with open(os.path.join(root, "Samples", "_Sample Manager", "index.json"), "w", encoding="utf-8") as f:
-        json.dump({"samples": [{"id": "HO0046", "label": "HO0046 Fun Hat", "file": "Paid/V/Fun_Hat.wav"}]}, f)
+    os.makedirs(os.path.join(root, "Patches"), exist_ok=True)   # where Patches keeps its library
+    seed_libraries()
     card = os.path.join(where, "card")
     os.makedirs(os.path.join(card, "SONGS"), exist_ok=True)
     os.makedirs(os.path.join(card, "SAMPLES"), exist_ok=True)
@@ -73,7 +87,10 @@ def run(where: str) -> int:
     root, card = step("build a test studio and card", lambda: build(where)) or ("", "")
     from sm import deluge, studio as ST
     from sm import song as S
-    st = step("open the studio", lambda: ST.open_studio(root))
+    from sm.patches.library.db import DB
+    from sm.samples.library.db import LibraryDB
+    from sm.samples.settings import app_dir
+    st = step("open the studio", lambda: ST.open_studio(root, DB(), LibraryDB(os.path.join(app_dir(), "library.db"))))
 
     def make():
         s = st.make_song("PC01")

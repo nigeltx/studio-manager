@@ -27,7 +27,7 @@ from .type_dialog import TypeDialog
 from .library_dialogs import AlertsDialog, DuplicatesDialog, RebuildDialog, ReorganizeDialog
 from .models import C_ID, TYPE_LABEL, PatchModel, SortProxy
 
-APP = "Patch Manager"
+APP = "Studio Manager"                   # 1.0.1: message titles say Studio Manager
 from sm.patches import __version__
 VERSION = f"{__version__} (Sources, Patches, Backups · duplicates · Take 5 user slots)"
 SYNTH_ORDER = ["take5", "sub37", "deluge", "syntakt"]
@@ -103,7 +103,7 @@ class MainWindow(QMainWindow):
         self.search.setClearButtonEnabled(True); self.search.setMinimumWidth(420)
         self.search.textChanged.connect(lambda: self.search_timer.start(200))
         tb.addWidget(self.search)
-        a = QAction("Save as smart crate", self); a.triggered.connect(self.save_smart); tb.addAction(a)
+        a = QAction("Save as smart list…", self); a.triggered.connect(self.save_smart); tb.addAction(a)
         self.help_btn = QToolButton(); self.help_btn.setText("Help ▾"); self.help_btn.setPopupMode(QToolButton.InstantPopup)
         hm = QMenu(self)
         hm.addAction("Search and keys", lambda: QMessageBox.information(self, "Search and keys", HELP))
@@ -436,22 +436,20 @@ class MainWindow(QMainWindow):
             if not c["query"]:
                 ci = QTreeWidgetItem([f"{c['name']}  ({c['n']})"]); ci.setData(0, Qt.UserRole, {"crate_id": c["id"], "crate": c["name"]})
                 ch.addChild(ci)
-        sh = QTreeWidgetItem(["Smart crates"]); sh.setData(0, Qt.UserRole, {"header": "smart"})
+        sh = QTreeWidgetItem(["SMART LISTS"]); sh.setData(0, Qt.UserRole, {"header": "smart"})
         sh.setFont(0, f); self.tree.addTopLevelItem(sh)
+        if self.songs:                             # Studio Manager 0.4 (spec 10.4); 1.0.1 here, with counts
+            n = self.songs.counts(self.db)
+            for label, key, tip in (("In a song", "in", "Patches a song card uses"),
+                                    ("In no song", "none", "Sounds no song card uses"),
+                                    ("Song sounds", "sounds", "Patches named with a song ID, like PT01 or PT01A")):
+                it = QTreeWidgetItem([f"{label}  ({n[key]:,})"]); it.setToolTip(0, tip)
+                it.setData(0, Qt.UserRole, {"songs": key}); sh.addChild(it)
         for c in crates:
             if c["query"]:
                 si = QTreeWidgetItem([f"{c['name']}"]); si.setToolTip(0, c["query"])
                 si.setData(0, Qt.UserRole, {"smart_id": c["id"], "query": c["query"], "crate": c["name"]}); sh.addChild(si)
         ch.setExpanded(True); sh.setExpanded(True)
-        if self.songs:                             # Studio Manager 0.4 (spec 10.4): the songs' side of the library
-            sg = QTreeWidgetItem(["Songs"]); sg.setData(0, Qt.UserRole, {"header": "songs"})
-            sg.setFont(0, f); self.tree.addTopLevelItem(sg)
-            for label, key, tip in (("Song sounds", "sounds", "Patches named with a song ID, like PT01 or PT01A"),
-                                    ("In a song", "in", "Patches a song card uses"),
-                                    ("In no song", "none", "Sounds no song card uses")):
-                it = QTreeWidgetItem([label]); it.setToolTip(0, tip); it.setData(0, Qt.UserRole, {"songs": key})
-                sg.addChild(it)
-            sg.setExpanded(True)
         np_ = self.db.one("SELECT COUNT(*) FROM source_file WHERE status='problem'") or 0
         pi = QTreeWidgetItem([f"Problems  ({np_})"]); pi.setData(0, Qt.UserRole, {"problems": True})
         self.tree.addTopLevelItem(pi)
@@ -1103,7 +1101,7 @@ class MainWindow(QMainWindow):
         q = " ".join(p for p in parts if p)
         if not q:
             QMessageBox.information(self, APP, "Type a search first (for example  tag:pad unheard), then save it."); return
-        name, ok = QInputDialog.getText(self, "Save as smart crate", f"Name for the search\n{q}")
+        name, ok = QInputDialog.getText(self, "Save as smart list", f"Name for the search\n{q}")
         if ok and name.strip():
             try:
                 self.db.new_crate(name, q)

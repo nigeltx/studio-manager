@@ -63,7 +63,7 @@ def test_undo_marks_record(card, tmp_path):
 
 def test_record_over_usb(tmp_path, monkeypatch):
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    from sm.samples.usb.link import DelugeLink
+    from sm.usb.link import DelugeLink
     from sm.samples.usb.usbcard import UsbCard
     root = str(tmp_path / "sd")
     build_card(root)
