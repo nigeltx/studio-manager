@@ -7,7 +7,7 @@ from PySide6.QtWidgets import QApplication
 
 from sm.patches.library import formats as F
 from sm.patches.library import songcopy
-from tests.conftest import make_song, make_studio
+from tests.conftest import SONG_XML, make_song, make_studio
 from tests.patches.test_library import t5_program
 from tests.samples.fixture import write_wav
 
@@ -164,3 +164,38 @@ def test_song_copies_from_each_section_and_a_copy_of_the_song(win, tmp_path):
     assert [x["id"] for x in n.samples()] == [cid.replace("PT01", "PT02")]
     assert any(st.patch(x["origin"])["name"] == "PT02B" for x in n.sounds() if x.get("origin"))
     assert os.path.isfile(os.path.join(root, "Patches", "Take 5", "Songs", "PT02 Obsidian Current", "PT02B.syx"))
+
+
+def test_no_card_smart_list(win):
+    """1.1.4 (Nigel, 29 Nov 2026): SMART LISTS › No card holds Drive song folders and Deluge songs with no card."""
+    from sm import deluge as D
+    w = win
+    files = [D.parse(SONG_XML, "SONGS/PT02.XML", len(SONG_XML), 0), D.parse(SONG_XML, "SONGS/TR01.XML", 1, 0),
+             D.parse(SONG_XML, "SONGS/SONG001.XML", 1, 0)]
+    w._deluge_read(files, "USB")
+    items = w.no_card_items()
+    kinds = {(k, key) for k, key, *_ in items}
+    assert ("folder", "TR01") in kinds and ("folder", "PS01") in kinds          # Drive folders (TR01 once)
+    assert ("dlsong", "SONGS/PT02.XML") in kinds and ("dlsong", "SONGS/SONG001.XML") in kinds
+    assert not any(k == "dlsong" and key == "SONGS/TR01.XML" for k, key in kinds)
+
+    def find(label):
+        def walk(it):
+            if it.text(0).startswith(label):
+                return it
+            for i in range(it.childCount()):
+                r = walk(it.child(i))
+                if r:
+                    return r
+        for i in range(w.tree.topLevelItemCount()):
+            r = walk(w.tree.topLevelItem(i))
+            if r:
+                return r
+    sm_head = find("SMART LISTS")
+    assert find("No card").parent() is sm_head and find("Song folders with no card") is None
+    w.tree.setCurrentItem(find("PT02"))
+    w._tree_clicked()
+    assert w.stack.currentIndex() == 1 and w.make_btn.isVisible()
+    w._make_current()
+    assert w.studio.song("PT02") and w.current == ("song", "PT02")
+    assert not any(key == "SONGS/PT02.XML" for _, key, *_ in w.no_card_items())

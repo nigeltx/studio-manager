@@ -366,17 +366,6 @@ class MainWindow(QMainWindow):
                 ci = QTreeWidgetItem([x.label])
                 ci.setData(0, ROLE, ("song", x.sid))
                 gi.addChild(ci)
-        if st.folders:
-            gi = QTreeWidgetItem(["Song folders with no card"])
-            gi.setFlags(Qt.ItemIsEnabled)
-            lib.addChild(gi)
-            gi.setExpanded(True)
-            for sid, path in sorted(st.folders.items()):
-                ci = QTreeWidgetItem([os.path.basename(path)])
-                ci.setData(0, ROLE, ("folder", sid))
-                ci.setToolTip(0, "A folder from before the app — Make card puts a card in it")
-                ci.setForeground(0, self.palette().placeholderText())
-                gi.addChild(ci)
         stat = head("STATUS")
         counts = {k: 0 for k in S.STATUSES}
         for s in st.songs:
@@ -394,6 +383,19 @@ class MainWindow(QMainWindow):
         it.setData(0, ROLE, ("deluge",))
         dl.addChild(it)
         sm = head("SMART LISTS")
+        # 1.1.4 (Nigel, 29 Nov 2026): every song with no card in one place — song folders on Drive and songs on the
+        # Deluge, as last read; one line per song ID
+        nc = self.no_card_items()
+        gi = QTreeWidgetItem([f"No card  ({len(nc)})"])
+        gi.setData(0, ROLE, ("nocard",))
+        sm.addChild(gi)
+        gi.setExpanded(True)
+        for kind, key, text, tip in nc:
+            ci = QTreeWidgetItem([text])
+            ci.setData(0, ROLE, (kind, key))
+            ci.setToolTip(0, tip)
+            ci.setForeground(0, self.palette().placeholderText())
+            gi.addChild(ci)
         for name, q in search.BUILT_IN.items():
             it = QTreeWidgetItem([name])
             it.setData(0, ROLE, ("list", q, name))
@@ -404,6 +406,20 @@ class MainWindow(QMainWindow):
             sm.addChild(it)
         self.tree.blockSignals(False)
         self._select_current_in_tree()
+
+    def no_card_items(self) -> list:
+        """[(kind, key, text, tooltip)] for SMART LISTS › No card: Drive song folders with no card ("folder", ID) and
+        Deluge songs with no card ("dlsong", path). A Deluge song whose ID has a folder is listed once, as the folder."""
+        st = self.studio
+        out = []
+        for sid, path in sorted(st.folders.items()):
+            on = " · also on the Deluge" if any(f.sid == sid for f in self.dl_files) else ""
+            out.append(("folder", sid, os.path.basename(path), "A song folder on Drive with no card" + on))
+        for f in sorted(self.dl_files, key=lambda f: f.path):
+            if f.sid and (st.song(f.sid) or f.sid in st.folders):
+                continue
+            out.append(("dlsong", f.path, f"{f.base}  (Deluge)", f"{f.path} on the Deluge, read {self.dl_read_at}"))
+        return out
 
     def _select_current_in_tree(self):
         if not self.current:
@@ -448,7 +464,29 @@ class MainWindow(QMainWindow):
                                      f"<span style='color:gray'>{st.folders[c[1]]}</span><br><br>"
                                      f"<b>Make card</b> puts {c[1]}.song in this folder and moves nothing.")
             self.make_btn.setText("Make card")
+            self.make_btn.setVisible(True)
             self.stack.setCurrentIndex(1)
+        elif c[0] == "dlsong" and self._dl_file(c[1]):
+            f = self._dl_file(c[1])
+            self.sketch_title.setText(f.base)
+            what = (f"Named with the song ID {f.sid}: <b>Make card</b> makes the {f.sid} card and fills it in from the "
+                    "song." if f.sid else "Not named with a song ID: <b>Make card</b> asks for a genre and gives it "
+                    "the next free ID; then save the song on the Deluge under that ID.")
+            self.sketch_text.setText(f"A song on the Deluge with no card.<br><span style='color:gray'>{f.path} · "
+                                     f"{len(f.samples)} samples · read {self.dl_read_at}</span><br><br>{what}")
+            self.make_btn.setText("Make card")
+            self.make_btn.setVisible(True)
+            self.stack.setCurrentIndex(1)
+        elif c[0] == "nocard":
+            n = len(self.no_card_items())
+            self.sketch_title.setText(f"No card — {n} song{'s' if n != 1 else ''}")
+            self.sketch_text.setText("Songs with no card yet: song folders on Drive, and songs on the Deluge as last "
+                                     "read (press <b>Read Deluge</b> to bring the list up to date). Pick one and press "
+                                     "<b>Make card</b>." if n else "Every song has a card.")
+            self.make_btn.setText("Make card")
+            self.make_btn.setVisible(False)
+            self.stack.setCurrentIndex(1)
+            return
         elif c[0] == "list":
             self.show_list(c[1], c[2], remember=False)
         elif c[0] == "deluge":
@@ -593,11 +631,20 @@ class MainWindow(QMainWindow):
         c = self.current
         if not c or not self.studio:
             return
+        if c[0] == "dlsong":
+            f = self._dl_file(c[1])
+            if f:
+                self._make_card_from(f)
+            return
         try:
             s = self.studio.card_for_folder(c[1])
         except (S.SongError, OSError) as e:
             QMessageBox.warning(self, APP_NAME, str(e))
             return
+        mine = deluge.songs_for(self.dl_files, s.sid)          # the folder's song is on the Deluge too: fill it in
+        if mine and not mine[0].problem:
+            deluge.apply(s, mine[0], self.studio)
+            s.save()
         self._go_song(s.sid)
 
     def new_song(self):
@@ -853,11 +900,17 @@ class MainWindow(QMainWindow):
         if f and f.sid and self.studio.song(f.sid):
             self._go_song(f.sid)
 
+    def _dl_file(self, path):
+        return next((f for f in self.dl_files if f.path == path), None)
+
     def _dl_make_card(self):
         f = self._dl_selected()
         if not f:
             QMessageBox.information(self, "Make card", "Select a song on the Deluge first.")
             return
+        self._make_card_from(f)
+
+    def _make_card_from(self, f):
         if f.sid and self.studio.song(f.sid):
             self._go_song(f.sid)
             return
