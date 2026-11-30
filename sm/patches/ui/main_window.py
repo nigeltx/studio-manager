@@ -261,7 +261,8 @@ class MainWindow(QMainWindow):
                 # the Take 5's init program (Basic Program) is now a patch too: index it and put it in Patches
                 Scanner(self.db.path, [(root, "library")]).run()
                 QTimer.singleShot(500, lambda: self.open_rebuild(["take5"], quiet=True))
-            if not self.db.setting("reorganize_offered") and not layout.reorganize_plan(root).empty:
+            plan = layout.reorganize_plan(root)       # 1.3: offered when there is something to move, not just folders to make
+            if not self.db.setting("reorganize_offered") and (plan.moves or plan.splits):
                 self.db.set_setting("reorganize_offered", "1")
                 if QMessageBox.question(
                         self, APP, "<b>New in this version: Sources and Patches.</b><br><br>Each synth folder gets "

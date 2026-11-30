@@ -182,3 +182,20 @@ def test_kit_page_in_patches(tmp_path, monkeypatch):
     w.close()
     app.processEvents()
     assert PdfDialog
+
+
+def test_kits_are_not_scanned_as_patches(tmp_path):
+    """Syntakt\\Kits holds guides, kit.json and dumps kept as a record: the scanner never reads it, and a library that
+    has only kits isn't offered Reorganize."""
+    from sm.patches.library import layout
+    from sm.patches.library.db import DB
+    from sm.patches.library.scanner import Scanner
+    root = str(tmp_path / "Patches")
+    K.seed(root)
+    kit = K.scan(root)[0]
+    K.keep_read(kit, {"kit": REAL_KIT, "pattern": None, "sounds": ["x"] * 12}, when=0)
+    db = DB(str(tmp_path / "p.db"))
+    Scanner(db.path, [(root, "library")]).run()
+    assert db.one("SELECT COUNT(*) FROM source_file") == 0 and db.one("SELECT COUNT(*) FROM patch") == 0
+    plan = layout.reorganize_plan(root)
+    assert not plan.moves and not plan.splits
