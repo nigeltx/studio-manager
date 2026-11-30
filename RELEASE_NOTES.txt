@@ -1,3 +1,23 @@
+Studio Manager. Version 1.4.0 — a genre kit goes onto the Syntakt in one message.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Syntakt kits › Send kit to the Syntakt: the kit the app has read is put back on the Syntakt in a single
+  message — all twelve machines, every value, the track relations and the FX track, and the pattern named for its
+  genre. Clearing the kit, picking twelve machines by hand, renaming the pattern: none of it is needed any more.
+- Two ways to send: "The kit only" leaves the slot's trigs alone and changes just the sound; "The whole pattern"
+  carries the sequence that was captured with it. The kit only is the usual one.
+- Before anything is sent, the pattern that is in the slot is read and kept in the kit's Read folder, so it can be
+  put back. Afterwards the slot is read again and compared with what was sent, byte for byte, and the page says
+  whether it arrived. If the Syntakt ignored it, the page says so and the slot is untouched.
+- A kit the app has never read still has the four steps on the Syntakt — they are behind "Set it up by hand instead"
+  now. Set the kit up once, press Get from Syntakt, and from then on the app can put it on any slot.
+- Save it on the Syntakt yourself afterwards: SETTINGS › PATTERN › SAVE TO PROJ.
+
+This came out of the Syntakt Kit Bench Test (30 Nov 2026), which found that the Syntakt accepts a whole pattern sent
+back as message id 0x50 — the id its own SYSEX SEND uses. It also found that CC 15 does not pick machines and that
+dump requests always answer with the pattern that is selected, so the app selects the slot and waits first.
+
 Studio Manager. Version 1.3.0 — Syntakt genre kits in the library, each with its guide.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

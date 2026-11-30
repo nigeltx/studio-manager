@@ -95,9 +95,16 @@ the updater) at the foot of the section rail (1.0).
   Read\ = dumps kept by Get from Syntakt). One Syntakt project "Kits": bank A psy, B IDM, C techno; program =
   position from 0 (B01 = 16). seed() makes the built-in kits' folders from syntaktkits.BASE with the PDFs shipped in
   sm/data/kits (built by the project's claude/syntakt-kit-guides); a folder that exists is never overwritten. New kits
-  are a kit.json Claude writes there. Sending = control changes (machines by hand, CC 15 unreliable); reading =
-  classic Elektron SysEx request 6A at position 0 after a program change (tests/data/syntakt_kit_6A.syx is Nigel's);
-  the Syntakt ignores sound dumps sent to it, so a read is a record. `sm/patches/ui/kitview.py` is the kit's page
+  are a kit.json Claude writes there. Reading = classic Elektron SysEx after a program change, request 6A (kit) and 68
+  (pattern); the position byte is ignored, so the reply is always the selected pattern (tests/data/syntakt_kit_6A.syx
+  and syntakt_pattern_68*.syx are Nigel's). Sending (1.4, Syntakt Kit Bench Test 30 Nov 2026, findings in the project
+  at claude/syntakt-kit-bench-test/): a whole pattern sent back as id 0x50 — what the Syntakt's own SYSEX SEND uses —
+  is accepted, and carries the machines, values, track relations, FX track and the pattern name in one message. The
+  dumps nest: a 263-byte sound inside the 5,632-byte kit (at the first BEEFBACE marker less 46) inside the
+  31,744-byte pattern, with the pattern's 16-byte name 369 before the kit. So with_kit() writes a kit into the
+  pattern already in a slot and leaves its trigs alone. Sound dumps (5B) are still ignored and CC 15 does not pick
+  machines, so kit.json's control changes are only the by-hand route for a kit never read. Every send reads the slot
+  first and keeps that pattern in the kit's Read folder, then reads back and compares. `sm/patches/ui/kitview.py` is the kit's page
   (center index 3) and the PDF viewer. genres.set_kits() makes the cards' kit tables follow the library; genres also
   hold a short name per genre (SHORTS, genres.json "short") = the kit pattern's name on the Syntakt.
 - `sm/idfile.py` — 1.0: ids.json beside a library ({key: ID}, {code: last}), merged on save. Used by Samples

@@ -7,11 +7,16 @@
 All kits live in one Syntakt project, "Kits": bank A (A01–A16) is psy, B is IDM, C is techno. A pattern's program
 number is its position counted from 0 (A01 = 0, B01 = 16, C16 = 47).
 
-Sending: the values in kit.json go to the selected pattern as control changes (syntaktkits.track_messages); machines
-are picked by hand and the pattern is saved on the Syntakt. Reading: the Syntakt answers a request for the kit of the
-pattern that is selected (classic Elektron SysEx, F0 00 20 3C 16 00, request 6A at position 0 — Syntakt Track Bench
-Test, 19 Nov 2026): twelve sounds of 263 bytes with their names. The Syntakt ignores sound dumps sent to it (same
-test), so a kit that was read is kept as a record and can't be sent back as it is.
+Reading: the Syntakt answers a request for the kit of the pattern that is selected (classic Elektron SysEx,
+F0 00 20 3C 16 00, request 6A for the kit and 68 for the whole pattern). The position byte is ignored — the reply is
+always the selected pattern — so the app sends a program change and waits first (Syntakt Kit Bench Test, 30 Nov 2026).
+
+Sending (1.4, same bench test): a whole pattern sent back as message id 0x50 — the id the Syntakt itself uses for
+SYSEX SEND — is accepted, and lands as the twelve machines, every value, the track relations, the FX track and the
+pattern's name in one message. Sound dumps (5B) are still ignored, and CC 15 does not pick machines, so a kit the app
+has read is the thing it sends. The dumps nest: a 263-byte sound block sits inside the 5,632-byte kit, which sits
+inside the 31,744-byte pattern at the first sound marker less 46. So a kit can be written into the pattern that is
+already in a slot, leaving that pattern's trigs alone.
 """
 from __future__ import annotations
 
@@ -221,6 +226,10 @@ def genre_kits(kits) -> tuple[dict, dict]:
 DUMP = bytes([0xF0, 0x00, 0x20, 0x3C, 0x16, 0x00])
 REQ_KIT, REQ_PATTERN = 0x6A, 0x68          # of the pattern that is selected; the reply's id is 0x10 lower
 SOUND_MAGIC, SOUND_LEN = b"\xBE\xEF\xBA\xCE", 263
+SEND_ID = 0x50                             # what the Syntakt's own SYSEX SEND uses, and the only id it takes back
+KIT_LEN = 5632                             # a kit's decoded bytes: 46 + 12 x 263 + 26
+KIT_BEFORE_MARK = 46                       # the kit block starts this far before its first sound marker
+NAME_BEFORE_KIT = 369                      # the pattern's name, 16 bytes, sits this far before the kit
 
 
 class KitReadError(Exception):
@@ -279,6 +288,153 @@ def read_from_syntakt(dev, auto_channel: int, kit: Kit, wait: float = 0.4, timeo
     p = ask(REQ_PATTERN)
     return {"kit": bytes(k), "pattern": bytes(p) if p is not None and valid(bytes(p)) else None,
             "kit_name": name, "sounds": sounds}
+
+
+def pack7(data: bytes) -> bytes:
+    """The inverse of unpack7: groups of 7 data bytes behind a byte of their high bits (0x40 is the first's)."""
+    out = bytearray()
+    for i in range(0, len(data), 7):
+        g = data[i:i + 7]
+        hi = 0
+        for j, b in enumerate(g):
+            if b & 0x80:
+                hi |= 0x40 >> j
+        out.append(hi)
+        out.extend(b & 0x7F for b in g)
+    return bytes(out)
+
+
+def rebuild(msg: bytes, payload: bytes, msg_id: int = None, pos: int = None) -> bytes:
+    """A dump with this decoded payload, keeping the header of `msg`, with its checksum and length put right."""
+    head = bytearray(msg[:10])
+    if msg_id is not None:
+        head[6] = msg_id
+    if pos is not None:
+        head[9] = pos & 0x7F
+    out = bytearray(bytes(head) + pack7(payload) + b"\x00\x00\x00\x00\xF7")
+    cs = sum(out[10:-5]) & 0x3FFF
+    ln = (len(out) - 10) & 0x3FFF
+    out[-5:-3] = bytes([cs >> 7, cs & 0x7F])
+    out[-3:-1] = bytes([ln >> 7, ln & 0x7F])
+    return bytes(out)
+
+
+def kit_at(payload: bytes) -> int:
+    """Where the kit block starts in a decoded pattern (or 0 in a decoded kit). -1 when there is no kit in it."""
+    at = payload.find(SOUND_MAGIC)
+    return at - KIT_BEFORE_MARK if at >= KIT_BEFORE_MARK else (-1 if at < 0 else 0)
+
+
+def kit_payload(msg: bytes) -> bytes:
+    """The kit's 5,632 bytes, from either a kit dump (6A/5A) or a whole pattern (68/58/50)."""
+    if not valid(msg):
+        raise KitReadError("that dump is cut short or damaged")
+    d = unpack7(msg[10:-5])
+    at = kit_at(d)
+    if at < 0:
+        raise KitReadError("there is no kit in that dump")
+    block = d[at:at + KIT_LEN]
+    if len(block) < KIT_LEN:
+        raise KitReadError(f"the kit block is {len(block)} bytes, not {KIT_LEN}")
+    return block
+
+
+def with_kit(pattern: bytes, source: bytes) -> bytes:
+    """`pattern` carrying `source`'s kit, everything else (its trigs, its name) left as it is."""
+    if not valid(pattern):
+        raise KitReadError("the pattern read back from the Syntakt is cut short or damaged")
+    d = bytearray(unpack7(pattern[10:-5]))
+    at = kit_at(bytes(d))
+    if at < 0:
+        raise KitReadError("there is no kit in the pattern that is in that slot")
+    d[at:at + KIT_LEN] = kit_payload(source)
+    return rebuild(pattern, bytes(d), SEND_ID)
+
+
+def named(pattern: bytes, name: str) -> bytes:
+    """The same pattern, renamed. The name sits 369 bytes before the kit block, 16 bytes, NUL padded."""
+    if not name:
+        return pattern
+    d = bytearray(unpack7(pattern[10:-5]))
+    at = kit_at(bytes(d))
+    if at < NAME_BEFORE_KIT:
+        raise KitReadError("there is no name in that pattern")
+    s = at - NAME_BEFORE_KIT
+    d[s:s + 16] = name.encode("latin-1", "replace")[:16].ljust(16, b"\0")
+    return rebuild(pattern, bytes(d), SEND_ID)
+
+
+def send_to_syntakt(dev, auto_channel: int, kit: Kit, source: bytes, whole: bool = False, name: str = "",
+                    wait: float = 0.45, settle: float = 2.0, timeout: float = 6.0) -> dict:
+    """Put `source`'s kit into the kit's pattern on the Syntakt and check that it arrived.
+
+    whole=False  the slot's own pattern is read, its kit replaced, and it is sent back: the trigs stay.
+    whole=True   `source` is sent as it is: its kit AND its sequence land in the slot.
+    -> {"backup": the pattern that was there, "sent": what went, "ok": bool, "note": str}
+    Nothing is written to the Syntakt until the slot has been read, so there is always a backup."""
+    dev.send([0xC0 | (auto_channel - 1), kit.pgm])
+    time.sleep(wait)
+
+    def ask():
+        return dev.request(request_message(REQ_PATTERN),
+                           lambda m: m.startswith(DUMP) and len(m) > 9 and m[6] == REQ_PATTERN - 0x10, timeout)
+    before = ask()
+    if before is None or not valid(bytes(before)):
+        raise KitReadError("the Syntakt didn't answer — is it connected over USB and not in a menu?")
+    before = bytes(before)
+    msg = rebuild(source, unpack7(source[10:-5]), SEND_ID, kit.pgm) if whole else with_kit(before, source)
+    if name:
+        msg = named(msg, name)
+    dev.send(msg)
+    time.sleep(settle)
+    dev.send([0xC0 | (auto_channel - 1), kit.pgm])       # a send may leave another pattern selected
+    time.sleep(wait)
+    after = ask()
+    if after is None or not valid(bytes(after)):
+        return {"backup": before, "sent": msg, "ok": False,
+                "note": "the Syntakt stopped answering after the send; nothing was lost — the pattern it had is kept "
+                        "in the kit's Read folder"}
+    after = bytes(after)
+    want = kit_payload(msg)
+    got = kit_payload(after)
+    ok = got == want
+    if ok:
+        note = "the kit is in the slot: what was read back matches what was sent, byte for byte"
+    elif unpack7(after[10:-5]) == unpack7(before[10:-5]):
+        note = ("the Syntakt ignored it and the slot is unchanged — is SYSEX RECEIVE waiting "
+                "(SETTINGS › SYSEX DUMP › SYSEX RECEIVE)?")
+    else:
+        note = f"the slot changed but is not what was sent ({sum(a != b for a, b in zip(want, got))} bytes differ)"
+    return {"backup": before, "sent": msg, "read": after, "ok": ok, "note": note}
+
+
+def keep_backup(kit: Kit, data: bytes, when=None) -> str:
+    """The pattern a send replaced, kept in the kit's Read folder. Nothing there is ever overwritten."""
+    stamp = time.strftime("%Y-%m-%d %H%M%S", time.localtime(when))
+    folder = os.path.join(kit.folder, "Read")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{stamp} replaced pattern.syx")
+    with open(path, "wb") as f:
+        f.write(data)
+    return path
+
+
+def sendable(kit: Kit) -> dict:
+    """The newest dump kept for this kit that could be sent. -> {"path", "when", "whole"} or {}."""
+    folder = os.path.join(kit.folder, "Read")
+    best = {}
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return {}
+    for n in sorted(names):
+        if not n.endswith(".syx") or " replaced pattern" in n:
+            continue
+        whole = n.endswith(" pattern.syx")
+        if not whole and not n.endswith(" kit.syx"):
+            continue
+        best = {"path": os.path.join(folder, n), "when": n[:17], "whole": whole}
+    return best
 
 
 def has_name(read: dict, name: str):

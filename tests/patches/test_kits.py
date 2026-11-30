@@ -133,6 +133,128 @@ def test_genre_short_names_and_kit_tables(tmp_path):
         genres.set_kits(names, by)
 
 
+# ---------------------------------------------------------------- 1.4: sending a kit back (bench test, 30 Nov 2026)
+REAL_PATTERN = open(os.path.join(HERE, "data", "syntakt_pattern_68.syx"), "rb").read()    # A01 PSYDUB
+OTHER_PATTERN = open(os.path.join(HERE, "data", "syntakt_pattern_68_b.syx"), "rb").read()  # A02 PSYBIENT
+
+
+def test_packing_is_the_syntakts_own():
+    d = K.unpack7(REAL_PATTERN[10:-5])
+    assert len(d) == 31744
+    assert K.pack7(d) == REAL_PATTERN[10:-5]
+    assert K.rebuild(REAL_PATTERN, d) == REAL_PATTERN          # checksum and length land where they were
+
+
+def test_a_kit_dump_is_the_slice_of_the_pattern():
+    assert K.kit_at(K.unpack7(REAL_PATTERN[10:-5])) == 23552
+    assert len(K.kit_payload(REAL_PATTERN)) == K.KIT_LEN
+    assert K.kit_payload(REAL_KIT) == K.unpack7(REAL_KIT[10:-5])[:K.KIT_LEN]
+    with pytest.raises(K.KitReadError):
+        K.kit_payload(REAL_PATTERN[:-1])                       # a cut-short dump is refused
+
+
+def test_with_kit_swaps_only_the_kit():
+    out = K.with_kit(REAL_PATTERN, OTHER_PATTERN)
+    assert K.valid(out) and out[6] == K.SEND_ID
+    assert K.kit_payload(out) == K.kit_payload(OTHER_PATTERN)
+    a, b = K.unpack7(REAL_PATTERN[10:-5]), K.unpack7(out[10:-5])
+    at = K.kit_at(a)
+    assert b[:at] == a[:at] and b[at + K.KIT_LEN:] == a[at + K.KIT_LEN:]     # the trigs and the name are untouched
+    assert K.kit_payload(K.with_kit(OTHER_PATTERN, REAL_KIT)) == K.kit_payload(REAL_KIT)   # from a 6A dump too
+
+
+def test_named_changes_the_name_and_nothing_else():
+    out = K.named(REAL_PATTERN, "PSYBIENT")
+    a, b = K.unpack7(REAL_PATTERN[10:-5]), K.unpack7(out[10:-5])
+    at = K.kit_at(a) - K.NAME_BEFORE_KIT
+    assert b[at:at + 16].split(b"\0")[0] == b"PSYBIENT"
+    assert a[:at] == b[:at] and a[at + 16:] == b[at + 16:]
+    assert K.named(REAL_PATTERN, "") == REAL_PATTERN
+
+
+class SendFake:
+    """Answers a pattern request with whatever is in the slot, and takes a 0x50 pattern if told to."""
+
+    def __init__(self, held=REAL_PATTERN, accepts=True):
+        self.held, self.accepts, self.sent, self.programs = held, accepts, [], []
+
+    def send(self, msg):
+        msg = bytes(msg)
+        if msg and (msg[0] & 0xF0) == 0xC0:
+            self.programs.append(msg[1])
+        elif msg[:1] == b"\xF0":
+            self.sent.append(msg)
+            if self.accepts and msg[6] == K.SEND_ID:
+                self.held = K.rebuild(msg, K.unpack7(msg[10:-5]), K.REQ_PATTERN - 0x10)
+
+    def request(self, msg, test, timeout):
+        return self.held if test(self.held) else None
+
+
+def _kit(tmp_path):
+    root = str(tmp_path / "Patches")
+    K.seed(root)
+    return K.scan(root)[0]
+
+
+def test_send_puts_the_kit_in_and_checks_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    kit = _kit(tmp_path)
+    dev = SendFake(held=REAL_PATTERN)
+    r = K.send_to_syntakt(dev, 14, kit, OTHER_PATTERN, name="PSYDUB")
+    assert r["ok"] and "byte for byte" in r["note"]
+    assert dev.programs == [kit.pgm, kit.pgm]                  # selected before reading and before reading back
+    assert K.kit_payload(dev.held) == K.kit_payload(OTHER_PATTERN)
+    held = K.unpack7(dev.held[10:-5])
+    at = K.kit_at(held)
+    assert held[at - K.NAME_BEFORE_KIT:at - K.NAME_BEFORE_KIT + 16].split(b"\0")[0] == b"PSYDUB"
+    # the trigs of what was in the slot are still there
+    a = K.unpack7(REAL_PATTERN[10:-5])
+    assert held[:at - K.NAME_BEFORE_KIT] == a[:at - K.NAME_BEFORE_KIT]
+    # and what was replaced is kept
+    p = K.keep_backup(kit, r["backup"], when=0)
+    assert os.path.exists(p) and open(p, "rb").read() == REAL_PATTERN
+
+
+def test_send_whole_pattern_carries_the_trigs(tmp_path, monkeypatch):
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    dev = SendFake(held=REAL_PATTERN)
+    r = K.send_to_syntakt(dev, 14, _kit(tmp_path), OTHER_PATTERN, whole=True)
+    assert r["ok"]
+    assert K.unpack7(dev.held[10:-5]) == K.unpack7(OTHER_PATTERN[10:-5])
+
+
+def test_send_says_so_when_the_syntakt_ignores_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    dev = SendFake(held=REAL_PATTERN, accepts=False)
+    r = K.send_to_syntakt(dev, 14, _kit(tmp_path), OTHER_PATTERN)
+    assert not r["ok"] and "SYSEX RECEIVE" in r["note"]
+    assert dev.held == REAL_PATTERN                            # and nothing was lost
+
+
+def test_send_needs_an_answer(tmp_path, monkeypatch):
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+
+    class Dead(SendFake):
+        def request(self, msg, test, timeout):
+            return None
+    with pytest.raises(K.KitReadError):
+        K.send_to_syntakt(Dead(), 14, _kit(tmp_path), OTHER_PATTERN)
+
+
+def test_sendable_picks_the_newest_kept_dump(tmp_path):
+    kit = _kit(tmp_path)
+    assert K.sendable(kit) == {}
+    K.keep_read(kit, {"kit": REAL_KIT, "pattern": None, "sounds": ["x"] * 12}, when=0)
+    first = K.sendable(kit)
+    assert first and not first["whole"]
+    K.keep_read(kit, {"kit": REAL_KIT, "pattern": REAL_PATTERN, "sounds": ["x"] * 12}, when=86400)
+    best = K.sendable(kit)
+    assert best["whole"] and best["when"] > first["when"]
+    K.keep_backup(kit, REAL_PATTERN, when=172800)              # a backup is never offered as a source
+    assert K.sendable(kit)["path"] == best["path"]
+
+
 def test_kit_page_in_patches(tmp_path, monkeypatch):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QMessageBox
@@ -171,9 +293,24 @@ def test_kit_page_in_patches(tmp_path, monkeypatch):
     sent = [m for m in Drv.dev.sent if isinstance(m, list) and m[0] & 0xF0 == 0xB0]
     assert sent and all(m[0] == 0xB0 | 8 for m in sent)
     monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    assert not kv.b_put.isEnabled() and "nothing to send" in kv.send_lbl.text()
     kv.get()
     assert kv.table.item(0, 5).text() == "JAB" and "Last read" in kv.read_lbl.text()
     assert "isn't named PSYDUB yet" in kv.read_lbl.text()
+    # 1.4: what was read can now be sent back in one message
+    assert kv.b_put.isEnabled() and "in one message" in kv.send_lbl.text()
+    assert not kv.how.model().item(1).isEnabled()               # only a kit was kept, so not the whole pattern
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    Drv.dev = SendFake(held=REAL_PATTERN)
+    Sess.drivers = {"syntakt": Drv()}
+    kv.put()
+    assert K.kit_payload(Drv.dev.held) == K.kit_payload(REAL_KIT)
+    assert "read back and checked" in kv.status.text()
+    held = K.unpack7(Drv.dev.held[10:-5])
+    at = K.kit_at(held) - K.NAME_BEFORE_KIT
+    assert held[at:at + 16].split(b"\0")[0] == b"PSYDUB"       # named for us
+    kept = [f for f in os.listdir(os.path.join(kv.kit.folder, "Read")) if "replaced pattern" in f]
+    assert len(kept) == 1
     # back to a patch list: the details pane returns
     w._reselect({})
     w._scope_changed()
@@ -199,3 +336,5 @@ def test_kits_are_not_scanned_as_patches(tmp_path):
     assert db.one("SELECT COUNT(*) FROM source_file") == 0 and db.one("SELECT COUNT(*) FROM patch") == 0
     plan = layout.reorganize_plan(root)
     assert not plan.moves and not plan.splits
+
+

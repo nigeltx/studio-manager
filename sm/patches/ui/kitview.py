@@ -88,10 +88,38 @@ class KitView(QWidget):
         row.addStretch(1)
         v.addLayout(row)
         v.addWidget(style.heading("Send to the Syntakt"))
+        self.send_lbl = QLabel()
+        self.send_lbl.setWordWrap(True)
+        self.send_lbl.setTextFormat(Qt.RichText)
+        v.addWidget(self.send_lbl)
+        row = QHBoxLayout()
+        self.b_put = QPushButton("Send kit to the Syntakt")
+        self.b_put.clicked.connect(self.put)
+        self.how = QComboBox()
+        self.how.addItem("The kit only — the slot keeps its trigs", False)
+        self.how.addItem("The whole pattern — its trigs too", True)
+        self.how.setToolTip("The kit is the twelve machines and their values. The whole pattern also carries the "
+                            "sequence that was captured with it.")
+        row.addWidget(self.b_put)
+        row.addWidget(self.how)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.b_hand = QPushButton("Set it up by hand instead")
+        self.b_hand.setCheckable(True)
+        self.b_hand.setFlat(True)
+        self.b_hand.setToolTip("The four steps on the Syntakt — only needed for a kit the app has never read")
+        self.b_hand.toggled.connect(self._show_hand)
+        row = QHBoxLayout()
+        row.addWidget(self.b_hand)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.byhand = QWidget()
+        hv = QVBoxLayout(self.byhand)
+        hv.setContentsMargins(0, 0, 0, 0)
         self.steps = QLabel()
         self.steps.setWordWrap(True)
         self.steps.setTextFormat(Qt.RichText)
-        v.addWidget(self.steps)
+        hv.addWidget(self.steps)
         row = QHBoxLayout()
         self.b_select = QPushButton("1  Select pattern")
         self.b_select.clicked.connect(self.select)
@@ -103,11 +131,11 @@ class KitView(QWidget):
         row.addWidget(self.b_send)
         row.addWidget(self.only)
         row.addStretch(1)
-        v.addLayout(row)
+        hv.addLayout(row)
+        v.addWidget(self.byhand)
         v.addWidget(style.heading("Tracks"))
         self.table = QTableWidget(0, 6)
-        self.table.setHorizontalHeaderLabels(["Trk", "Voice", "Machine (by hand)", "Values the app sends", "You also",
-                                              "On the Syntakt"])
+        self.table.setHorizontalHeaderLabels(["Trk", "Voice", "Machine", "Values", "You also", "On the Syntakt"])
         style.table(self.table)
         self.table.setEditTriggers(QTableWidget.NoEditTriggers)
         self.table.setWordWrap(True)
@@ -148,6 +176,24 @@ class KitView(QWidget):
         self.b_pdf.setToolTip("The kit's PDF, in the app" if kit.pdf else "No PDF in the kit's folder yet")
         machines = " · ".join(f"{t['track']} {t['machine']}" for t in kit.tracks)
         trig = int(kit.slot[1:]) if kit.slot else 0
+        have = K.sendable(kit)
+        self.b_hand.setChecked(not have)
+        self._show_hand(not have)
+        self.b_put.setEnabled(bool(have) and bool(kit.slot))
+        self.how.setEnabled(bool(have))
+        self.how.model().item(1).setEnabled(bool(have.get("whole")))
+        if have:
+            self.send_lbl.setText(
+                f"The app has this kit as it was read on {have['when']}, and can put it back on the Syntakt in one "
+                f"message — all twelve machines, every value, the track relations and the FX track, and the pattern "
+                f"named <b>{name}</b>. None of the steps below are needed.<br>"
+                f"The pattern now in {kit.slot} is read and kept in the kit's Read folder first, and what lands is "
+                f"read back and compared.")
+        else:
+            self.send_lbl.setText(
+                "Nothing has been read for this kit yet, so there is nothing to send. Set it up on the Syntakt with "
+                "the steps below, then <b>Get from Syntakt</b> — after that the app can put it back on any slot, "
+                "any time, in one message.")
         self.steps.setText(
             ONCE + f"<br><b>1</b> Select pattern — the Syntakt switches to {kit.slot} (or [PTN] + [TRIG {trig}] in bank "
             f"{kit.slot[:1]}). For a new kit, clear it first: SETTINGS › PATTERN › CLEAR › KIT DATA.<br>"
@@ -176,7 +222,10 @@ class KitView(QWidget):
                                      K.values_text(t.get("values") or {}), t.get("you", "") or "—", on or "—"]):
                 self.table.setItem(i, j, QTableWidgetItem(val))
         self.table.resizeRowsToContents()
-        self.fx.setText(f"<b>FX track (by hand):</b> {kit.fx}" if kit.fx else "")
+        self.table.setHorizontalHeaderLabels(
+            ["Trk", "Voice", "Machine", "Values", "You also", "On the Syntakt"] if have else
+            ["Trk", "Voice", "Machine (by hand)", "Values the app sends", "You also", "On the Syntakt"])
+        self.fx.setText(f"<b>FX track{'' if have else ' (by hand)'}:</b> {kit.fx}" if kit.fx else "")
         n = len(K.reads(kit))
         if last:
             named = "" if last.get("named") is None else (
@@ -186,6 +235,10 @@ class KitView(QWidget):
         else:
             self.read_lbl.setText("Not read yet. Get from Syntakt keeps the kit as it is on the Syntakt now — the "
                                   "twelve track sounds and the pattern — as a record in the kit's Read folder.")
+
+    def _show_hand(self, on):
+        self.byhand.setVisible(on)
+        self.b_hand.setText("Hide the by-hand steps" if on else "Set it up by hand instead")
 
     # ---------------------------------------------------------------- actions
     def view_pdf(self):
@@ -232,6 +285,53 @@ class KitView(QWidget):
         self.session.log(f"KITS sent {len(msgs)} control changes for {self.kit.slot} ({what})")
         self.status.setText(f"Sent {len(msgs)} settings to {what} of {self.kit.slot}. Check them on the Syntakt, then "
                             "finish step 4 and save.")
+
+    def put(self):
+        drv = self._driver()
+        if not drv or not self.kit:
+            return
+        have = K.sendable(self.kit)
+        if not have:
+            return
+        whole = bool(self.how.currentData())
+        name = pattern_name(self.kit)
+        what = ("the whole pattern — its kit and its trigs" if whole else
+                "the kit — the twelve machines and their values; the slot's trigs stay as they are")
+        if QMessageBox.question(
+                self, "Send kit to the Syntakt",
+                f"Send {self.kit.label} to pattern {self.kit.slot} on the Syntakt?\n\n"
+                f"What goes: {what}, and the pattern is named {name}.\n"
+                f"Read from the Syntakt on {have['when']}.\n\n"
+                f"The pattern now in {self.kit.slot} is read and kept in the kit's Read folder first, so it can be put "
+                f"back. Nothing else on the Syntakt is touched.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
+            return
+        try:
+            with open(have["path"], "rb") as f:
+                source = f.read()
+        except OSError as e:
+            QMessageBox.warning(self, "Send kit to the Syntakt", f"The kept dump can't be read: {e}")
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            r = K.send_to_syntakt(drv.dev, drv.channel, self.kit, source, whole=whole, name=name)
+        except K.KitReadError as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Send kit to the Syntakt", str(e))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        kept = K.keep_backup(self.kit, r["backup"])
+        self.session.log(f"KITS sent {self.kit.slot} ({'pattern' if whole else 'kit'}): "
+                         f"{'ok' if r['ok'] else 'NOT ok'} - {r['note']}; replaced pattern kept as {kept}")
+        self.show_kit(self.kit)
+        if r["ok"]:
+            self.status.setText(f"{self.kit.label} is on the Syntakt in {self.kit.slot}, read back and checked. "
+                                "Save it there: SETTINGS › PATTERN › SAVE TO PROJ.")
+        else:
+            QMessageBox.warning(self, "Send kit to the Syntakt", r["note"])
+            self.status.setText(r["note"])
+        self.changed.emit()
 
     def get(self):
         drv = self._driver()
