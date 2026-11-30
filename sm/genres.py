@@ -3,7 +3,10 @@ model.GENRES / SYNTAKT_KITS, so a song and its set always agree."""
 from __future__ import annotations
 
 GENRES = {"PD": "Psydub", "PB": "Psybient", "PC": "Psychill", "PP": "Psyprog", "PG": "Psygoa", "PT": "Psytrance",
-          "TC": "Techno", "TR": "Trance"}
+          "TR": "Trance",
+          # 1.1.2 (Nigel, 29 Nov 2026): the techno genres; plain "Techno" (TC) was dropped, TC is Acid Techno
+          "TD": "Detroit Techno", "TN": "Minimal Techno", "TB": "Dub Techno", "TC": "Acid Techno",
+          "TK": "Hard Techno", "TM": "Melodic Techno", "TH": "Hypnotic Techno", "TA": "Ambient Techno"}
 # older series that keep their IDs (spec 3.2): PS01 Fractal Dawn was written before the codes
 EXTRA_SERIES = {"PS": "Psytrance"}
 SYNTAKT_KITS = {"A01": "Psydub", "A02": "Psybient", "A03": "Psychill", "A04": "Psyprog", "A05": "Psygoa",

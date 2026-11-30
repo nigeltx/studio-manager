@@ -2,9 +2,10 @@
 Studio chat, so requests are consistent and nothing is forgotten. The app sends nothing anywhere."""
 from __future__ import annotations
 
+from sm.genres import GENRES as _G
 from sm.patterns.model import GENRE_KIT, PART_TITLES, kit_label
 
-GENRES = ["Psydub", "Psybient", "Psychill", "Psyprog", "Psygoa", "Psytrance", "Techno", "Trance"]
+GENRES = list(_G.values())                    # psy first, then trance and the techno genres
 PARTS = list(PART_TITLES.values())             # Drums, Bass, Chords, Lead, Perc, Arp, FX
 PLAYS_ON = {"Drums": "the SYNTAKT kit, DRUMS-2 rows", "Perc": "the SYNTAKT kit, DRUMS-2 rows",
             "Bass": "the SUB 37", "Chords": "the TAKE 5", "Lead": "the Deluge LEAD synth or the Take 5",

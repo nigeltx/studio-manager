@@ -1,3 +1,12 @@
+Studio Manager. Version 1.1.2 — eight techno genres.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- New genres for songs and patterns: Detroit Techno (TD), Minimal Techno (TN), Dub Techno (TB), Acid Techno (TC),
+  Hard Techno (TK), Melodic Techno (TM), Hypnotic Techno (TH) and Ambient Techno (TA). Hard Techno is TK because TH
+  is Hypnotic. Plain Techno is gone; TC is now Acid Techno.
+- The genre list is one table (sm/genres.py) shared by Songs, Patterns and Request patterns.
+
 Studio Manager. Version 1.1.1 — Patches no longer asks to initialize a synth it has already read.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

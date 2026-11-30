@@ -180,7 +180,7 @@ def test_search(tmp_path, db):
 def test_signature_notices_a_new_pattern(tmp_path):
     root = make_lib(tmp_path)
     a = L.signature(root)
-    os.makedirs(os.path.join(root, "Claude", "Techno", "Drums"))
+    os.makedirs(os.path.join(root, "Claude", "Acid Techno", "Drums"))
     shutil.copy(os.path.join(PATTERNS, "Drums", "PCDR001 Velvet Groove.pmpat"),
-                os.path.join(root, "Claude", "Techno", "Drums", "TCDR001 X.pmpat"))
+                os.path.join(root, "Claude", "Acid Techno", "Drums", "TCDR001 X.pmpat"))
     assert L.signature(root) != a

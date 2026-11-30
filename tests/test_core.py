@@ -120,3 +120,17 @@ def test_search(studio):
     s.sounds().pop(0)                                                  # the lead, in no user slot
     assert not search.matches(s, "notonsynth", studio)
     assert [x.sid for x in studio.songs_using("ld011")] == []
+
+
+def test_techno_genres(studio):
+    """1.1.2 (Nigel, 29 Nov 2026): eight techno genres; plain Techno dropped, TC is Acid Techno."""
+    from sm import genres
+    from sm.patterns import model as pm
+    want = {"TD": "Detroit Techno", "TN": "Minimal Techno", "TB": "Dub Techno", "TC": "Acid Techno",
+            "TK": "Hard Techno", "TM": "Melodic Techno", "TH": "Hypnotic Techno", "TA": "Ambient Techno"}
+    assert all(genres.GENRES[c] == g for c, g in want.items()) and "Techno" not in genres.GENRES.values()
+    assert len(set(genres.GENRES)) == len(genres.GENRES.values()) == len(set(genres.GENRES.values()))
+    s = studio.new_song("TH", "Spiral")
+    assert s.sid == "TH01" and s.genre == "Hypnotic Techno" and s.kit == ""
+    assert pm.pattern_code("Dub Techno", "chords") == "TBCH"
+    assert pm.split_pattern_id("TCBS003") == ("acid techno", "bass", 3)
