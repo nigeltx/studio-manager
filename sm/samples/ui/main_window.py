@@ -41,6 +41,7 @@ from sm.samples.ui.syntakt_ui import SyntaktMixin
 from sm.samples.ui.tags_ui import TagsMixin
 from sm.samples.ui.type_dialog import TypeDialog
 from sm.samples.ui.widgets import Waveform
+from sm.ui import style
 from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.ui")
@@ -108,6 +109,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
 
     # ------------------------------------------------------------------ layout
     def _build_toolbar(self):
+        """1.2: the order every section uses — actions, Rescan, search, Save as smart list, the device at the right.
+        History is on Studio Manager's rail."""
         tb = QToolBar("Main")
         tb.setMovable(False)
         self.addToolBar(tb)
@@ -116,8 +119,6 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         lb.setText("Library ▾")
         lb.setPopupMode(QToolButton.InstantPopup)
         lm = QMenu(self)
-        sc = lm.addAction("Scan", self._scan_library)
-        sc.setShortcut("Ctrl+R")
         lm.addAction("Reorganize library…", self._open_reorganize)
         lm.addAction("Library changed or missing…", self._open_alerts)
         lm.addSeparator()
@@ -127,36 +128,21 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         lm.addAction("Open the library folder", lambda: open_folder(self.settings["library_root"]))
         lb.setMenu(lm)
         tb.addWidget(lb)
-        self.addAction(sc)
         self.get_act = QAction("Get from Deluge…", self)
         self.get_act.setToolTip("Keep samples made on the Deluge (recordings, resamples, samples put there by hand) "
                                 "in the library's User folder")
         self.get_act.setEnabled(False)
         self.get_act.triggered.connect(self._open_get)
         tb.addAction(self.get_act)
-        tb.addSeparator()
-        tb.addWidget(QLabel(" Card: "))
-        self.card_box = QComboBox()
-        self.card_box.setMinimumWidth(260)
-        self.card_box.activated.connect(self._card_chosen)
-        tb.addWidget(self.card_box)
-        a = QAction("Refresh", self)
-        a.setToolTip("Look for cards again and re-read the open card")
-        a.triggered.connect(self._refresh)
-        tb.addAction(a)
-        self.health_act = QAction("Health check", self)
-        self.health_act.setEnabled(False)
-        self.health_act.triggered.connect(self._run_health)
-        tb.addAction(self.health_act)
         self.import_act = QAction("Import…", self)
         self.import_act.setToolTip("Choose files to put on the card (or drag them onto the window)")
         self.import_act.setEnabled(False)
         self.import_act.triggered.connect(self._import_files_dialog)
         tb.addAction(self.import_act)
-        h = QAction("History", self)
-        h.setToolTip("Every change made to a card, with Undo")
-        h.triggered.connect(lambda: HistoryDialog(self, self).exec())
-        tb.addAction(h)
+        self.health_act = QAction("Health check", self)
+        self.health_act.setEnabled(False)
+        self.health_act.triggered.connect(self._run_health)
+        tb.addAction(self.health_act)
         self.factory_act = QAction("Initialize Factory Samples", self)
         self.factory_act.setToolTip("Move the factory samples under SAMPLES/FACTORY, record them, copy them to the "
                                     "library and lock them — the first thing to do with a card")
@@ -168,38 +154,43 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.record_act.setVisible(False)
         self.record_act.triggered.connect(self._record_dialog)
         tb.addAction(self.record_act)
-        if self.hooks is None:          # in Studio Manager: ⚙ Settings and the log folder are on the rail (1.0)
+        sc = QAction("Rescan", self)
+        sc.setShortcuts(["F5", "Ctrl+R"])
+        sc.setToolTip("Read the library folder again (F5)")
+        sc.triggered.connect(self._scan_library)
+        tb.addAction(sc)
+        self.addAction(sc)
+        if self.hooks is None:          # on its own (tests): in Studio Manager these are on the rail
+            h = QAction("History", self)
+            h.triggered.connect(lambda: HistoryDialog(self, self).exec())
+            tb.addAction(h)
             s = QAction("Settings", self)
             s.triggered.connect(self._settings_dialog)
             tb.addAction(s)
-        lg = QAction("Log folder", self)
-        lg.setVisible(self.hooks is None)
-        lg.setToolTip("Open the folder with the app's log file")
-        lg.triggered.connect(lambda: open_folder(log_dir()))
-        tb.addAction(lg)
         tb.addSeparator()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search — e.g.  kick 808   type:bass loop tag:dark bpm:140-150 key:F#m")
         self.search.setClearButtonEnabled(True)
-        self.search.setMinimumWidth(380)
+        self.search.setMinimumWidth(300)
         self.search.returnPressed.connect(self._do_search)
         self.search.textChanged.connect(lambda t: None if t.strip() else self._search_cleared())
         tb.addWidget(self.search)
-        qb = QPushButton("?")
-        qb.setFixedWidth(26)
-        qb.setToolTip("The search filters")
-        qb.clicked.connect(self._search_help)
-        tb.addWidget(qb)
+        tb.addWidget(style.help_button("The search filters", self._search_help))
         sv = QPushButton("Save as smart list…")
         sv.setToolTip("Keep this search under SMART LISTS")
         sv.clicked.connect(self._save_smart_list)
         tb.addWidget(sv)
-        spacer = QWidget()
-        spacer.setSizePolicy(spacer.sizePolicy().horizontalPolicy().Expanding, spacer.sizePolicy().verticalPolicy())
-        tb.addWidget(spacer)
-        badge = QLabel("  Nothing is written to the card until you press Apply  ")
-        badge.setStyleSheet("background:#d8f0e4;color:#065f46;font-weight:600;border-radius:4px;padding:3px;")
-        tb.addWidget(badge)
+        tb.addWidget(style.spacer())
+        tb.addWidget(QLabel("Card: "))
+        self.card_box = QComboBox()
+        self.card_box.setMinimumWidth(200)
+        self.card_box.activated.connect(self._card_chosen)
+        tb.addWidget(self.card_box)
+        a = QAction("↻", self)
+        a.setToolTip("Look for cards again and re-read the open card")
+        a.triggered.connect(self._refresh)
+        tb.addAction(a)
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=lambda: (self.search.setFocus(), self.search.selectAll()))
 
     def _build_body(self):
         central = QWidget()
@@ -250,7 +241,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.verticalHeader().hide()
+        style.table(self.table, stretch_last=False)
         self.table.setSortingEnabled(True)
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.Interactive)
@@ -265,11 +256,11 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         hh.moveSection(9, 5)                    # Syntakt after Deluge
         for k, col in enumerate((10, 11, 12)):  # BPM, Key, Tags after Syntakt (0.13)
             hh.moveSection(hh.visualIndex(col), 6 + k)
+        style.remember_columns(self.table, "samples.list")     # 1.2: your widths, order and sort are kept
         self.table.currentCellChanged.connect(lambda r, *_: self._row_select(r))
         self.table.installEventFilter(self)
         ml.addWidget(self.table, 1)
-        self.list_label = QLabel()
-        self.list_label.setStyleSheet("color:#4f535b;")
+        self.list_label = style.muted(QLabel())
         lr = QHBoxLayout()
         lr.addWidget(self.list_label, 1)
         lr.addWidget(QLabel("Show"))
@@ -283,9 +274,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         # inspector
         insp = QWidget()
         il = QVBoxLayout(insp)
-        self.name_lbl = QLabel("—")
-        self.name_lbl.setStyleSheet("font-size:15px;font-weight:700;")
-        self.name_lbl.setWordWrap(True)
+        self.name_lbl = style.title(QLabel("Select a sample"))
         self.name_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
         il.addWidget(self.name_lbl)
         self.wave = Waveform()
@@ -337,8 +326,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.problems = QLabel()
         self.problems.setWordWrap(True)
         il.addWidget(self.problems)
-        self.used_lbl = QLabel("USED BY")
-        self.used_lbl.setStyleSheet("color:#1d4ed8;font-weight:700;margin-top:8px;")
+        self.used_lbl = style.heading("Used by")
         il.addWidget(self.used_lbl)
         self.used = QListWidget()
         self.used.itemDoubleClicked.connect(self._show_ref)
@@ -356,7 +344,11 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.statusBar().addWidget(self.status_lbl, 1)
         self.statusBar().addPermanentWidget(self.prog)
         if not self.player.available:
-            self.statusBar().addPermanentWidget(QLabel(f"  {self.player.error}  "))
+            lab = QLabel(f"  {style.friendly(self.player.error)}  ")
+            lab.setToolTip(self.player.error)
+            self.statusBar().addPermanentWidget(lab)
+        badge = style.muted(QLabel("  Nothing is written to the card until you press Apply  "))
+        self.statusBar().addPermanentWidget(badge)
 
     # ------------------------------------------------------------------ cards
     def _startup(self):
@@ -779,8 +771,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             QTimer.singleShot(500, self._warm_search)
             self._refresh_devices()
             self._build_library_root()
-            bits = [f"Library: {r.get('seen', 0):,} files", f"{r.get('read', 0):,} samples read",
-                    f"{r.get('listed', 0):,} different samples"]
+            bits = ["Library: " + style.plural(r.get('seen', 0), "file"),
+                    style.plural(r.get('listed', 0), "sample") + " (counting each sound once)"]
             if r.get("changed") or r.get("missing"):
                 bits.append(f"⚠ {r.get('changed', 0)} changed, {r.get('missing', 0)} missing — "
                             "Library ▾ › Library changed or missing…")
@@ -1342,7 +1334,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
     def _clear_info(self):
         """An empty list: the details pane shows nothing (1.0 — it used to keep the last sample)."""
         self._stop()
-        self.name_lbl.setText("—")
+        self.name_lbl.setText("Select a sample")
         for lbl in (self.f_format, self.f_rate, self.f_len, self.f_loop, self.f_where, self.f_type, self.f_link,
                     self.problems):
             lbl.setText("")
@@ -1386,7 +1378,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.used.clear()
         if row["where"] == "card" and self.index:
             refs = self.index.uses(row["rel"])
-            self.used_lbl.setText(f"USED BY ({len(refs)})")
+            self.used_lbl.setText(f"Used by ({len(refs)})")
             for ref in refs:
                 label = ref.xml + (f" · row {ref.row}" if ref.row else "")
                 it = QListWidgetItem(label)
@@ -1396,7 +1388,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
                 self.used.addItem("Nothing on the card uses this sample.")
         elif isinstance(row.get("on_card"), str) and self.index:
             refs = self.index.uses(row["on_card"])
-            self.used_lbl.setText(f"USED BY ({len(refs)}) — its copy on the card")
+            self.used_lbl.setText(f"Used by ({len(refs)}) — its copy on the card")
             for ref in refs:
                 it = QListWidgetItem(ref.xml + (f" · row {ref.row}" if ref.row else ""))
                 it.setData(Qt.UserRole, ref)
@@ -1404,13 +1396,13 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             if not refs:
                 self.used.addItem("On the card, but nothing there uses it yet.")
         elif row["where"] == "syntakt":
-            self.used_lbl.setText("ON THE SYNTAKT")
+            self.used_lbl.setText("On the Syntakt")
             self.used.addItem(f"Slot {row['slot']} · {row['file_name']}")
             self.used.addItem(f"Matched to the library: {row['how']}" if row.get("how") else
                               "Not in the library — right-click SYNTAKT › Get from Syntakt… to keep it")
             self.used.addItem("Samples are global on the Syntakt; the app can't see which projects use one.")
         else:
-            self.used_lbl.setText("USED BY")
+            self.used_lbl.setText("Used by")
             self.used.addItem("Library file — not on the card.")
 
     def _sid_of(self, row) -> str:

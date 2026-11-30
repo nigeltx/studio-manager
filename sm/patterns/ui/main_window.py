@@ -23,11 +23,20 @@ from sm.logs import log_dir, open_folder
 from sm.patterns.settings import Settings
 from sm.patterns.ui.dialogs import AssignDialog, RequestDialog
 from sm.patterns.ui.send_ui import SendMixin
+from sm.patches.ui.theme import tone
+from sm.ui import style
 from sm.ui.jobs import Job, run_job
 from sm.patterns.ui.step_view import StepView
 
 log = logging.getLogger("sm.patterns.ui")
-GREEN, AMBER, GREY = QColor("#065f46"), QColor("#b45309"), QColor("#6b6f77")
+
+
+def GREEN():
+    return tone("#065f46", "#6ee7b7")
+
+
+def AMBER():
+    return tone("#b45309", "#fbbf24")
 STATE_TEXT = {"current": "On the Deluge, up to date", "old": "On the Deluge, older revision", "yours": "Yours",
               "kept": "Yours, kept on the PC", "problem": "Won't read", "retired": "From a retired set"}
 PART_NAMES = m.PART_TITLES
@@ -104,12 +113,11 @@ class MainWindow(SendMixin, QMainWindow):
 
     # ------------------------------------------------------------------ layout
     def _build_toolbar(self):
+        """1.2: the order every section uses — actions, Rescan, search, Save as smart list, the Deluge's state.
+        History and Help are on Studio Manager's rail."""
         tb = QToolBar("Main")
         tb.setMovable(False)
         self.addToolBar(tb)
-        a = QAction("Scan", self); a.setShortcut("Ctrl+R"); a.setToolTip("Read the library folder again (Ctrl+R)")
-        a.triggered.connect(lambda: self.scan())
-        tb.addAction(a); self.addAction(a)
         a = QAction("Request patterns…", self)
         a.setToolTip("Write a request for Claude and copy it, to paste into the Music Studio chat")
         a.triggered.connect(self._request)
@@ -124,17 +132,14 @@ class MainWindow(SendMixin, QMainWindow):
                                  "written.")
         self.send_act.triggered.connect(self._send_current)
         tb.addAction(self.send_act)
-        a = QAction("History", self)
-        a.setToolTip("Every send to the Deluge, with Undo")
-        a.triggered.connect(self.show_history)
-        tb.addAction(a)
-
-        hb = QToolButton(); hb.setText("Help ▾"); hb.setPopupMode(QToolButton.InstantPopup)
-        hm = QMenu(self)
-        hm.addAction("Search filters…", self._search_help)
-        hm.addAction("Open the log folder", lambda: open_folder(log_dir()))
-        hb.setMenu(hm)
-        tb.addWidget(hb)
+        a = QAction("Rescan", self); a.setShortcuts(["F5", "Ctrl+R"])
+        a.setToolTip("Read the library folder again (F5)")
+        a.triggered.connect(lambda: self.scan())
+        tb.addAction(a); self.addAction(a)
+        if self.hooks is None:                     # on its own (tests): History is on the rail in Studio Manager
+            a = QAction("History", self)
+            a.triggered.connect(self.show_history)
+            tb.addAction(a)
         tb.addSeparator()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search — e.g.  velvet   genre:psychill part:bass style:rolling bars:4 notondeluge")
@@ -142,23 +147,20 @@ class MainWindow(SendMixin, QMainWindow):
         self.search.setMinimumWidth(380)
         self.search.returnPressed.connect(self._do_search)
         tb.addWidget(self.search)
-        q = QPushButton("?"); q.setFixedWidth(26); q.setToolTip("The search filters"); q.clicked.connect(self._search_help)
-        tb.addWidget(q)
+        tb.addWidget(style.help_button("The search filters", self._search_help))
         sv = QPushButton("Save as smart list…"); sv.clicked.connect(self._save_smart)
+        sv.setToolTip("Keep this search under SMART LISTS")
         tb.addWidget(sv)
-        spacer = QWidget(); spacer.setSizePolicy(spacer.sizePolicy().horizontalPolicy().Expanding,
-                                                 spacer.sizePolicy().verticalPolicy())
-        tb.addWidget(spacer)
+        tb.addWidget(style.spacer())
         self.pill = QLabel()
         tb.addWidget(self.pill)
         self._set_pill(None)
+        QShortcut(QKeySequence("Ctrl+F"), self, activated=lambda: (self.search.setFocus(), self.search.selectAll()))
 
     def _set_pill(self, text, ok=False):
         if not text:
             text, ok = "Deluge: not read yet", False
-        self.pill.setText(f"  {text}  ")
-        self.pill.setStyleSheet(("background:#d8f0e4;color:#065f46;" if ok else "background:#eef0f3;color:#33373e;")
-                                + "font-weight:600;border-radius:8px;padding:3px;")
+        style.pill(self.pill, text, ok)
 
     def _build_body(self):
         split = QSplitter()
@@ -173,22 +175,19 @@ class MainWindow(SendMixin, QMainWindow):
         mid = QWidget()
         ml = QVBoxLayout(mid)
         ml.setContentsMargins(0, 0, 0, 0)
-        self.head = QLabel()
-        self.head.setStyleSheet("font-size:16px;font-weight:700;padding:4px 2px 0 2px;")
-        self.sub = QLabel()
-        self.sub.setStyleSheet("color:#4f535b;padding:0 2px 4px 2px;")
+        self.head = style.title(QLabel())
+        self.sub = style.muted(QLabel())
         self.song_lbl = QLabel()                   # a song copy: its song, and the pattern it came from
-        self.song_lbl.setStyleSheet("padding:0 2px 4px 2px;")
         self.song_lbl.setTextFormat(Qt.RichText)
         self.song_lbl.linkActivated.connect(self._song_link)
-        hv = QVBoxLayout(); hv.addWidget(self.head); hv.addWidget(self.sub); hv.addWidget(self.song_lbl)
+        hv = QVBoxLayout(); hv.setContentsMargins(6, 6, 6, 2); hv.addWidget(self.head); hv.addWidget(self.sub); hv.addWidget(self.song_lbl)
         ml.addLayout(hv)
         self.stack = QStackedWidget()
         self.table = QTableWidget(0, 0)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.table.verticalHeader().hide()
+        style.table(self.table)
         self.table.setSortingEnabled(True)
         self.table.currentCellChanged.connect(lambda r, *_: self._row_select(r))
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -210,9 +209,9 @@ class MainWindow(SendMixin, QMainWindow):
         # inspector
         insp = QWidget()
         il = QVBoxLayout(insp)
-        self.i_title = QLabel("—"); self.i_title.setStyleSheet("font-size:15px;font-weight:700;")
-        self.i_title.setWordWrap(True); self.i_title.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.i_sub = QLabel(); self.i_sub.setStyleSheet("color:#4f535b;"); self.i_sub.setWordWrap(True)
+        self.i_title = style.title(QLabel("Select a pattern"))
+        self.i_title.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.i_sub = style.muted(QLabel()); self.i_sub.setWordWrap(True)
         il.addWidget(self.i_title); il.addWidget(self.i_sub)
         form = QFormLayout()
         self.f = {}
@@ -220,8 +219,8 @@ class MainWindow(SendMixin, QMainWindow):
             lb = QLabel(); lb.setWordWrap(True); lb.setTextInteractionFlags(Qt.TextSelectableByMouse)
             self.f[k] = lb
             form.addRow("Notes" if k == "Notes" else k, lb)
-        self.rating = QComboBox(); self.rating.addItems(["not rated", *STARS[1:]])
-        self.rating.activated.connect(self._rating_changed)
+        self.rating = style.Stars()
+        self.rating.changed.connect(self._rating_changed)
         form.addRow("Rating", self.rating)
         self.tags = QLineEdit(); self.tags.setPlaceholderText("rolling, dark, intro …")
         self.tags.textEdited.connect(lambda t: self._edited("tags", self._cur_key(), t, self._cur_set()))
@@ -245,7 +244,7 @@ class MainWindow(SendMixin, QMainWindow):
         il.addWidget(self.assign_btn)
         self.on_deluge = QLabel(); self.on_deluge.setWordWrap(True)
         self.on_deluge.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        il.addWidget(QLabel("<b style='color:#1d4ed8'>ON THE DELUGE</b>"))
+        il.addWidget(style.heading("On the Deluge"))
         il.addWidget(self.on_deluge)
         self.keep_btn = QPushButton("Keep on PC")
         self.keep_btn.setToolTip("Copy this pattern from the Deluge into the library's User folder, with an ID from its "
@@ -396,12 +395,7 @@ class MainWindow(SendMixin, QMainWindow):
 
     # ------------------------------------------------------------------ the left pane (spec 6.1)
     def _head(self, text):
-        it = QTreeWidgetItem([text])
-        f = it.font(0); f.setBold(True); it.setFont(0, f)
-        it.setForeground(0, GREY)
-        it.setFlags(it.flags() & ~Qt.ItemIsSelectable)
-        self.tree.addTopLevelItem(it)
-        return it
+        return style.tree_head(self.tree, text)
 
     def _fill_tree(self, keep=False):
         prev = self.tree.currentItem().data(0, Qt.UserRole) if keep and self.tree.currentItem() else None
@@ -448,10 +442,15 @@ class MainWindow(SendMixin, QMainWindow):
         if lib.unassigned():
             QTreeWidgetItem(h, [f"Needs genre and part  ({len(lib.unassigned())})"]).setData(
                 0, Qt.UserRole, ("smart", "Needs genre and part", "needsid", True))
+        def n_of(q):                               # 1.2: every smart list shows its count
+            try:
+                return len(srch.run(lib, self.db, self.dstates, q, self._mtimes(), self.songs_of))
+            except Exception:  # noqa: BLE001
+                return None
         for name, q in srch.BUILTIN:
-            QTreeWidgetItem(h, [name]).setData(0, Qt.UserRole, ("smart", name, q, True))
+            QTreeWidgetItem(h, [style.counted(name, n_of(q))]).setData(0, Qt.UserRole, ("smart", name, q, True))
         for name, q in self.db.smart_lists():
-            QTreeWidgetItem(h, [name]).setData(0, Qt.UserRole, ("smart", name, q, False))
+            QTreeWidgetItem(h, [style.counted(name, n_of(q))]).setData(0, Qt.UserRole, ("smart", name, q, False))
         self.tree.expandAll()
         self.tree.blockSignals(False)
         target = self._find_item(prev) if prev else None
@@ -577,7 +576,7 @@ class MainWindow(SendMixin, QMainWindow):
     def _list_patterns(self, ps, title, hint):
         self.head.setText(title)
         self.song_lbl.setText("")
-        n = f"{len(ps)} pattern{'s' if len(ps) != 1 else ''}"
+        n = style.plural(len(ps), "pattern")
         self.sub.setText(f"{hint} · {n}" if hint else n)
         meta = self.db.all_meta()
         cols = ["Pattern", "Part", "Genre", "Bars", "Key", "BPM", "Style", "Deluge", "Rating", "Tags"]
@@ -591,7 +590,7 @@ class MainWindow(SendMixin, QMainWindow):
                     stars(mt.get("rating", 0)) if mt.get("rating") else "", ", ".join(mt.get("tags", []))]
             r = self._add_row(vals, ("pattern", p))
             if st:
-                self.table.item(r, 7).setForeground(GREEN if st == "current" else AMBER)
+                self.table.item(r, 7).setForeground(GREEN() if st == "current" else AMBER())
         self._end_table()
 
     def _list_deluge(self, sub):
@@ -616,7 +615,7 @@ class MainWindow(SendMixin, QMainWindow):
             r = self._add_row([f["path"].split("PATTERNS/", 1)[-1], f.get("kind", "").title(), what,
                                STATE_TEXT.get(st, st)], ("dfile", f))
             if st in ("current", "old"):
-                self.table.item(r, 3).setForeground(GREEN if st == "current" else AMBER)
+                self.table.item(r, 3).setForeground(GREEN() if st == "current" else AMBER())
         self._end_table()
 
     def _list_problems(self):
@@ -649,7 +648,8 @@ class MainWindow(SendMixin, QMainWindow):
 
     def _end_table(self):
         hh = self.table.horizontalHeader()
-        hh.setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.table.resizeColumnsToContents()            # sized to what they hold, then yours to drag
+        hh.setSectionResizeMode(QHeaderView.Interactive)
         hh.setStretchLastSection(True)
         self.table.blockSignals(False)
         self.table.setSortingEnabled(True)
@@ -682,12 +682,12 @@ class MainWindow(SendMixin, QMainWindow):
     def _clear_inspector(self):
         self.current = None
         self.current_file = None
-        self.i_title.setText("—")
+        self.i_title.setText("Select a pattern")
         self.i_sub.setText("")
         for lb in self.f.values():
             lb.setText("")
         self.rating.setEnabled(False); self.tags.setEnabled(False); self.notes.setEnabled(False)
-        self.tags.setText(""); self.notes.setText(""); self.rating.setCurrentIndex(0)
+        self.tags.setText(""); self.notes.setText(""); self.rating.set(0)
         self.on_deluge.setText("")
         self.used_in.setText("")
         self.keep_btn.hide()
@@ -731,7 +731,7 @@ class MainWindow(SendMixin, QMainWindow):
         mt = self.db.meta(p.pid) if p.pid else {"rating": 0, "tags": [], "notes": ""}
         on = bool(p.pid)
         self.rating.setEnabled(on); self.tags.setEnabled(on); self.notes.setEnabled(on)
-        self.rating.setCurrentIndex(mt["rating"])
+        self.rating.set(mt["rating"])
         self.tags.setText(", ".join(mt["tags"]))
         self.notes.setText(mt["notes"])
         links = []
@@ -750,11 +750,11 @@ class MainWindow(SendMixin, QMainWindow):
         st = self.dstates.get(p.pid)
         if files:
             f = files[0]
-            self.on_deluge.setText(f"<span style='color:#065f46'>{breakable(f['path'])}</span><br>matches"
+            self.on_deluge.setText(f"<span style='color:{GREEN().name()}'>{breakable(f['path'])}</span><br>matches"
                                    + (f" revision {p.revision}" if p.revision else " this pattern")
                                    + f"<br>read {dl.when_text(self.dinfo.get('when', 0))} over {self.dinfo.get('how', '')}")
         elif st == "old":
-            self.on_deluge.setText("<span style='color:#b45309'>An older revision is on the Deluge.</span> "
+            self.on_deluge.setText(f"<span style='color:{AMBER().name()}'>An older revision is on the Deluge.</span> "
                                    "<b>Send to Deluge</b> replaces it.")
         elif self.dinfo.get("when"):
             self.on_deluge.setText("Not on the Deluge. <b>Send to Deluge</b> copies it.")
@@ -797,7 +797,7 @@ class MainWindow(SendMixin, QMainWindow):
                            + (f" · bottom row {m.note_name(p.root)}" if p.kind == "melodic" else ""))
         self._show_counts(p)
         if st == "old" and obj is not None:
-            self.on_deluge.setText(f"{breakable(f['path'])}<br><span style='color:#b45309'>An older revision of "
+            self.on_deluge.setText(f"{breakable(f['path'])}<br><span style='color:{AMBER().name()}'>An older revision of "
                                    f"{obj.label}.</span>")
         else:
             self.on_deluge.setText(f"{breakable(f['path'])}<br>Matches nothing in the library: one of your own.")
@@ -820,7 +820,7 @@ class MainWindow(SendMixin, QMainWindow):
     def _rate_key(self, k):
         if self.current is None or self.tags.hasFocus() or self.notes.hasFocus() or self.search.hasFocus():
             return
-        self.rating.setCurrentIndex(k)
+        self.rating.set(k)
         self._rating_changed(k)
 
     # Tags and notes are saved as you type (0.2.1): each edit is remembered against the pattern or set it was made

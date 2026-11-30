@@ -7,7 +7,7 @@ import os
 import time
 
 from PySide6.QtCore import QTimer, QUrl, Qt, Signal
-from PySide6.QtGui import QDesktopServices
+from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
                                QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame
 from sm import genres
 from sm import recordings as R
 from sm import song as S
+from sm.ui import style
 
 ROOTS = ["", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 
@@ -32,11 +33,9 @@ def _item(text, data=None, tip=None):
 def _table(cols):
     t = QTableWidget(0, len(cols))
     t.setHorizontalHeaderLabels(cols)
-    t.verticalHeader().setVisible(False)
-    t.setSelectionBehavior(QAbstractItemView.SelectRows)
+    style.table(t)
     t.setSelectionMode(QAbstractItemView.SingleSelection)
     t.setEditTriggers(QAbstractItemView.NoEditTriggers)
-    t.horizontalHeader().setStretchLastSection(True)
     t.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
     return t
 
@@ -52,13 +51,7 @@ def _fit(t: QTableWidget, min_rows=1):
 
 
 def _heading(text):
-    lab = QLabel(text)
-    f = lab.font()
-    f.setBold(True)
-    f.setPointSizeF(f.pointSizeF() + 1)
-    lab.setFont(f)
-    lab.setContentsMargins(0, 10, 0, 2)
-    return lab
+    return style.heading(text)
 
 
 def parse_arrangement(text: str, names: dict) -> tuple[list, dict]:
@@ -79,7 +72,7 @@ def parse_arrangement(text: str, names: dict) -> tuple[list, dict]:
     return arr, out
 
 
-class CardView(QScrollArea):
+class CardView(QWidget):
     changed = Signal()                  # the card was saved
     selected = Signal(object)           # ("sound", line) | ("sample", line) | None
     action = Signal(str)                # "sheet", "copy", "folder", "read", "add", "edit", "remove", "addpattern",
@@ -89,26 +82,55 @@ class CardView(QScrollArea):
 
     def __init__(self, parent=None):
         super().__init__(parent)
-        self.setWidgetResizable(True)
         self.card = None
         self.studio = None
         self._loading = False
-        w = QWidget()
-        self.setWidget(w)
-        v = QVBoxLayout(w)
-        v.setContentsMargins(12, 8, 12, 12)
-        self.title = QLabel()
-        f = self.title.font(); f.setPointSizeF(f.pointSizeF() + 6); f.setBold(True)
-        self.title.setFont(f)
-        v.addWidget(self.title)
-        self.facts = QLabel()
+        # 1.2: the header stays put — the song, what to pick on each instrument, and the recording player — and the
+        # rest of the card scrolls under it
+        outer = QVBoxLayout(self)
+        outer.setContentsMargins(0, 0, 0, 0)
+        outer.setSpacing(0)
+        head = QWidget()
+        hv = QVBoxLayout(head)
+        hv.setContentsMargins(12, 8, 12, 6)
+        self.title = style.title(QLabel(), big=True)
+        hv.addWidget(self.title)
+        self.facts = style.muted(QLabel())
         self.facts.setWordWrap(True)
-        v.addWidget(self.facts)
+        hv.addWidget(self.facts)
         self.setup = QLabel()
         self.setup.setWordWrap(True)
-        self.setup.setFrameShape(QFrame.StyledPanel)
-        self.setup.setContentsMargins(6, 4, 6, 4)
-        v.addWidget(self.setup)
+        hv.addWidget(self.setup)
+        prow = QHBoxLayout()
+        self.rec_play = QPushButton("▶ Play")
+        self.rec_play.setToolTip("Play the selected recording, or the master (Space)")
+        self.rec_play.clicked.connect(self._rec_toggle)
+        self.rec_stop = QPushButton("■ Stop")
+        self.rec_stop.clicked.connect(self._rec_stop)
+        self.rec_pos = QSlider(Qt.Horizontal)
+        self.rec_pos.setRange(0, 1000)
+        self.rec_pos.sliderReleased.connect(self._rec_seek)
+        self.rec_time = QLabel("0:00 / 0:00")
+        self.rec_name = style.muted(QLabel(""))
+        prow.addWidget(self.rec_play)
+        prow.addWidget(self.rec_stop)
+        prow.addWidget(self.rec_pos, 1)
+        prow.addWidget(self.rec_time)
+        prow.addWidget(self.rec_name)
+        hv.addLayout(prow)
+        line = QFrame()
+        line.setFrameShape(QFrame.HLine)
+        line.setFrameShadow(QFrame.Sunken)
+        outer.addWidget(head)
+        outer.addWidget(line)
+        self.scroll = QScrollArea()
+        self.scroll.setWidgetResizable(True)
+        self.scroll.setFrameShape(QFrame.NoFrame)
+        outer.addWidget(self.scroll, 1)
+        w = QWidget()
+        self.scroll.setWidget(w)
+        v = QVBoxLayout(w)
+        v.setContentsMargins(12, 8, 12, 12)
 
         grid = QGridLayout()
         self.name = QLineEdit(); self.name.editingFinished.connect(self._save_fields)
@@ -126,8 +148,8 @@ class CardView(QScrollArea):
         for k in genres.SYNTAKT_KITS:
             self.kit.addItem(genres.kit_label(k), k)
         self.kit.activated.connect(lambda *_: self._save_fields())
-        self.rating = QComboBox(); self.rating.addItems(["—", "★", "★★", "★★★", "★★★★", "★★★★★"])
-        self.rating.activated.connect(lambda *_: self._save_fields())
+        self.rating = style.Stars()
+        self.rating.changed.connect(lambda *_: self._save_fields())
         self.tags = QLineEdit(); self.tags.setPlaceholderText("dark, driving …")
         self.tags.editingFinished.connect(self._save_fields)
         for i, (lab, wid) in enumerate([("Name", self.name), ("Status", self.status), ("BPM", self.bpm),
@@ -212,26 +234,17 @@ class CardView(QScrollArea):
         self.recs.customContextMenuRequested.connect(self._rec_menu)
         v.addWidget(self.recs)
         row = QHBoxLayout()
-        self.rec_play = QPushButton("▶ Play")
-        self.rec_play.clicked.connect(self._rec_toggle)
-        self.rec_stop = QPushButton("■ Stop")
-        self.rec_stop.clicked.connect(self._rec_stop)
-        self.rec_pos = QSlider(Qt.Horizontal)
-        self.rec_pos.setRange(0, 1000)
-        self.rec_pos.setMinimumWidth(260)
-        self.rec_pos.sliderReleased.connect(self._rec_seek)
-        self.rec_time = QLabel("0:00 / 0:00")
         self.rec_master = QPushButton("Set as master")
         self.rec_master.clicked.connect(self._rec_set_master)
         self.rec_open = QPushButton("Open folder")
         self.rec_open.clicked.connect(self._rec_folder)
-        for w in (self.rec_play, self.rec_stop):
-            row.addWidget(w)
-        row.addWidget(self.rec_pos, 1)
-        for w in (self.rec_time, self.rec_master, self.rec_open):
-            row.addWidget(w)
+        row.addWidget(self.rec_master)
+        row.addWidget(self.rec_open)
+        row.addStretch(1)
         v.addLayout(row)
         self.player = R.RecPlayer()
+        sc = QShortcut(QKeySequence("Space"), self, activated=self._rec_toggle)
+        sc.setContext(Qt.WidgetWithChildrenShortcut)
         self._recs = []
         self._rec_timer = QTimer(self)
         self._rec_timer.setInterval(200)
@@ -272,6 +285,8 @@ class CardView(QScrollArea):
                     if dl.get("file") else "Deluge song not read yet")
         self.facts.setText(" · ".join(bits))
         self.setup.setText("<b>To play:</b> " + card.setup_line())
+        self.scroll.verticalScrollBar().setValue(0) if getattr(self, "_shown_sid", None) != card.sid else None
+        self._shown_sid = card.sid
         self.name.setText(card.name)
         self.status.setCurrentIndex(max(0, self.status.findData(card.status)))
         self.bpm.setValue(int(d.get("bpm") or 0))
@@ -280,7 +295,7 @@ class CardView(QScrollArea):
         self.scale.setText(k.get("scale", ""))
         self.kit.setCurrentIndex(max(0, self.kit.findData(card.kit)))
         self.arr.setText(", ".join(f"{card.section_label(sec)} {bars}" for sec, bars in card.arrangement()))
-        self.rating.setCurrentIndex(int(d.get("rating") or 0))
+        self.rating.set(d.get("rating") or 0)
         self.tags.setText(", ".join(d.get("tags") or []))
         mix = d.get("mix") or {}
         self.cq.setText(mix.get("cq_scene", ""))
@@ -316,9 +331,10 @@ class CardView(QScrollArea):
             self.rec_label.setText("None yet — put masters and stems in the song's Recordings folder "
                                    "(Open folder), then Rescan.")
         if not self.player.available:
-            self.rec_label.setText(self.rec_label.text() + f"<br><span style='color:gray'>{self.player.error}</span>")
-        for w in (self.rec_play, self.rec_stop, self.rec_pos, self.rec_master):
-            w.setEnabled(bool(self._recs))
+            self.rec_label.setText(self.rec_label.text() + f"<br>{style.friendly(self.player.error)}")
+        for w in (self.rec_play, self.rec_stop, self.rec_pos, self.rec_time, self.rec_name):
+            w.setVisible(bool(self._recs))                   # the header's player shows when there is something to play
+        self.rec_master.setEnabled(bool(self._recs))
         self._rec_tick()
 
     def _rec_selected(self):
@@ -376,7 +392,7 @@ class CardView(QScrollArea):
         if not self.rec_pos.isSliderDown():
             self.rec_pos.setValue(int(1000 * p.position / p.duration) if p.duration else 0)
         self.rec_time.setText(f"{R.time_text(p.position)} / {R.time_text(p.duration)}")
-        self.rec_time.setToolTip(os.path.basename(p.path))
+        self.rec_name.setText(os.path.basename(p.path))
         if not p.playing:
             self._rec_timer.stop()
 
@@ -518,7 +534,7 @@ class CardView(QScrollArea):
         if arr or not self.arr.text().strip():
             d["arrangement"], d["section_names"] = arr, names
         d.setdefault("syntakt", {})["kit"] = self.kit.currentData()
-        d["rating"] = self.rating.currentIndex()
+        d["rating"] = self.rating.value
         d["tags"] = [x.strip() for x in self.tags.text().split(",") if x.strip()]
         d.setdefault("mix", {})["cq_scene"] = self.cq.text().strip()
         d["mix"]["notes"] = self.mix.text().strip()

@@ -1,3 +1,24 @@
+Studio Manager. Version 1.2.0 — one look and one set of habits in every section.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- One toolbar order everywhere: the section's actions, Rescan (F5), search with its ? help, Save as smart list, and
+  the device's state at the right. History and Help are on the rail only. Scan, Refresh and Library ▾ › Scan are all
+  called Rescan now; in Samples, ↻ beside the Card box re-reads the card.
+- The rail no longer moves when you change section, and has ← Back (Alt+Left): after jumping from a card to a patch,
+  pattern or sample — or from one of those to a song — Back returns to where you were.
+- One left pane: Patches now has LIBRARY (by synth, then type), SOURCES, TARGETS (TAKE 5, SUB 37, SYNTAKT, DELUGE),
+  CRATES and SMART LISTS, with no coloured lines, like the other sections. Every smart list shows its count.
+- One table style: the same rows and headers everywhere; Patches no longer cuts names short. Column widths, order and
+  sorting are remembered in Songs, Patches and Samples.
+- One inspector: the same titles and headings; stars for ratings in Songs and Patterns as in Patches; Space plays in
+  every section (in Patches, on the synth when it is connected; Enter still works).
+- The song card keeps its header in place — the song, To play, and the recording player — while the rest scrolls.
+  The inspector shows beside a card only, so song lists have the full width.
+- The app reopens on the section and song you last had open, at the size you left it.
+- Wording: "1 song" not "1 songs"; plain messages when no audio output or MIDI ports are found; grey text and status
+  colours now follow the Windows dark theme.
+
 Studio Manager. Version 1.1.5 — play a song's recordings on its card.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

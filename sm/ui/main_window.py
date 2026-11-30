@@ -7,7 +7,7 @@ import os
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QAction
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu,
                                QMessageBox, QPlainTextEdit, QProgressDialog, QPushButton, QSplitter, QStackedWidget,
                                QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
@@ -19,6 +19,7 @@ from sm.logs import log_dir, open_folder
 from sm.studio import is_studio, open_studio
 from sm.ui.card import CardView
 from sm.ui.dialogs import GenresDialog, NewSongDialog, SettingsDialog, SoundDialog
+from sm.ui import style
 from sm.ui.jobs import Job, run_job
 from sm.updater import UpdateManager
 
@@ -45,8 +46,17 @@ class MainWindow(QMainWindow):
         self.current = None               # what the middle shows: ("song", sid) | ("folder", sid) | ("list", query) …
         self.setWindowTitle(f"{APP_NAME} {__version__}")
         self.resize(1480, 920)
+        # 1.2: Songs is a window of its own inside the stack, like the other three sections, so the rail never moves
+        # and each section has its toolbar and status bar in the same place
+        self.songs_win = QMainWindow()
+        self.songs_win.setWindowFlags(Qt.Widget)
+        self.statusBar = self.songs_win.statusBar
+        self._back = []                   # where Back returns to: (section, Songs' current)
         self._toolbar()
         self._body()
+        size = style.ui_get("window")
+        if size and len(size) == 2:
+            self.resize(max(900, int(size[0])), max(600, int(size[1])))
         self.statusBar().showMessage("Starting…")
         if not settings.get("first_run_done") or not is_studio(settings["studio_root"]):
             from PySide6.QtCore import QTimer
@@ -55,32 +65,35 @@ class MainWindow(QMainWindow):
             self.rescan()
             from PySide6.QtCore import QTimer
             QTimer.singleShot(800, self.retire_old_apps)        # 1.0, once
+            QTimer.singleShot(0, self._restore_place)           # 1.2: the song and section last open
 
     # ------------------------------------------------------------------ layout
     def _toolbar(self):
+        """1.2: the same order in every section — the section's actions, Rescan, search, Save as smart list, and the
+        device's state at the right. History and Help are on the rail only."""
         tb = QToolBar("Main")
         self.tb = tb
         tb.setMovable(False)
         tb.setToolButtonStyle(Qt.ToolButtonTextOnly)
-        self.addToolBar(tb)
-        for text, fn, tip in (("New song…", self.new_song, "A song with no pattern set yet: the next free ID in its genre"),
-                              ("Read Deluge", self.read_deluge, "Read the songs on the Deluge and fill in their cards"),
-                              ("Song sheet", self.song_sheet, "The selected card as a PDF for the music stand"),
-                              ("Rescan", self.rescan, "Read Studio › Songs, the pattern sets and the libraries again")):
+        self.songs_win.addToolBar(tb)
+        for text, fn, tip, key in (
+                ("New song…", self.new_song, "A new song: the next free ID in its genre", "Ctrl+N"),
+                ("Read Deluge", self.read_deluge, "Read the songs on the Deluge and fill in their cards", ""),
+                ("Song sheet", self.song_sheet, "The selected card as a PDF for the music stand", ""),
+                ("Rescan", self.rescan, "Read Studio › Songs and the libraries again (F5)", "F5")):
             a = QAction(text, self)
             a.setToolTip(tip)
             a.triggered.connect(fn)
+            if key:
+                a.setShortcut(key)
+                a.setShortcutContext(Qt.WidgetWithChildrenShortcut)
+                self.songs_win.addAction(a)
             tb.addAction(a)
 
         def _save(k, v):
             self.settings[k] = v
             self.settings.save()
         self.updates = UpdateManager(self, APP_NAME, REPO, SETUP_PREFIX, __version__, self.settings.get, _save)
-        hb = QToolButton(); hb.setText("Help ▾"); hb.setPopupMode(QToolButton.InstantPopup)
-        hm = QMenu(self)                           # Songs' own help; updates and About are on the rail (1.0)
-        hm.addAction("Search filters…", lambda: QMessageBox.information(self, "Search", search.HELP))
-        hb.setMenu(hm)
-        tb.addWidget(hb)
         tb.addSeparator()
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search — e.g.  ember   genre:psygoa uses:BS014 status:playable")
@@ -88,9 +101,18 @@ class MainWindow(QMainWindow):
         self.search.returnPressed.connect(lambda: self.show_list(self.search.text(), "Search"))
         self.search.setMinimumWidth(380)
         tb.addWidget(self.search)
+        tb.addWidget(style.help_button("The search filters",
+                                       lambda: QMessageBox.information(self, "Search", search.HELP)))
+        self.save_list_btn = QPushButton("Save as smart list…")
+        self.save_list_btn.setToolTip("Keep this search under SMART LISTS")
+        self.save_list_btn.clicked.connect(self._save_smart)
+        tb.addWidget(self.save_list_btn)
+        tb.addWidget(style.spacer())
         self.pill = QLabel()
-        self.pill.setContentsMargins(12, 0, 8, 0)
         tb.addWidget(self.pill)
+        sc = QShortcut(QKeySequence("Ctrl+F"), self.songs_win,
+                       activated=lambda: (self.search.setFocus(), self.search.selectAll()))
+        sc.setContext(Qt.WidgetWithChildrenShortcut)
 
     def _body(self):
         split = QSplitter()
@@ -105,6 +127,14 @@ class MainWindow(QMainWindow):
         rail.setFixedWidth(84)
         rv = QVBoxLayout(rail)
         rv.setContentsMargins(4, 6, 4, 6)
+        self.back_btn = QToolButton()
+        self.back_btn.setText("← Back")
+        self.back_btn.setToolTip("Back to where you came from (Alt+Left)")
+        self.back_btn.setFixedWidth(76)
+        self.back_btn.setEnabled(False)
+        self.back_btn.clicked.connect(self.go_back)
+        rv.addWidget(self.back_btn)
+        QShortcut(QKeySequence("Alt+Left"), self, activated=self.go_back)
         for key, text in (("songs", "SONGS"), ("patterns", "PATTERNS"), ("patches", "PATCHES"), ("samples", "SAMPLES")):
             b = QToolButton()
             b.setText(text)
@@ -116,7 +146,7 @@ class MainWindow(QMainWindow):
             b.setToolTip({"songs": "Song cards",
                           "samples": "The sample library, the Deluge's card and the Syntakt's samples",
                           "patches": "The patch library, audition, Get from synth and the synths' slots",
-                          "patterns": "Pattern sets, Request a set, Read and Send to the Deluge"}[key])
+                          "patterns": "The pattern library, Request patterns, Read and Send to the Deluge"}[key])
             b.clicked.connect(lambda _=False, k=key: self.show_section(k))
             rv.addWidget(b)
             setattr(self, f"rail_{key}", b)
@@ -157,30 +187,22 @@ class MainWindow(QMainWindow):
         self.stack = QStackedWidget()
         # page 0: a list of songs (search, status, smart list)
         lp = QWidget(); lv = QVBoxLayout(lp)
-        self.list_title = QLabel()
-        f = self.list_title.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() + 3)
-        self.list_title.setFont(f)
+        self.list_title = style.title(QLabel())
         lv.addWidget(self.list_title)
         self.list = QTableWidget(0, 7)
         self.list.setHorizontalHeaderLabels(["ID", "Name", "Genre", "Status", "BPM", "Key", "Sounds"])
-        self.list.verticalHeader().setVisible(False)
-        self.list.setSelectionBehavior(QAbstractItemView.SelectRows)
+        style.table(self.list)
         self.list.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.list.horizontalHeader().setStretchLastSection(True)
+        self.list.setSortingEnabled(True)
+        for c, wd in enumerate([60, 200, 120, 100, 50, 80]):
+            self.list.setColumnWidth(c, wd)
+        style.remember_columns(self.list, "songs.list")
         self.list.doubleClicked.connect(self._list_open)
         lv.addWidget(self.list)
-        row = QHBoxLayout()
-        self.save_list_btn = QPushButton("Save as smart list…")
-        self.save_list_btn.clicked.connect(self._save_smart)
-        row.addWidget(self.save_list_btn)
-        row.addStretch(1)
-        lv.addLayout(row)
         self.stack.addWidget(lp)
         # page 1: a song folder with no card
         sp = QWidget(); sv = QVBoxLayout(sp)
-        self.sketch_title = QLabel()
-        f = self.sketch_title.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() + 6)
-        self.sketch_title.setFont(f)
+        self.sketch_title = style.title(QLabel(), big=True)
         sv.addWidget(self.sketch_title)
         self.sketch_text = QLabel()
         self.sketch_text.setWordWrap(True)
@@ -200,16 +222,12 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(self.card)
         # page 3: TARGETS › DELUGE › SONGS
         dp = QWidget(); dv = QVBoxLayout(dp)
-        self.dl_title = QLabel()
-        f = self.dl_title.font(); f.setBold(True); f.setPointSizeF(f.pointSizeF() + 3)
-        self.dl_title.setFont(f)
+        self.dl_title = style.title(QLabel())
         dv.addWidget(self.dl_title)
         self.dl_table = QTableWidget(0, 5)
         self.dl_table.setHorizontalHeaderLabels(["Song on the Deluge", "Card", "Changed", "Samples", "Programs sent"])
-        self.dl_table.verticalHeader().setVisible(False)
-        self.dl_table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        style.table(self.dl_table)
         self.dl_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        self.dl_table.horizontalHeader().setStretchLastSection(True)
         self.dl_table.doubleClicked.connect(self._dl_open)
         dv.addWidget(self.dl_table)
         row = QHBoxLayout()
@@ -224,10 +242,7 @@ class MainWindow(QMainWindow):
 
         insp = QWidget()
         iv = QVBoxLayout(insp)
-        self.insp_title = QLabel("")
-        f = self.insp_title.font(); f.setBold(True)
-        self.insp_title.setFont(f)
-        self.insp_title.setWordWrap(True)
+        self.insp_title = style.title(QLabel(""))
         iv.addWidget(self.insp_title)
         self.insp = QLabel("")
         self.insp.setWordWrap(True)
@@ -244,10 +259,13 @@ class MainWindow(QMainWindow):
         self.insp_open.hide(); self.insp_using.hide()
         self._insp_item = None
         split.addWidget(insp)
+        insp.hide()                                    # 1.2: the inspector shows with a card, not beside a list
+        self.stack.currentChanged.connect(lambda i: insp.setVisible(i == 2))
         split.setSizes([250, 860, 280])
         split.setStretchFactor(1, 1)
+        self.songs_win.setCentralWidget(split)
         self.sections = QStackedWidget()
-        self.sections.addWidget(split)                 # 0: Songs; 1: Patches, added when first opened
+        self.sections.addWidget(self.songs_win)        # 0: Songs; the others are added when first opened
         central = QWidget(); ch = QHBoxLayout(central); ch.setContentsMargins(0, 0, 0, 0); ch.setSpacing(0)
         ch.addWidget(rail); ch.addWidget(self.sections, 1)
         self.setCentralWidget(central)
@@ -331,8 +349,9 @@ class MainWindow(QMainWindow):
     def _shown_again(self):
         self._fill_tree()
         self._show_current()
-        msg = (f"{len(self.studio.songs)} songs · {len(self.studio.patterns)} patterns · "
-               f"{len(self.studio.patches)} patches · {len(self.studio.samples)} samples")
+        pl = style.plural
+        msg = (f"{pl(len(self.studio.songs), 'song')} · {pl(len(self.studio.patterns), 'pattern')} · "
+               f"{pl(len(self.studio.patches), 'patch', 'patches')} · {pl(len(self.studio.samples), 'sample')}")
         extra = self.studio.notes + [f"Problem: {os.path.basename(p)} — {r}" for p, r in self.studio.problems]
         self.statusBar().showMessage(msg + ("  ·  " + "  ·  ".join(extra) if extra else ""))
         self._pill()
@@ -341,7 +360,7 @@ class MainWindow(QMainWindow):
         src = self.settings.get("deluge", "usb")
         how = "Deluge USB" if src == "usb" else f"Deluge card {src}"
         read = f" · read {self.dl_read_at}" if self.dl_how else " · not read yet"
-        self.pill.setText(f"● {how}{read}")
+        style.pill(self.pill, f"{how}{read}", ok=bool(self.dl_how))
 
     def _fill_tree(self):
         st = self.studio
@@ -349,16 +368,14 @@ class MainWindow(QMainWindow):
         self.tree.clear()
 
         def head(text):
-            it = QTreeWidgetItem([text])
-            f = it.font(0); f.setBold(True); it.setFont(0, f)
-            it.setFlags(Qt.ItemIsEnabled)
-            self.tree.addTopLevelItem(it)
-            it.setExpanded(True)
-            return it
+            return style.tree_head(self.tree, text)
+
+        def count(q):
+            return sum(1 for x in st.songs if search.matches(x, q, st))
 
         lib = head("LIBRARY")
         for g, items in st.genre_groups().items():
-            gi = QTreeWidgetItem([g])
+            gi = QTreeWidgetItem([style.counted(g, len(items))])
             gi.setData(0, ROLE, ("list", f"genre:{g}", g))
             lib.addChild(gi)
             gi.setExpanded(True)
@@ -397,11 +414,11 @@ class MainWindow(QMainWindow):
             ci.setForeground(0, self.palette().placeholderText())
             gi.addChild(ci)
         for name, q in search.BUILT_IN.items():
-            it = QTreeWidgetItem([name])
+            it = QTreeWidgetItem([style.counted(name, count(q))])
             it.setData(0, ROLE, ("list", q, name))
             sm.addChild(it)
         for name, q in search.load_lists(st).items():
-            it = QTreeWidgetItem([name])
+            it = QTreeWidgetItem([style.counted(name, count(q))])
             it.setData(0, ROLE, ("list", q, name, "mine"))
             sm.addChild(it)
         self.tree.blockSignals(False)
@@ -504,7 +521,8 @@ class MainWindow(QMainWindow):
         songs = [s for s in sorted(st.songs, key=lambda s: s.sid) if search.matches(s, q, st)]
         if not (q or "").strip():
             songs = [s for s in songs if s.status != "shelved"]
-        self.list_title.setText(f"{title} — {len(songs)} song{'s' if len(songs) != 1 else ''}")
+        self.list_title.setText(f"{title} — {style.plural(len(songs), 'song')}")
+        self.list.setSortingEnabled(False)
         self.list.setRowCount(0)
         for i, s in enumerate(songs):
             self.list.insertRow(i)
@@ -512,8 +530,8 @@ class MainWindow(QMainWindow):
                     s.d.get("bpm") or "", s.key_text(), len(s.sounds())]
             for j, v in enumerate(vals):
                 self.list.setItem(i, j, _ro(v, ("song", s.sid) if j == 0 else None))
-        self.list.resizeColumnsToContents()
-        self.save_list_btn.setVisible(bool(q))
+        self.list.setSortingEnabled(True)
+        self.save_list_btn.setEnabled(bool(q))
         self._list_query = q
         self.stack.setCurrentIndex(0)
 
@@ -1081,8 +1099,6 @@ class MainWindow(QMainWindow):
                 self._rail(self._section_on_screen())
                 return
             self.sections.setCurrentWidget(w)
-            self.tb.hide()
-            self.statusBar().hide()
             self._rail(key)
             if key == "patches":
                 # the section on screen gets the instruments: Samples hands back the Syntakt and the Deluge
@@ -1100,7 +1116,6 @@ class MainWindow(QMainWindow):
         else:
             was = self.sections.currentIndex() != 0
             self.sections.setCurrentIndex(0)
-            self.tb.show(); self.statusBar().show()
             self._rail("songs")
             if was:
                 self.refresh_libraries()               # sounds kept or retyped in Patches, samples read in Samples
@@ -1157,6 +1172,7 @@ class MainWindow(QMainWindow):
         w = self._patterns_window()
         if w is None:
             return
+        self._remember_place()
         self.show_section("patterns")
         from PySide6.QtCore import QTimer
 
@@ -1226,6 +1242,7 @@ class MainWindow(QMainWindow):
         w = self._samples_window()
         if w is None:
             return
+        self._remember_place()
         self.show_section("samples")
         if not w.show_sample(sid, path):
             QMessageBox.information(self, APP_NAME, f"{sid or path} isn't in the sample library"
@@ -1263,7 +1280,41 @@ class MainWindow(QMainWindow):
     def give_deluge(self, who):
         self.give_device("deluge", who)
 
+    def _restore_place(self):
+        last = style.ui_get("last") or {}
+        if self.studio and last.get("song") and self.studio.song(last["song"]):
+            self.current = ("song", last["song"])
+            self._select_current_in_tree()
+            self._show_current()
+        if last.get("section") in ("patterns", "patches", "samples"):
+            try:
+                self.show_section(last["section"])
+            except Exception:  # noqa: BLE001 — never let a remembered place stop the app opening
+                log.exception("Couldn't reopen %s", last.get("section"))
+
+    # ------------------------------------------------------------------ Back (1.2)
+    def _remember_place(self):
+        """Called before a jump to another section (a card's patch, a pattern's song …): Back returns here."""
+        here = (self._section_on_screen(), self.current)
+        if not self._back or self._back[-1] != here:
+            self._back.append(here)
+            del self._back[:-20]
+        self.back_btn.setEnabled(True)
+
+    def go_back(self):
+        if not self._back:
+            return
+        key, cur = self._back.pop()
+        self.back_btn.setEnabled(bool(self._back))
+        self.show_section(key)
+        if key == "songs" and cur:
+            self.current = cur
+            self._select_current_in_tree()
+            self._show_current()
+
     def open_song(self, sid):
+        if self._section_on_screen() != "songs" or self.current != ("song", sid):
+            self._remember_place()
         self.show_section("songs")
         if self.studio and self.studio.song(sid):
             self.current = ("song", sid)
@@ -1274,6 +1325,7 @@ class MainWindow(QMainWindow):
         w = self._patches_window()
         if w is None:
             return
+        self._remember_place()
         self.show_section("patches")
         w.show_patch(pid)
 
@@ -1282,6 +1334,9 @@ class MainWindow(QMainWindow):
             e.ignore()
             return
         self.card.stop_playback()
+        style.ui_set("window", [self.width(), self.height()])
+        style.ui_set("last", {"section": self._section_on_screen(),
+                              "song": self.current[1] if self.current and self.current[0] == "song" else ""})
         if self.samples is not None:
             self.samples.shutdown()
         if self.patches is not None:

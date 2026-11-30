@@ -2,6 +2,8 @@
 edit buffers, plays test phrases and passes the KeyLab through to the synth being auditioned."""
 from __future__ import annotations
 
+import logging
+
 import threading
 
 from PySide6.QtCore import QObject, QTimer, Signal
@@ -18,6 +20,8 @@ DRIVERS = {"take5": Take5, "sub37": Sub37, "syntakt": Syntakt, "deluge": Deluge}
 SYNTHS = ("take5", "sub37", "syntakt", "deluge")
 THROUGH_TYPES = (0x80, 0x90, 0xA0, 0xB0, 0xD0, 0xE0)
 
+
+log = logging.getLogger("sm.patches.ui")
 
 class Session(QObject):
     devices_changed = Signal(object)            # {key: state}  state: 'absent' | 'checking' | 'ready' | 'problem'
@@ -52,7 +56,7 @@ class Session(QObject):
         try:
             present = self.hub.present()
         except Exception as e:                       # noqa: BLE001
-            self.message.emit(f"MIDI ports could not be listed: {e}"); return
+            self.message.emit("No MIDI ports found"); log.warning("MIDI ports could not be listed: %s", e); return
         changed = False
         for key in SYNTHS:
             if key in self.paused:

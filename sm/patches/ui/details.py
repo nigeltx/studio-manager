@@ -9,6 +9,8 @@ from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QGridLayout, QHBox
                                QListWidget, QListWidgetItem, QPushButton, QScrollArea, QToolButton, QVBoxLayout,
                                QWidget)
 
+from sm.ui import style
+
 from ..library.formats import SYNTH_LABEL
 from .models import TYPE_LABEL
 
@@ -33,8 +35,7 @@ class FlowRow(QWidget):
 
 
 def heading(text):
-    l = QLabel(text); l.setStyleSheet("font-weight:600; color:palette(window-text); margin-top:10px;")
-    return l
+    return style.heading(text)
 
 
 class Details(QScrollArea):
@@ -52,9 +53,8 @@ class Details(QScrollArea):
         body = QWidget(); self.setWidget(body)
         v = QVBoxLayout(body); v.setAlignment(Qt.AlignTop)
 
-        self.title = QLabel("Select a patch"); self.title.setWordWrap(True)
-        self.title.setStyleSheet("font-size:16px; font-weight:700;")
-        self.sub = QLabel(""); self.sub.setStyleSheet("color:#8b919a;"); self.sub.setWordWrap(True)
+        self.title = style.title(QLabel("Select a patch"))
+        self.sub = style.muted(QLabel("")); self.sub.setWordWrap(True)
         v.addWidget(self.title); v.addWidget(self.sub)
 
         self.aud_slot = QVBoxLayout(); v.addLayout(self.aud_slot)
@@ -70,7 +70,7 @@ class Details(QScrollArea):
         v.addWidget(heading("Rating  (keys 1–5, 0 clears)"))
         sr = QHBoxLayout(); self.star_btns = []
         for i in range(1, 6):
-            b = QToolButton(); b.setText("☆"); b.setStyleSheet("font-size:20px; color:#b7791f; border:none;")
+            b = QToolButton(); b.setText("☆"); b.setStyleSheet("font-size:18px; color:#b7791f; border:none;")
             b.clicked.connect(lambda _=False, i=i: self.rate(i)); sr.addWidget(b); self.star_btns.append(b)
         clr = QToolButton(); clr.setText("clear"); clr.clicked.connect(lambda: self.rate(0)); sr.addWidget(clr)
         sr.addStretch(1); v.addLayout(sr)
@@ -91,7 +91,7 @@ class Details(QScrollArea):
         v.addWidget(heading("Crates"))
         self.crate_box = QVBoxLayout(); w = QWidget(); w.setLayout(self.crate_box); v.addWidget(w)
 
-        v.addWidget(heading("Preview recordings  (Space plays)"))
+        v.addWidget(heading("Preview recordings  (double-click plays)"))
         self.prev_list = QListWidget(); self.prev_list.setMaximumHeight(90)
         self.prev_list.itemDoubleClicked.connect(lambda it: self.play_preview.emit(it.data(Qt.UserRole)))
         v.addWidget(self.prev_list)

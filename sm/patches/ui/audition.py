@@ -37,7 +37,7 @@ class AuditionPanel(QFrame):
         self.phrase.addItem("Your own MIDI file…", "file")
         self.phrase.activated.connect(self._phrase_picked)
         r.addWidget(self.phrase, 1)
-        self.play_btn = QPushButton("▶ Play  (Enter)"); self.play_btn.clicked.connect(self.play_requested.emit)
+        self.play_btn = QPushButton("▶ Play  (Space)"); self.play_btn.clicked.connect(self.play_requested.emit)
         self.stop_btn = QPushButton("■"); self.stop_btn.setToolTip("Stop and send all notes off (Esc)")
         self.stop_btn.clicked.connect(self.stop); self.stop_btn.setMaximumWidth(36)
         r.addWidget(self.play_btn); r.addWidget(self.stop_btn); v.addLayout(r)

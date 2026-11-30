@@ -29,6 +29,7 @@ from .models import C_ID, TYPE_LABEL, PatchModel, SortProxy
 
 APP = "Studio Manager"                   # 1.0.1: message titles say Studio Manager
 from sm.patches import __version__
+from sm.ui import style
 VERSION = f"{__version__} (Sources, Patches, Backups · duplicates · Take 5 user slots)"
 SYNTH_ORDER = ["take5", "sub37", "deluge", "syntakt"]
 HELP = """<b>Search</b> — type words to match names, packs and notes, and add filters:<br>
@@ -39,9 +40,9 @@ HELP = """<b>Search</b> — type words to match names, packs and notes, and add 
 &nbsp; <code>factory</code> &nbsp; <code>onsynth</code> &nbsp; <code>blank</code><br>
 <code>type:bass</code> &nbsp; <code>type:pad</code> &nbsp; <code>type:drums</code> &nbsp; <code>-type:fx</code><br>
 Put <code>-</code> in front of anything to exclude it: <code>-tag:drum</code>. Use quotes for spaces: <code>pack:"lost clouds"</code>.<br><br>
-<b>Keys</b> — ↑ ↓ move (and load, if that box is ticked) · Enter loads and plays the test phrase · P plays it again ·
-Esc stops · T starts or stops the transport · 1–5 rate the selected patches, 0 clears · Space plays or stops the preview
-recording · Ctrl+F search · Ctrl+R rescan · Delete removes from the crate you are viewing."""
+<b>Keys</b> — ↑ ↓ move (and load, if that box is ticked) · Space (or Enter) loads and plays the test phrase on the synth · P
+plays it again · Esc stops · T starts or stops the transport · 1–5 rate the selected patches, 0 clears · double-click
+plays or stops the preview recording (Space too, when the synth isn't connected) · Ctrl+F search · F5 rescan · Delete removes from the crate you are viewing."""
 
 
 class ScanWorker(QObject):
@@ -79,10 +80,10 @@ class MainWindow(QMainWindow):
         self.resize(1400, 860)
 
         # ---------------- toolbar
+        # 1.2: the order every section uses — actions, Rescan, search, Save as smart list, the synths at the right
         tb = QToolBar("Main"); tb.setMovable(False); self.addToolBar(tb)
         self.lib_btn = QToolButton(); self.lib_btn.setText("Library ▾"); self.lib_btn.setPopupMode(QToolButton.InstantPopup)
         lm = QMenu(self)
-        a = lm.addAction("Scan library", self.scan); a.setShortcut("Ctrl+R"); self.addAction(a)
         lm.addAction("Rebuild Patches…", self.open_rebuild)
         lm.addAction("Reorganize library…", self.open_reorganize)
         lm.addAction("Sources changed or missing…", self.open_alerts)
@@ -93,34 +94,35 @@ class MainWindow(QMainWindow):
         self.lib_btn.setMenu(lm); tb.addWidget(self.lib_btn)
         self.rebuild_act = QAction("Rebuild", self); self.rebuild_act.triggered.connect(self.open_rebuild)
         self.rebuild_act.setToolTip("Bring Patches up to date with Sources: one file per sound, by type")
-        tb.addAction(self.rebuild_act)
         self.get_btn = QToolButton(); self.get_btn.setText("Get from synth ▾"); self.get_btn.setPopupMode(QToolButton.InstantPopup)
         self.get_menu = QMenu(self); self.get_menu.aboutToShow.connect(self._fill_get_menu); self.get_btn.setMenu(self.get_menu)
         self.get_btn.setToolTip("Read a synth and keep the sounds that are in no source in Sources › User")
         tb.addWidget(self.get_btn)
-        tb.addSeparator()
-        self.search = QLineEdit(); self.search.setPlaceholderText("Search — e.g.  glass choir   tag:pad   rating:>=4   unheard")
-        self.search.setClearButtonEnabled(True); self.search.setMinimumWidth(420)
-        self.search.textChanged.connect(lambda: self.search_timer.start(200))
-        tb.addWidget(self.search)
-        a = QAction("Save as smart list…", self); a.triggered.connect(self.save_smart); tb.addAction(a)
-        self.help_btn = QToolButton(); self.help_btn.setText("Help ▾"); self.help_btn.setPopupMode(QToolButton.InstantPopup)
-        hm = QMenu(self)
-        hm.addAction("Search and keys", lambda: QMessageBox.information(self, "Search and keys", HELP))
-        self.help_btn.setMenu(hm); tb.addWidget(self.help_btn)
         self.synths_btn = QToolButton(); self.synths_btn.setText("Synths ▾")
         self.synths_btn.setPopupMode(QToolButton.InstantPopup)
         self.synths_menu = QMenu(self); self.synths_menu.aboutToShow.connect(self._fill_synths_menu)
         self.synths_btn.setMenu(self.synths_menu)
         self.synths_btn.setToolTip("Initialize factory presets, back up a synth, or refresh what is on it")
         tb.addWidget(self.synths_btn)
+        a = QAction("Rescan", self); a.setShortcuts(["F5", "Ctrl+R"]); a.setToolTip("Read the library folder again (F5)")
+        a.triggered.connect(self.scan); tb.addAction(a); self.addAction(a)
         tb.addSeparator()
+        self.search = QLineEdit(); self.search.setPlaceholderText("Search — e.g.  glass choir   tag:pad   rating:>=4   unheard")
+        self.search.setClearButtonEnabled(True); self.search.setMinimumWidth(380)
+        self.search.textChanged.connect(lambda: self.search_timer.start(200))
+        tb.addWidget(self.search)
+        tb.addWidget(style.help_button("The search filters and the keys",
+                                       lambda: QMessageBox.information(self, "Search and keys", HELP)))
+        sv = QPushButton("Save as smart list…"); sv.setToolTip("Keep this search under SMART LISTS")
+        sv.clicked.connect(self.save_smart); tb.addWidget(sv)
+        tb.addWidget(style.spacer())
         self.pills = {}
         for key, label in (("take5", "Take 5"), ("sub37", "Sub 37"), ("syntakt", "Syntakt"), ("deluge", "Deluge")):
             b = QPushButton(f"○ {label}"); b.setFlat(True); b.setToolTip("Not connected to the PC")
             b.clicked.connect(lambda _=False, k=key: self.show_preflight(k))
             tb.addWidget(b); self.pills[key] = b
         self.put_back_act = QAction("Put back", self); self.put_back_act.setEnabled(False)
+        self.put_back_act.setVisible(False)          # shown only while there is something to put back
         self.put_back_act.setToolTip("Send the Take 5 the sound it had when the session started")
         self.put_back_act.triggered.connect(self.put_back); tb.addAction(self.put_back_act)
         self.preflights = {}
@@ -137,13 +139,12 @@ class MainWindow(QMainWindow):
         self.table = QTableView(); self.table.setModel(self.proxy); self.table.setSortingEnabled(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        self.table.verticalHeader().setVisible(False); self.table.verticalHeader().setDefaultSectionSize(24)
-        self.table.setAlternatingRowColors(True); self.table.setWordWrap(False)
+        style.table(self.table)
         hh = self.table.horizontalHeader()
         for c, w in enumerate([26, 24, 220, 80, 56, 140, 70, 100, 56, 44, 58]):
             self.table.setColumnWidth(c, w)
-        hh.setSectionResizeMode(2, QHeaderView.Stretch); hh.setStretchLastSection(False)
         hh.moveSection(C_ID, 2)                      # the patch ID shows just before the name
+        style.remember_columns(self.table, "patches.list")     # 1.2: your widths, order and sort are kept
         self.table.selectionModel().selectionChanged.connect(self._selected)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
@@ -200,12 +201,13 @@ class MainWindow(QMainWindow):
         self.progress = QProgressBar(); self.progress.setMaximumWidth(260); self.progress.hide()
         self.statusBar().addPermanentWidget(self.progress)
         if not audio.AVAILABLE:
-            self.statusBar().addPermanentWidget(QLabel("No preview audio: " + audio.WHY))
+            lab = QLabel(style.friendly("No preview audio: " + audio.WHY)); lab.setToolTip(audio.WHY)
+            self.statusBar().addPermanentWidget(lab)
 
         # ---------------- keys
         for k in range(6):
             QShortcut(QKeySequence(str(k)), self.table, activated=lambda k=k: self.rate_selected(k))
-        QShortcut(QKeySequence("Space"), self.table, activated=self.toggle_preview)
+        QShortcut(QKeySequence("Space"), self.table, activated=self._space)
         QShortcut(QKeySequence("Ctrl+F"), self, activated=lambda: (self.search.setFocus(), self.search.selectAll()))
         QShortcut(QKeySequence("Delete"), self.table, activated=self.remove_from_crate)
         QShortcut(QKeySequence(Qt.Key_Return), self.table, activated=self.play_selected)
@@ -385,59 +387,80 @@ class MainWindow(QMainWindow):
 
     # ================================================================ sources tree
     def fill_tree(self):
+        """1.2: the same left pane as the other sections — LIBRARY (by synth, then type), SOURCES, TARGETS (what is on
+        each synth now), CRATES and SMART LISTS — with no colour. Each line's scope is what it always was."""
         keep = self.scope
         self.tree.blockSignals(True); self.tree.clear()
         total = self.db.one("SELECT COUNT(*) FROM patch") or 0
-        allit = QTreeWidgetItem([f"All patches  ({total:,})"]); allit.setData(0, Qt.UserRole, {})
-        self.tree.addTopLevelItem(allit)
         counts = {r["synth"]: r["n"] for r in self.db.q("SELECT synth, COUNT(*) n FROM patch GROUP BY synth")}
         packs = self.db.q(
             "SELECT s.synth, s.type, s.pack, COUNT(DISTINCT po.patch_id) n FROM source s JOIN source_file sf "
             "ON sf.source_id=s.id JOIN live_origin po ON po.file_id=sf.id GROUP BY s.synth, s.type, s.pack")
+
+        def head(text, key, tip=""):
+            it = style.tree_head(self.tree, text)
+            it.setData(0, Qt.UserRole, {"header": key})
+            if tip:
+                it.setToolTip(0, tip)
+            return it
+
+        # ---- LIBRARY
+        lib = head("LIBRARY", "library")
+        allit = QTreeWidgetItem([f"All patches  ({total:,})"]); allit.setData(0, Qt.UserRole, {})
+        lib.addChild(allit)
         for syn in SYNTH_ORDER:
-            it = QTreeWidgetItem([f"{SYNTH_LABEL[syn]}  ({counts.get(syn, 0):,})"]); it.setData(0, Qt.UserRole, {"synth": syn})
-            f = it.font(0); f.setBold(True); it.setFont(0, f)
-            self.tree.addTopLevelItem(it)
+            it = QTreeWidgetItem([f"{SYNTH_LABEL[syn]}  ({counts.get(syn, 0):,})"])
+            it.setData(0, Qt.UserRole, {"synth": syn})
+            lib.addChild(it)
             self._patches_branch(it, syn)
-            src = None
+            it.setExpanded(bool(keep.get("synth") == syn))
+        if not self.db.one("SELECT 1 FROM patch_file LIMIT 1"):
+            self._type_section(lib)                  # until Patches has been built, by type across the library
+        for r in self.db.q("SELECT kind, COUNT(*) n FROM patch WHERE kind!='sound' GROUP BY kind"):
+            label = {"project": "Syntakt projects", "backup": "Whole-synth backups"}.get(r["kind"], r["kind"])
+            oi = QTreeWidgetItem([f"{label}  ({r['n']:,})"]); oi.setData(0, Qt.UserRole, {"kind": r["kind"]})
+            lib.addChild(oi)
+
+        # ---- SOURCES
+        src = head("SOURCES  🔒", "sources", "Every pack, factory set and synth read as it came. The app never changes "
+                                             "these files; the library is built from them.")
+        for syn in SYNTH_ORDER:
+            si = None
             for t in ("factory", "paid", "free", "user", "songs", "unsorted", "backup"):
                 rows = [r for r in packs if r["synth"] == syn and r["type"] == t]
                 if not rows:
                     continue
-                parent = it
-                if t in layout.LIB_TYPES:
-                    if src is None:
-                        src = QTreeWidgetItem(["Sources  🔒"]); src.setData(0, Qt.UserRole, {"header": "sources"})
-                        src.setToolTip(0, "Every pack, factory set and synth read as it came. The app never changes "
-                                          "these files; Patches is built from them.")
-                        it.addChild(src)
-                    parent = src
+                if si is None:
+                    si = QTreeWidgetItem([SYNTH_LABEL[syn]]); si.setData(0, Qt.UserRole, {"header": "sources"})
+                    src.addChild(si)
                 n = self.db.one("SELECT COUNT(DISTINCT po.patch_id) FROM source s JOIN source_file sf ON sf.source_id=s.id "
                                 "JOIN live_origin po ON po.file_id=sf.id WHERE s.synth=? AND s.type=?", (syn, t))
                 ti = QTreeWidgetItem([f"{TYPE_LABEL[t]}  ({n:,})"]); ti.setData(0, Qt.UserRole, {"synth": syn, "type": t})
-                parent.addChild(ti)
+                si.addChild(ti)
                 for r in sorted(rows, key=lambda r: (r["pack"] or "").lower()):
                     if r["pack"]:
                         pi = QTreeWidgetItem([f"{r['pack']}  ({r['n']:,})"])
                         pi.setData(0, Qt.UserRole, {"synth": syn, "type": t, "pack": r["pack"]}); ti.addChild(pi)
-            self._targets_branch(it, syn, packs)
-            it.setExpanded(True)
-        if not self.db.one("SELECT 1 FROM patch_file LIMIT 1"):
-            self._type_section()                     # until Patches has been built, BY TYPE across the library
-        other = self.db.q("SELECT kind, COUNT(*) n FROM patch WHERE kind!='sound' GROUP BY kind")
-        for r in other:
-            label = {"project": "Syntakt projects", "backup": "Whole-synth backups"}.get(r["kind"], r["kind"])
-            oi = QTreeWidgetItem([f"{label}  ({r['n']:,})"]); oi.setData(0, Qt.UserRole, {"kind": r["kind"]})
-            self.tree.addTopLevelItem(oi)
+                if keep.get("synth") == syn and keep.get("type") == t:
+                    si.setExpanded(True); ti.setExpanded(True)
+
+        # ---- TARGETS
+        tg = head("TARGETS", "targets")
+        for syn in SYNTH_ORDER:
+            self._targets_branch(tg, syn, packs)
+
+        # ---- CRATES
         crates = self.db.crates()
-        ch = QTreeWidgetItem(["Crates"]); ch.setData(0, Qt.UserRole, {"header": "crates"})
-        f = ch.font(0); f.setBold(True); ch.setFont(0, f); self.tree.addTopLevelItem(ch)
+        ch = head("CRATES", "crates")
         for c in crates:
             if not c["query"]:
                 ci = QTreeWidgetItem([f"{c['name']}  ({c['n']})"]); ci.setData(0, Qt.UserRole, {"crate_id": c["id"], "crate": c["name"]})
                 ch.addChild(ci)
-        sh = QTreeWidgetItem(["SMART LISTS"]); sh.setData(0, Qt.UserRole, {"header": "smart"})
-        sh.setFont(0, f); self.tree.addTopLevelItem(sh)
+        if not ch.childCount():
+            ei = QTreeWidgetItem(["Right-click patches › Add to crate"]); ei.setFlags(Qt.NoItemFlags); ch.addChild(ei)
+
+        # ---- SMART LISTS
+        sh = head("SMART LISTS", "smart")
         if self.songs:                             # Studio Manager 0.4 (spec 10.4); 1.0.1 here, with counts
             n = self.songs.counts(self.db)
             for label, key, tip in (("In a song", "in", "Patches a song card uses"),
@@ -448,34 +471,37 @@ class MainWindow(QMainWindow):
                 it.setData(0, Qt.UserRole, {"songs": key}); sh.addChild(it)
         for c in crates:
             if c["query"]:
-                si = QTreeWidgetItem([f"{c['name']}"]); si.setToolTip(0, c["query"])
+                try:
+                    cnt = len(self.db.q(*search.build(c["query"], {})))
+                except Exception:                    # noqa: BLE001 — a saved search that no longer parses
+                    cnt = None
+                si = QTreeWidgetItem([style.counted(c["name"], cnt)]); si.setToolTip(0, c["query"])
                 si.setData(0, Qt.UserRole, {"smart_id": c["id"], "query": c["query"], "crate": c["name"]}); sh.addChild(si)
-        ch.setExpanded(True); sh.setExpanded(True)
         np_ = self.db.one("SELECT COUNT(*) FROM source_file WHERE status='problem'") or 0
         pi = QTreeWidgetItem([f"Problems  ({np_})"]); pi.setData(0, Qt.UserRole, {"problems": True})
-        self.tree.addTopLevelItem(pi)
+        sh.addChild(pi)
         na = len(self.db.source_alerts())
         if na:
             ai = QTreeWidgetItem([f"⚠ Sources changed or missing  ({na})"]); ai.setData(0, Qt.UserRole, {"alerts": True})
-            ai.setForeground(0, Qt.darkRed); self.tree.addTopLevelItem(ai)
+            sh.addChild(ai)
         self.tree.blockSignals(False)
         self._reselect(keep)
 
     def _targets_branch(self, parent, syn, packs):
-        """<Synth> › Targets: what is on the synth now (Nigel, 27 Nov 2026). The Deluge's target is its SD card (the
-        presets read from it); the other synths' is Presets — the library's patches found in the synth's slots at the
-        last read."""
-        tg = QTreeWidgetItem(["Targets"]); tg.setData(0, Qt.UserRole, {"header": "targets"})
-        f = tg.font(0); f.setBold(True); tg.setFont(0, f)
+        """TARGETS › <SYNTH>: what is on the synth now (Nigel, 27 Nov 2026). The Deluge's target is its SD card (the
+        presets read from it); the other synths' is the library's patches found in their slots at the last read."""
+        name = SYNTH_LABEL[syn].upper()
         if syn == "deluge":
             rows = [r for r in packs if r["synth"] == syn and r["type"] == "card"]
             if not rows:
+                ci = QTreeWidgetItem([f"{name}  (card not read yet)"]); ci.setFlags(Qt.NoItemFlags)
+                parent.addChild(ci)
                 return
             n = self.db.one("SELECT COUNT(DISTINCT po.patch_id) FROM source s JOIN source_file sf ON sf.source_id=s.id "
                             "JOIN live_origin po ON po.file_id=sf.id WHERE s.synth=? AND s.type='card'", (syn,))
-            ci = QTreeWidgetItem([f"SD Card  ({n:,})"]); ci.setData(0, Qt.UserRole, {"synth": syn, "type": "card"})
+            ci = QTreeWidgetItem([f"{name}  ({n:,})"]); ci.setData(0, Qt.UserRole, {"synth": syn, "type": "card"})
             ci.setToolTip(0, "The presets on the Deluge's SD card, as last read")
-            tg.addChild(ci)
+            parent.addChild(ci)
             for r in sorted(rows, key=lambda r: (r["pack"] or "").lower()):
                 if r["pack"]:
                     pi = QTreeWidgetItem([f"{r['pack']}  ({r['n']:,})"])
@@ -483,44 +509,35 @@ class MainWindow(QMainWindow):
         else:
             n = self.db.one("SELECT COUNT(DISTINCT p.id) FROM patch p WHERE p.synth=? AND p.hash IN "
                             "(SELECT hash FROM slot_state WHERE synth=?)", (syn, syn)) or 0
-            pr = QTreeWidgetItem([f"Presets  ({n:,})"]); pr.setData(0, Qt.UserRole, {"synth": syn, "onsynth": True})
-            pr.setToolTip(0, f"Only the patches that are on the {SYNTH_LABEL[syn]} now, as of its last read")
-            if n:
-                pr.setForeground(0, Qt.darkGreen)
-            tg.addChild(pr)
-        parent.addChild(tg)
-        tg.setExpanded(True)
+            pr = QTreeWidgetItem([f"{name}  ({n:,})"]); pr.setData(0, Qt.UserRole, {"synth": syn, "onsynth": True})
+            pr.setToolTip(0, f"Only the patches that are on the {SYNTH_LABEL[syn]} now, as of its last read, laid out "
+                             "as its banks")
+            parent.addChild(pr)
 
     def _patches_branch(self, parent, syn):
-        """<Synth> › Patches › one line per type folder, with how many are on the synth (spec 4.5)."""
+        """LIBRARY › <Synth> › one line per type folder, with how many are on the synth (spec 4.5)."""
         counts = rebuild.counts(self.db, syn)
         if not counts:
             return
         label = SYNTH_LABEL[syn]
         total = sum(n for n, _ in counts.values()); on = sum(o for _, o in counts.values())
-        pi = QTreeWidgetItem([f"Library  ({total:,}" + (f" · {on} on the {label}" if on else "") + ")"])
-        pi.setToolTip(0, f"Every patch there is for the {label}, once each, by type (the Patches folder)")
-        pi.setData(0, Qt.UserRole, {"synth": syn, "patches": True})
-        f = pi.font(0); f.setBold(True); pi.setFont(0, f)
-        parent.addChild(pi)
+        parent.setText(0, f"{label}  ({total:,}" + (f" · {on} on" if on else "") + ")")
+        parent.setToolTip(0, f"Every patch there is for the {label}, once each, by type (the Patches folder)")
+        parent.setData(0, Qt.UserRole, {"synth": syn, "patches": True})
         order = [rebuild.folder_name(t) for t in ptypes.ALL_TYPES + [ptypes.UNKNOWN]]
         for folder in sorted(counts, key=lambda x: (order.index(x) if x in order else 99, x)):
             n, o = counts[folder]
             ci = QTreeWidgetItem([f"{folder}  ({n:,}" + (f" · {o} on" if o else "") + ")"])
             ci.setData(0, Qt.UserRole, {"synth": syn, "pfolder": folder})
-            if o:
-                ci.setForeground(0, Qt.darkGreen)
-            pi.addChild(ci)
-        pi.setExpanded(True)
+            parent.addChild(ci)
 
-    def _type_section(self):
-        """BY TYPE, as in the Sample Manager: the app's guess from names, tags and folders, or your own choice."""
+    def _type_section(self, parent):
+        """By type, as in Samples: the app's guess from names, tags and folders, or your own choice."""
         counts = self.db.type_counts()
         hdr = QTreeWidgetItem(["By type"]); hdr.setData(0, Qt.UserRole, {"header": "types"})
-        f = hdr.font(0); f.setBold(True); hdr.setFont(0, f)
         hdr.setToolTip(0, "Guessed from the patch name, its tags and its folders. Right-click a patch → Set type… to "
                           "correct it.")
-        self.tree.addTopLevelItem(hdr)
+        parent.addChild(hdr)
         for t in ptypes.MUSIC:
             if counts.get(t):
                 it = QTreeWidgetItem([f"{t}  ({counts[t]:,})"]); it.setData(0, Qt.UserRole, {"ptype": t}); hdr.addChild(it)
@@ -782,6 +799,14 @@ class MainWindow(QMainWindow):
                                 f"{os.path.relpath(path, root)}. Send to slot puts it on the synth.")
         return name
 
+    def _space(self):
+        """1.2: Space plays, as in every section — on the synth when it is connected, else the preview recording."""
+        rows = self.selected_rows()
+        if len(rows) == 1 and rows[0]["kind"] == "sound" and self.session.ready(rows[0]["synth"]):
+            self.play_selected()
+        else:
+            self.toggle_preview()
+
     def audition_hash(self, h) -> str:
         """Studio Manager 0.4: a song card's picker plays a patch (spec 10.4). -> '' or why it can't."""
         rows = self.db.q(*search.one(h))
@@ -827,6 +852,7 @@ class MainWindow(QMainWindow):
             self.edit_lbl.setText(f"Take 5 is playing '{name}' — pressing WRITE twice on the Take 5 now would save it "
                                   "over the program on its display")
             self.put_back_act.setEnabled(bool(self.session.drivers.get("take5") and self.session.drivers["take5"].pre))
+            self.put_back_act.setVisible(self.put_back_act.isEnabled())
         elif synth == "sub37":
             self.edit_lbl.setText(f"Sub 37 is playing '{name}' — saving on the panel now would store it in the "
                                   "selected preset")
@@ -865,7 +891,7 @@ class MainWindow(QMainWindow):
         if not any(state.get(k) in ("ready", "checking") for k in ("take5", "sub37", "syntakt")):
             self.edit_lbl.setText("")
         if state.get("take5") == "absent":
-            self.put_back_act.setEnabled(False)
+            self.put_back_act.setEnabled(False); self.put_back_act.setVisible(False)
         self.aud.show_row(self.details.row)
 
     def _preflight(self, key, p):

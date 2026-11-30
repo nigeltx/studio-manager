@@ -99,6 +99,12 @@ the updater) at the foot of the section rail (1.0).
   streams a file through sounddevice; the card's Recordings section (play, seek, Set as master) is in sm/ui/card.py.
 - `sm/sheet.py` — the song sheet PDF (Qt's QPdfWriter, Kindle page; _fix_info repairs Qt 6.8.1's info dictionary).
 - `sm/search.py` — filters and smart lists (Songs\_Studio Manager\smart-lists.json).
+- `sm/ui/style.py` — 1.2 (Nigel's UI review): the one look every section uses — title/muted/heading, tree_head,
+  table + remember_columns (ui.json), pill, Stars, plural, friendly; ui_get/ui_set. New UI goes through it: toolbar
+  order = actions, Rescan, search, ?, Save as smart list, spacer, device state; History/Help only on the rail; left
+  pane LIBRARY / SOURCES or STATUS / TARGETS / (CRATES) / SMART LISTS with counts, no colour; no hard-coded text
+  colours (dark theme). Songs is a nested QMainWindow (songs_win) like the other sections; MainWindow.go_back /
+  _remember_place are Back.
 - `sm/ui` — main_window (no file logic), card (CardView), dialogs (Settings/first run, New song, Sound), jobs (the one
   background-job helper; Patterns and Samples use it too since 1.0.1).
 - `sm/logs.py` — the one log file (1.0.1); loggers are named sm.patches.* / sm.patterns.* / sm.samples.* so each line
