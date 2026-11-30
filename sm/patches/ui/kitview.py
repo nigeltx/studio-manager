@@ -1,5 +1,6 @@
 """LIBRARY › Syntakt kits › a kit (1.3, Nigel 30 Nov 2026): the kit's guide, its twelve tracks, and the genre-kit
-workflow in one place — select the kit's pattern, send its values, read the kit back from the Syntakt and keep it.
+workflow in one place — select the kit's pattern, send its values, read the kit back from the Syntakt and keep it;
+1.5: Send demo puts a drum pattern of the genre into the kit's pattern as trigs (library/demo.py).
 The kits are folders in Studio\\Patches\\Syntakt\\Kits (library/kits.py)."""
 from __future__ import annotations
 
@@ -14,6 +15,7 @@ from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout, QL
 from sm import genres
 from sm.ui import style
 
+from ..library import demo as D
 from ..library import kits as K
 
 ONCE = ("<b>Once</b> — on the Syntakt, load the project <b>Kits</b>; SETTINGS › MIDI CONFIG › PORT CONFIG: RECEIVE "
@@ -63,9 +65,10 @@ def show_pdf(parent, path):
 class KitView(QWidget):
     changed = Signal()                     # something was kept: refresh the tree
 
-    def __init__(self, session, parent=None):
+    def __init__(self, session, parent=None, patterns_fn=None):
         super().__init__(parent)
         self.session = session
+        self.patterns_fn = patterns_fn             # genre -> [(pid, name, path)], drum patterns, newest ID first
         self.kit = None
         v = QVBoxLayout(self)
         v.setContentsMargins(8, 6, 8, 6)
@@ -133,6 +136,22 @@ class KitView(QWidget):
         row.addStretch(1)
         hv.addLayout(row)
         v.addWidget(self.byhand)
+        v.addWidget(style.heading("Demo beat"))
+        self.demo_lbl = QLabel()
+        self.demo_lbl.setWordWrap(True)
+        self.demo_lbl.setTextFormat(Qt.RichText)
+        v.addWidget(self.demo_lbl)
+        row = QHBoxLayout()
+        self.demo_pick = QComboBox()
+        self.demo_pick.setMinimumWidth(280)
+        self.demo_pick.setToolTip("A drum pattern of this kit's genre, from Studio › Patterns")
+        self.b_demo = QPushButton("Send demo to the Syntakt")
+        self.b_demo.setToolTip("The pattern's notes become the trigs of this kit's pattern. The kit isn't changed.")
+        self.b_demo.clicked.connect(self.demo)
+        row.addWidget(self.demo_pick)
+        row.addWidget(self.b_demo)
+        row.addStretch(1)
+        v.addLayout(row)
         v.addWidget(style.heading("Tracks"))
         self.table = QTableWidget(0, 6)
         self.table.setHorizontalHeaderLabels(["Trk", "Voice", "Machine", "Values", "You also", "On the Syntakt"])
@@ -202,6 +221,7 @@ class KitView(QWidget):
             "<b>3</b> Send values — every value in the table, all twelve tracks, in about a second.<br>"
             f"<b>4</b> On the Syntakt: the rows marked <i>You also</i> and the FX track; name the pattern <b>{name}</b> "
             "(SETTINGS › PATTERN › RENAME); then SETTINGS › PATTERN › SAVE TO PROJ.")
+        self._fill_demo(kit)
         self.only.clear()
         self.only.addItem("All 12 tracks", None)
         for t in kit.tracks:
@@ -235,6 +255,22 @@ class KitView(QWidget):
         else:
             self.read_lbl.setText("Not read yet. Get from Syntakt keeps the kit as it is on the Syntakt now — the "
                                   "twelve track sounds and the pattern — as a record in the kit's Read folder.")
+
+    def _fill_demo(self, kit):
+        pats = self.patterns_fn(kit.genre) if (self.patterns_fn and kit.genre) else []
+        self.demo_pick.clear()
+        for pid, name, path in pats:
+            self.demo_pick.addItem(f"{pid}  {name}", path)
+        self.demo_pick.setEnabled(bool(pats))
+        self.b_demo.setEnabled(bool(pats) and bool(kit.slot))
+        genre = genres.genre_for(genres.code_for(kit.genre)) or kit.genre or "this kit's genre"
+        self.demo_lbl.setText(
+            (f"Puts one of the {genre} drum patterns into {kit.slot} as trigs, so you can select {kit.slot} on the Syntakt, "
+             "press [PLAY] and hear it on this kit. The kit itself isn't changed; any demo already there is "
+             "replaced. The pattern now in the slot is kept in the kit's Read folder first.<br>"
+             "<b>Once</b>, on the Syntakt: SETTINGS › MIDI CONFIG › SYNC › TRANSPORT RECEIVE off, so the Deluge "
+             "never starts the demo while it plays the kit.")
+            if pats else f"No {genre} drum patterns in Studio › Patterns yet, so there is no demo to send.")
 
     def _show_hand(self, on):
         self.byhand.setVisible(on)
@@ -331,6 +367,48 @@ class KitView(QWidget):
         else:
             QMessageBox.warning(self, "Send kit to the Syntakt", r["note"])
             self.status.setText(r["note"])
+        self.changed.emit()
+
+    def demo(self):
+        drv = self._driver()
+        path = self.demo_pick.currentData()
+        if not drv or not self.kit or not path:
+            return
+        from sm.patterns import model as M
+        try:
+            pat = M.load_pattern(path)
+        except M.SetError as e:
+            QMessageBox.warning(self, "Send demo", f"That pattern can't be read: {e}")
+            return
+        if pat.kind not in ("kit", "drum"):
+            QMessageBox.warning(self, "Send demo", f"{pat.pid} isn't a drum pattern.")
+            return
+        if QMessageBox.question(
+                self, "Send demo to the Syntakt",
+                f"Put {pat.pid} {pat.name} into pattern {self.kit.slot} as trigs?\n\n"
+                f"The kit stays as it is; the trigs now in {self.kit.slot} are replaced, and the pattern is kept in "
+                f"the kit's Read folder first. The tempo is set to {D.tempo_for(pat) or 'the slot’s own'}.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            r = D.send_demo(drv.dev, drv.channel, self.kit, pat)
+        except K.KitReadError as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Send demo", str(e))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        kept = K.keep_backup(self.kit, r["backup"])
+        self.session.log(f"KITS demo {pat.pid} into {self.kit.slot}: {'ok' if r['ok'] else 'NOT ok'} - {r['note']}; "
+                         f"{'; '.join(r['notes'])}; replaced pattern kept as {kept}")
+        extra = (" Approximations: " + "; ".join(r["notes"]) + ".") if r["notes"] else ""
+        if r["ok"]:
+            self.status.setText(f"{pat.pid} {pat.name} is in {self.kit.slot}, read back and checked. Press [PLAY] on "
+                                f"the Syntakt to hear it, and save it there: SETTINGS › PATTERN › SAVE TO PROJ.{extra}")
+        else:
+            QMessageBox.warning(self, "Send demo", r["note"])
+            self.status.setText(r["note"] + extra)
         self.changed.emit()
 
     def get(self):

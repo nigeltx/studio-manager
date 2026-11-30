@@ -107,6 +107,10 @@ the updater) at the foot of the section rail (1.0).
   first and keeps that pattern in the kit's Read folder, then reads back and compares. `sm/patches/ui/kitview.py` is the kit's page
   (center index 3) and the PDF viewer. genres.set_kits() makes the cards' kit tables follow the library; genres also
   hold a short name per genre (SHORTS, genres.json "short") = the kit pattern's name on the Syntakt.
+  1.5 (Nigel 30 Nov 2026): `sm/patches/library/demo.py` writes a drum pattern into a kit's pattern as trigs (Send
+  demo on the kit page) so it can be heard on the Syntakt; the kit is untouched. The trig layout (step words 0x0381,
+  velocity, micro timing in 1/384 bar, conditions, retrigs, NOTE locks, tempo × 120) is in its docstring, from the
+  bench test's tab 6 (tests/data/syntakt_*_68.syx are those reads). Nigel turns the Syntakt's TRANSPORT RECEIVE off.
 - `sm/idfile.py` — 1.0: ids.json beside a library ({key: ID}, {code: last}), merged on save. Used by Samples
   (_Sample Manager\ids.json, key = audio hash; LibraryDB.library_root) and Patterns (_Pattern Manager\ids.json, IM/US,
   key = content hash; DB.ids_path). Patches has its own (sm/patches/library/ids.py, since Patch Manager 0.12).

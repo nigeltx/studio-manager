@@ -52,6 +52,9 @@ def build(f: dict) -> str:
         kit = GENRE_KIT.get(g.lower(), "")
         if part in ("Drums", "Perc") and kit:
             lines.append(f"Drums play on the Deluge's SYNTAKT kit with {kit_label(kit)} selected on the Syntakt.")
+        elif part in ("Drums", "Perc"):
+            lines.append(f"{g} has no Syntakt kit yet: also make its genre kit (kit.json and guide PDF) in the "
+                         "genre's bank of the Syntakt project Kits, so the patterns can be heard there as a demo.")
     if f.get("extra"):
         lines.append(f["extra"].strip())
     folder = f"Studio › Patterns › Claude › {f.get('genre') or 'Psychill'} › {f.get('part') or 'Drums'}"

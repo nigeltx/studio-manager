@@ -1,3 +1,21 @@
+Studio Manager. Version 1.5.0 — hear a drum pattern on its Syntakt kit.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Syntakt kits › a kit › Demo beat: pick one of the genre's drum patterns and Send demo to the Syntakt.
+  Its notes become the trigs of the kit's pattern — the kit itself isn't changed — so you select the pattern on
+  the Syntakt, press [PLAY] and hear it. A demo already there is replaced. As with every send, the pattern in the
+  slot is kept in the kit's Read folder first, and what lands is read back and compared, byte for byte.
+- Once, on the Syntakt: SETTINGS › MIDI CONFIG › SYNC › TRANSPORT RECEIVE off, so the Deluge never starts the demo
+  while it plays the kit.
+- What carries over: velocity, timing off the grid (micro timing), chance (the nearest Syntakt %), iterance (A:B),
+  fill / not fill, the toms' pitches, the tempo, and up to 4 bars (64 steps). A roll inside one 16th becomes a
+  retrig; the Syntakt has one trig per step per track, so the page says what it had to leave out.
+- Request patterns: drums for a genre with no Syntakt kit ask for its kit too.
+
+This came out of the Syntakt Kit Bench Test's tab 6 (30 Nov 2026), which named the bytes of a pattern's trigs and
+played a test beat the app wrote.
+
 Studio Manager. Version 1.4.0 — a genre kit goes onto the Syntakt in one message.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

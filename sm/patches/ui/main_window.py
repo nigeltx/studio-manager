@@ -197,7 +197,7 @@ class MainWindow(QMainWindow):
         self.details.stop_preview.connect(self.stop)
 
         from .kitview import KitView
-        self.kitview = KitView(self.session)         # a Syntakt kit: guide, tracks, send and get (index 3)
+        self.kitview = KitView(self.session, patterns_fn=self._demo_patterns)   # a Syntakt kit (index 3)
         self.kitview.changed.connect(self.fill_tree)
         self.center.addWidget(self.kitview)
         self.center.currentChanged.connect(lambda i: self.details.setVisible(i != 3))
@@ -1380,6 +1380,15 @@ class MainWindow(QMainWindow):
     def closeEvent(self, e):
         self.shutdown()
         super().closeEvent(e)
+
+    def _demo_patterns(self, genre: str) -> list:
+        """1.5: the drum patterns of a genre in Studio › Patterns, for a kit's Send demo. Newest ID first."""
+        st = self.songs.studio_fn() if self.songs else None
+        if st is None:
+            return []
+        pats = [p for p in getattr(st, "patterns", {}).values()
+                if (p.genre or "").lower() == (genre or "").lower() and (p.part or "").lower() in ("drums", "perc")]
+        return [(p.pid, p.name, p.path) for p in sorted(pats, key=lambda p: p.pid, reverse=True)]
 
     def shutdown(self):
         """Stop the readers, put the Take 5's edit buffer back and close the ports: when Studio Manager closes."""
