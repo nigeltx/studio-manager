@@ -162,7 +162,7 @@ def patterns_need_copy(new_dir=None, old_dir=None) -> bool:
 
 
 def copy_patterns(new_dir=None, old_dir=None) -> int:
-    """Spec 11.2: copy the Pattern Manager's database (ratings, tags, notes, IM/US IDs, smart lists, Send history) and
+    """Spec 11.1.3: copy the Pattern Manager's database (ratings, tags, notes, IM/US IDs, smart lists, Send history) and
     its settings once. -> the number of ratings, tags and notes rows copied (for the message)."""
     import shutil
     from sm.patterns.settings import app_dir

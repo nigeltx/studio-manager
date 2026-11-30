@@ -123,7 +123,7 @@ def test_search(studio):
 
 
 def test_techno_genres(studio):
-    """1.1.2 (Nigel, 29 Nov 2026): eight techno genres; plain Techno dropped, TC is Acid Techno."""
+    """1.1.1.3 (Nigel, 29 Nov 2026): eight techno genres; plain Techno dropped, TC is Acid Techno."""
     from sm import genres
     from sm.patterns import model as pm
     want = {"TD": "Detroit Techno", "TN": "Minimal Techno", "TB": "Dub Techno", "TC": "Acid Techno",
@@ -134,3 +134,52 @@ def test_techno_genres(studio):
     assert s.sid == "TH01" and s.genre == "Hypnotic Techno" and s.kit == ""
     assert pm.pattern_code("Dub Techno", "chords") == "TBCH"
     assert pm.split_pattern_id("TCBS003") == ("acid techno", "bass", 3)
+
+
+def test_genres_edited_and_kept(studio):
+    """1.1.3 (Nigel, 29 Nov 2026): Settings › Genres — the list is kept in genres.json; a genre IDs use is locked."""
+    import os
+    from sm import genres
+    from sm.patterns import model as pm, request
+    try:
+        studio.new_song("TM", "Pulse")
+        used = studio.genres_in_use()
+        assert "TM" in used and "song" in used["TM"]
+        t = dict(genres.GENRES)
+        t["TX"] = "Industrial Techno"
+        del t["TA"]                                   # unused: may go
+        assert studio.save_genres(t) == []
+        assert os.path.isfile(studio.genres_path)
+        assert pm.split_pattern_id("TXDR001") == ("industrial techno", "drums", 1)
+        assert "Industrial Techno" in request.genre_names() and "TA" not in genres.GENRES
+        studio.scan()                                 # read back from the file
+        assert genres.GENRES["TX"] == "Industrial Techno" and "TA" not in genres.GENRES
+        bad = dict(genres.GENRES); del bad["TM"]
+        assert any("can't be removed" in x for x in studio.save_genres(bad))
+        bad = dict(genres.GENRES); bad["TM"] = "Melodic"
+        assert any("can't be renamed" in x for x in studio.save_genres(bad))
+        assert genres.check({"tm": "x", "PS": "y", "TQ": ""}, {}, {})
+        assert genres.check({"TQ": "Dub", "TR": "dub"}, {}, {})
+        assert genres.GENRES["TM"] == "Melodic Techno"      # nothing written after a refusal
+    finally:
+        genres.apply(genres.DEFAULT_GENRES)
+
+
+def test_genres_dialog(studio):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from sm import genres
+    from sm.ui.dialogs import GenresDialog
+    try:
+        studio.new_song("PG", "Ember")
+        d = GenresDialog(None, studio)
+        rows = {d.table.item(r, 0).text(): r for r in range(d.table.rowCount())}
+        assert d._row_locked(rows["PG"]) and not d._row_locked(rows["TA"])
+        d._add()
+        r = d.table.rowCount() - 1
+        d.table.item(r, 0).setText("TX"); d.table.item(r, 1).setText("Industrial Techno")
+        d.table.setCurrentCell(rows["TA"], 1); d._remove()
+        d._ok()
+        assert genres.GENRES.get("TX") == "Industrial Techno" and "TA" not in genres.GENRES
+    finally:
+        genres.apply(genres.DEFAULT_GENRES)

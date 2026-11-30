@@ -18,7 +18,7 @@ from sm import song as S
 from sm.logs import log_dir, open_folder
 from sm.studio import is_studio, open_studio
 from sm.ui.card import CardView
-from sm.ui.dialogs import NewSongDialog, SettingsDialog, SoundDialog
+from sm.ui.dialogs import GenresDialog, NewSongDialog, SettingsDialog, SoundDialog
 from sm.ui.jobs import Job, run_job
 from sm.updater import UpdateManager
 
@@ -1280,7 +1280,7 @@ class MainWindow(QMainWindow):
             if w is not None:
                 w._settings_dialog()
         extras = [("Samples — backups, conversion, audition…", samples_settings)]
-        if SettingsDialog(self, self.settings, extras=extras).exec() == QDialog.Accepted:
+        if SettingsDialog(self, self.settings, extras=extras, genres_fn=self.edit_genres).exec() == QDialog.Accepted:
             self._pill()
             if self.settings["studio_root"] != old:
                 self.current = None
@@ -1290,6 +1290,13 @@ class MainWindow(QMainWindow):
                 if self.samples is not None:
                     self.samples.use_deluge(self.settings.get("deluge") or "usb")
             self.rescan()
+
+    def edit_genres(self):
+        """Settings › Genres… (1.1.3): the list is saved by the dialog's OK (Songs\\_Studio Manager\\genres.json)."""
+        if self.studio is None:
+            QMessageBox.information(self, "Genres", "Choose the Studio folder first.")
+            return
+        GenresDialog(self, self.studio).exec()
 
     def show_history(self):
         """1.0 (spec 13.3): Songs' history, and a button for each section's own History (with its Undo)."""

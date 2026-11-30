@@ -21,8 +21,9 @@ import shutil
 import time
 from dataclasses import dataclass, field
 
-from sm import genres
+from sm import genres, idfile
 from sm import song as S
+from sm.patterns import model as PM
 
 log = logging.getLogger("sm.studio")
 OWN = "_Studio Manager"
@@ -84,6 +85,7 @@ class Studio:
     def scan(self) -> "Studio":
         self.songs, self.folders, self.patterns, self.problems, self.notes = [], {}, {}, [], []
         os.makedirs(self.own_dir, exist_ok=True)
+        genres.apply(genres.read(self.genres_path) or genres.DEFAULT_GENRES)      # 1.1.3: Settings › Genres
         for d in sorted(os.listdir(self.songs_dir)):
             full = os.path.join(self.songs_dir, d)
             if not os.path.isdir(full) or d.startswith("_"):
@@ -256,6 +258,52 @@ class Studio:
         """The one slot to show for a sound line: the first user slot it was seen in, or None."""
         found = self.slots_of(line)
         return found[0] if found else None
+
+    # ---------------------------------------------------------------- genres (1.1.3, Settings › Genres)
+    @property
+    def genres_path(self) -> str:
+        return os.path.join(self.own_dir, genres.FILE)
+
+    def genres_in_use(self) -> dict:
+        """{code: "2 songs and 5 patterns"} for every genre code an ID uses or has used (the registries count too:
+        a number once given is never given again, so its code stays)."""
+        songs, pats = {}, {}
+        ids = {s.sid for s in self.songs} | set(self.folders) | {S.id_in(n) for n in self.deluge_names}
+        for i in ids:
+            c, _ = S.split_id(i or "")
+            if c:
+                songs[c] = songs.get(c, 0) + 1
+        for c, n in (self.registry().get("last") or {}).items():
+            if n:
+                songs.setdefault(c, 0)
+        for pid in self.patterns:
+            if PM.PATTERN_ID.match(pid):
+                pats[pid[:2]] = pats.get(pid[:2], 0) + 1
+        for c in idfile.read(os.path.join(self.patterns_dir, "_Pattern Manager", "ids.json"))[1]:
+            if len(c) == 4 and c[2:] in PM.PART_OF_CODE:
+                pats.setdefault(c[:2], 0)
+        out = {}
+        for c in set(songs) | set(pats):
+            bits = [f"{n} song{'s' if n != 1 else ''}" for n in [songs.get(c)] if n] + \
+                   [f"{n} pattern{'s' if n != 1 else ''}" for n in [pats.get(c)] if n]
+            out[c] = " and ".join(bits) or "earlier IDs"
+        return out
+
+    def save_genres(self, table: dict) -> list:
+        """Check, write genres.json and use the new list. -> problems (nothing is written when there are any)."""
+        problems = genres.check(table, self.genres_in_use(), dict(genres.GENRES))
+        if problems:
+            return problems
+        old = dict(genres.GENRES)
+        genres.save(self.genres_path, table)
+        genres.apply(table)
+        added = [f"{n} ({c})" for c, n in table.items() if c not in old]
+        gone = [f"{n} ({c})" for c, n in old.items() if c not in table]
+        renamed = [f"{old[c]} → {n} ({c})" for c, n in table.items() if c in old and old[c] != n]
+        bits = [f"added {', '.join(added)}"] * bool(added) + [f"removed {', '.join(gone)}"] * bool(gone) + \
+               [f"renamed {', '.join(renamed)}"] * bool(renamed)
+        self.journal("Genres", "", "; ".join(bits) if bits else "order changed")
+        return []
 
     # ---------------------------------------------------------------- the ID registry (spec 9.3)
     def _registry_path(self):

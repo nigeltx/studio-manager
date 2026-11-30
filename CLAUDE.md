@@ -27,6 +27,9 @@ the updater) at the foot of the section rail (1.0).
   folder and the Deluge's song names). Older IDs keep theirs (PS01 → series PS). 1.1: pattern IDs are a separate
   series with the same genre codes: genre + part code + three digits (PCBS014; parts DR BS CH LD PR AR FX), kept in
   Patterns\_Pattern Manager\ids.json. No sets, no sketches, no Make song.
+- Genres (1.1.3): sm/genres.py, the list in Songs\_Studio Manager\genres.json, edited in Settings › Genres…
+  (GenresDialog, Studio.save_genres; a code IDs use is locked). genres.apply() refreshes the tables made from it
+  (LISTENERS: patterns.model, patterns.request); DEFAULT_GENRES is only the start.
 - Song copies (1.1, spec 15), one workflow in every section: right-click › Make a song copy…, pick the song
   (sm/ui/song_copy.py). Patterns: Patterns\Songs\<song>\PG04 DR.pmpat (sm/patterns/library.make_song_copy).
   Patches: <Synth>\Songs\<song>\PG04A.syx — a source of type "songs" to the scanner, outside the rebuild

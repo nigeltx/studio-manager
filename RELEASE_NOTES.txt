@@ -1,3 +1,13 @@
+Studio Manager. Version 1.1.3 — manage the genres in Settings.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Settings › Genres… lists the genres for songs and patterns, each a name and a two-letter abbreviation (TM). Add a
+  genre, remove one, or change the order of the lists. The list is kept on Drive in Songs\_Studio Manager\genres.json,
+  so every PC has the same genres.
+- A genre that song or pattern IDs already use is locked (the Used by column says what uses it): its abbreviation is in
+  those IDs and its name in the pattern folders, so it can't be renamed or removed.
+
 Studio Manager. Version 1.1.2 — eight techno genres.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

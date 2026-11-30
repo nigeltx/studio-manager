@@ -66,12 +66,26 @@ PARTS = {"drums": "DR", "bass": "BS", "chords": "CH", "lead": "LD", "perc": "PR"
 PART_OF_CODE = {v: k for k, v in PARTS.items()}
 PART_TITLES = {"drums": "Drums", "bass": "Bass", "chords": "Chords", "lead": "Lead", "perc": "Perc", "arp": "Arp",
                "fx": "FX"}
-from sm.genres import GENRES as _GENRES                                    # noqa: E402 — one table for the app
-GENRE_OF_CODE = {c: g.lower() for c, g in _GENRES.items()}
-CODE_OF_GENRE = {v: k for k, v in GENRE_OF_CODE.items()}
+from sm import genres as _genres                                           # noqa: E402 — one table for the app
+GENRE_OF_CODE: dict = {}
+CODE_OF_GENRE: dict = {}
+GENRES: dict = {}
+
+
+def _refresh_genres():
+    """Remake the tables from sm.genres.GENRES (1.1.3: the user edits the list in Settings › Genres)."""
+    GENRE_OF_CODE.clear()
+    GENRE_OF_CODE.update({c: g.lower() for c, g in _genres.GENRES.items()})
+    CODE_OF_GENRE.clear()
+    CODE_OF_GENRE.update({v: k for k, v in GENRE_OF_CODE.items()})
+    GENRES.clear()
+    GENRES.update(_genres.GENRES)
+
+
+_refresh_genres()
+_genres.LISTENERS.append(_refresh_genres)
 PATTERN_ID = re.compile(r"^([A-Z]{2})(DR|BS|CH|LD|PR|AR|FX)(\d{3,})$")
 COPY_ID = re.compile(r"^([A-Z]{2}\d{2}) (DR|BS|CH|LD|PR|AR|FX)(\d*)$")
-GENRES = dict(_GENRES)
 # The Syntakt's genre kits (Syntakt_DRUMS-2_Kits): pattern -> (name, its position counted from 0). The genre is picked by
 # selecting the pattern on the Syntakt (no program changes, 28 Nov 2026). A set names its kit in "drum_kit"; without
 # one, the kit follows the set's genre.

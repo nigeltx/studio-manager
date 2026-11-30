@@ -15,7 +15,7 @@ from sm.updater import MODES
 
 
 class SettingsDialog(QDialog):
-    def __init__(self, parent, settings, first_run=False, extras=()):
+    def __init__(self, parent, settings, first_run=False, extras=(), genres_fn=None):
         super().__init__(parent)
         self.settings = settings
         self.setWindowTitle("Welcome to Studio Manager" if first_run else "Settings")
@@ -59,6 +59,13 @@ class SettingsDialog(QDialog):
                                 "current. Off: they show the last Get from synth, Back up or Read again.")
         self.read_on.setChecked(bool(settings.get("read_synths_on_connect")))
         form.addRow("Synths", self.read_on)
+        if genres_fn is not None:                # 1.1.3 (Nigel, 29 Nov 2026): manage the list of genres
+            gb = QPushButton("Genres…")
+            gb.setToolTip("The genres for songs and patterns: each a name and a two-letter abbreviation (TM)")
+            gb.clicked.connect(genres_fn)
+            gw = QWidget(); gl = QHBoxLayout(gw); gl.setContentsMargins(0, 0, 0, 0)
+            gl.addWidget(gb); gl.addStretch(1)
+            form.addRow("Genres", gw)
         v.addLayout(form)
         if extras:                             # 1.0 (spec 13.3): each section's own settings, from here
             er = QHBoxLayout()
@@ -105,6 +112,122 @@ class SettingsDialog(QDialog):
         self.settings["read_synths_on_connect"] = self.read_on.isChecked()
         self.settings["first_run_done"] = True
         self.settings.save()
+        self.accept()
+
+
+class GenresDialog(QDialog):
+    """Settings › Genres (1.1.3): the genres for songs and patterns, each a name and a two-letter abbreviation. A genre
+    an ID already uses is locked (its abbreviation is in those IDs and its name in the pattern folders)."""
+
+    def __init__(self, parent, studio):
+        super().__init__(parent)
+        self.studio = studio
+        self.in_use = studio.genres_in_use()
+        self.setWindowTitle("Genres")
+        self.resize(620, 700)
+        v = QVBoxLayout(self)
+        lb = QLabel("The genres for songs and patterns. The abbreviation starts every song ID (TM01) and pattern ID "
+                    "(TMBS001). A genre that IDs already use is locked: it can't be renamed or removed. "
+                    "The order here is the order of the genre lists.")
+        lb.setWordWrap(True)
+        v.addWidget(lb)
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["Abbreviation", "Name", "Used by"])
+        self.table.horizontalHeader().setStretchLastSection(True)
+        self.table.setColumnWidth(0, 100)
+        self.table.setColumnWidth(1, 220)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        for c, n in genres.GENRES.items():
+            self._add_row(c, n)
+        self.table.itemSelectionChanged.connect(self._sel)
+        v.addWidget(self.table, 1)
+        row = QHBoxLayout()
+        self.add_b = QPushButton("Add genre")
+        self.add_b.clicked.connect(self._add)
+        self.up_b, self.down_b = QPushButton("Move up"), QPushButton("Move down")
+        self.up_b.clicked.connect(lambda: self._move(-1))
+        self.down_b.clicked.connect(lambda: self._move(1))
+        self.rm_b = QPushButton("Remove")
+        self.rm_b.clicked.connect(self._remove)
+        for b in (self.add_b, self.up_b, self.down_b, self.rm_b):
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+        bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        bb.accepted.connect(self._ok)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+        self._sel()
+
+    def _add_row(self, code="", name="", at=None):
+        r = self.table.rowCount() if at is None else at
+        self.table.insertRow(r)
+        locked = code in self.in_use and code in genres.GENRES
+        for j, text in enumerate([code, name, self.in_use.get(code, "") if locked else ""]):
+            it = QTableWidgetItem(text)
+            if locked or j == 2:
+                it.setFlags(it.flags() & ~Qt.ItemIsEditable)
+            if locked:
+                it.setToolTip(f"Locked: {self.in_use[code]} use {code}")
+            self.table.setItem(r, j, it)
+        return r
+
+    def _row_locked(self, r) -> bool:
+        it = self.table.item(r, 0)
+        return bool(it) and not (it.flags() & Qt.ItemIsEditable)
+
+    def _sel(self):
+        r = self.table.currentRow()
+        ok = r >= 0 and bool(self.table.selectedItems())
+        self.rm_b.setEnabled(ok and not self._row_locked(r))
+        self.up_b.setEnabled(ok and r > 0)
+        self.down_b.setEnabled(ok and r < self.table.rowCount() - 1)
+
+    def _add(self):
+        r = self._add_row()
+        self.table.setCurrentCell(r, 0)
+        self.table.editItem(self.table.item(r, 0))
+
+    def _remove(self):
+        r = self.table.currentRow()
+        if r >= 0 and not self._row_locked(r):
+            self.table.removeRow(r)
+        self._sel()
+
+    def _move(self, step):
+        r = self.table.currentRow()
+        t = r + step
+        if r < 0 or not 0 <= t < self.table.rowCount():
+            return
+        items = [self.table.takeItem(r, j) for j in range(3)]
+        self.table.removeRow(r)
+        self.table.insertRow(t)
+        for j, it in enumerate(items):
+            self.table.setItem(t, j, it)
+        self.table.setCurrentCell(t, 1)
+
+    def table_now(self) -> dict:
+        out, dup = {}, []
+        for r in range(self.table.rowCount()):
+            code = (self.table.item(r, 0).text() if self.table.item(r, 0) else "").strip().upper()
+            name = (self.table.item(r, 1).text() if self.table.item(r, 1) else "").strip()
+            if not code and not name:
+                continue
+            if code in out:
+                dup.append(code)
+            out[code] = name
+        self._dups = dup
+        return out
+
+    def _ok(self):
+        table = self.table_now()
+        problems = [f"{c} is used by two genres." for c in self._dups]
+        problems += self.studio.save_genres(table) if not problems else []
+        if problems:
+            QMessageBox.warning(self, "Genres", "\n".join(problems))
+            return
         self.accept()
 
 
