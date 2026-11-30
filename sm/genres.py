@@ -12,7 +12,8 @@ DEFAULT_GENRES = {"PD": "Psydub", "PB": "Psybient", "PC": "Psychill", "PP": "Psy
                   "TR": "Trance",
                   # 1.1.1.3 (Nigel, 29 Nov 2026): the techno genres; plain "Techno" was dropped, TC is Acid Techno
                   "TD": "Detroit Techno", "TN": "Minimal Techno", "TB": "Dub Techno", "TC": "Acid Techno",
-                  "TK": "Hard Techno", "TM": "Melodic Techno", "TH": "Hypnotic Techno", "TA": "Ambient Techno"}
+                  "TK": "Hard Techno", "TM": "Melodic Techno", "TH": "Hypnotic Techno", "TA": "Ambient Techno",
+                  "IA": "IDM Ambient"}         # 1.2.1: plays on Syntakt kit A09
 GENRES = dict(DEFAULT_GENRES)          # the list in use: code -> name, in the user's order (changed only by apply())
 FILE = "genres.json"
 CODE_RX = re.compile(r"^[A-Z]{2}$")
@@ -20,10 +21,10 @@ LISTENERS = []                         # functions called after apply(), to refr
 # older series that keep their IDs (spec 3.2): PS01 Fractal Dawn was written before the codes
 EXTRA_SERIES = {"PS": "Psytrance"}
 SYNTAKT_KITS = {"A01": "Psydub", "A02": "Psybient", "A03": "Psychill", "A04": "Psyprog", "A05": "Psygoa",
-                "A06": "Psytrance"}
+                "A06": "Psytrance", "A09": "IDM Ambient"}
 GENRE_KIT = {"psydub": "A01", "psybient": "A02", "psychill": "A03", "psyprog": "A04", "psygoa": "A05",
              "psytrance": "A06", "progressive psy": "A04", "goa trance": "A05", "goa": "A05",
-             "full-on psytrance": "A06", "full-on": "A06"}
+             "full-on psytrance": "A06", "full-on": "A06", "idm ambient": "A09"}
 
 
 def read(path: str):

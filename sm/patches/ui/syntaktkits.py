@@ -1,4 +1,4 @@
-"""Send kits to Syntakt: builds the six DRUMS-2 genre kit patterns (A01–A06) over MIDI, one kit at a time.
+"""Send kits to Syntakt: builds the DRUMS-2 genre kit patterns (A01–A06, A09) over MIDI, one kit at a time.
 For each kit: 1 select its pattern (program change), 2 set the machines by hand, 3 send the values (control changes),
 4 save on the Syntakt."""
 from __future__ import annotations
@@ -11,7 +11,7 @@ from ..library import syntaktkits as sk
 
 BEFORE = ("<b>Once, before the first kit</b> — on the Syntakt, SETTINGS › MIDI CONFIG › PORT CONFIG: "
           "<b>RECEIVE CC/NRPN</b> and <b>RECEIVE PROG CH</b> on, and INPUT FROM including USB. Keep the Syntakt "
-          "stopped. The values are the ones in Syntakt_DRUMS-2_Kits_v1.0.pdf.")
+          "stopped. The values are the ones in Syntakt_DRUMS-2_Kits_v1.7.pdf.")
 MACHINES = " · ".join(f"{t[0]} {t[2]}" for t in sk.TRACKS)
 STEPS = ("<b>1</b> Select pattern — the Syntakt switches to {slot}.<br>"
          "<b>2</b> On the Syntakt, set each track's machine by hand ([TRK] + [TRIG n], then [FUNC] + [SYN], pick, "
@@ -106,4 +106,4 @@ class SendKitsDialog(QDialog):
         if r < len(self.kits) - 1:
             self.list.setCurrentRow(r + 1)
         else:
-            self.status.setText("All six kits done. Run the checks in Section 11 of the PDF.")
+            self.status.setText("All kits done.")

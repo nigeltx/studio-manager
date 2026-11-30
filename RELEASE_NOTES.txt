@@ -1,3 +1,13 @@
+Studio Manager. Version 1.2.1 — a seventh Syntakt genre kit, A09 IDM Ambient.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Syntakt › Send DRUMS-2 kits now has A09 IDM Ambient (Boards of Canada style: a soft round kick, a dusty
+  snare, dull hats, a warm room). Select pattern goes to A09. The values are in Syntakt_DRUMS-2_Kits_v1.7.pdf.
+- IDM Ambient songs and patterns play on Syntakt pattern A09; a song card's Syntakt kit list includes it.
+- IDM Ambient (IA) is in the starting genre list for new installs. An existing list keeps what you set in
+  Settings › Genres.
+
 Studio Manager. Version 1.2.0 — one look and one set of habits in every section.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

@@ -1,4 +1,4 @@
-"""The six DRUMS-2 genre kits for the Syntakt (Syntakt_DRUMS-2_Kits_v1.0.pdf, Studio › Patches › Syntakt) and the
+"""The DRUMS-2 genre kits (A01–A06, and A09 IDM Ambient since 0.11.3) for the Syntakt (Syntakt_DRUMS-2_Kits_v1.0.pdf, Studio › Patches › Syntakt) and the
 MIDI control changes that set them, so Send kits to Syntakt can build each kit pattern without knob-turning.
 
 CC 15 picks a track's machine, CC 17–24 are that machine's SYN-page parameters, CC 74–77 and 71 the filter, CC 84/85
@@ -102,6 +102,19 @@ BASE = [  # from Appendix C: kick, click, snare, clap, closed hat, open hat, tom
          ride="DEC1 60 · FLT1 +20", shaker="DEC1 40 · FLT1 +30 · level 70",
          fx="Delay TIME 24, FDBK 30 on the percussion only · Reverb DEC 40, PRE 5 · FX track DRIVE 1.5.",
          tick=10, rumble=(28, 70, 46, 10), toms=("30", ""), rim="dry · OVER 20", crash_rev=30),
+    dict(name="IDM Ambient", slot="A09", pgm=8, bpm="about 86–96 BPM", swing="58%",
+         feel="Boards of Canada haze: a soft, round boom-bap kick, a dusty snare that drags, quiet dull hats and a warm, "
+              "worn room, like drums off an old tape. IADR001 Faded Reel uses this one.",
+         kick="TUNE to the song's root · STIM 38 · SNAP 12 · DEC 58 · WAV sine · HOLD 22 · TICK 12 · OVER 30",
+         snare="TUNE −4 · STIM 25 · SDEP 20 · DEC 42 · TICK 22 · NDEC 45 · NLEV 55 · OVER 25 · REV 35",
+         clap="SPCR 55 · PNCH Off · DEC 40 · BAL 45 · BODY 60 · BENV 40 · level 60 · REV 40",
+         ch="TUNE −8 · DEC 16 · NCOL 35 · OVER 10",
+         oh="TUNE −6 · SHIM 30 · PNCH Off · DEC 45 · RADIO 35 · MOD 45 · MENV 30 · FLTR Highpass FREQ 55 · REV 30",
+         zap="FLTR Lowpass FREQ 38, RESO 100, ENV +15 · DEL 45",
+         ride="DEC1 70 · FLT1 −10 · REV 35", shaker="DEC1 40 · FLT1 −5 · level 60",
+         fx="Delay TIME 24 (dotted eighth), FDBK 45, LPF 60 · Reverb DEC 90, PRE 20 · FX track DRIVE 2.5 for warm "
+            "tape grit.",
+         tick=0, rumble=(65, 35, 36, 30), toms=("45", " · REV 30"), rim="DEC 18 · REV 30", crash_rev=45),
 ]
 
 
@@ -258,5 +271,5 @@ def send_kit(dev, auto_channel, kit, only=None, pause=0.004, after_machine=0.05)
 
 
 def select_pattern(dev, auto_channel, kit):
-    """Program change on the AUTO CHANNEL: A01 = 0 … A06 = 5. The Syntakt switches at once when stopped."""
+    """Program change on the AUTO CHANNEL: A01 = 0 … A06 = 5, A09 = 8. The Syntakt switches at once when stopped."""
     dev.send([0xC0 | (auto_channel - 1), kit["pgm"]])

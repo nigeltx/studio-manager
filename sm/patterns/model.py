@@ -90,11 +90,11 @@ COPY_ID = re.compile(r"^([A-Z]{2}\d{2}) (DR|BS|CH|LD|PR|AR|FX)(\d*)$")
 # selecting the pattern on the Syntakt (no program changes, 28 Nov 2026). A set names its kit in "drum_kit"; without
 # one, the kit follows the set's genre.
 SYNTAKT_KITS = {"A01": ("Psydub", 0), "A02": ("Psybient", 1), "A03": ("Psychill", 2), "A04": ("Psyprog", 3),
-                "A05": ("Psygoa", 4), "A06": ("Psytrance", 5)}
+                "A05": ("Psygoa", 4), "A06": ("Psytrance", 5), "A09": ("IDM Ambient", 8)}
 # genre -> kit; the older names (progressive psy, goa trance, full-on) still map, for sets written before 28 Nov 2026
 GENRE_KIT = {"psydub": "A01", "psybient": "A02", "psychill": "A03", "psyprog": "A04", "psygoa": "A05",
              "psytrance": "A06", "progressive psy": "A04", "goa trance": "A05", "goa": "A05",
-             "full-on psytrance": "A06", "full-on": "A06"}
+             "full-on psytrance": "A06", "full-on": "A06", "idm ambient": "A09"}
 
 
 def kit_for(d: dict) -> str:
@@ -362,7 +362,7 @@ def check(s: dict):
         return [f"unknown kit layout '{layout}'"], []
     kit_rows = rows(layout)
     if s.get("drum_kit") and s["drum_kit"] not in SYNTAKT_KITS:
-        return [f"unknown drum kit '{s['drum_kit']}' (the Syntakt kits are A01–A06)"], []
+        return [f"unknown drum kit '{s['drum_kit']}' (the Syntakt kits are A01–A06 and A09)"], []
     parts = {p["id"]: p for p in s["parts"]}
     sections = {x["id"] for x in s["sections"]}
     any_fill = False

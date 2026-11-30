@@ -975,7 +975,7 @@ class MainWindow(QMainWindow):
                 sub.addAction("Sync…", lambda: self.open_user_slots("SyntaktSyncDialog")).setEnabled(ok)
                 sub.addAction("Undo the last write…", lambda: self.open_user_slots("SyntaktUndoDialog")).setEnabled(ok)
                 sub.addSeparator()
-                sub.addAction("Send DRUMS-2 kits (A01–A06)…", self.open_send_kits).setEnabled(ok)
+                sub.addAction("Send DRUMS-2 kits (A01–A06, A09)…", self.open_send_kits).setEnabled(ok)
             sub.addSeparator()
             when = time.strftime('%d %b %Y', time.localtime(init["run_at"])) if init else None
             info = sub.addAction(f"Initialized {when}: {init['marked_factory']} factory presets" if init

@@ -6,10 +6,10 @@ def by(msgs, ch):
     return {cc: v for c, cc, v in msgs if c == ch}
 
 
-def test_all_six_kits_parse():
+def test_all_kits_parse():
     ks = sk.kits()
-    assert [k[0] for k in ks] == ["A01", "A02", "A03", "A04", "A05", "A06"]
-    assert [k[2] for k in ks] == [0, 1, 2, 3, 4, 5]
+    assert [k[0] for k in ks] == ["A01", "A02", "A03", "A04", "A05", "A06", "A09"]
+    assert [k[2] for k in ks] == [0, 1, 2, 3, 4, 5, 8]
     for _, _, _, msgs in ks:
         assert {c for c, _, _ in msgs} == set(range(1, 13))
         assert all(0 <= v <= 127 and 0 <= cc <= 127 for _, cc, v in msgs)
@@ -87,5 +87,23 @@ def test_dialog_offscreen():
         def ready(self, k): return False
         def log(self, t): pass
     dlg = SendKitsDialog(None, S())
-    assert dlg.list.count() == 6 and "A01" in dlg.steps.text()
+    assert dlg.list.count() == 7 and "A01" in dlg.steps.text()
     dlg.next(); assert dlg.list.currentRow() == 1
+
+
+def test_idm_ambient_kit():
+    g = next(g for g in BASE if g["slot"] == "A09")
+    assert g["name"] == "IDM Ambient" and g["pgm"] == 8
+    m = sk.kit_messages(g)
+    assert by(m, 12)[23] == 35                  # closed hat NCOL 35: dull
+    assert by(m, 6)[19] == 64 - 10              # ride FLT1 −10: dark
+    assert by(m, 9)[24] == 30                   # kick OVER 30: warm
+
+
+def test_select_a09():
+    class D:
+        sent = []
+        def send(self, m): self.sent.append(m)
+    d = D()
+    sk.select_pattern(d, 14, next(g for g in BASE if g["slot"] == "A09"))
+    assert d.sent == [[0xC0 | 13, 8]]
