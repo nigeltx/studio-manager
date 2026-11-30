@@ -873,9 +873,10 @@ class MainWindow(QMainWindow):
         label = SYNTH_LABEL[key]
         if p.ok:
             self.status_lbl.setText(f"{label} ready — " + p.lines[0][1])
-            if self.db.last_init(key) and self.read_on_connect():
-                self.background_refresh(key)
-            elif key not in self.banner_skip:
+            if self.db.last_init(key):             # initialized: read it again only if Settings › Synths says so
+                if self.read_on_connect():
+                    self.background_refresh(key)
+            elif key not in self.banner_skip:      # 1.1.1: never initialized — only then the banner
                 self._offer_init(key)
         else:
             self.status_lbl.setText(f"{label}: " + next((t for s_, t in p.lines if s_ == "bad"), "check failed"))

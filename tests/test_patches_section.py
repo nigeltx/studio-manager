@@ -133,9 +133,25 @@ def test_patches_section_in_the_window(win):
     assert "deluge" in p.session.paused and not w.take_deluge("patterns")
     w.give_deluge("songs")
     assert "deluge" not in p.session.paused and w.deluge_user is None
+    # 1.1.1: an initialized synth never gets the "has not been initialized" banner, read on connect or not
+    from sm.patches.drivers.take5 import Preflight
+    pf = Preflight(True)
+    pf.ok = True
+    pf.lines.append(("ok", "Take 5 found"))
+    refreshed = []
+    p.background_refresh = refreshed.append
+    p.db.con.execute("INSERT INTO synth_init(synth, model, firmware, run_at, slots_read, marked_factory, backup) "
+                     "VALUES ('take5','Take 5','2.1.0',1,512,256,'')")
+    p.db.con.commit()
+    p._preflight("take5", pf)
+    assert p.banner.isHidden() and refreshed == []
+    p._preflight("sub37", pf)                              # never initialized: offered
+    assert not p.banner.isHidden() and p.banner_synth == "sub37"
     # the setting
     w.settings["read_synths_on_connect"] = True
     assert p.read_on_connect()
+    p._preflight("take5", pf)
+    assert refreshed == ["take5"]
 
 
 def test_sound_picker_hooks(win):
