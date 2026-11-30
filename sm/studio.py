@@ -85,7 +85,13 @@ class Studio:
     def scan(self) -> "Studio":
         self.songs, self.folders, self.patterns, self.problems, self.notes = [], {}, {}, [], []
         os.makedirs(self.own_dir, exist_ok=True)
-        genres.apply(genres.read(self.genres_path) or genres.DEFAULT_GENRES)      # 1.1.3: Settings › Genres
+        genres.apply(genres.read(self.genres_path) or genres.DEFAULT_GENRES,      # 1.1.3: Settings › Genres
+                     {**genres.DEFAULT_SHORTS, **genres.read_shorts(self.genres_path)})
+        try:                                           # 1.3: the Syntakt kits in the Patches library name each genre's kit
+            from sm.patches.library import kits as K
+            genres.set_kits(*K.genre_kits(K.scan(os.path.join(self.root, "Patches"))))
+        except Exception:  # noqa: BLE001 — the built-in table stays
+            pass
         for d in sorted(os.listdir(self.songs_dir)):
             full = os.path.join(self.songs_dir, d)
             if not os.path.isdir(full) or d.startswith("_"):
@@ -289,19 +295,23 @@ class Studio:
             out[c] = " and ".join(bits) or "earlier IDs"
         return out
 
-    def save_genres(self, table: dict) -> list:
-        """Check, write genres.json and use the new list. -> problems (nothing is written when there are any)."""
+    def save_genres(self, table: dict, shorts: dict | None = None) -> list:
+        """Check, write genres.json and use the new list. shorts (1.3): {code: short name}. -> problems (nothing is
+        written when there are any)."""
         problems = genres.check(table, self.genres_in_use(), dict(genres.GENRES))
+        shorts = dict(genres.SHORTS if shorts is None else shorts)
+        problems += genres.check_shorts(table, shorts)
         if problems:
             return problems
-        old = dict(genres.GENRES)
+        old, old_sh = dict(genres.GENRES), dict(genres.SHORTS)
+        genres.apply(table, shorts)
         genres.save(self.genres_path, table)
-        genres.apply(table)
         added = [f"{n} ({c})" for c, n in table.items() if c not in old]
         gone = [f"{n} ({c})" for c, n in old.items() if c not in table]
         renamed = [f"{old[c]} → {n} ({c})" for c, n in table.items() if c in old and old[c] != n]
+        short = [f"{c} {old_sh[c]} → {genres.SHORTS[c]}" for c in table if c in old_sh and old_sh[c] != genres.SHORTS[c]]
         bits = [f"added {', '.join(added)}"] * bool(added) + [f"removed {', '.join(gone)}"] * bool(gone) + \
-               [f"renamed {', '.join(renamed)}"] * bool(renamed)
+               [f"renamed {', '.join(renamed)}"] * bool(renamed) + [f"short names {', '.join(short)}"] * bool(short)
         self.journal("Genres", "", "; ".join(bits) if bits else "order changed")
         return []
 

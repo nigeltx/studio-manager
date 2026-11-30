@@ -90,6 +90,16 @@ the updater) at the foot of the section rail (1.0).
   holds them while open and hands them over via release() unless changes are pending; showing Patches takes the
   Syntakt/Deluge back from Samples; showing Samples takes back what it handed over. Songs' Read Deluge reads SONGS
   and then asks Patterns to read PATTERNS.
+- Syntakt genre kits (1.3, Nigel 30 Nov 2026): `sm/patches/library/kits.py` — one folder per kit in
+  Studio\Patches\Syntakt\Kits\<slot> <name> (kit.json = slot, genre, 12 tracks' machines and values; the guide PDF;
+  Read\ = dumps kept by Get from Syntakt). One Syntakt project "Kits": bank A psy, B IDM, C techno; program =
+  position from 0 (B01 = 16). seed() makes the built-in kits' folders from syntaktkits.BASE with the PDFs shipped in
+  sm/data/kits (built by the project's claude/syntakt-kit-guides); a folder that exists is never overwritten. New kits
+  are a kit.json Claude writes there. Sending = control changes (machines by hand, CC 15 unreliable); reading =
+  classic Elektron SysEx request 6A at position 0 after a program change (tests/data/syntakt_kit_6A.syx is Nigel's);
+  the Syntakt ignores sound dumps sent to it, so a read is a record. `sm/patches/ui/kitview.py` is the kit's page
+  (center index 3) and the PDF viewer. genres.set_kits() makes the cards' kit tables follow the library; genres also
+  hold a short name per genre (SHORTS, genres.json "short") = the kit pattern's name on the Syntakt.
 - `sm/idfile.py` — 1.0: ids.json beside a library ({key: ID}, {code: last}), merged on save. Used by Samples
   (_Sample Manager\ids.json, key = audio hash; LibraryDB.library_root) and Patterns (_Pattern Manager\ids.json, IM/US,
   key = content hash; DB.ids_path). Patches has its own (sm/patches/library/ids.py, since Patch Manager 0.12).

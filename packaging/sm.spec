@@ -10,6 +10,8 @@ for part in ("Bass", "Chords", "Drums", "Lead"):
     folder = os.path.join(ROOT, "sm", "data", "patterns", part)
     datas += [(os.path.join(folder, n), os.path.join("sm", "data", "patterns", part)) for n in os.listdir(folder)]
 # 0.4: the Patches section plays samples (soundfile, sounddevice) and talks MIDI through mido as well
+kits = os.path.join(ROOT, "sm", "data", "kits")               # 1.3: the Syntakt kit guides
+datas += [(os.path.join(kits, n), os.path.join("sm", "data", "kits")) for n in os.listdir(kits)]
 datas += collect_data_files("soundfile") + collect_data_files("sounddevice")
 binaries = collect_dynamic_libs("rtmidi") + collect_dynamic_libs("soundfile") + collect_dynamic_libs("sounddevice")
 

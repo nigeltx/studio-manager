@@ -120,7 +120,8 @@ class Song:
 
     @property
     def kit(self) -> str:
-        return (self.d.get("syntakt") or {}).get("kit", "")
+        k = (self.d.get("syntakt") or {}).get("kit", "")
+        return genres.MOVED_KITS.get(k, k)             # 1.3: IDM Ambient moved from A09 to B01
 
     def key_text(self) -> str:
         k = self.d.get("key") or {}

@@ -28,6 +28,8 @@ from .library_dialogs import AlertsDialog, DuplicatesDialog, RebuildDialog, Reor
 from .models import C_ID, TYPE_LABEL, PatchModel, SortProxy
 
 APP = "Studio Manager"                   # 1.0.1: message titles say Studio Manager
+import logging
+
 from sm.patches import __version__
 from sm.ui import style
 VERSION = f"{__version__} (Sources, Patches, Backups · duplicates · Take 5 user slots)"
@@ -63,6 +65,8 @@ class ScanWorker(QObject):
             import traceback
             self.failed.emit("".join(traceback.format_exception(e)))
 
+
+log = logging.getLogger("sm.patches.ui")
 
 class MainWindow(QMainWindow):
     def __init__(self, db: DB, songs=None, read_on_connect=None):
@@ -178,6 +182,8 @@ class MainWindow(QMainWindow):
         self.bankview.initialize.connect(self._bank_initialize)
         self.center.addWidget(self.bankview)
         self.bg_thread = None
+        self.kits = []                               # 1.3: LIBRARY › Syntakt kits (library/kits.py)
+        self._kits_seeded = False
 
         # ---------------- details
         self.session = Session(db)
@@ -190,6 +196,11 @@ class MainWindow(QMainWindow):
         self.details.play_preview.connect(self.play)
         self.details.stop_preview.connect(self.stop)
 
+        from .kitview import KitView
+        self.kitview = KitView(self.session)         # a Syntakt kit: guide, tracks, send and get (index 3)
+        self.kitview.changed.connect(self.fill_tree)
+        self.center.addWidget(self.kitview)
+        self.center.currentChanged.connect(lambda i: self.details.setVisible(i != 3))
         split = QSplitter(); split.addWidget(self.tree); split.addWidget(self.center); split.addWidget(self.details)
         split.setStretchFactor(1, 1); split.setSizes([250, 800, 350])
         self.setCentralWidget(split)
@@ -421,6 +432,8 @@ class MainWindow(QMainWindow):
             oi = QTreeWidgetItem([f"{label}  ({r['n']:,})"]); oi.setData(0, Qt.UserRole, {"kind": r["kind"]})
             lib.addChild(oi)
 
+        self._kits_branch(lib, keep)
+
         # ---- SOURCES
         src = head("SOURCES  🔒", "sources", "Every pack, factory set and synth read as it came. The app never changes "
                                              "these files; the library is built from them.")
@@ -486,6 +499,52 @@ class MainWindow(QMainWindow):
             sh.addChild(ai)
         self.tree.blockSignals(False)
         self._reselect(keep)
+
+    def _kits_branch(self, lib, keep):
+        """LIBRARY › Syntakt kits (1.3): the kit folders in Syntakt\\Kits, by bank — A psy, B IDM, C techno. The
+        built-in kits get their folders, with their guides, the first time the library is shown."""
+        from sm.selftest import data_file
+        from ..library import kits as K
+        root = self.db.setting("library_root")
+        if not root or not os.path.isdir(root):
+            self.kits = []
+            return
+        if not self._kits_seeded:
+            self._kits_seeded = True
+            try:
+                added = K.seed(root, data_file("kits"))
+                if added:
+                    log.info("Syntakt kits added to the library: %s", ", ".join(added))
+            except OSError as e:
+                log.warning("Couldn't make the Syntakt kit folders: %s", e)
+        self.kits = K.scan(root)
+        from sm import genres
+        genres.set_kits(*K.genre_kits(self.kits))
+        top = QTreeWidgetItem([f"Syntakt kits  ({len(self.kits):,})"]); top.setData(0, Qt.UserRole, {"header": "kits"})
+        top.setToolTip(0, "The genre kits in the Syntakt's Kits project: each with its guide, its values to send, and "
+                          "what was read from the Syntakt")
+        lib.addChild(top)
+        for letter, name in K.BANKS.items():
+            mine = [k for k in self.kits if k.slot[:1] == letter]
+            bi = QTreeWidgetItem([f"{name}  {letter}01–{letter}16  ({len(mine)})"])
+            bi.setData(0, Qt.UserRole, {"header": "kits"})
+            top.addChild(bi)
+            for k in mine:
+                ki = QTreeWidgetItem([k.label + ("  ⚠" if k.problem else "")])
+                ki.setData(0, Qt.UserRole, {"kit": k.folder}); bi.addChild(ki)
+            bi.setExpanded(bool(mine))
+        other = [k for k in self.kits if k.slot[:1] not in K.BANKS]
+        for k in other:
+            ki = QTreeWidgetItem([k.label + ("  ⚠" if k.problem else "")])
+            ki.setData(0, Qt.UserRole, {"kit": k.folder}); top.addChild(ki)
+        top.setExpanded(bool(keep.get("kit")))
+
+    def show_kits(self):
+        """Synths ▾ › Syntakt › Kits…: go to the first kit under LIBRARY › Syntakt kits."""
+        self.fill_tree()
+        if self.kits:
+            self._reselect({"kit": self.kits[0].folder})
+            self._scope_changed()
 
     def _targets_branch(self, parent, syn, packs):
         """TARGETS › <SYNTH>: what is on the synth now (Nigel, 27 Nov 2026). The Deluge's target is its SD card (the
@@ -611,6 +670,11 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.open_alerts); return
         if d.get("problems"):
             self.center.setCurrentIndex(1); self._fill_problems(); return
+        if d.get("kit"):
+            kit = next((k for k in self.kits if k.folder == d["kit"]), None)
+            if kit:
+                self.kitview.show_kit(kit); self.center.setCurrentIndex(3)
+            return
         self.center.setCurrentIndex(0)
         self.refresh()
         if d.get("onsynth"):
@@ -975,7 +1039,7 @@ class MainWindow(QMainWindow):
                 sub.addAction("Sync…", lambda: self.open_user_slots("SyntaktSyncDialog")).setEnabled(ok)
                 sub.addAction("Undo the last write…", lambda: self.open_user_slots("SyntaktUndoDialog")).setEnabled(ok)
                 sub.addSeparator()
-                sub.addAction("Send DRUMS-2 kits (A01–A06, A09)…", self.open_send_kits).setEnabled(ok)
+                sub.addAction("Genre kits…", self.show_kits)
             sub.addSeparator()
             when = time.strftime('%d %b %Y', time.localtime(init["run_at"])) if init else None
             info = sub.addAction(f"Initialized {when}: {init['marked_factory']} factory presets" if init
@@ -991,11 +1055,6 @@ class MainWindow(QMainWindow):
         patches = [{"hash": r["hash"], "name": r["name"],
                     "data": self.db.one("SELECT data FROM patch WHERE hash=?", (r["hash"],))} for r in rows]
         self.open_user_slots("SendDialog", patches)
-
-    def open_send_kits(self):
-        """Send kits to Syntakt: the six DRUMS-2 genre kit patterns over MIDI control changes."""
-        from .syntaktkits import SendKitsDialog
-        SendKitsDialog(self, self.session).exec()
 
     def open_send_syntakt(self, rows=None):
         """Send to a bank H slot (spec 7.4) for the selected Syntakt sounds."""

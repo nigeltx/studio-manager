@@ -1,0 +1,255 @@
+"""LIBRARY › Syntakt kits › a kit (1.3, Nigel 30 Nov 2026): the kit's guide, its twelve tracks, and the genre-kit
+workflow in one place — select the kit's pattern, send its values, read the kit back from the Syntakt and keep it.
+The kits are folders in Studio\\Patches\\Syntakt\\Kits (library/kits.py)."""
+from __future__ import annotations
+
+import os
+import time
+
+from PySide6.QtCore import QUrl, Qt, Signal
+from PySide6.QtGui import QDesktopServices
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+                               QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+
+from sm import genres
+from sm.ui import style
+
+from ..library import kits as K
+
+ONCE = ("<b>Once</b> — on the Syntakt, load the project <b>Kits</b>; SETTINGS › MIDI CONFIG › PORT CONFIG: RECEIVE "
+        "CC/NRPN and RECEIVE PROG CH on, INPUT FROM including USB. Keep the Syntakt stopped.")
+
+
+def pattern_name(kit) -> str:
+    """What the kit's pattern is called on the Syntakt: its genre's short name (Settings › Genres), else its own name."""
+    return genres.short_for(kit.genre) or kit.name.upper()[:15]
+
+
+class PdfDialog(QDialog):
+    """A kit's guide, shown in the app (Qt's own PDF view). Open in your reader hands the file to Windows."""
+
+    def __init__(self, parent, path):
+        super().__init__(parent)
+        from PySide6.QtPdf import QPdfDocument
+        from PySide6.QtPdfWidgets import QPdfView
+        self.setWindowTitle(os.path.basename(path))
+        self.resize(820, 1000)
+        v = QVBoxLayout(self)
+        self.doc = QPdfDocument(self)
+        self.doc.load(path)
+        self.view = QPdfView(self)
+        self.view.setDocument(self.doc)
+        self.view.setPageMode(QPdfView.PageMode.MultiPage)
+        self.view.setZoomMode(QPdfView.ZoomMode.FitToWidth)
+        v.addWidget(self.view, 1)
+        row = QHBoxLayout()
+        row.addWidget(style.muted(QLabel(f"{self.doc.pageCount()} pages · {path}")), 1)
+        ext = QPushButton("Open in your PDF reader")
+        ext.clicked.connect(lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(path)))
+        row.addWidget(ext)
+        close = QPushButton("Close")
+        close.clicked.connect(self.accept)
+        row.addWidget(close)
+        v.addLayout(row)
+
+
+def show_pdf(parent, path):
+    try:
+        PdfDialog(parent, path).exec()
+    except Exception:  # noqa: BLE001 — no PDF view on this PC: Windows opens it
+        QDesktopServices.openUrl(QUrl.fromLocalFile(path))
+
+
+class KitView(QWidget):
+    changed = Signal()                     # something was kept: refresh the tree
+
+    def __init__(self, session, parent=None):
+        super().__init__(parent)
+        self.session = session
+        self.kit = None
+        v = QVBoxLayout(self)
+        v.setContentsMargins(8, 6, 8, 6)
+        self.title = style.title(QLabel("Syntakt kits"), big=True)
+        v.addWidget(self.title)
+        self.sub = style.muted(QLabel())
+        self.sub.setWordWrap(True)
+        v.addWidget(self.sub)
+        self.feel = QLabel()
+        self.feel.setWordWrap(True)
+        v.addWidget(self.feel)
+        row = QHBoxLayout()
+        self.b_pdf = QPushButton("View guide")
+        self.b_pdf.setToolTip("The kit's PDF, in the app")
+        self.b_pdf.clicked.connect(self.view_pdf)
+        self.b_folder = QPushButton("Open folder")
+        self.b_folder.clicked.connect(self.open_folder)
+        row.addWidget(self.b_pdf)
+        row.addWidget(self.b_folder)
+        row.addStretch(1)
+        v.addLayout(row)
+        v.addWidget(style.heading("Send to the Syntakt"))
+        self.steps = QLabel()
+        self.steps.setWordWrap(True)
+        self.steps.setTextFormat(Qt.RichText)
+        v.addWidget(self.steps)
+        row = QHBoxLayout()
+        self.b_select = QPushButton("1  Select pattern")
+        self.b_select.clicked.connect(self.select)
+        self.only = QComboBox()
+        self.only.setToolTip("Track 1 only is a quick first test: send it, then look at track 1's SYN page")
+        self.b_send = QPushButton("3  Send values")
+        self.b_send.clicked.connect(self.send)
+        row.addWidget(self.b_select)
+        row.addWidget(self.b_send)
+        row.addWidget(self.only)
+        row.addStretch(1)
+        v.addLayout(row)
+        v.addWidget(style.heading("Tracks"))
+        self.table = QTableWidget(0, 6)
+        self.table.setHorizontalHeaderLabels(["Trk", "Voice", "Machine (by hand)", "Values the app sends", "You also",
+                                              "On the Syntakt"])
+        style.table(self.table)
+        self.table.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.table.setWordWrap(True)
+        for c, w in enumerate([36, 110, 120, 380, 170]):
+            self.table.setColumnWidth(c, w)
+        v.addWidget(self.table, 1)
+        self.fx = QLabel()
+        self.fx.setWordWrap(True)
+        v.addWidget(self.fx)
+        v.addWidget(style.heading("Get from the Syntakt"))
+        self.read_lbl = QLabel()
+        self.read_lbl.setWordWrap(True)
+        v.addWidget(self.read_lbl)
+        row = QHBoxLayout()
+        self.b_get = QPushButton("Get from Syntakt")
+        self.b_get.setToolTip("Select this kit's pattern and keep its twelve track sounds, as they are now, in the "
+                              "kit's Read folder. Nothing on the Syntakt is changed.")
+        self.b_get.clicked.connect(self.get)
+        row.addWidget(self.b_get)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.status = QLabel()
+        self.status.setWordWrap(True)
+        v.addWidget(self.status)
+
+    # ---------------------------------------------------------------- show
+    def show_kit(self, kit):
+        self.kit = kit
+        self.status.setText("")
+        self.title.setText(kit.label)
+        name = pattern_name(kit)
+        bits = [f"{K.bank_name(kit.slot)} bank", f"pattern {kit.slot} (program {kit.pgm})", f"named {name} on the Syntakt"]
+        bits += [b for b in (kit.bpm, f"swing {kit.swing}" if kit.swing else "",
+                             f"genre {genres.genre_for(genres.code_for(kit.genre)) or kit.genre}" if kit.genre else "") if b]
+        self.sub.setText(" · ".join(bits))
+        self.feel.setText(kit.problem and f"<b>This kit's kit.json can't be read:</b> {kit.problem}" or kit.feel)
+        self.b_pdf.setEnabled(bool(kit.pdf))
+        self.b_pdf.setToolTip("The kit's PDF, in the app" if kit.pdf else "No PDF in the kit's folder yet")
+        machines = " · ".join(f"{t['track']} {t['machine']}" for t in kit.tracks)
+        trig = int(kit.slot[1:]) if kit.slot else 0
+        self.steps.setText(
+            ONCE + f"<br><b>1</b> Select pattern — the Syntakt switches to {kit.slot} (or [PTN] + [TRIG {trig}] in bank "
+            f"{kit.slot[:1]}). For a new kit, clear it first: SETTINGS › PATTERN › CLEAR › KIT DATA.<br>"
+            f"<b>2</b> On the Syntakt, pick each track's machine by hand ([TRK] + [TRIG n], [FUNC] + [SYN], choose, "
+            f"[YES]): {machines}.<br>"
+            "<b>3</b> Send values — every value in the table, all twelve tracks, in about a second.<br>"
+            f"<b>4</b> On the Syntakt: the rows marked <i>You also</i> and the FX track; name the pattern <b>{name}</b> "
+            "(SETTINGS › PATTERN › RENAME); then SETTINGS › PATTERN › SAVE TO PROJ.")
+        self.only.clear()
+        self.only.addItem("All 12 tracks", None)
+        for t in kit.tracks:
+            self.only.addItem(f"Track {t['track']} only — {t['voice']} ({t['machine']})", t["track"])
+        can = bool(kit.tracks) and not kit.problem
+        for b in (self.b_select, self.b_get):
+            b.setEnabled(bool(kit.slot))
+        self.b_send.setEnabled(can)
+        self.only.setEnabled(can)
+        last = (K.reads(kit) or [None])[-1]
+        names = (last or {}).get("sounds") or []
+        self.table.setRowCount(0)
+        rows = kit.tracks or [{"track": i + 1, "voice": "", "machine": "", "values": {}, "you": ""} for i in range(12)]
+        for i, t in enumerate(rows):
+            self.table.insertRow(i)
+            on = names[t["track"] - 1] if len(names) >= t["track"] else ""
+            for j, val in enumerate([str(t["track"]), t.get("voice", ""), t.get("machine", ""),
+                                     K.values_text(t.get("values") or {}), t.get("you", "") or "—", on or "—"]):
+                self.table.setItem(i, j, QTableWidgetItem(val))
+        self.table.resizeRowsToContents()
+        self.fx.setText(f"<b>FX track (by hand):</b> {kit.fx}" if kit.fx else "")
+        n = len(K.reads(kit))
+        if last:
+            named = "" if last.get("named") is None else (
+                f" The pattern is named {name}." if last["named"] else f" The pattern isn't named {name} yet.")
+            self.read_lbl.setText(f"Last read {last['when']}: the track sounds are in the table's last column."
+                                  f"{named} {style.plural(n, 'read')} kept in the kit's Read folder.")
+        else:
+            self.read_lbl.setText("Not read yet. Get from Syntakt keeps the kit as it is on the Syntakt now — the "
+                                  "twelve track sounds and the pattern — as a record in the kit's Read folder.")
+
+    # ---------------------------------------------------------------- actions
+    def view_pdf(self):
+        if self.kit and self.kit.pdf:
+            show_pdf(self, self.kit.pdf)
+
+    def open_folder(self):
+        if self.kit and self.kit.folder:
+            QDesktopServices.openUrl(QUrl.fromLocalFile(self.kit.folder))
+
+    def _driver(self):
+        drv = self.session.drivers.get("syntakt")
+        if not drv or not self.session.ready("syntakt") or drv.dev is None:
+            QMessageBox.information(self, "Syntakt kits", "The Syntakt isn't connected over USB.")
+            return None
+        return drv
+
+    def select(self):
+        drv = self._driver()
+        if drv and self.kit:
+            drv.dev.send([0xC0 | (drv.channel - 1), self.kit.pgm])
+            self.session.log(f"KITS program change {self.kit.pgm} on channel {drv.channel} ({self.kit.slot})")
+            self.status.setText(f"Sent program change {self.kit.pgm} on channel {drv.channel}: the Syntakt should now "
+                                f"show pattern {self.kit.slot}.")
+
+    def send(self):
+        drv = self._driver()
+        if not drv or not self.kit:
+            return
+        only = self.only.currentData()
+        try:
+            msgs = K.messages(self.kit, only)
+        except (KeyError, ValueError) as e:
+            QMessageBox.warning(self, "Syntakt kits", str(e).strip("'\""))
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            for ch, cc, v in msgs:
+                drv.dev.send([0xB0 | (ch - 1), cc, v])
+                time.sleep(0.004)
+        finally:
+            QApplication.restoreOverrideCursor()
+        what = f"track {only}" if only else "all 12 tracks"
+        self.session.log(f"KITS sent {len(msgs)} control changes for {self.kit.slot} ({what})")
+        self.status.setText(f"Sent {len(msgs)} settings to {what} of {self.kit.slot}. Check them on the Syntakt, then "
+                            "finish step 4 and save.")
+
+    def get(self):
+        drv = self._driver()
+        if not drv or not self.kit:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            read = K.read_from_syntakt(drv.dev, drv.channel, self.kit)
+        except K.KitReadError as e:
+            QApplication.restoreOverrideCursor()
+            QMessageBox.warning(self, "Get from Syntakt", str(e))
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        read["named"] = K.has_name(read, pattern_name(self.kit))
+        K.keep_read(self.kit, read)
+        self.session.log(f"KITS read {self.kit.slot}: {', '.join(read['sounds'])}")
+        self.show_kit(self.kit)
+        self.status.setText(f"Read {self.kit.slot} from the Syntakt and kept it. Check the last column against the "
+                            "Syntakt's tracks.")
+        self.changed.emit()

@@ -57,8 +57,7 @@ BASE = [  # from Appendix C: kick, click, snare, clap, closed hat, open hat, tom
          fx="Delay TIME 32 (quarter), FDBK 55 · Reverb DEC 105, PRE 20 · FX track DRIVE 0.0.",
          tick=0, rumble=(60, 20, 38, 40), toms=("70", " · REV 40"), rim="DEC 18 · REV 40", crash_rev=50),
     dict(name="Psychill", slot="A03", pgm=2, bpm="about 100–105 BPM", swing="55%",
-         feel="Downtempo with a groove: a rounder kick, a roomy half-time snare, swung percussion. PC01 Velvet Dusk "
-              "uses this one.",
+         feel="Downtempo with a groove: a rounder kick, a roomy half-time snare, swung percussion.",
          kick="TUNE to the song's root · STIM 35 · SNAP 30 · DEC 55 · WAV sine · HOLD 15 · TICK 30 · OVER 25",
          snare="TUNE 0 · STIM 20 · SDEP 25 · DEC 40 · TICK 35 · NDEC 50 · NLEV 70 · OVER 20 · REV 40",
          clap="SPCR 50 · PNCH On · DEC 45 · BAL 45 · BODY 55 · BENV 40 · REV 40",
@@ -91,7 +90,7 @@ BASE = [  # from Appendix C: kick, click, snare, clap, closed hat, open hat, tom
          fx="Delay TIME 24, FDBK 30 · Reverb DEC 50, PRE 10 · FX track DRIVE 2.0 for the saturated edge.",
          tick=10, rumble=(30, 75, 48, 10), toms=("35", ""), rim="dry · OVER 20", crash_rev=30),
     dict(name="Psytrance", slot="A06", pgm=5, bpm="about 143 BPM", swing="50%",
-         feel="Tight and dry. A short kick that leaves room for the rolling bass between the beats. PS01 Fractal Dawn "
+         feel="Tight and dry. A short kick that leaves room for the rolling bass between the beats. PT02 Fractal Dawn "
               "uses this one.",
          kick="TUNE to the song's root · STIM 20 · SNAP 60 · DEC 30 · WAV sine · HOLD 10 · TICK 50 · OVER 40",
          snare="TUNE +2 · STIM 15 · SDEP 30 · DEC 25 · TICK 50 · NDEC 35 · NLEV 80 · OVER 30",
@@ -102,7 +101,7 @@ BASE = [  # from Appendix C: kick, click, snare, clap, closed hat, open hat, tom
          ride="DEC1 60 · FLT1 +20", shaker="DEC1 40 · FLT1 +30 · level 70",
          fx="Delay TIME 24, FDBK 30 on the percussion only · Reverb DEC 40, PRE 5 · FX track DRIVE 1.5.",
          tick=10, rumble=(28, 70, 46, 10), toms=("30", ""), rim="dry · OVER 20", crash_rev=30),
-    dict(name="IDM Ambient", slot="A09", pgm=8, bpm="about 86–96 BPM", swing="58%",
+    dict(name="IDM Ambient", slot="B01", pgm=16, bpm="about 86–96 BPM", swing="58%",
          feel="Boards of Canada haze: a soft, round boom-bap kick, a dusty snare that drags, quiet dull hats and a warm, "
               "worn room, like drums off an old tape. IADR001 Faded Reel uses this one.",
          kick="TUNE to the song's root · STIM 38 · SNAP 12 · DEC 58 · WAV sine · HOLD 22 · TICK 12 · OVER 30",
@@ -271,5 +270,5 @@ def send_kit(dev, auto_channel, kit, only=None, pause=0.004, after_machine=0.05)
 
 
 def select_pattern(dev, auto_channel, kit):
-    """Program change on the AUTO CHANNEL: A01 = 0 … A06 = 5, A09 = 8. The Syntakt switches at once when stopped."""
+    """Program change on the AUTO CHANNEL: A01 = 0 … A16 = 15, B01 = 16. The Syntakt switches at once when stopped."""
     dev.send([0xC0 | (auto_channel - 1), kit["pgm"]])

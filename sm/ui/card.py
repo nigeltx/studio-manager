@@ -144,9 +144,7 @@ class CardView(QWidget):
         self.scale = QLineEdit(); self.scale.setPlaceholderText("minor, phrygian …")
         self.scale.editingFinished.connect(self._save_fields)
         self.kit = QComboBox()
-        self.kit.addItem("—", "")
-        for k in genres.SYNTAKT_KITS:
-            self.kit.addItem(genres.kit_label(k), k)
+        self._fill_kits("")
         self.kit.activated.connect(lambda *_: self._save_fields())
         self.rating = style.Stars()
         self.rating.changed.connect(lambda *_: self._save_fields())
@@ -293,7 +291,7 @@ class CardView(QWidget):
         k = d.get("key") or {}
         self.root.setCurrentText(k.get("root", ""))
         self.scale.setText(k.get("scale", ""))
-        self.kit.setCurrentIndex(max(0, self.kit.findData(card.kit)))
+        self._fill_kits(card.kit)
         self.arr.setText(", ".join(f"{card.section_label(sec)} {bars}" for sec, bars in card.arrangement()))
         self.rating.set(d.get("rating") or 0)
         self.tags.setText(", ".join(d.get("tags") or []))
@@ -306,6 +304,16 @@ class CardView(QWidget):
         self._fill_samples()
         self._fill_recordings()
         self._loading = False
+
+    def _fill_kits(self, current):
+        """The Syntakt kits in the library (1.3: they can change), with the card's own kit kept even if it isn't one."""
+        self.kit.clear()
+        self.kit.addItem("—", "")
+        for k in genres.SYNTAKT_KITS:
+            self.kit.addItem(genres.kit_label(k), k)
+        if current and self.kit.findData(current) < 0:
+            self.kit.addItem(f"{current} (not in the library)", current)
+        self.kit.setCurrentIndex(max(0, self.kit.findData(current)))
 
     # ---------------------------------------------------------------- recordings (1.1.5)
     def _fill_recordings(self):

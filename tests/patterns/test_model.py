@@ -135,7 +135,7 @@ def test_drum_kit_from_genre_or_field():
     assert m.set_from_dict(d).kit_label == "Syntakt pattern A03 Psychill"
     d["drum_kit"] = "A06"
     assert m.set_from_dict(d).drum_kit == "A06"
-    d["drum_kit"] = "B01"
+    d["drum_kit"] = "H16"
     assert "unknown drum kit" in m.check(d)[0][0]
     d.pop("drum_kit"); d["genre"] = "techno"
     s = m.set_from_dict(d)

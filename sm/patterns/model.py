@@ -69,6 +69,9 @@ PART_TITLES = {"drums": "Drums", "bass": "Bass", "chords": "Chords", "lead": "Le
 from sm import genres as _genres                                           # noqa: E402 — one table for the app
 GENRE_OF_CODE: dict = {}
 CODE_OF_GENRE: dict = {}
+# 1.3: both tables follow sm.genres (the kits found in Studio\Patches\Syntakt\Kits); see _refresh_genres below.
+SYNTAKT_KITS: dict = {}                # slot -> (name, program)
+GENRE_KIT: dict = {}                   # genre -> slot; the older names (progressive psy, goa trance, full-on) still map
 GENRES: dict = {}
 
 
@@ -80,6 +83,10 @@ def _refresh_genres():
     CODE_OF_GENRE.update({v: k for k, v in GENRE_OF_CODE.items()})
     GENRES.clear()
     GENRES.update(_genres.GENRES)
+    SYNTAKT_KITS.clear()
+    SYNTAKT_KITS.update({k: (n, (ord(k[0]) - 65) * 16 + int(k[1:]) - 1) for k, n in _genres.SYNTAKT_KITS.items()})
+    GENRE_KIT.clear()
+    GENRE_KIT.update(_genres.GENRE_KIT)
 
 
 _refresh_genres()
@@ -89,12 +96,6 @@ COPY_ID = re.compile(r"^([A-Z]{2}\d{2}) (DR|BS|CH|LD|PR|AR|FX)(\d*)$")
 # The Syntakt's genre kits (Syntakt_DRUMS-2_Kits): pattern -> (name, its position counted from 0). The genre is picked by
 # selecting the pattern on the Syntakt (no program changes, 28 Nov 2026). A set names its kit in "drum_kit"; without
 # one, the kit follows the set's genre.
-SYNTAKT_KITS = {"A01": ("Psydub", 0), "A02": ("Psybient", 1), "A03": ("Psychill", 2), "A04": ("Psyprog", 3),
-                "A05": ("Psygoa", 4), "A06": ("Psytrance", 5), "A09": ("IDM Ambient", 8)}
-# genre -> kit; the older names (progressive psy, goa trance, full-on) still map, for sets written before 28 Nov 2026
-GENRE_KIT = {"psydub": "A01", "psybient": "A02", "psychill": "A03", "psyprog": "A04", "psygoa": "A05",
-             "psytrance": "A06", "progressive psy": "A04", "goa trance": "A05", "goa": "A05",
-             "full-on psytrance": "A06", "full-on": "A06", "idm ambient": "A09"}
 
 
 def kit_for(d: dict) -> str:
@@ -362,7 +363,7 @@ def check(s: dict):
         return [f"unknown kit layout '{layout}'"], []
     kit_rows = rows(layout)
     if s.get("drum_kit") and s["drum_kit"] not in SYNTAKT_KITS:
-        return [f"unknown drum kit '{s['drum_kit']}' (the Syntakt kits are A01–A06 and A09)"], []
+        return [f"unknown drum kit '{s['drum_kit']}' (the Syntakt kits are {', '.join(SYNTAKT_KITS)})"], []
     parts = {p["id"]: p for p in s["parts"]}
     sections = {x["id"] for x in s["sections"]}
     any_fill = False
