@@ -27,6 +27,8 @@ def build_html(card, studio) -> str:
                                     S.STATUS_LABELS.get(card.status, card.status)] if x)
     h = [f"<h1>{_e(card.sid)} {_e(card.name)}</h1><p class='facts'>{_e(facts)}</p>",
          f"<p class='setup'><b>To play:</b> {_e(card.setup_line())}</p>"]
+    if d.get("master"):                                    # 1.1.5: the finished recording
+        h.append(f"<p class='setup'><b>Master:</b> {_e(d['master'])} (in the song's Recordings folder)</p>")
     arr = card.arrangement()
     if arr:
         h.append("<h2>Arrangement</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Section</th><th>Bars</th><th>From bar</th><th>Plays</th></tr>")

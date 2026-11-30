@@ -4,12 +4,16 @@ from __future__ import annotations
 
 import os
 
-from PySide6.QtCore import Qt, Signal
+import time
+
+from PySide6.QtCore import QTimer, QUrl, Qt, Signal
+from PySide6.QtGui import QDesktopServices
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
-                               QLabel, QLineEdit, QPlainTextEdit, QPushButton, QScrollArea, QSpinBox, QTableWidget,
-                               QTableWidgetItem, QVBoxLayout, QWidget)
+                               QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
+                               QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from sm import genres
+from sm import recordings as R
 from sm import song as S
 
 ROOTS = ["", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
@@ -193,9 +197,45 @@ class CardView(QScrollArea):
         form.addRow("Mix", self.mix)
         form.addRow("Notes", self.notes)
         v.addLayout(form)
-        self.recordings = QLabel()
-        self.recordings.setWordWrap(True)
-        v.addWidget(self.recordings)
+        # 1.1.5 (Nigel, 29 Nov 2026): the song's recordings, one marked as the master, played here
+        v.addWidget(_heading("Recordings"))
+        self.rec_label = QLabel()
+        self.rec_label.setWordWrap(True)
+        v.addWidget(self.rec_label)
+        self.recs = _table(["", "Recording", "Length", "Format", "Saved"])
+        self.recs.setToolTip("Double-click to play · right-click to set the master or open it in your player")
+        self.recs.cellDoubleClicked.connect(lambda r, _c: self._rec_play_row(r))
+        self.recs.itemSelectionChanged.connect(
+            lambda: self.rec_master.setText("Clear master" if (self._rec_selected() and self._rec_selected().master)
+                                            else "Set as master"))
+        self.recs.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.recs.customContextMenuRequested.connect(self._rec_menu)
+        v.addWidget(self.recs)
+        row = QHBoxLayout()
+        self.rec_play = QPushButton("▶ Play")
+        self.rec_play.clicked.connect(self._rec_toggle)
+        self.rec_stop = QPushButton("■ Stop")
+        self.rec_stop.clicked.connect(self._rec_stop)
+        self.rec_pos = QSlider(Qt.Horizontal)
+        self.rec_pos.setRange(0, 1000)
+        self.rec_pos.setMinimumWidth(260)
+        self.rec_pos.sliderReleased.connect(self._rec_seek)
+        self.rec_time = QLabel("0:00 / 0:00")
+        self.rec_master = QPushButton("Set as master")
+        self.rec_master.clicked.connect(self._rec_set_master)
+        self.rec_open = QPushButton("Open folder")
+        self.rec_open.clicked.connect(self._rec_folder)
+        for w in (self.rec_play, self.rec_stop):
+            row.addWidget(w)
+        row.addWidget(self.rec_pos, 1)
+        for w in (self.rec_time, self.rec_master, self.rec_open):
+            row.addWidget(w)
+        v.addLayout(row)
+        self.player = R.RecPlayer()
+        self._recs = []
+        self._rec_timer = QTimer(self)
+        self._rec_timer.setInterval(200)
+        self._rec_timer.timeout.connect(self._rec_tick)
 
         row = QHBoxLayout()
         for text, act in (("Song sheet", "sheet"), ("Make a song copy…", "copy"), ("Open the song's folder", "folder"),
@@ -249,11 +289,134 @@ class CardView(QScrollArea):
         self._fill_sounds()
         self._fill_patterns()
         self._fill_samples()
-        rec = os.path.join(card.folder, "Recordings") if card.folder else ""
-        files = sorted(os.listdir(rec)) if rec and os.path.isdir(rec) else []
-        self.recordings.setText("<b>Recordings:</b> " + (", ".join(files) if files else
-                                                          "none yet — drop masters and stems in the song's Recordings folder"))
+        self._fill_recordings()
         self._loading = False
+
+    # ---------------------------------------------------------------- recordings (1.1.5)
+    def _fill_recordings(self):
+        c = self.card
+        if self.player.path and os.path.dirname(self.player.path) != R.folder_of(c):
+            self.stop_playback()                       # another song: stop what was playing
+        self._recs = R.list_recordings(R.folder_of(c), c.d.get("master", ""))
+        t = self.recs
+        t.setRowCount(0)
+        for i, r in enumerate(self._recs):
+            t.insertRow(i)
+            fmt = f"{r.rate / 1000:g} kHz · {'stereo' if r.channels == 2 else 'mono' if r.channels == 1 else r.channels}" \
+                if r.rate else "can't be played here"
+            for j, val in enumerate(["★ master" if r.master else "", r.name, R.time_text(r.seconds), fmt,
+                                     time.strftime("%d %b %Y", time.localtime(r.mtime))]):
+                t.setItem(i, j, _item(val, r.path if j == 1 else None))
+        _fit(t)
+        if self._recs:
+            m = next((r for r in self._recs if r.master), None)
+            self.rec_label.setText(f"Master: <b>{m.name}</b>" if m else
+                                   "No master yet — select the finished mix and press <b>Set as master</b>.")
+        else:
+            self.rec_label.setText("None yet — put masters and stems in the song's Recordings folder "
+                                   "(Open folder), then Rescan.")
+        if not self.player.available:
+            self.rec_label.setText(self.rec_label.text() + f"<br><span style='color:gray'>{self.player.error}</span>")
+        for w in (self.rec_play, self.rec_stop, self.rec_pos, self.rec_master):
+            w.setEnabled(bool(self._recs))
+        self._rec_tick()
+
+    def _rec_selected(self):
+        r = self.recs.currentRow()
+        return self._recs[r] if 0 <= r < len(self._recs) else None
+
+    def _rec_play_row(self, row):
+        if 0 <= row < len(self._recs):
+            self.recs.selectRow(row)
+            self._rec_start(self._recs[row])
+
+    def _rec_start(self, rec):
+        if not self.player.available:
+            QMessageBox.information(self, "Recordings", f"{self.player.error}\n\nRight-click › Open in your player.")
+            return
+        try:
+            if self.player.path != rec.path:
+                self.player.open(rec.path)
+            self.player.play()
+        except Exception as e:  # noqa: BLE001 — a file soundfile can't read
+            QMessageBox.warning(self, "Recordings", f"Can't play {rec.name} here: {e}\n\n"
+                                                    "Right-click › Open in your player.")
+            return
+        self._rec_timer.start()
+        self._rec_tick()
+
+    def _rec_toggle(self):
+        if self.player.playing:
+            self.player.pause()
+            self._rec_tick()
+            return
+        rec = self._rec_selected() or (next((r for r in self._recs if r.path == self.player.path), None)) or \
+            (self._recs[0] if self._recs else None)
+        if rec:
+            self._rec_start(rec)
+
+    def _rec_stop(self):
+        self.player.stop()
+        self._rec_tick()
+
+    def stop_playback(self):
+        """Stop and let go of the file (another song shown, the window closing)."""
+        self.player.close()
+        self._rec_timer.stop()
+        self._rec_tick()
+
+    def _rec_seek(self):
+        if self.player.path and self.player.duration:
+            self.player.seek(self.rec_pos.value() / 1000 * self.player.duration)
+            self._rec_tick()
+
+    def _rec_tick(self):
+        p = self.player
+        self.rec_play.setText("❚❚ Pause" if p.playing else "▶ Play")
+        if not self.rec_pos.isSliderDown():
+            self.rec_pos.setValue(int(1000 * p.position / p.duration) if p.duration else 0)
+        self.rec_time.setText(f"{R.time_text(p.position)} / {R.time_text(p.duration)}")
+        self.rec_time.setToolTip(os.path.basename(p.path))
+        if not p.playing:
+            self._rec_timer.stop()
+
+    def _rec_set_master(self):
+        rec = self._rec_selected()
+        if not rec or not self.card:
+            return
+        d = self.card.d
+        d["master"] = "" if rec.master else rec.name
+        if d["master"] and self.card.status not in ("finished", "shelved") and QMessageBox.question(
+                self, "Set as master", f"{rec.name} is the master. Mark {self.card.sid} as Finished too?") \
+                == QMessageBox.Yes:
+            d["status"] = "finished"
+            self.status.setCurrentIndex(max(0, self.status.findData("finished")))
+        self.card.save()
+        if self.studio:
+            self.studio.journal("master" if d["master"] else "master cleared", self.card.sid, rec.path)
+        self._fill_recordings()
+        self.changed.emit()
+
+    def _rec_menu(self, pos):
+        r = self.recs.rowAt(pos.y())
+        if r < 0:
+            return
+        self.recs.selectRow(r)
+        rec = self._recs[r]
+        m = QMenu(self)
+        m.addAction("Play", lambda: self._rec_start(rec))
+        m.addAction("Clear the master" if rec.master else "Set as master", self._rec_set_master)
+        m.addSeparator()
+        m.addAction("Open in your player", lambda: QDesktopServices.openUrl(QUrl.fromLocalFile(rec.path)))
+        m.addAction("Open folder", self._rec_folder)
+        m.exec(self.recs.viewport().mapToGlobal(pos))
+
+    def _rec_folder(self):
+        if not self.card:
+            return
+        f = R.folder_of(self.card)
+        os.makedirs(f, exist_ok=True)
+        QDesktopServices.openUrl(QUrl.fromLocalFile(f))
 
     def _fill_sounds(self):
         c, t = self.card, self.sounds

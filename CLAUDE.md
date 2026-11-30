@@ -95,6 +95,8 @@ the updater) at the foot of the section rail (1.0).
   key = content hash; DB.ids_path). Patches has its own (sm/patches/library/ids.py, since Patch Manager 0.12).
 - `sm/retire.py` — 1.0's one-time tidy (settings one_oh_done): offer to uninstall the old apps, archive the index
   files. A new PC's first run calls MainWindow.build_sections() instead (opens each section once to build it).
+- `sm/recordings.py` — 1.1.5: a song's Recordings (audio files, the card's `master` file name) and RecPlayer, which
+  streams a file through sounddevice; the card's Recordings section (play, seek, Set as master) is in sm/ui/card.py.
 - `sm/sheet.py` — the song sheet PDF (Qt's QPdfWriter, Kindle page; _fix_info repairs Qt 6.8.1's info dictionary).
 - `sm/search.py` — filters and smart lists (Songs\_Studio Manager\smart-lists.json).
 - `sm/ui` — main_window (no file logic), card (CardView), dialogs (Settings/first run, New song, Sound), jobs (the one

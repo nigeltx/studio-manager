@@ -1,3 +1,13 @@
+Studio Manager. Version 1.1.5 — play a song's recordings on its card.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Each song card has a Recordings list: the audio files in the song's Recordings folder (WAV, AIFF, FLAC, MP3, OGG)
+  with their length, format and date. Double-click or ▶ Play to listen; Pause, Stop, and a position bar to jump
+  around. Long masters stream from Drive, so they start at once.
+- Set as master marks the finished mix: it is listed first with a ★, shown on the song sheet, and you are offered to
+  mark the song Finished. Right-click › Open in your player, and Open folder, for anything else.
+
 Studio Manager. Version 1.1.4 — SMART LISTS › No card.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

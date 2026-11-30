@@ -1281,6 +1281,7 @@ class MainWindow(QMainWindow):
         if self.samples is not None and not self.samples.may_close():
             e.ignore()
             return
+        self.card.stop_playback()
         if self.samples is not None:
             self.samples.shutdown()
         if self.patches is not None:

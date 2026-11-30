@@ -199,3 +199,66 @@ def test_no_card_smart_list(win):
     w._make_current()
     assert w.studio.song("PT02") and w.current == ("song", "PT02")
     assert not any(key == "SONGS/PT02.XML" for _, key, *_ in w.no_card_items())
+
+
+def test_recordings_on_the_card(win):
+    """1.1.5 (Nigel, 29 Nov 2026): a song's recordings listed on its card, one set as the master, played here."""
+    import time as _t
+    from sm import recordings as R
+    w = win
+    st = w.studio
+    song = make_song(st, "PT01")
+    rec = R.folder_of(song)
+    os.makedirs(rec, exist_ok=True)
+    write_wav(os.path.join(rec, "PT01 mix 1.wav"))
+    _t.sleep(0.05)
+    write_wav(os.path.join(rec, "PT01 mix 2.wav"))
+    open(os.path.join(rec, "notes.txt"), "w").write("not audio")
+    rs = R.list_recordings(rec)
+    assert [r.name for r in rs] == ["PT01 mix 2.wav", "PT01 mix 1.wav"] and rs[0].seconds and rs[0].rate
+    assert [r.name for r in R.list_recordings(rec, "PT01 mix 1.wav")][0] == "PT01 mix 1.wav"
+    assert R.time_text(65.4) == "1:05" and R.time_text(3725) == "1:02:05" and R.time_text(None) == "—"
+    p = R.RecPlayer()
+    p.open(rs[0].path)
+    assert p.duration > 0
+    p.seek(p.duration / 2)
+    assert abs(p.position - p.duration / 2) < 0.01
+    p.close()
+    w._go_song("PT01")
+    card = w.card
+    assert card.recs.rowCount() == 2 and "No master" in card.rec_label.text()
+    card.recs.selectRow(1)                                    # mix 1
+    card._rec_set_master()
+    from sm import song as S
+    again = S.load(song.path)
+    assert again.d["master"] == "PT01 mix 1.wav" and again.status == "finished"   # question answered Yes
+    assert card.recs.item(0, 1).text() == "PT01 mix 1.wav" and "★" in card.recs.item(0, 0).text()
+    from sm import sheet
+    assert "PT01 mix 1.wav" in sheet.build_html(again, st)
+
+
+def test_recording_player_reads_blocks(tmp_path):
+    """The stream callback fills each block from the file, mono to stereo, and stops at the end."""
+    import numpy as np
+    from sm import recordings as R
+    path = str(tmp_path / "m.wav")
+    write_wav(path, ch=1, n=1000)
+
+    class Stop(Exception):
+        pass
+
+    class FakeSD:
+        CallbackStop = Stop
+    p = R.RecPlayer()
+    p._sd = FakeSD()
+    p.open(path)
+    out = np.zeros((600, 2), dtype="float32")
+    p._callback(out, 600, None, None)
+    assert p._pos == 600 and np.allclose(out[:, 0], out[:, 1]) and np.abs(out).max() > 0
+    try:
+        p._callback(out, 600, None, None)
+        assert False, "should stop at the end"
+    except Stop:
+        pass
+    assert p.finished and p._pos == 1000 and not out[400:].any()
+    p.close()
