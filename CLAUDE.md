@@ -141,7 +141,10 @@ the updater) at the foot of the section rail (1.0).
   table + remember_columns (ui.json), pill, Stars, plural, friendly; ui_get/ui_set. New UI goes through it: toolbar
   order = actions, Rescan, search, ?, Save as smart list, spacer, device state; History/Help only on the rail; left
   pane LIBRARY / SOURCES or STATUS / TARGETS / (CRATES) / SMART LISTS with counts, no colour; no hard-coded text
-  colours (dark theme). Songs is a nested QMainWindow (songs_win) like the other sections; MainWindow.go_back /
+  colours (dark theme). 1.9 (Nigel, 30 Nov 2026: "remove the blue and green colors"): no blue and no green
+  anywhere in the app - amber, rust, red and the rating gold stay, and everything that was blue or green is a
+  neutral grey, bold text or the words themselves. The window's selection highlight is the theme's own and is
+  left alone; the song sheet PDF (sm/sheet.py) keeps its colours. Songs is a nested QMainWindow (songs_win) like the other sections; MainWindow.go_back /
   _remember_place are Back.
 - `sm/ui` — main_window (no file logic), card (CardView), dialogs (Settings/first run, New song, Sound), jobs (the one
   background-job helper; Patterns and Samples use it too since 1.0.1).

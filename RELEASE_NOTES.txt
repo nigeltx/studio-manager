@@ -1,3 +1,17 @@
+Studio Manager. Version 1.9.0 — no blue, no green.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Blue and green are gone from every screen. The Apply and Tidy buttons, the panel tints, the tag chips and the
+  table selection colours the app was forcing over Windows' own were all decoration, and they have simply gone.
+- Where a colour was carrying meaning it is now a neutral: the device pill is grey unless something wants
+  attention, the slot grids in Patches use greys against the amber, a pattern's notes and its iterance badges are
+  two shades of grey, and the "on the card" and "in your library" marks are grey rather than green.
+- Amber, rust, red and the rating gold stay. They mark something that wants looking at, which is the one job
+  colour was doing well.
+- The window's own selection highlight is Windows', not the app's, so it is left as your theme sets it. The song
+  sheet PDF is unchanged.
+
 Studio Manager. Version 1.8.0 — the recipe knows every machine now.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
