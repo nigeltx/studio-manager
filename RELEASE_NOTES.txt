@@ -1,3 +1,12 @@
+Studio Manager. Version 1.5.2 — a tidy-up after two sets of changes landed together.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Send demo now refuses a pattern dump that isn't the size it was mapped from, instead of writing trigs into it at
+  the wrong places. Nothing is sent when it refuses.
+- The wait cursor is restored once, not twice, when a send to the Syntakt fails.
+- "Set the kit up by hand instead" says which thing it sets up, now that Demo beat sits below it.
+
 Studio Manager. Version 1.5.1 — a send says whether the pattern's name took.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

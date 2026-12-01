@@ -107,7 +107,7 @@ class KitView(QWidget):
         row.addWidget(self.how)
         row.addStretch(1)
         v.addLayout(row)
-        self.b_hand = QPushButton("Set it up by hand instead")
+        self.b_hand = QPushButton("Set the kit up by hand instead")
         self.b_hand.setCheckable(True)
         self.b_hand.setFlat(True)
         self.b_hand.setToolTip("The four steps on the Syntakt — only needed for a kit the app has never read")
@@ -274,7 +274,7 @@ class KitView(QWidget):
 
     def _show_hand(self, on):
         self.byhand.setVisible(on)
-        self.b_hand.setText("Hide the by-hand steps" if on else "Set it up by hand instead")
+        self.b_hand.setText("Hide the by-hand kit steps" if on else "Set the kit up by hand instead")
 
     # ---------------------------------------------------------------- actions
     def view_pdf(self):
@@ -348,15 +348,17 @@ class KitView(QWidget):
         except OSError as e:
             QMessageBox.warning(self, "Send kit to the Syntakt", f"The kept dump can't be read: {e}")
             return
+        r = err = None
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             r = K.send_to_syntakt(drv.dev, drv.channel, self.kit, source, whole=whole, name=name)
         except K.KitReadError as e:
-            QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, "Send kit to the Syntakt", str(e))
-            return
+            err = str(e)
         finally:
-            QApplication.restoreOverrideCursor()
+            QApplication.restoreOverrideCursor()                 # once, whichever way we leave the try
+        if err:
+            QMessageBox.warning(self, "Send kit to the Syntakt", err)
+            return
         kept = K.keep_backup(self.kit, r["backup"])
         self.session.log(f"KITS sent {self.kit.slot} ({'pattern' if whole else 'kit'}): "
                          f"{'ok' if r['ok'] else 'NOT ok'} - {r['note']}; replaced pattern kept as {kept}")
@@ -395,15 +397,17 @@ class KitView(QWidget):
                 f"the kit's Read folder first. The tempo is set to {D.tempo_for(pat) or 'the slot’s own'}.",
                 QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
             return
+        r = err = None
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:
             r = D.send_demo(drv.dev, drv.channel, self.kit, pat)
         except K.KitReadError as e:
-            QApplication.restoreOverrideCursor()
-            QMessageBox.warning(self, "Send demo", str(e))
-            return
+            err = str(e)
         finally:
-            QApplication.restoreOverrideCursor()
+            QApplication.restoreOverrideCursor()                 # once, whichever way we leave the try
+        if err:
+            QMessageBox.warning(self, "Send demo", err)
+            return
         kept = K.keep_backup(self.kit, r["backup"])
         self.session.log(f"KITS demo {pat.pid} into {self.kit.slot}: {'ok' if r['ok'] else 'NOT ok'} - {r['note']}; "
                          f"{'; '.join(r['notes'])}; replaced pattern kept as {kept}")

@@ -228,6 +228,7 @@ REQ_KIT, REQ_PATTERN = 0x6A, 0x68          # of the pattern that is selected; th
 SOUND_MAGIC, SOUND_LEN = b"\xBE\xEF\xBA\xCE", 263
 SEND_ID = 0x50                             # what the Syntakt's own SYSEX SEND uses, and the only id it takes back
 KIT_LEN = 5632                             # a kit's decoded bytes: 46 + 12 x 263 + 26
+PATTERN_LEN = 31744                        # a pattern's decoded bytes (Syntakt OS 1.41)
 KIT_BEFORE_MARK = 46                       # the kit block starts this far before its first sound marker
 NAME_BEFORE_KIT = 369                      # the pattern's name, 16 bytes, sits this far before the kit
 

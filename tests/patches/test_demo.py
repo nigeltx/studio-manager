@@ -122,3 +122,16 @@ def test_send_demo_reads_first_and_checks(monkeypatch):
     r = D.send_demo(dev, 14, kit, pattern([[0, 24, "kick", 100, 100, None, None]]))
     assert r["ok"] and r["backup"] == BEFORE and dev.programs == [17, 17]
     assert word(payload(dev.held), 9, 0) == 0x0381
+
+
+def test_build_refuses_a_pattern_of_another_size():
+    """The trigs go in at fixed places, so a dump of another size must be refused, not written into."""
+    import pytest
+    pat = pattern([[0, 24, "kick", 100, 100, None, None]])
+    whole = payload(BEFORE)
+    assert len(whole) == K.PATTERN_LEN
+    D.build(whole, pat)                                           # the right size is fine
+    for bad in (whole[:-1], whole + b"\x00"):
+        with pytest.raises(K.KitReadError) as e:
+            D.build(bad, pat)
+        assert "not the 31,744" in str(e.value)

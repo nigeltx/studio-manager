@@ -157,8 +157,9 @@ def _clear(p: bytearray):
 def build(payload: bytes, pattern, tempo: float = 0) -> tuple[bytes, list[str]]:
     """The decoded kit pattern `payload` with its trigs replaced by `pattern`'s. The kit, the name and everything
     else stay as they are. -> (new payload, notes)."""
-    if len(payload) < PSET + 16:
-        raise K.KitReadError("that isn't a whole pattern")
+    if len(payload) != K.PATTERN_LEN:
+        raise K.KitReadError(f"that pattern is {len(payload):,} bytes, not the {K.PATTERN_LEN:,} this was mapped "
+                             "from — the trigs are written at fixed places, so nothing was sent")
     trigs, notes = plan(pattern)
     p = bytearray(payload)
     _clear(p)
