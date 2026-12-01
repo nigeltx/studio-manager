@@ -66,10 +66,12 @@ def show_pdf(parent, path):
 class KitView(QWidget):
     changed = Signal()                     # something was kept: refresh the tree
 
-    def __init__(self, session, parent=None, patterns_fn=None):
+    def __init__(self, session, parent=None, patterns_fn=None, kits_fn=None, root_fn=None):
         super().__init__(parent)
         self.session = session
         self.patterns_fn = patterns_fn             # genre -> [(pid, name, path)], drum patterns, newest ID first
+        self.kits_fn = kits_fn                     # 1.16: every kit, for "is this slot or genre already taken?"
+        self.root_fn = root_fn                     # 1.16: the Kits library folder, to write a kit back
         self.kit = None
         v = QVBoxLayout(self)
         v.setContentsMargins(8, 6, 8, 6)
@@ -91,6 +93,36 @@ class KitView(QWidget):
         row.addWidget(self.b_folder)
         row.addStretch(1)
         v.addLayout(row)
+
+        # 1.16 (Nigel, 1 Dec 2026: "how do i indicate to the app which syntakt slots are assigned to which
+        # genre"): which slot this kit lives in, and which genre it is for. Both are in its kit.json, and the
+        # slot is its folder name too, so setting them here writes the file and renames the folder together.
+        v.addWidget(style.heading("Slot and genre"))
+        self.where_lbl = style.muted(QLabel())
+        self.where_lbl.setWordWrap(True)
+        v.addWidget(self.where_lbl)
+        row = QHBoxLayout()
+        row.addWidget(QLabel("Slot"))
+        self.slot_box = QComboBox()
+        self.slot_box.setToolTip("The pattern slot this kit lives in, in the Syntakt's Kits project")
+        for letter in "ABCDEFGH":
+            for n in range(1, 17):
+                self.slot_box.addItem(f"{letter}{n:02d}")
+        row.addWidget(self.slot_box)
+        row.addSpacing(12)
+        row.addWidget(QLabel("Genre"))
+        self.fam_box = QComboBox()
+        self.fam_box.currentIndexChanged.connect(self._fill_subs)
+        row.addWidget(self.fam_box)
+        self.sub_box = QComboBox()
+        self.sub_box.setToolTip("Songs and patterns of this genre are told to load this kit")
+        row.addWidget(self.sub_box)
+        self.b_assign = QPushButton("Set slot and genre")
+        self.b_assign.clicked.connect(self.assign)
+        row.addWidget(self.b_assign)
+        row.addStretch(1)
+        v.addLayout(row)
+
         v.addWidget(style.heading("Send to the Syntakt"))
         self.send_lbl = QLabel()
         self.send_lbl.setWordWrap(True)
@@ -187,6 +219,56 @@ class KitView(QWidget):
         v.addWidget(self.status)
 
     # ---------------------------------------------------------------- show
+    def _fill_fams(self):
+        self.fam_box.blockSignals(True)
+        self.fam_box.clear()
+        for letter, fam in genres.families_in_use():
+            self.fam_box.addItem(fam, letter)
+        self.fam_box.blockSignals(False)
+
+    def _fill_subs(self):
+        letter = self.fam_box.currentData() or ""
+        self.sub_box.blockSignals(True)
+        self.sub_box.clear()
+        for c in genres.codes_in(letter):
+            self.sub_box.addItem(f"{genres.sub_of(c)}  ({c})", c)
+        self.sub_box.blockSignals(False)
+
+    def _show_where(self, kit):
+        """The slot and genre boxes set to what this kit says, and a line about who else wants this genre."""
+        self._fill_fams()
+        self.slot_box.setCurrentText(kit.slot or "A01")
+        self.fam_box.setCurrentIndex(max(0, self.fam_box.findData((kit.code or "")[:1])))
+        self._fill_subs()
+        if kit.code:
+            self.sub_box.setCurrentIndex(max(0, self.sub_box.findData(kit.code)))
+        ok = bool(self.kits_fn) and not kit.problem
+        for w in (self.slot_box, self.fam_box, self.sub_box, self.b_assign):
+            w.setEnabled(ok)
+        others = [k for k in (self.kits_fn() if self.kits_fn else []) if k is not kit]
+        taken = K.genre_clash(kit, kit.code, others)
+        if not kit.code:
+            self.where_lbl.setText("This kit has no genre yet, so nothing asks for it by genre.")
+        elif taken:
+            self.where_lbl.setText(f"{genres.label(kit.code)} already goes to <b>{taken}</b> — the lowest slot "
+                                   f"wins, so that is the one songs and patterns load.")
+        else:
+            self.where_lbl.setText(f"Songs and patterns of {genres.label(kit.code)} load this kit.")
+
+    def assign(self):
+        """Write the slot and genre into the kit, and rename its folder to match."""
+        if self.kit is None:
+            return
+        others = self.kits_fn() if self.kits_fn else []
+        try:
+            said = K.retune(self.kit, self.root_fn() if self.root_fn else "",
+                            slot=self.slot_box.currentText(), code=self.sub_box.currentData(), others=others)
+        except (ValueError, OSError) as e:
+            QMessageBox.warning(self, "Slot and genre", str(e))
+            return
+        self.status.setText(f"{self.kit.label}: {'; '.join(said)}." if said else "Nothing to change.")
+        self.changed.emit()
+
     def show_kit(self, kit):
         self.kit = kit
         self.status.setText("")
@@ -197,6 +279,7 @@ class KitView(QWidget):
                              f"genre {genres.genre_for(genres.code_for(kit.genre)) or kit.genre}" if kit.genre else "") if b]
         self.sub.setText(" · ".join(bits))
         self.feel.setText(kit.problem and f"<b>This kit's kit.json can't be read:</b> {kit.problem}" or kit.feel)
+        self._show_where(kit)
         self.b_pdf.setEnabled(bool(kit.pdf))
         self.b_pdf.setToolTip("The kit's PDF, in the app" if kit.pdf else "No PDF in the kit's folder yet")
         machines = " · ".join(f"{t['track']} {t['machine']}" for t in kit.tracks)
@@ -279,7 +362,10 @@ class KitView(QWidget):
              "replaced. The pattern now in the slot is kept in the kit's Read folder first.<br>"
              "<b>Once</b>, on the Syntakt: SETTINGS › MIDI CONFIG › SYNC › TRANSPORT RECEIVE off, so the Deluge "
              "never starts the demo while it plays the kit.")
-            if pats else f"No {genre} drum patterns in Studio › Patterns yet, so there is no demo to send.")
+            if pats else (f"No {genre} drum patterns in Studio › Patterns yet, so there is no demo to send."
+                          if kit.genre else
+                          "Give this kit a genre above, and the drum patterns of that genre can be sent as a "
+                          "demo to hear it with."))
 
     def _show_hand(self, on):
         self.byhand.setVisible(on)

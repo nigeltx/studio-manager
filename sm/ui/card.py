@@ -150,8 +150,18 @@ class CardView(QWidget):
         self.rating.changed.connect(lambda *_: self._save_fields())
         self.tags = QLineEdit(); self.tags.setPlaceholderText("dark, driving …")
         self.tags.editingFinished.connect(self._save_fields)
+        # 1.16 (Nigel, 1 Dec 2026: "I also need to see the song genre … read only, with a button next to it that
+        # says Change Genre"): the genre is in the song's ID, so it is shown rather than edited here — the button
+        # opens the one place that changes it, because changing it renames the song.
+        self.genre = QLabel("—")
+        self.genre_btn = QPushButton("Change Genre")
+        self.genre_btn.setToolTip("A song's ID says its genre, so changing it renames the song and everything "
+                                  "named after it")
+        self.genre_btn.clicked.connect(lambda: self.action.emit("genre"))
         for i, (lab, wid) in enumerate([("Name", self.name), ("Status", self.status), ("BPM", self.bpm),
-                                        ("Key", self._pair(self.root, self.scale)), ("Syntakt kit", self.kit),
+                                        ("Key", self._pair(self.root, self.scale)),
+                                        ("Genre", self._with_button(self.genre, self.genre_btn)),
+                                        ("Syntakt kit", self.kit),
                                         ("Rating", self.rating), ("Tags", self.tags)]):
             grid.addWidget(QLabel(lab), i // 2, (i % 2) * 2)
             grid.addWidget(wid, i // 2, (i % 2) * 2 + 1)
@@ -259,6 +269,16 @@ class CardView(QWidget):
         v.addStretch(1)
 
     @staticmethod
+    def _with_button(a, b):
+        """A read-only value with a button beside it: the value takes the room, the button stays its own size."""
+        w = QWidget()
+        h = QHBoxLayout(w)
+        h.setContentsMargins(0, 0, 0, 0)
+        h.addWidget(a, 1)
+        h.addWidget(b)
+        return w
+
+    @staticmethod
     def _pair(a, b):
         w = QWidget()
         h = QHBoxLayout(w)
@@ -273,7 +293,12 @@ class CardView(QWidget):
         self._loading = True
         d = card.d
         self.title.setText(card.label)
-        bits = [genres.genre_for(S.split_id(card.sid)[0]) or card.genre]
+        # 1.16: a code the genre list doesn't know (EL01, from before genres) is not a genre — saying "Electro"
+        # because the first letter happens to match would be a lie, so it says there isn't one.
+        code = card.genre_code
+        whole = genres.label(code) if code in genres.GENRES else ""
+        self.genre.setText(whole or f"No genre yet  ({S.split_id(card.sid)[0]} isn't one of your genres)")
+        bits = [whole]
         n = len(card.patterns())
         bits.append(f"{n} pattern{'s' if n != 1 else ''}")
         if d.get("from"):

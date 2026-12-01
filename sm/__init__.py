@@ -1,5 +1,5 @@
 """Studio Manager — one app for the studio's songs, patterns, patches and samples. 1.1: Patterns is a library of single patterns; song copies in every section."""
-__version__ = "1.15.0"
+__version__ = "1.16.0"
 APP_NAME = "Studio Manager"
 REPO = "nigeltx/studio-manager"
 SETUP_PREFIX = "StudioManager-Setup-"

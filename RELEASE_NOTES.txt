@@ -1,3 +1,18 @@
+Studio Manager. Version 1.16.0 — tell the app which slot and genre a kit is, and see a song's genre on its card.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- A kit's page has a Slot and genre section: pick the Syntakt pattern slot it lives in and the genre it is for,
+  press Set slot and genre, and the app writes both into the kit's kit.json and renames its folder to match, so
+  the two can never disagree. Until now the only way was for me to write the file.
+- It tells you what the choice means: "Songs and patterns of Psy › Chill load this kit", or, when another kit
+  already has that genre, which one wins — the lowest slot does, and that was previously silent.
+- A slot another kit already occupies is refused, by name, rather than leaving two kits claiming one slot.
+- A song card now has a Genre line of its own, read only, with a Change Genre button beside it.
+- A song whose ID isn't one of your genres — EL01, from before genres existed — says so plainly instead of
+  guessing "Electro" from the first letter.
+- A kit with no genre yet no longer says "No this kit's genre drum patterns…" under Demo beat.
+
 Studio Manager. Version 1.15.0 — change a song's genre.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

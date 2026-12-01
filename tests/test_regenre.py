@@ -191,3 +191,41 @@ def test_change_genre_from_the_window(tmp_path, monkeypatch):
     assert os.path.isdir(os.path.join(w.studio.songs_dir, "HT01 Elektron"))
     assert all(w.watch[k].dirty for k in ("patches", "patterns", "kits", "samples"))
     w.close()
+
+
+def test_the_card_shows_the_genre_with_a_button(tmp_path, monkeypatch):
+    """1.16 (Nigel: "I also need to see the song genre … read only, with a button next to it that says Change
+    Genre"). A code the genre list doesn't know is not a genre: EL01 says so rather than guessing "Electro"
+    from its first letter."""
+    import os as _os
+    _os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    app = QApplication.instance() or QApplication([])
+    for n in ("information", "warning"):
+        monkeypatch.setattr(QMessageBox, n, staticmethod(lambda *a, **k: QMessageBox.Ok))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.No))
+    from sm.settings import Settings
+    from sm.ui.main_window import MainWindow
+
+    root = make_studio(str(tmp_path / "Studio"))
+    st = ST.open_studio(root)
+    _song(st, "EL01", "Elektron")
+    st._add(S.new("PT01", "Obsidian Current", "psy trance"))
+    s = Settings.load()
+    s.update({"studio_root": root, "first_run_done": True, "one_oh_done": True,
+              "deluge": str(tmp_path / "nocard"), "update_check": "manual"})
+    w = MainWindow(s)
+    w.show(); app.processEvents()
+
+    w._go_song("PT01"); app.processEvents()
+    assert w.card.genre.text() == "Psy › Trance"
+    w._go_song("EL01"); app.processEvents()
+    assert w.card.genre.text().startswith("No genre yet") and "EL isn't one of your genres" in w.card.genre.text()
+    assert w.card.genre_btn.text() == "Change Genre" and not w.card.genre.isEnabled() is False  # a label, not a field
+
+    asked = []
+    monkeypatch.setattr(type(w), "change_genre", lambda self, sid=None: asked.append(sid))
+    w.card.genre_btn.click()
+    app.processEvents()
+    assert asked == ["EL01"]                                  # the button opens it for the card you are on
+    w.close()

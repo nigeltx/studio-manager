@@ -332,6 +332,58 @@ def give_ids(root: str, found: list) -> list:
     return fresh
 
 
+def _same(a: Kit, b: Kit) -> bool:
+    """The same kit, even when it is a second reading of it. Identity is not enough: a rescan gives new objects,
+    so a kit would otherwise look like a clash with itself."""
+    if a is b:
+        return True
+    if a.kid and b.kid:
+        return a.kid == b.kid
+    return bool(a.folder) and os.path.normcase(a.folder) == os.path.normcase(b.folder)
+
+
+def retune(kit: Kit, root: str, slot: str = "", code: str = "", others=()) -> list:
+    """1.16 (Nigel, 1 Dec 2026: "how do i indicate to the app which syntakt slots are assigned to which genre"):
+    give a kit a different slot, a different genre, or both, and write it back.
+
+    Both live in the kit's own kit.json, and the slot is in its folder name as well, so the folder is renamed to
+    match — the two can never disagree. -> what to tell the user; raises ValueError if the slot is already another
+    kit's, or isn't a slot at all."""
+    slot = (slot or kit.slot or "").strip().upper()
+    program(slot)                                       # raises ValueError when it isn't A01–H16
+    code = (code or "").strip().upper()
+    clash = next((k for k in others if not _same(k, kit) and k.slot == slot and k.synth == kit.synth), None)
+    if clash:
+        raise ValueError(f"{slot} is already {clash.name}. Move that kit first, or pick another slot.")
+    said = []
+    if slot != kit.slot:
+        said.append(f"moved to {slot}")
+        kit.slot = slot
+    if code and code != kit.code:                       # an empty code means "leave the genre as it is"
+        kit.genre = (_genres.GENRES.get(code, "") or "").lower()
+        said.append(f"set to {_genres.label(code)}")
+    want = os.path.join(os.path.dirname(kit.folder), _safe(kit.label)) if kit.folder else ""
+    if want and os.path.normcase(want) != os.path.normcase(kit.folder):
+        if os.path.exists(want):
+            raise ValueError(f"There is already a folder called “{os.path.basename(want)}”.")
+        shutil.move(kit.folder, want)
+        kit.folder = want
+    save(kit, root)
+    log.info("%s: %s", kit.label, "; ".join(said) or "written back")
+    return said
+
+
+def genre_clash(kit: Kit, code: str, others) -> str:
+    """The kit that already has this genre, if another one does — the first by slot is the one the song cards
+    use, so it is worth saying rather than leaving you to wonder which won."""
+    code = (code or "").strip().upper()
+    if not code:
+        return ""
+    mine = sorted((k for k in others if not _same(k, kit) and k.code == code and not k.problem),
+                  key=lambda k: k.slot or "ZZZ")
+    return mine[0].label if mine else ""
+
+
 def genre_kits(kits) -> tuple[dict, dict]:
     """({slot: name}, {genre: slot}) from the kits, for the song cards (the first kit of a genre counts)."""
     names, by_genre = {}, {}

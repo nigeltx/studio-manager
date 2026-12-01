@@ -69,7 +69,8 @@ class MainWindow(QMainWindow):
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.itemSelectionChanged.connect(self._row_chosen)
 
-        self.view = KitView(session, patterns_fn=self._patterns_for)
+        self.view = KitView(session, patterns_fn=self._patterns_for,
+                            kits_fn=lambda: self.kits, root_fn=lambda: self.root)
         self.view.changed.connect(lambda: self.scan())
 
         listw = QWidget(); lv = QVBoxLayout(listw); lv.setContentsMargins(0, 0, 0, 0); lv.setSpacing(4)

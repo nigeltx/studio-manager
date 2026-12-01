@@ -711,6 +711,9 @@ class MainWindow(QMainWindow):
         if act in ("addpattern", "copypattern", "removepattern"):
             self._pattern_action(act, s)
             return
+        if act == "genre":                                # 1.16: the card's Change Genre button
+            self.change_genre(s.sid)
+            return
         if act == "add":
             d = SoundDialog(self, st, s, **self._picker_hooks())
             if d.exec() == QDialog.Accepted:
