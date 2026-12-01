@@ -121,12 +121,33 @@ def due(mode: str, last: float, now: float, at_start: bool) -> bool:
     return mode == "start_and_every" and now - (last or 0) >= EVERY
 
 
-def run_installer(path: str):
-    """Start the installer silently and detached; the caller then quits so it can replace the files."""
-    flags = 0
+def setup_log(path: str) -> str:
+    """Where Setup writes what it did, beside the app's own log — so a failed update can be read afterwards."""
+    try:
+        from sm.logs import log_dir
+        return os.path.join(log_dir(), "setup.log")
+    except Exception:                       # noqa: BLE001 — the log folder is a convenience, never a blocker
+        return ""
+
+
+def run_installer(path: str, wait: float = 2.0) -> str:
+    """Start the installer and quit, so it can replace the files we are running from.
+
+    1.14.1 (Nigel, 1 Dec 2026: an update left the app half-replaced and still on the old version): Setup is
+    given a moment to start after we have gone, and told to write a log. Setup can't replace an executable that
+    is still running, and we are that executable, so starting it and quitting in the same breath is a race we
+    were losing quietly. -> the Setup log's path, or ''."""
+    log = setup_log(path)
+    args = [path, *SILENT] + ([f"/LOG={log}"] if log else [])
     if sys.platform == "win32":
         flags = subprocess.DETACHED_PROCESS | subprocess.CREATE_NEW_PROCESS_GROUP
-    subprocess.Popen([path, *SILENT], creationflags=flags, close_fds=True)
+        # cmd waits for us to be gone before Setup starts; timeout needs a console, so ping stands in for a sleep
+        quoted = " ".join(f'"{a}"' if " " in a else a for a in args)
+        subprocess.Popen(f'cmd /c ping -n {int(wait) + 1} 127.0.0.1 >nul & {quoted}',
+                         creationflags=flags, close_fds=True, shell=True)
+    else:
+        subprocess.Popen(args, close_fds=True)
+    return log
 
 
 # ---------------------------------------------------------------- the Qt side
@@ -150,6 +171,7 @@ if QObject is not object:
             self.window, self.app_name, self.repo, self.prefix, self.version = window, app_name, repo, prefix, version
             self.get, self.set = get, set_
             self.busy = False
+            self._pending = ""
             self._result.connect(self._on_result)
             self._dl.connect(self._on_progress)
             self._dl_done.connect(self._on_downloaded)
@@ -163,6 +185,7 @@ if QObject is not object:
 
         def start(self):
             """Call once after the window is shown."""
+            QTimer.singleShot(0, self.check_last_update)          # 1.14.1: did the last update actually take?
             QTimer.singleShot(8000, lambda: self._maybe(True))
             self.timer.start(30 * 60 * 1000)
 
@@ -227,6 +250,7 @@ if QObject is not object:
                                         f"updated in place. The installer is:\n{u.url}")
                 return
             self._cancel = False
+            self._pending = u.version          # 1.14.1: what the next start should be, if the update takes
             self.prog = QProgressDialog(f"Downloading {self.app_name} {u.version}…", "Cancel", 0, max(u.size, 1),
                                         self.window)
             self.prog.setWindowModality(Qt.WindowModal)
@@ -259,7 +283,33 @@ if QObject is not object:
             except OSError as e:
                 QMessageBox.warning(self.window, self.app_name, f"Could not start the installer: {e}")
                 return
+            # 1.14.1: remember what this update was meant to make us, and keep the installer. If the next start
+            # is still the old version, the app says so instead of leaving you to notice.
+            self.set("update_pending", f"{self._pending or ''}|{path}")
             QApplication.quit()
+
+        def check_last_update(self):
+            """Called once at start-up. An update that didn't take is told plainly, with the installer to hand."""
+            pending = str(self.get("update_pending") or "")
+            if not pending:
+                return
+            self.set("update_pending", "")
+            want, _, path = pending.partition("|")
+            if not want or want == self.version:
+                return                                   # it worked, or we can't tell: say nothing
+            m = QMessageBox(self.window)
+            m.setWindowTitle(self.app_name)
+            m.setText(f"The update to {want} didn't finish — this is still {self.version}.")
+            m.setInformativeText("Windows can't replace the app while it is running, and that is what seems to "
+                                 "have happened. Running the installer yourself fixes it.")
+            run = m.addButton("Run the installer", QMessageBox.AcceptRole) if os.path.isfile(path) else None
+            m.addButton("Not now", QMessageBox.RejectRole)
+            m.exec()
+            if run is not None and m.clickedButton() is run:
+                try:
+                    os.startfile(path)                   # noqa: S606 — the installer we downloaded ourselves
+                except (OSError, AttributeError) as e:
+                    QMessageBox.warning(self.window, self.app_name, f"Could not open the installer: {e}")
 
         # ---------------------------------------------------------------- the setting
         def settings_dialog(self):

@@ -204,6 +204,12 @@ the updater) at the foot of the section rail (1.0).
 - `sm/logs.py` — the one log file (1.0.1); loggers are named sm.patches.* / sm.patterns.* / sm.samples.* so each line
   says its section.
 - `sm/updater.py` — self-update from GitHub releases (same file as the other apps; repo must be public).
+  1.14.1 (Nigel, 1 Dec 2026: "When I updated it crashed"): Windows can't replace a running executable, and the app
+  was starting Setup and quitting in the same breath — sometimes Setup replaced part of the folder, gave up and
+  never relaunched, leaving the old version with no sign in the log. run_installer now goes through `cmd /c ping …
+  & Setup`, so Setup starts after we are gone, and passes /LOG so Setup's own record sits beside sm.log.
+  update() records settings `update_pending` = "<version>|<installer path>"; start() calls check_last_update(),
+  which says plainly that the update didn't take and offers to run the installer. tests/test_updater.py.
 - `sm/selftest.py` — `StudioManager.exe --selftest <folder>`; `sm/data/PC01.pmset` ships with the app for it.
 - `tests` — `python -m pytest -q` must pass (QT_QPA_PLATFORM=offscreen); conftest.make_studio builds a small Studio
   and seed_libraries puts a few patches and samples into the test's Patches and Samples databases.
