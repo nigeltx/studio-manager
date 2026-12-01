@@ -96,6 +96,9 @@ class MainWindow(QMainWindow):
         lm.addAction("Add a folder…", self.add_folder)
         lm.addAction("Library folder…", self.choose_root)
         self.lib_btn.setMenu(lm); tb.addWidget(self.lib_btn)
+        self.request_act = QAction("Request a patch…", self)      # 1.10 (spec 20.4)
+        self.request_act.setToolTip("Write the request to paste into the Music Studio chat, with the next free ID")
+        self.request_act.triggered.connect(self.request_patch); tb.addAction(self.request_act)
         self.rebuild_act = QAction("Rebuild", self); self.rebuild_act.triggered.connect(self.open_rebuild)
         self.rebuild_act.setToolTip("Bring Patches up to date with Sources: one file per sound, by type")
         self.get_btn = QToolButton(); self.get_btn.setText("Get from synth ▾"); self.get_btn.setPopupMode(QToolButton.InstantPopup)
@@ -200,7 +203,11 @@ class MainWindow(QMainWindow):
         self.kitview = KitView(self.session, patterns_fn=self._demo_patterns)   # a Syntakt kit (index 3)
         self.kitview.changed.connect(self.fill_tree)
         self.center.addWidget(self.kitview)
-        self.center.currentChanged.connect(lambda i: self.details.setVisible(i != 3))
+        from .sub37_ui import Sub37Page
+        self.sub37page = Sub37Page(self.session)              # 1.10: a Sub 37 patch Claude wrote (index 4)
+        self.sub37page.changed.connect(self.fill_tree)
+        self.center.addWidget(self.sub37page)
+        self.center.currentChanged.connect(lambda i: self.details.setVisible(i not in (3, 4)))
         split = QSplitter(); split.addWidget(self.tree); split.addWidget(self.center); split.addWidget(self.details)
         split.setStretchFactor(1, 1); split.setSizes([250, 800, 350])
         self.setCentralWidget(split)
@@ -436,11 +443,11 @@ class MainWindow(QMainWindow):
         self._kits_branch(lib, keep)
 
         # ---- SOURCES
-        src = head("SOURCES  🔒", "sources", "Every pack, factory set and synth read as it came. The app never changes "
-                                             "these files; the library is built from them.")
+        src = head("SOURCES  🔒", "sources", "Every pack, factory set, synth read and AI as it came. The app never "
+                                             "edits these files; the library is built from them.")
         for syn in SYNTH_ORDER:
             si = None
-            for t in ("factory", "paid", "free", "user", "songs", "unsorted", "backup"):
+            for t in ("ai", "factory", "paid", "free", "user", "songs", "unsorted", "backup"):
                 rows = [r for r in packs if r["synth"] == syn and r["type"] == t]
                 if not rows:
                     continue
@@ -539,6 +546,38 @@ class MainWindow(QMainWindow):
             ki = QTreeWidgetItem([k.label + ("  ⚠" if k.problem else "")])
             ki.setData(0, Qt.UserRole, {"kit": k.folder}); top.addChild(ki)
         top.setExpanded(bool(keep.get("kit")))
+        self._fill_recipes(lib, keep, root)
+
+    def _fill_recipes(self, lib, keep, root):
+        """1.10 (spec 20.6): the Sub 37 patches Claude has written, each with its recipe. They are a source like
+        any other, so they are in the list with every other patch too; this is the way to the page that builds
+        one onto the synth."""
+        from ..library import layout as L
+        from ..library import sub37 as S
+        self.recipes = []
+        for who in ("Claude",):
+            folder = L.ai_dir(root, "sub37", who)
+            if not os.path.isdir(folder):
+                continue
+            for name in sorted(os.listdir(folder)):
+                if name.lower().endswith(".patch.json"):
+                    self.recipes.append(os.path.join(folder, name))
+        if not self.recipes:
+            return
+        top = QTreeWidgetItem([f"Sub 37 recipes  ({len(self.recipes):,})"])
+        top.setData(0, Qt.UserRole, {"header": "recipes"})
+        top.setToolTip(0, "Sounds Claude wrote for the Sub 37. Open one to build it onto the preset you have "
+                          "selected on the synth.")
+        lib.addChild(top)
+        for path in self.recipes:
+            try:
+                label = S.read_recipe(path).label
+            except Exception:  # noqa: BLE001 — a recipe that won't read still gets a row, and says so on its page
+                label = os.path.basename(path)[:-len(".patch.json")]
+            it = QTreeWidgetItem([label])
+            it.setData(0, Qt.UserRole, {"recipe": path})
+            top.addChild(it)
+        top.setExpanded(bool(keep.get("recipe")))
 
     def show_kits(self):
         """Synths ▾ › Syntakt › Kits…: go to the first kit under LIBRARY › Syntakt kits."""
@@ -676,11 +715,26 @@ class MainWindow(QMainWindow):
             if kit:
                 self.kitview.show_kit(kit); self.center.setCurrentIndex(3)
             return
+        if d.get("recipe"):                                   # 1.10: a Sub 37 patch Claude wrote (spec 20.6)
+            self.sub37page.show_recipe(d["recipe"]); self.center.setCurrentIndex(4)
+            return
         self.center.setCurrentIndex(0)
         self.refresh()
         if d.get("onsynth"):
             self.bankview.show_synth(d["synth"], SYNTH_LABEL[d["synth"]], {r["hash"] for r in self.model.rows})
             self.center.setCurrentIndex(2)
+
+    def request_patch(self, ptype="Bass", revise=""):
+        """1.10 (spec 20.4): ask Claude for a sound. The app writes the request and sends nothing anywhere."""
+        from ..library import ids as pids
+        from .sub37_ui import RequestPatchDialog
+        songs = []
+        try:
+            songs = [(sid, label) for sid, label in (self.songs.songs() if self.songs else [])]
+        except Exception:  # noqa: BLE001 — Songs may not be there (the Patch Manager's own window)
+            songs = []
+        RequestPatchDialog(self, next_id=lambda t: pids.next_free(self.db, t), songs=songs,
+                           ptype=ptype, revise=revise).exec()
 
     def _bank_picked(self, h):
         """A slot in the bank view was clicked: select that patch, as if picked in the list (details, audition)."""

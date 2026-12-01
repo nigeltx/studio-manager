@@ -43,6 +43,16 @@ def fmt(code: str, num: int) -> str:
     return f"{code}{num:03d}"
 
 
+def next_free(db, ptype: str) -> str:
+    """1.10: the ID a patch of this type would get, for Request a patch to name (spec 20.4).
+
+    It only reads: the number is actually handed out when the patch is scanned in and assign_ids runs, so
+    asking twice gives the same answer and nothing is used up by asking."""
+    code = code_for([ptype.lower()])
+    row = db.one("SELECT last FROM pid_last WHERE code=?", (code,))
+    return fmt(code, (row["last"] if row else 0) + 1)
+
+
 def type_of(code: str) -> str:
     return next((t for t, c in CODES.items() if c == code), ptypes.UNKNOWN)
 

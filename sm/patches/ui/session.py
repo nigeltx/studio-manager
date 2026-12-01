@@ -150,6 +150,12 @@ class Session(QObject):
     def ready(self, synth):
         return self.state.get(synth) == "ready" and synth in self.drivers
 
+    def device(self, synth):
+        """1.10: the MIDI device behind a driver, for the Sub 37's own writes (spec 20.6). None when the synth
+        isn't ready — the caller says so rather than writing into the dark."""
+        drv = self.drivers.get(synth)
+        return getattr(drv, "dev", None) if (drv and self.ready(synth)) else None
+
     def load(self, synth, h, name, data):
         drv = self.drivers.get(synth)
         if not drv or self.state.get(synth) != "ready":
