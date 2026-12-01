@@ -141,7 +141,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         tb.addAction(self.import_act)
         self.health_act = QAction("Health check", self)
         self.health_act.setEnabled(False)
-        self.health_act.triggered.connect(self._run_health)
+        self.health_act.triggered.connect(lambda: self._run_health())
         tb.addAction(self.health_act)
         self.factory_act = QAction("Initialize Factory Samples", self)
         self.factory_act.setToolTip("Move the factory samples under SAMPLES/FACTORY, record them, copy them to the "
@@ -157,7 +157,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         sc = QAction("Rescan", self)
         sc.setShortcuts(["F5", "Ctrl+R"])
         sc.setToolTip("Read the library folder again (F5)")
-        sc.triggered.connect(self._scan_library)
+        sc.triggered.connect(lambda: self._scan_library())
         tb.addAction(sc)
         self.addAction(sc)
         if self.hooks is None:          # on its own (tests): in Studio Manager these are on the rail

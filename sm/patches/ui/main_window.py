@@ -98,12 +98,13 @@ class MainWindow(QMainWindow):
         self.lib_btn.setMenu(lm); tb.addWidget(self.lib_btn)
         self.request_act = QAction("Request a patch…", self)      # 1.10 (spec 20.4)
         self.request_act.setToolTip("Write the request to paste into the Music Studio chat, with the next free ID")
-        self.request_act.triggered.connect(self.request_patch); tb.addAction(self.request_act)
+        self.request_act.triggered.connect(lambda: self.request_patch()); tb.addAction(self.request_act)
         self.random_act = QAction("Randomize…", self)                 # 1.11 (Nigel, 1 Dec 2026)
         self.random_act.setToolTip("A Sub 37 patch made on the spot, straight into the edit buffer — "
                                    "nothing is stored")
-        self.random_act.triggered.connect(self.randomize); tb.addAction(self.random_act)
-        self.rebuild_act = QAction("Rebuild", self); self.rebuild_act.triggered.connect(self.open_rebuild)
+        self.random_act.triggered.connect(lambda: self.randomize()); tb.addAction(self.random_act)
+        self.rebuild_act = QAction("Rebuild", self)
+        self.rebuild_act.triggered.connect(lambda: self.open_rebuild())
         self.rebuild_act.setToolTip("Bring Patches up to date with Sources: one file per sound, by type")
         self.get_btn = QToolButton(); self.get_btn.setText("Get from synth ▾"); self.get_btn.setPopupMode(QToolButton.InstantPopup)
         self.get_menu = QMenu(self); self.get_menu.aboutToShow.connect(self._fill_get_menu); self.get_btn.setMenu(self.get_menu)
@@ -729,6 +730,7 @@ class MainWindow(QMainWindow):
             self.center.setCurrentIndex(2)
 
     def request_patch(self, ptype="Bass", revise=""):
+        # Never connect this to QAction.triggered directly: it hands a bool to the first argument.
         """1.10 (spec 20.4): ask Claude for a sound. The app writes the request and sends nothing anywhere."""
         from ..library import ids as pids
         from .sub37_ui import RequestPatchDialog

@@ -7,6 +7,7 @@ import os
 import pytest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from sm.patches.library import patchrequest as request
 from sm.patches.library import sub37 as S
 from sm.patches.library import sub37send as W
 from sm.patches.library.formats import S37_BUFFER, S37_PRESET, split_sysex
@@ -194,3 +195,24 @@ def test_the_page_looks_right(app, tmp_path, presets):
     assert page.grab().save(str(out))
     assert out.stat().st_size > 3000
     page.deleteLater()
+
+
+# ---------------------------------------------------------------- the bool Qt hands a slot
+
+def test_the_dialog_survives_the_bool_qt_hands_a_slot(app):
+    """1.11.1: Request a patch… failed on the installed app with "setCurrentText called with (bool)".
+
+    QAction.triggered hands a bool — whether the action is checked — to any slot that will take one, so
+    request_patch(ptype="Bass") got False as the patch type. The wiring is a lambda now, and the dialog
+    shrugs off a bad type as well, because one of those two can always be got wrong again."""
+    for bad in (False, True, None, 0):
+        d = RequestPatchDialog(None, next_id=lambda t: "BS219", ptype=bad)
+        assert d.type.currentText() in request.TYPES
+        assert "Use ID BS219." in d.out.toPlainText()
+        d.deleteLater()
+
+
+def test_a_type_it_knows_is_used(app):
+    d = RequestPatchDialog(None, next_id=lambda t: "BS219", ptype="Pad")
+    assert d.type.currentText() == "Pad"
+    d.deleteLater()

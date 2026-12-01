@@ -53,7 +53,8 @@ class RequestPatchDialog(QDialog):
         form.addRow("Synth", self.synth)
         self.type = QComboBox()
         self.type.addItems(request.TYPES)
-        self.type.setCurrentText(ptype)
+        if isinstance(ptype, str) and ptype in request.TYPES:
+            self.type.setCurrentText(ptype)             # anything else (a bool from a signal) keeps the first
         form.addRow("Type", self.type)
         self.character = QLineEdit()
         self.character.setPlaceholderText("dark, rubbery, short decay, a little drive")

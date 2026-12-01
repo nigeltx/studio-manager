@@ -120,7 +120,7 @@ class MainWindow(SendMixin, QMainWindow):
         self.addToolBar(tb)
         a = QAction("Request patterns…", self)
         a.setToolTip("Write a request for Claude and copy it, to paste into the Music Studio chat")
-        a.triggered.connect(self._request)
+        a.triggered.connect(lambda: self._request())
         tb.addAction(a)
         self.read_act = QAction("Read Deluge", self)
         self.read_act.setToolTip("See which patterns are on the Deluge (over USB, or from the card in the reader). "

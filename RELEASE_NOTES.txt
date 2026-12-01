@@ -1,3 +1,16 @@
+Studio Manager. Version 1.11.2 — Request a patch opens.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Request a patch… failed with "setCurrentText called with wrong argument types: (bool)". A Qt toolbar
+  action hands its slot a bool — whether the action is ticked — and Request a patch took that bool as the
+  kind of patch to ask for. It is wired properly now, and the dialog also shrugs off a bad type, because
+  either of those two can be got wrong again.
+- Four more places around the app were wired the same way and only worked by luck: Randomize, Rebuild,
+  Request patterns and the Samples section's Health check and Rescan. All five are fixed.
+- A test now reads the source and fails if any slot that takes arguments is wired straight to a toolbar
+  action, so this cannot come back.
+
 Studio Manager. Version 1.11.1 — Randomize works on the installed app.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
