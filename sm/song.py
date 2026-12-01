@@ -65,7 +65,11 @@ class Song:
 
     @property
     def genre(self) -> str:
-        return self.d.get("genre", "")
+        """1.12: the genre as the list names it now. A card written before the split says 'psychill'; it means
+        'psy chill', and the card shows what the app calls it today (spec 3.2)."""
+        raw = self.d.get("genre", "")
+        code = genres.code_for(raw)
+        return genres.GENRES.get(code, "") or raw
 
     @property
     def status(self) -> str:

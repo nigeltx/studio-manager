@@ -16,9 +16,9 @@ PATTERNS = os.path.join(os.path.dirname(DATA), "..", "..", "sm", "data", "patter
 def make_lib(tmp_path, with_set=False):
     root = tmp_path / "Patterns"
     L.make_folders(str(root))
-    shutil.copytree(PATTERNS, root / "AI" / "Claude" / "Psychill")
+    shutil.copytree(PATTERNS, root / "AI" / "Claude" / "Psy" / "Chill")
     if with_set:
-        dest = root / "AI" / "Claude" / "Psychill" / "PC01 Velvet Dusk"
+        dest = root / "AI" / "Claude" / "Psy" / "Chill" / "PC01 Velvet Dusk"
         dest.mkdir(parents=True)
         shutil.copy(os.path.join(DATA, "PC01.pmset"), dest / "PC01.pmset")
     return str(root)
@@ -26,16 +26,16 @@ def make_lib(tmp_path, with_set=False):
 
 def test_scan_ids_and_problems(tmp_path, db):
     root = make_lib(tmp_path)
-    bad = os.path.join(root, L.CLAUDE, "Psychill", "Bass", "PCBS009 Broken.pmpat")
+    bad = os.path.join(root, L.CLAUDE, "Psy", "Chill", "Bass", "PCBS009 Broken.pmpat")
     open(bad, "w").write("{not json")
-    wrong = json.load(open(os.path.join(root, L.CLAUDE, "Psychill", "Lead", "PCLD001 Night Call.pmpat")))
+    wrong = json.load(open(os.path.join(root, L.CLAUDE, "Psy", "Chill", "Lead", "PCLD001 Night Call.pmpat")))
     wrong["id"] = "Night"
-    json.dump(wrong, open(os.path.join(root, L.CLAUDE, "Psychill", "Lead", "Night.pmpat"), "w"))
+    json.dump(wrong, open(os.path.join(root, L.CLAUDE, "Psy", "Chill", "Lead", "Night.pmpat"), "w"))
     lib = L.scan(root, db)
     assert [p.pid for p in lib.claude] == ["PCBS001", "PCCH001", "PCDR001", "PCDR002", "PCLD001"]
     assert {os.path.basename(pr.path) for pr in lib.problems} == {"PCBS009 Broken.pmpat", "Night.pmpat"}
     g = lib.genres()
-    assert list(g) == ["Psychill"] and list(g["Psychill"]) == ["drums", "bass", "chords", "lead"]
+    assert list(g) == ["Psy Chill"] and list(g["Psy Chill"]) == ["drums", "bass", "chords", "lead"]
     p = lib.find("PCBS001")
     assert (p.kind, p.bars, p.key_text, p.bpm_text, p.root) == ("melodic", 4, "D phrygian", "95–110", 38)
     assert db.next_ids("PCBS", 3) == ["PCBS002", "PCBS003", "PCBS004"]
@@ -52,7 +52,7 @@ def test_imported_patterns_get_an_id_from_their_genre_and_part(tmp_path, db):
     synth = next(p for p in lib.imports if "Synth" in p.name)
     assert m.guess_part("Velvet Bass", "", "melodic") == "bass" and m.guess_part("Test Synth", "", "melodic") == "lead"
     assert m.guess_part("Thing", "Pads", "melodic") == "chords" and m.guess_part("Thing", "", "kit") == "drums"
-    assert L.give_ids(lib, db, [(synth, "psytrance", "lead")]) == 1
+    assert L.give_ids(lib, db, [(synth, "psy trance", "lead")]) == 1
     assert synth.pid == "PTLD001"
     again = L.scan(root, db)                                        # the ID is kept
     assert [p.pid for p in again.imports if p.pid] == ["PTLD001"] and len(again.unassigned()) == 3
@@ -64,7 +64,7 @@ def test_revisions_and_the_deluge(tmp_path, db):
     lib = L.scan(root, db)
     card = tmp_path / "card"
     for p in lib.claude:
-        f = card / "PATTERNS" / ("RHYTHMIC/KIT" if p.kind == "kit" else "MELODIC") / "Psychill" / (p.label + ".XML")
+        f = card / "PATTERNS" / ("RHYTHMIC/KIT" if p.kind == "kit" else "MELODIC") / "Psy" / "Chill" / (p.label + ".XML")
         f.parent.mkdir(parents=True, exist_ok=True)
         f.write_text(m.deluge_xml(p))
     mine = card / "PATTERNS" / "RHYTHMIC" / "KIT" / "Tuesday.XML"
@@ -74,7 +74,7 @@ def test_revisions_and_the_deluge(tmp_path, db):
     assert sum(1 for v in by.values() if v[0] == "current") == 5
     assert by["PATTERNS/RHYTHMIC/KIT/Tuesday.XML"][0] == "yours"
     # revision 2 of PCDR001: the older one moves to Archive, its file on the Deluge is "old"
-    folder = os.path.join(root, L.CLAUDE, "Psychill", "Drums")
+    folder = os.path.join(root, L.CLAUDE, "Psy", "Chill", "Drums")
     path = os.path.join(folder, "PCDR001 Velvet Groove.pmpat")
     d = json.load(open(path))
     os.makedirs(os.path.join(folder, "Archive"))
@@ -87,7 +87,7 @@ def test_revisions_and_the_deluge(tmp_path, db):
     assert st["PCDR001"] == "old" and st["PCBS001"] == "current"
     # Keep on PC asks for a genre and part
     f = next(x for x in files if x["path"].endswith("Tuesday.XML"))
-    kept = L.keep_on_pc(root, db, f["data"], "Tuesday.XML", f["kind"], "psygoa", "drums")
+    kept = L.keep_on_pc(root, db, f["data"], "Tuesday.XML", f["kind"], "psy goa", "drums")
     assert os.path.basename(kept) == "PGDR001 Tuesday.XML"
     lib = L.scan(root, db)
     assert dl.match(files, lib)["PATTERNS/RHYTHMIC/KIT/Tuesday.XML"][0] == "kept"
@@ -108,7 +108,7 @@ def test_song_copies(tmp_path, db):
     assert lib.song_folders["PG01"].endswith("PG01 Ember Gate")
     from sm.patterns import send as sd
     assert sd.target_path(c, lib) == "PATTERNS/RHYTHMIC/KIT/PG01 Ember Gate/PG01 DR Drums.XML"
-    assert sd.target_path(lib.find("PCBS001"), lib) == "PATTERNS/MELODIC/Psychill/PCBS001 Velvet Roll.XML"
+    assert sd.target_path(lib.find("PCBS001"), lib) == "PATTERNS/MELODIC/Psy/Chill/PCBS001 Velvet Roll.XML"
     # the copy stands alone: retiring it moves only the copy
     L.retire_copy(lib.find("PG01 DR2"))
     lib = L.scan(root, db)
@@ -125,7 +125,7 @@ def test_imported_pattern_song_copy(tmp_path, db):
     shutil.copy(os.path.join(DATA, "bench", "Test Kit.XML"), os.path.join(root, "Imported", "Test Kit.XML"))
     lib = L.scan(root, db)
     kit = lib.imports[0]
-    L.give_ids(lib, db, [(kit, "psychill", "drums")])
+    L.give_ids(lib, db, [(kit, "psy chill", "drums")])
     path = L.make_song_copy(root, kit, "PC05", "PC05 Test")
     c = m.load_pattern(path, "song")
     assert c.pid == "PC05 DR" and c.origin == kit.pid and c.hash == kit.hash
@@ -135,7 +135,7 @@ def test_retire_sets(tmp_path, db):
     root = make_lib(tmp_path, with_set=True)
     lib = L.scan(root, db)
     assert any("retired" in pr.reason for pr in lib.problems)
-    assert L.retire_sets(root) == [os.path.join(L.CLAUDE, "Psychill", "PC01 Velvet Dusk")]
+    assert L.retire_sets(root) == [os.path.join(L.CLAUDE, "Psy", "Chill", "PC01 Velvet Dusk")]
     assert os.path.isfile(os.path.join(root, L.CLAUDE, "Archive", "Sets", "PC01 Velvet Dusk", "PC01.pmset"))
     assert L.retire_sets(root) == []
     lib = L.scan(root, db)
@@ -150,9 +150,9 @@ def test_feedback_file(tmp_path, db):
     root = make_lib(tmp_path)
     lib = L.scan(root, db)
     db.set_meta("PCBS001", rating=3, tags=["Busy", " rolling "], notes="a touch busy")
-    out = json.load(open(L.write_feedback(lib, db, "psychill", "bass")))
+    out = json.load(open(L.write_feedback(lib, db, "psy chill", "bass")))
     assert out["patterns"]["PCBS001 Velvet Roll"] == {"rating": 3, "tags": ["busy", "rolling"], "notes": "a touch busy"}
-    assert os.path.isfile(os.path.join(root, L.CLAUDE, "Psychill", "Bass", "feedback.json"))
+    assert os.path.isfile(os.path.join(root, L.CLAUDE, "Psy", "Chill", "Bass", "feedback.json"))
 
 
 def test_search(tmp_path, db):
@@ -162,7 +162,7 @@ def test_search(tmp_path, db):
     lib = L.scan(root, db)
     ids = lambda q, **k: [p.pid for p in search.run(lib, db, k.get("st", {}), q, songs_of=k.get("songs"))]
     assert ids("part:bass") == ["PCBS001"]
-    assert ids("genre:psychill part:drums source:claude") == ["PCDR001", "PCDR002"]
+    assert ids("genre:psy part:drums source:claude") == ["PCDR001", "PCDR002"]
     assert ids("key:D bpm:100") == ["PCBS001", "PCCH001", "PCLD001"]
     assert ids("bpm:120-130") == []
     assert set(ids("style:rolling source:claude")) == {"PCDR001", "PCBS001"}
@@ -180,7 +180,7 @@ def test_search(tmp_path, db):
 def test_signature_notices_a_new_pattern(tmp_path):
     root = make_lib(tmp_path)
     a = L.signature(root)
-    os.makedirs(os.path.join(root, L.CLAUDE, "Acid Techno", "Drums"))
+    os.makedirs(os.path.join(root, L.CLAUDE, "Techno Acid", "Drums"))
     shutil.copy(os.path.join(PATTERNS, "Drums", "PCDR001 Velvet Groove.pmpat"),
-                os.path.join(root, L.CLAUDE, "Acid Techno", "Drums", "TCDR001 X.pmpat"))
+                os.path.join(root, L.CLAUDE, "Techno Acid", "Drums", "TCDR001 X.pmpat"))
     assert L.signature(root) != a

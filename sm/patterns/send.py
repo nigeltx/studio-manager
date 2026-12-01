@@ -42,12 +42,13 @@ def target_path(p, lib) -> str:
     if p.source == "song":
         folder = os.path.basename(lib.song_folders.get(p.song, "")) or p.song
     elif p.source == "claude":
-        folder = p.genre_title or "No genre"
+        folder = p.genre_folder or "No genre"       # 1.12: Psy/Chill, the two levels the library has
     else:
         folder = "Imported" if p.source == "imported" else "User"
     top = "PATTERNS/MELODIC" if p.kind == "melodic" else \
         "PATTERNS/RHYTHMIC/DRUM" if p.kind == "drum" else "PATTERNS/RHYTHMIC/KIT"
-    return f"{top}/{safe(folder)}/{safe(p.label)}.XML"
+    where = "/".join(safe(x) for x in str(folder).replace("\\", "/").split("/") if x)
+    return f"{top}/{where}/{safe(p.label)}.XML"
 
 
 @dataclass

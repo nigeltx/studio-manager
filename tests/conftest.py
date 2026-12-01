@@ -31,7 +31,7 @@ def make_studio(root, seed=True):
     """Studio with: a small pattern library (PCDR001, PCDR002, PCBS001, PCCH001, PCLD001 — sm/data/patterns), the
     TR01 and PS01 song folders from before the app, and a few patches and samples in the Patches and Samples databases
     (seed_libraries)."""
-    lib = os.path.join(root, "Patterns", L.CLAUDE, "Psychill")
+    lib = os.path.join(root, "Patterns", L.CLAUDE, "Psy", "Chill")
     shutil.copytree(os.path.join(HERE, "..", "sm", "data", "patterns"), lib)
     for d in ("TR01", "PS01 Fractal Dawn"):
         os.makedirs(os.path.join(root, "Songs", d))
@@ -134,9 +134,9 @@ def old_index_files(root):
             json.dump({"format": "old index"}, f)
 
 
-SONGS = {"PC01": ("Velvet Dusk", "psychill", 100, "D", "phrygian"),
-         "PT01": ("Obsidian Current", "psytrance", 145, "F#", "minor"),
-         "PG03": ("Saffron Coil", "psygoa", 145, "E", "minor")}
+SONGS = {"PC01": ("Velvet Dusk", "psy chill", 100, "D", "phrygian"),
+         "PT01": ("Obsidian Current", "psy trance", 145, "F#", "minor"),
+         "PG03": ("Saffron Coil", "psy goa", 145, "E", "minor")}
 
 
 def make_song(studio, sid):
@@ -148,3 +148,19 @@ def make_song(studio, sid):
                 "arrangement": [["intro", 16], ["grv", 32], ["drop", 32], ["outro", 16]],
                 "section_names": {"intro": "Intro", "grv": "Groove", "drop": "Drop", "outro": "Outro"}})
     return studio._add(s)
+
+
+@pytest.fixture(autouse=True)
+def _genre_table_restored():
+    """The genre list is global, and a test that edits it (Settings › Genres) used to leave it edited for
+    every test after. Since 1.12 more things read it — the folders a pattern lives in, a kit's two names —
+    so it is put back after every test."""
+    from sm import genres as G
+    was = (dict(G.FAMILIES), dict(G.SUBS), dict(G.GENRES), dict(G.SHORTS),
+           dict(G.SYNTAKT_KITS), dict(G.GENRE_KIT))
+    yield
+    for table, saved in zip((G.FAMILIES, G.SUBS, G.GENRES, G.SHORTS, G.SYNTAKT_KITS, G.GENRE_KIT), was):
+        table.clear()
+        table.update(saved)
+    for fn in G.LISTENERS:
+        fn()

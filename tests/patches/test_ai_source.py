@@ -67,13 +67,13 @@ def pattern(folder, pid, name):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, f"{pid} {name}.pmpat"), "w", encoding="utf-8") as fh:
         json.dump({"format": "pattern-manager-pattern", "schema": 1, "id": pid, "name": name, "revision": 1,
-                   "genre": "psychill", "part": "bass", "kind": "melodic", "bars": 4,
+                   "genre": "psy chill", "part": "bass", "kind": "melodic", "bars": 4,
                    "key": {"root": "D", "scale": "phrygian"}, "bpm": [95, 110], "notes": []}, fh)
 
 
 def test_the_claude_folder_moves_into_the_ai_source(tmp_path):
     root = str(tmp_path)
-    pattern(os.path.join(root, "Claude", "Psychill", "Bass"), "PCBS014", "Velvet Roll")
+    pattern(os.path.join(root, "Claude", "Psy Chill", "Bass"), "PCBS014", "Velvet Roll")
     os.makedirs(os.path.join(root, "Claude", "Archive", "Sets", "PC01 Velvet Dusk"))
     assert L.is_library(root)                                   # an old library is still a library
 
@@ -81,14 +81,14 @@ def test_the_claude_folder_moves_into_the_ai_source(tmp_path):
 
     assert moved == ["Claude"]
     assert not os.path.exists(os.path.join(root, "Claude"))
-    assert os.path.isfile(os.path.join(root, "AI", "Claude", "Psychill", "Bass", "PCBS014 Velvet Roll.pmpat"))
+    assert os.path.isfile(os.path.join(root, "AI", "Claude", "Psy Chill", "Bass", "PCBS014 Velvet Roll.pmpat"))
     assert os.path.isdir(os.path.join(root, "AI", "Claude", "Archive", "Sets", "PC01 Velvet Dusk"))
     assert L.is_library(root)
 
 
 def test_moving_twice_does_nothing_the_second_time(tmp_path):
     root = str(tmp_path)
-    pattern(os.path.join(root, "Claude", "Psychill", "Bass"), "PCBS014", "Velvet Roll")
+    pattern(os.path.join(root, "Claude", "Psy Chill", "Bass"), "PCBS014", "Velvet Roll")
     assert L.move_to_ai(root) == ["Claude"]
     assert L.move_to_ai(root) == []
     assert L.move_to_ai(str(tmp_path / "nothing here")) == []
@@ -97,13 +97,13 @@ def test_moving_twice_does_nothing_the_second_time(tmp_path):
 def test_a_half_moved_library_is_folded_in_rather_than_overwritten(tmp_path):
     """If something has already made AI\\Claude, the old folder's genres move in beside what is there."""
     root = str(tmp_path)
-    pattern(os.path.join(root, "Claude", "Psychill", "Bass"), "PCBS014", "Velvet Roll")
+    pattern(os.path.join(root, "Claude", "Psy Chill", "Bass"), "PCBS014", "Velvet Roll")
     pattern(os.path.join(root, "AI", "Claude", "Psygoa", "Drums"), "PGDR007", "Steel Gallop")
 
     moved = L.move_to_ai(root)
 
-    assert moved == [os.path.join("Claude", "Psychill")]
-    assert os.path.isfile(os.path.join(root, "AI", "Claude", "Psychill", "Bass", "PCBS014 Velvet Roll.pmpat"))
+    assert moved == [os.path.join("Claude", "Psy Chill")]
+    assert os.path.isfile(os.path.join(root, "AI", "Claude", "Psy Chill", "Bass", "PCBS014 Velvet Roll.pmpat"))
     assert os.path.isfile(os.path.join(root, "AI", "Claude", "Psygoa", "Drums", "PGDR007 Steel Gallop.pmpat"))
     assert not os.path.exists(os.path.join(root, "Claude"))
 
@@ -113,7 +113,7 @@ def test_a_moved_pattern_keeps_its_id(tmp_path):
     renumbers nothing. The app moves before it scans, which is why a scan only ever sees the new place."""
     from sm.patterns.db import DB
     root = str(tmp_path / "Patterns")
-    pattern(os.path.join(root, "Claude", "Psychill", "Bass"), "PCBS014", "Velvet Roll")
+    pattern(os.path.join(root, "Claude", "Psy Chill", "Bass"), "PCBS014", "Velvet Roll")
     db = DB(str(tmp_path / "db"))
     assert {p.pid for p in L.scan(root, db).patterns()} == set()      # nothing is read from the old place
 
@@ -136,7 +136,7 @@ def song_card(folder, sid, name):
     os.makedirs(folder, exist_ok=True)
     with open(os.path.join(folder, f"{sid}.song"), "w", encoding="utf-8") as fh:
         json.dump({"format": "studio-manager-song", "schema": 1, "id": sid, "name": name,
-                   "genre": "psychill", "status": "in-progress"}, fh)
+                   "genre": "psy chill", "status": "in-progress"}, fh)
 
 
 def test_a_song_an_ai_wrote_is_read_and_marked(tmp_path):

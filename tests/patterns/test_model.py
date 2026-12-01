@@ -132,7 +132,7 @@ def test_checker_knows_the_layout():
 def test_drum_kit_from_genre_or_field():
     d = _pc01()
     assert m.set_from_dict(d).drum_kit == "A03"                      # psychill → A03
-    assert m.set_from_dict(d).kit_label == "Syntakt pattern A03 Psychill"
+    assert m.set_from_dict(d).kit_label == "Syntakt pattern A03 Psy Chill"
     d["drum_kit"] = "A06"
     assert m.set_from_dict(d).drum_kit == "A06"
     d["drum_kit"] = "H16"
@@ -147,9 +147,9 @@ def test_pattern_files_and_ids():
     import os
     here = os.path.join(os.path.dirname(__file__), "..", "..", "sm", "data", "patterns")
     p = m.load_pattern(os.path.join(here, "Bass", "PCBS001 Velvet Roll.pmpat"))
-    assert (p.pid, p.part, p.genre, p.code, p.kind) == ("PCBS001", "bass", "psychill", "BS", "melodic")
-    assert m.split_pattern_id("PCBS014") == ("psychill", "bass", 14) and m.split_pattern_id("PC01") is None
-    assert m.pattern_code("Psytrance", "drums") == "PTDR" and m.pattern_code("polka", "drums") == ""
+    assert (p.pid, p.part, p.genre, p.code, p.kind) == ("PCBS001", "bass", "psy chill", "BS", "melodic")
+    assert m.split_pattern_id("PCBS014") == ("psy chill", "bass", 14) and m.split_pattern_id("PC01") is None
+    assert m.pattern_code("Psy Trance", "drums") == "PTDR" and m.pattern_code("polka", "drums") == ""
     d = m.pattern_to_dict(p)
     d["notes"][0][2] = 20                                     # below the bass range
     assert m.check_pattern(d)[0]
@@ -157,6 +157,6 @@ def test_pattern_files_and_ids():
     back = m.pattern_from_dict(m.pattern_to_dict(kit), "", "claude")
     assert back.hash == kit.hash
     imp = m.read_deluge(m.deluge_xml(kit).encode(), "Imported Kit")
-    imp.pid, imp.part, imp.genre = "PCDR009", "drums", "psychill"
+    imp.pid, imp.part, imp.genre = "PCDR009", "drums", "psy chill"
     assert m.pattern_from_dict(m.pattern_to_dict(imp)).hash == imp.hash
     assert m.COPY_ID.match("PG01 DR2") and not m.COPY_ID.match("PGDR001")

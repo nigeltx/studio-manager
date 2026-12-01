@@ -100,7 +100,7 @@ COPY_ID = re.compile(r"^([A-Z]{2}\d{2}) (DR|BS|CH|LD|PR|AR|FX)(\d*)$")
 
 def kit_for(d: dict) -> str:
     """The Syntakt kit pattern a set plays on: its drum_kit field, else the one for its genre, else ''."""
-    return d.get("drum_kit") or GENRE_KIT.get(str(d.get("genre", "")).lower(), "")
+    return d.get("drum_kit") or _genres.kit_for(str(d.get("genre", "")))
 
 
 def kit_label(slot: str) -> str:
@@ -212,6 +212,12 @@ class Pattern:
     @property
     def genre_title(self) -> str:
         return (self.genre or "").title()
+
+    @property
+    def genre_folder(self) -> str:
+        """1.12: a pattern lives under its genre and then its sub-genre — Psy\\Chill — so a genre's
+        sub-genres sit together (spec 3.2). A pattern with no genre the list knows keeps its own name."""
+        return genre_folder(self.genre)
 
     @property
     def key_text(self) -> str:
@@ -537,14 +543,28 @@ PATTERN_FORMAT = "pattern-manager-pattern"
 PATTERN_EXT = ".pmpat"
 
 
+def normal_genre(genre: str) -> str:
+    """1.12: a genre as the list names it now. A pattern written before the split says 'psychill'; it means
+    'psy chill', and saying so once on the way in keeps every lookup after it simple."""
+    code = _genres.code_for(genre or "")
+    return _genres.GENRES.get(code, "").lower() if code else (genre or "")
+
+
+def genre_folder(genre: str) -> str:
+    """'psy chill' -> 'Psy/Chill' (1.12). A name the list doesn't know is used as it is, so nothing is lost."""
+    code = _genres.code_for(genre or "")
+    parts = _genres.folder_parts(code) if code else ()
+    return os.path.join(*parts) if parts else (genre or "").title()
+
+
 def pattern_code(genre: str, part: str) -> str:
-    """('psychill', 'bass') -> 'PCBS'; '' when either is unknown."""
+    """('psy chill', 'bass') -> 'PCBS'; '' when either is unknown."""
     g, p = CODE_OF_GENRE.get((genre or "").lower(), ""), PARTS.get((part or "").lower(), "")
     return g + p if g and p else ""
 
 
 def split_pattern_id(pid: str):
-    """'PCBS014' -> ('psychill', 'bass', 14); None when it isn't a library pattern ID."""
+    """'PCBS014' -> ('psy chill', 'bass', 14); None when it isn't a library pattern ID."""
     mt = PATTERN_ID.match(pid or "")
     if not mt or mt.group(1) not in GENRE_OF_CODE:
         return None
@@ -611,7 +631,7 @@ def pattern_from_dict(d: dict, path: str = "", source: str = "claude") -> Patter
         bpm = (bpm, bpm)
     return Pattern(pid=d["id"], name=d["name"], kind=kind, bars=int(d["bars"]), notes=notes,
                    root=_root_row(d, notes) if kind == "melodic" else 0, source=source, part=part,
-                   genre=(d.get("genre") or "").lower(), path=path, comment=d.get("comment", ""),
+                   genre=normal_genre((d.get("genre") or "").lower()), path=path, comment=d.get("comment", ""),
                    revision=int(d.get("revision", 1) or 1), layout=layout, key_root=key.get("root", ""),
                    scale=key.get("scale", ""), bpm=tuple(bpm), style=list(d.get("style") or []),
                    song=d.get("song", "") or "", origin=d.get("from") or "", data=d)

@@ -42,7 +42,7 @@ def test_ids_never_clash(studio):
     make_song(studio, "PG03")
     assert studio.next_id("PG") == "PG04"
     s = studio.new_song("PG", "Ember Gate")
-    assert s.sid == "PG04" and s.kit == "A05" and s.genre == "Psygoa"
+    assert s.sid == "PG04" and s.kit == "A05" and s.genre == "Psy Goa"
     assert studio.next_id("PG") == "PG05"
     assert studio.next_id("PC") == "PC01"                            # 1.1: pattern IDs are a separate series
     assert studio.next_id("PS") == "PS02" and studio.next_id("TR") == "TR02"
@@ -54,7 +54,7 @@ def test_ids_never_clash(studio):
 
 def test_existing_folder_gets_its_card_in_place(studio):
     s = studio.card_for_folder("PS01")
-    assert s.folder.endswith("PS01 Fractal Dawn") and s.name == "Fractal Dawn" and s.genre == "Psytrance"
+    assert s.folder.endswith("PS01 Fractal Dawn") and s.name == "Fractal Dawn" and s.genre == "Psy Trance"
     assert "PS01" not in studio.folders
 
 
@@ -80,7 +80,7 @@ def test_names_and_slots_come_from_the_patch_manager(studio):
     assert S.program_for("sub37", [9, 4]) == (None, 1, 3)
     assert S.program_for("sub37", [8, 16]) == (None, 0, 127) and S.program_for("sub37", [10, 1]) == (None, 1, 16)
     assert S.parse_slot("take5", "u9-1") == [9, 1] and S.parse_slot("sub37", "5-1") == [5, 1]
-    assert s.setup_line() == "open Deluge song PT01 · Syntakt pattern A06 Psytrance by hand"
+    assert s.setup_line() == "open Deluge song PT01 · Syntakt pattern A06 Psy Trance by hand"
 
 
 def test_song_copy_of_a_song(studio):
@@ -115,7 +115,7 @@ def test_search(studio):
     s.d["rating"] = 4
     s.save()
     assert search.matches(s, "uses:PD050") and not search.matches(s, "uses:HO0046")
-    assert search.matches(s, "genre:psytrance bpm:140-148 key:F# rating:>=4 synth:take5")
+    assert search.matches(s, "genre:psy bpm:140-148 key:F# rating:>=4 synth:take5")
     assert search.matches(s, "obsidian notonsynth", studio) and not search.matches(s, "status:shelved")
     s.sounds().pop(0)                                                  # the lead, in no user slot
     assert not search.matches(s, "notonsynth", studio)
@@ -126,14 +126,14 @@ def test_techno_genres(studio):
     """1.1.1.3 (Nigel, 29 Nov 2026): eight techno genres; plain Techno dropped, TC is Acid Techno."""
     from sm import genres
     from sm.patterns import model as pm
-    want = {"TD": "Detroit Techno", "TN": "Minimal Techno", "TB": "Dub Techno", "TC": "Acid Techno",
-            "TK": "Hard Techno", "TM": "Melodic Techno", "TH": "Hypnotic Techno", "TA": "Ambient Techno"}
+    want = {"TD": "Techno Detroit", "TN": "Techno Minimal", "TB": "Techno Dub", "TC": "Techno Acid",
+            "TR": "Techno Hard", "TM": "Techno Melodic", "TH": "Techno Hypnotic", "TA": "Techno Ambient"}
     assert all(genres.GENRES[c] == g for c, g in want.items()) and "Techno" not in genres.GENRES.values()
     assert len(set(genres.GENRES)) == len(genres.GENRES.values()) == len(set(genres.GENRES.values()))
     s = studio.new_song("TH", "Spiral")
-    assert s.sid == "TH01" and s.genre == "Hypnotic Techno" and s.kit == ""
-    assert pm.pattern_code("Dub Techno", "chords") == "TBCH"
-    assert pm.split_pattern_id("TCBS003") == ("acid techno", "bass", 3)
+    assert s.sid == "TH01" and s.genre == "Techno Hypnotic" and s.kit == ""
+    assert pm.pattern_code("Techno Dub", "chords") == "TBCH"
+    assert pm.split_pattern_id("TCBS003") == ("techno acid", "bass", 3)
 
 
 def test_genres_edited_and_kept(studio):
@@ -150,17 +150,17 @@ def test_genres_edited_and_kept(studio):
         del t["TA"]                                   # unused: may go
         assert studio.save_genres(t) == []
         assert os.path.isfile(studio.genres_path)
-        assert pm.split_pattern_id("TXDR001") == ("industrial techno", "drums", 1)
-        assert "Industrial Techno" in request.genre_names() and "TA" not in genres.GENRES
+        assert pm.split_pattern_id("TXDR001") == ("techno industrial", "drums", 1)
+        assert "Techno Industrial" in request.genre_names() and "TA" not in genres.GENRES
         studio.scan()                                 # read back from the file
-        assert genres.GENRES["TX"] == "Industrial Techno" and "TA" not in genres.GENRES
+        assert genres.GENRES["TX"] == "Techno Industrial" and "TA" not in genres.GENRES
         bad = dict(genres.GENRES); del bad["TM"]
         assert any("can't be removed" in x for x in studio.save_genres(bad))
         bad = dict(genres.GENRES); bad["TM"] = "Melodic"
         assert any("can't be renamed" in x for x in studio.save_genres(bad))
         assert genres.check({"tm": "x", "PS": "y", "TQ": ""}, {}, {})
         assert genres.check({"TQ": "Dub", "TR": "dub"}, {}, {})
-        assert genres.GENRES["TM"] == "Melodic Techno"      # nothing written after a refusal
+        assert genres.GENRES["TM"] == "Techno Melodic"      # nothing written after a refusal
     finally:
         genres.apply(genres.DEFAULT_GENRES)
 
@@ -180,6 +180,6 @@ def test_genres_dialog(studio):
         d.table.item(r, 0).setText("TX"); d.table.item(r, 1).setText("Industrial Techno")
         d.table.setCurrentCell(rows["TA"], 1); d._remove()
         d._ok()
-        assert genres.GENRES.get("TX") == "Industrial Techno" and "TA" not in genres.GENRES
+        assert genres.GENRES.get("TX") == "Techno Industrial" and "TA" not in genres.GENRES
     finally:
         genres.apply(genres.DEFAULT_GENRES)

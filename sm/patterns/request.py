@@ -2,7 +2,10 @@
 Studio chat, so requests are consistent and nothing is forgotten. The app sends nothing anywhere."""
 from __future__ import annotations
 
+import os
+
 from sm import genres as _genres
+from sm.patterns import model as m
 from sm.patterns.model import GENRE_KIT, PART_TITLES, kit_label
 
 GENRES = list(_genres.GENRES.values())        # in the list's order (Settings › Genres); remade when it changes
@@ -28,7 +31,7 @@ def build(f: dict) -> str:
             lines.append(f"What to change: {f['revise_what'].strip()}")
         lines.append("Keep its ID; the older revision goes to the folder's Archive.")
     else:
-        g = f.get("genre") or "Psychill"
+        g = f.get("genre") or "Psy Chill"
         part = f.get("part") or "Drums"
         n = int(f.get("count") or 1)
         lines.append(f"Pattern Manager — {n} new {g.lower()} {part.lower()} pattern{'s' if n != 1 else ''}, each on "
@@ -57,7 +60,9 @@ def build(f: dict) -> str:
                          "genre's bank of the Syntakt project Kits, so the patterns can be heard there as a demo.")
     if f.get("extra"):
         lines.append(f["extra"].strip())
-    folder = f"Studio › Patterns › Claude › {f.get('genre') or 'Psychill'} › {f.get('part') or 'Drums'}"
+    g = f.get("genre") or "Psy Chill"
+    folder = ("Studio › Patterns › AI › Claude › " + m.genre_folder(g).replace(os.sep, " › ")
+              + f" › {f.get('part') or 'Drums'}")
     lines.append("Please read the feedback.json in that genre and part first, check each pattern, and save each one "
                  f"as its own .pmpat file in {folder}.")
     return "\n".join(lines)

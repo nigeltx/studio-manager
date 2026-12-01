@@ -22,18 +22,18 @@ def window(tmp_path, db, hooks=None):
     while time.time() < end and (w.lib is None or w.scanning):
         app.processEvents()
         time.sleep(0.02)
-    return app, w, os.path.join(lib, L.CLAUDE, "Psychill")
+    return app, w, os.path.join(lib, L.CLAUDE, "Psy", "Chill")
 
 
 def test_library_by_genre_and_part(tmp_path, db):
     app, w, _ = window(tmp_path, db)
     top = [w.tree.topLevelItem(i).text(0) for i in range(w.tree.topLevelItemCount())]
     assert top == ["LIBRARY", "SOURCES", "TARGETS", "SMART LISTS"]
-    it = w._find_item(("gp", "Psychill", "bass"))
+    it = w._find_item(("gp", "Psy Chill", "bass"))
     assert it.text(0) == "Bass  (1)"
     w.tree.setCurrentItem(it)
     app.processEvents()
-    assert w.head.text() == "Psychill › Bass" and w.current.pid == "PCBS001"
+    assert w.head.text() == "Psy Chill › Bass" and w.current.pid == "PCBS001"
     assert w.table.item(0, 4).text() == "D phrygian" and w.table.item(0, 5).text() == "95–110"
     assert w.show_pattern_id("PCLD001") and w.current.pid == "PCLD001"
     w.close()

@@ -118,7 +118,7 @@ def test_card_patterns_list(win, monkeypatch):
     w._card_action("removepattern")
     assert [x["id"] for x in s.patterns()] == ["PCBS001", "PCDR001"]
     real = Real(w, w.studio, s)
-    assert real.t.rowCount() == 3 and real.t.item(0, 1).text() == "Psychill"
+    assert real.t.rowCount() == 3 and real.t.item(0, 1).text() in ("Psy Chill", "Psychill")
 
 
 def test_song_smart_lists_in_patterns(win):

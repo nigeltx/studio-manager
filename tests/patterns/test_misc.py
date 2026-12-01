@@ -36,16 +36,16 @@ def test_midi_drums_map_to_drums_1(tmp_path):
 
 
 def test_request_text():
-    t = request.build({"genre": "Psychill", "part": "Bass", "count": 4, "key": "D", "scale": "phrygian",
+    t = request.build({"genre": "Psy Chill", "part": "Bass", "count": 4, "key": "D", "scale": "phrygian",
                        "bars": "4 bars", "bpm": "95-110", "style": "rolling", "ids": ["PCBS002", "PCBS003",
                                                                                       "PCBS004", "PCBS005"]})
-    assert "4 new psychill bass patterns" in t and "Use IDs PCBS002 to PCBS005." in t
+    assert "4 new psy chill bass patterns" in t and "Use IDs PCBS002 to PCBS005." in t
     assert "Key: D phrygian." in t and "Tempo: 95-110 BPM." in t and "Plays on the SUB 37." in t
-    assert "Studio › Patterns › Claude › Psychill › Bass" in t
+    assert "Studio › Patterns › AI › Claude › Psy › Chill › Bass" in t
     t = request.build({"revise": "PCBS001", "revise_what": "fewer notes"})
     assert t.startswith("Pattern Manager — revise PCBS001.") and "fewer notes" in t and "Keep its ID" in t
-    t = request.build({"genre": "Psygoa", "part": "Drums", "count": 1, "ids": ["PGDR001"]})
-    assert "Use ID PGDR001." in t and "Key:" not in t and "A05 Psygoa" in t
+    t = request.build({"genre": "Psy Goa", "part": "Drums", "count": 1, "ids": ["PGDR001"]})
+    assert "Use ID PGDR001." in t and "Key:" not in t and "A05 Psy Goa" in t
 
 
 def test_usb_read_with_a_fake_deluge(tmp_path, pc01):

@@ -23,14 +23,14 @@ def test_new_then_replace_then_undo(tmp_path, db):
     t = sd.CardTarget(card)
     plan = sd.make_plan(lib.claude, t.read_all(), lib)
     assert plan.counts()["new"] == 5
-    assert {ln.path for ln in plan.lines} >= {"PATTERNS/MELODIC/Psychill/PCBS001 Velvet Roll.XML",
-                                              "PATTERNS/RHYTHMIC/KIT/Psychill/PCDR001 Velvet Groove.XML"}
+    assert {ln.path for ln in plan.lines} >= {"PATTERNS/MELODIC/Psy/Chill/PCBS001 Velvet Roll.XML",
+                                              "PATTERNS/RHYTHMIC/KIT/Psy/Chill/PCDR001 Velvet Groove.XML"}
     sd.apply(plan, t, stamp="S1")
     rec1 = sd.record(plan)
     files = t.read_all()
     assert len(files) == 5 and not any(f["path"].endswith(".TMP") for f in files)
     # revision 2 of PCDR001: the older one to Archive
-    folder = os.path.join(root, L.CLAUDE, "Psychill", "Drums")
+    folder = os.path.join(root, L.CLAUDE, "Psy", "Chill", "Drums")
     path = os.path.join(folder, "PCDR001 Velvet Groove.pmpat")
     d = json.load(open(path))
     os.makedirs(os.path.join(folder, "Archive"))
@@ -44,7 +44,7 @@ def test_new_then_replace_then_undo(tmp_path, db):
     assert plan.counts() == {"new": 0, "replace": 1, "rename": 0, "uptodate": 4, "blocked": 0}
     sd.apply(plan, t, stamp="S2")
     rec = sd.record(plan)
-    assert os.path.exists(os.path.join(card, "PM_TRASH", "S2", "PATTERNS", "RHYTHMIC", "KIT", "Psychill",
+    assert os.path.exists(os.path.join(card, "PM_TRASH", "S2", "PATTERNS", "RHYTHMIC", "KIT", "Psy", "Chill",
                                        "PCDR001 Velvet Groove.XML"))
     files = t.read_all()
     assert dl.states_by_pattern(files, lib)["PCDR001"] == "current"
@@ -62,7 +62,7 @@ def test_new_then_replace_then_undo(tmp_path, db):
 def test_a_file_moved_on_the_card_is_renamed(tmp_path, db):
     root, card, lib = lib_and_card(tmp_path, db)
     p = lib.find("PCBS001")
-    f = os.path.join(card, "PATTERNS", "MELODIC", "Psychill", "my bass.XML")
+    f = os.path.join(card, "PATTERNS", "MELODIC", "Psy", "Chill", "my bass.XML")
     os.makedirs(os.path.dirname(f))
     open(f, "w").write(m.deluge_xml(p))
     t = sd.CardTarget(card)
@@ -72,7 +72,7 @@ def test_a_file_moved_on_the_card_is_renamed(tmp_path, db):
 
 def test_a_file_of_yours_is_never_overwritten(tmp_path, db):
     root, card, lib = lib_and_card(tmp_path, db)
-    p = os.path.join(card, "PATTERNS", "RHYTHMIC", "KIT", "Psychill", "PCDR002 Velvet Drop.XML")
+    p = os.path.join(card, "PATTERNS", "RHYTHMIC", "KIT", "Psy", "Chill", "PCDR002 Velvet Drop.XML")
     os.makedirs(os.path.dirname(p))
     shutil.copy(os.path.join(DATA, "bench", "Test Kit.XML"), p)
     before = open(p, "rb").read()

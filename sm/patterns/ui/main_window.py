@@ -278,6 +278,12 @@ class MainWindow(SendMixin, QMainWindow):
                     log.info("Made library folders: %s", made)
             except OSError as e:
                 QMessageBox.warning(self, APP_NAME, f"Couldn't make the library folders in {root}:\n{e}")
+            try:                                   # 1.12 (spec 3.2): Psychill becomes Psy\\Chill
+                split = L.split_genre_folders(root)
+                if split:
+                    log.info("Split the genre folders: %s", split)
+            except OSError as e:
+                log.warning("Couldn't split the genre folders: %s", e)
             try:                                   # 1.1 (spec 11.8): the pattern sets are retired
                 moved = L.retire_sets(root)
                 if moved:

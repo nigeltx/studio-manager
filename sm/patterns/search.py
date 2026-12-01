@@ -1,7 +1,7 @@
 """Search and smart lists (spec 6.6, 11.6).
 
   velvet roll            words: all must appear in the ID, name, genre, part, style, notes or tags
-  genre:psychill         genre            part:bass          part (drums, bass, chords, lead, perc, arp, fx)
+  genre:psy, genre:chill  genre or sub-genre            part:bass          part (drums, bass, chords, lead, perc, arp, fx)
   key:D  bpm:100         key, and a tempo the pattern suits (or a range, bpm:95-105)
   bars:4                 the pattern's length      style:rolling      a style word
   song:PG01              patterns a song uses       rating:>=4         stars (also =3, <=2, >0)
@@ -67,7 +67,7 @@ def matches(p, ctx: dict, q: dict) -> bool:
         return False
     for k, v in q["filters"]:
         v = v.lower()
-        if k == "genre" and not (p.genre or "").lower().startswith(v):
+        if k == "genre" and not _matches_genre(p.genre, v):
             return False
         if k == "part" and not (p.part or "").lower().startswith(v) and not (v.startswith("drum") and p.kind != "melodic"
                                                                               and not p.part):
@@ -124,3 +124,11 @@ def run(lib, db, deluge_states: dict, query: str, mtimes: dict | None = None, so
         if matches(p, ctx, q):
             out.append(p)
     return out
+
+
+def _matches_genre(genre: str, want: str) -> bool:
+    """1.12: a genre is two words now — Psy Chill — so genre:psy, genre:chill and genre:"psy chill" all find it."""
+    g = (genre or "").lower()
+    if g.startswith(want):
+        return True
+    return any(word.startswith(want) for word in g.split())

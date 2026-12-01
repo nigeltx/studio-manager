@@ -48,13 +48,13 @@ def test_seed_scan_and_edit(tmp_path):
     again = K.scan(root)[1]
     assert (10, 20, 99) in K.messages(again)
     # a new kit Claude writes: a techno kit in C01
-    new = K.Kit("C01", "Detroit Techno", "detroit techno", "about 128 BPM", "52%", "Dry and machine-like.", "",
+    new = K.Kit("C01", "Techno Detroit", "techno detroit", "about 128 BPM", "52%", "Dry and machine-like.", "",
                 [{"track": 9, "voice": "Kick", "machine": "BD HARD", "rows": "1", "values": {"DEC": 40}, "you": ""}])
     K.save(new, root)
     ks = K.scan(root)
     assert ks[-1].slot == "C01" and K.messages(ks[-1]) == [(9, 20, 40)]
     names, by_genre = K.genre_kits(ks)
-    assert names["C01"] == "Detroit Techno" and by_genre["detroit techno"] == "C01" and by_genre["idm ambient"] == "B01"
+    assert names["C01"] == "Techno Detroit" and by_genre["techno detroit"] == "C01" and by_genre["idm ambient"] == "B01"
     # a machine the app has no values for is said plainly
     new.tracks[0]["machine"] = "SY TONE"
     with pytest.raises(KeyError):
@@ -113,20 +113,22 @@ def test_genre_short_names_and_kit_tables(tmp_path):
     from sm import genres
     from sm.patterns import model as pm
     try:
-        assert genres.short_for("Psybient") == "PSYBIENT" and genres.short_for("melodic techno") == "TECMEL"
+        assert genres.short_for("Psy Ambient") == "PSYAMB" and genres.short_for("melodic techno") == "TECMEL"
         assert genres.default_short("ZZ", "Deep Dub Techno Extra") == "DEEPDUBTECHNOEX"
-        assert genres.check_shorts({"PB": "Psybient", "PC": "Psychill"}, {"PB": "SAME", "PC": "SAME"})
-        assert genres.check_shorts({"PB": "Psybient"}, {"PB": "psy bient!"})
-        assert not genres.check_shorts({"PB": "Psybient"}, {"PB": "PSY-BIENT 2"})
+        assert genres.check_shorts({"PA": ("Psy", "Ambient"), "PC": ("Psy", "Chill")}, {"PA": "SAME", "PC": "SAME"})
+        assert genres.check_shorts({"PA": ("Psy", "Ambient")}, {"PA": "psy bient!"})
+        assert not genres.check_shorts({"PA": ("Psy", "Ambient")}, {"PA": "PSY-BIENT 2"})
         path = str(tmp_path / "genres.json")
-        genres.apply(dict(genres.DEFAULT_GENRES), {**genres.DEFAULT_SHORTS, "PB": "PSYB"})
+        genres.apply(dict(genres.DEFAULT_GENRES), {**genres.DEFAULT_SHORTS, "PA": "PSYB"})
         genres.save(path, genres.GENRES)
-        assert genres.read_shorts(path)["PB"] == "PSYB" and genres.read(path)["PB"] == "Psybient"
-        genres.set_kits({"A01": "Psydub", "A05": "Psygoa", "C01": "Detroit Techno"},
-                        {"psydub": "A01", "psygoa": "A05", "detroit techno": "C01"})
-        assert genres.kit_for("Detroit Techno") == "C01" and genres.kit_for("goa trance") == "A05"
-        assert pm.SYNTAKT_KITS["C01"] == ("Detroit Techno", 32) and pm.GENRE_KIT["detroit techno"] == "C01"
-        assert genres.kit_label("C01") == "C01 Detroit Techno"
+        # written out split and read back split: the genre, the sub-genre and the short name
+        assert genres.read_shorts(path)["PA"] == "PSYB"
+        assert genres.read(path)["PA"] == ("Psy", "Ambient")
+        genres.set_kits({"A01": "Psy Dub", "A05": "Psy Goa", "C01": "Techno Detroit"},
+                        {"psy dub": "A01", "psy goa": "A05", "techno detroit": "C01"})
+        assert genres.kit_for("Techno Detroit") == "C01" and genres.kit_for("goa trance") == "A05"
+        assert pm.SYNTAKT_KITS["C01"] == ("Techno Detroit", 32) and pm.GENRE_KIT["techno detroit"] == "C01"
+        assert genres.kit_label("C01") == "C01 Techno Detroit"
     finally:
         genres.apply(dict(genres.DEFAULT_GENRES), dict(genres.DEFAULT_SHORTS))
         names, by = K.genre_kits(K.builtin())

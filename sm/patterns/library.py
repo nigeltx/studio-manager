@@ -1,6 +1,7 @@
 """The library folder, Studio\\Patterns (spec 11, Studio Manager 1.1): a library of single patterns.
 
-    AI\\Claude\\<Genre>\\<Part>\\PCBS014 Velvet Roll.pmpat   patterns Claude wrote — a source per AI since 1.10 (spec 19)
+    AI\\Claude\\<Genre>\\<Sub-genre>\\<Part>\\PCBS014 Velvet Roll.pmpat   what Claude wrote: a source per AI
+                                                      since 1.10, split by genre and sub-genre since 1.12
     AI\\Claude\\Archive\\Sets\\…                              the pattern sets of 0.5–1.0, retired (spec 11.8)
     Imported\\…, User\\…                                 Deluge pattern files and MIDI files; you give each a genre and
                                                        part, and it gets an ID from the same series (spec 11.3)
@@ -21,6 +22,7 @@ import shutil
 import time
 from dataclasses import dataclass, field
 
+from sm import genres as _genres
 from sm.patterns import model as m
 from sm.patterns.db import DB
 
@@ -100,6 +102,41 @@ class Library:
             if sp:
                 used[pid[:4]] = max(used.get(pid[:4], 0), sp[2])
         return used
+
+
+def split_genre_folders(root: str) -> list[str]:
+    """1.12's one-time move: a whole-genre folder becomes genre\\sub-genre — Psychill becomes Psy\\Chill.
+
+    Only a folder whose name the genre list knows is touched, and only when the split would actually change
+    it, so a folder of your own is left where it is. Pattern IDs are the genre, the part and a number — the
+    folder has never been part of one — so nothing is renumbered and nothing is read again (spec 3.2).
+    Safe to run at every start: with nothing to move it does nothing. -> what moved, as "was -> is"."""
+    base = os.path.join(root, CLAUDE)
+    if not os.path.isdir(base):
+        return []
+    moved = []
+    for name in sorted(os.listdir(base)):
+        old = os.path.join(base, name)
+        if not os.path.isdir(old) or name.lower() == "archive":
+            continue
+        code = _genres.code_for(name)
+        parts = _genres.folder_parts(code) if code else ()
+        if not parts or os.path.join(*parts) == name:
+            continue                                    # not a genre we know, or already in two parts
+        dest = os.path.join(base, *parts)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        if not os.path.exists(dest):
+            os.rename(old, dest)
+            moved.append(f"{name} -> {os.path.join(*parts)}")
+            continue
+        for inner in sorted(os.listdir(old)):           # the sub-genre folder is already there: fold in
+            src, to = os.path.join(old, inner), os.path.join(dest, inner)
+            if not os.path.exists(to):
+                os.rename(src, to)
+                moved.append(f"{os.path.join(name, inner)} -> {os.path.join(*parts, inner)}")
+        if not os.listdir(old):
+            os.rmdir(old)
+    return moved
 
 
 def make_folders(root: str) -> list[str]:
@@ -191,7 +228,8 @@ def retire_sets(root: str) -> list[str]:
         if _archived(os.path.relpath(f, root)):
             continue
         folder = os.path.dirname(f)
-        own = os.path.normcase(os.path.dirname(os.path.dirname(folder))) == os.path.normcase(os.path.join(root, CLAUDE))
+        # the set's own folder: one inside the genre folders, which are two deep since 1.12 and were one before
+        own = os.path.basename(folder).lower() not in {x.lower() for x in m.PART_TITLES.values()}
         src = folder if own else f
         if not os.path.exists(src):
             continue
@@ -329,7 +367,7 @@ def give_ids(lib: Library, db: DB, picks: list) -> int:
 # ------------------------------------------------------------------ feedback (spec 11.4)
 def write_feedback(lib: Library, db: DB, genre: str, part: str) -> str:
     """Ratings, tags and notes for one genre-and-part folder's patterns, for Claude to read before writing more."""
-    folder = os.path.join(lib.root, CLAUDE, genre.title(), m.PART_TITLES.get(part, part.title()))
+    folder = os.path.join(lib.root, CLAUDE, m.genre_folder(genre), m.PART_TITLES.get(part, part.title()))
     out = {"genre": genre, "part": part, "patterns": {}, "written": time.strftime("%Y-%m-%d %H:%M")}
     for p in lib.claude:
         if p.genre == genre and p.part == part:
