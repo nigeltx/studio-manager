@@ -163,6 +163,24 @@ def run(where: str) -> int:
             return "soundfile, sounddevice, mido"
         return "soundfile, mido"
     step("load the Patches section's sound and MIDI libraries", sound_libs)
+
+    def shipped_data():
+        """1.11: every data file the app needs at run time, opened on the machine it was installed on.
+
+        1.10 shipped without sm/data/sub37_init.bin because the PyInstaller spec listed data files by name
+        and nobody added it. The self-test passed, because nothing in it touched the Sub 37. This step is
+        here so that cannot happen quietly again: it opens each file rather than checking a path."""
+        from sm.patches.library import sub37 as S37
+        from sm.patches.library import syntaktkits as SK
+        init = S37.init_data()
+        assert len(init) == S37.DATA_LEN, f"the Sub 37 Init Preset is {len(init)} bytes"
+        rec = S37.Recipe({"name": "Self Test", "synth": "sub37", "values": {"Filter Cutoff": 4200}})
+        msg, left = rec.preset()
+        assert len(msg) == 756 and S37.checksum_ok(msg) and not left, "a built Sub 37 preset is not valid"
+        guides = [n for n in os.listdir(data_file("kits")) if n.lower().endswith(".pdf")]
+        assert len(guides) >= len(SK.BASE), f"only {len(guides)} kit guides shipped"
+        return f"Sub 37 Init Preset, a built preset, {len(guides)} kit guides"
+    step("open every data file the app ships", shipped_data)
     lines.append("PASS" if not failed else "FAIL")
     with open(os.path.join(where, "selftest.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")

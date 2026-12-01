@@ -1,3 +1,15 @@
+Studio Manager. Version 1.11.1 — Randomize works on the installed app.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- 1.11.0's Randomize failed on the installed app with "No such file or directory: sub37_init.bin". The
+  installer lists its data files by name and the Sub 37's Init Preset — the sound a recipe is built on top
+  of — was never added to that list, so it was in the repo but not in the install. It is now.
+- The clean-PC self-test every release has to pass now opens every data file the app ships and builds a
+  Sub 37 preset from the Init Preset, rather than only checking the window draws. It would have caught this.
+- A test in CI also fails if a file is added to sm/data without being named in the packaging spec, so the
+  same mistake cannot reach a build again.
+
 Studio Manager. Version 1.11.0 — Randomize.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
