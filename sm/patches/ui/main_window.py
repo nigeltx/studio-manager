@@ -99,6 +99,10 @@ class MainWindow(QMainWindow):
         self.request_act = QAction("Request a patch…", self)      # 1.10 (spec 20.4)
         self.request_act.setToolTip("Write the request to paste into the Music Studio chat, with the next free ID")
         self.request_act.triggered.connect(self.request_patch); tb.addAction(self.request_act)
+        self.random_act = QAction("Randomize…", self)                 # 1.11 (Nigel, 1 Dec 2026)
+        self.random_act.setToolTip("A Sub 37 patch made on the spot, straight into the edit buffer — "
+                                   "nothing is stored")
+        self.random_act.triggered.connect(self.randomize); tb.addAction(self.random_act)
         self.rebuild_act = QAction("Rebuild", self); self.rebuild_act.triggered.connect(self.open_rebuild)
         self.rebuild_act.setToolTip("Bring Patches up to date with Sources: one file per sound, by type")
         self.get_btn = QToolButton(); self.get_btn.setText("Get from synth ▾"); self.get_btn.setPopupMode(QToolButton.InstantPopup)
@@ -735,6 +739,14 @@ class MainWindow(QMainWindow):
             songs = []
         RequestPatchDialog(self, next_id=lambda t: pids.next_free(self.db, t), songs=songs,
                            ptype=ptype, revise=revise).exec()
+
+    def randomize(self):
+        """1.11: a patch made on the spot, into the Sub 37's edit buffer. It stores nothing, so pressing it
+        again costs nothing and the preset you have selected is never touched."""
+        from ..library import ids as pids
+        from .sub37_ui import RandomDialog
+        RandomDialog(self, self.session, root=self.db.setting("library_root") or "",
+                     next_id=lambda t: pids.next_free(self.db, t), db=self.db).exec()
 
     def _bank_picked(self, h):
         """A slot in the bank view was clicked: select that patch, as if picked in the list (details, audition)."""

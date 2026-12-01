@@ -1,3 +1,17 @@
+Studio Manager. Version 1.11.0 — Randomize.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Randomize… on the Patches toolbar makes a Sub 37 patch on the spot and puts it straight into the synth's
+  edit buffer. Nothing is stored, so press it as often as you like — the preset you have selected is never
+  touched, and there is nothing to put back.
+- Pick a kind of sound (bass, lead, pad, pluck, drone, FX, or anything) and how wild, 1 to 5. At 1 it nudges
+  a playable patch; at 5 it takes nearly anything in range. At every setting the amp envelope and at least
+  one oscillator stay audible, because most of a synth's parameter space is silence and a dud is not a patch.
+- Keep this one writes the roll into Sources › AI › Claude as a recipe and the preset built from it, so it
+  joins the library with its own ID and Build from the recipe can put it on a preset later.
+- Every roll says how it was made — its kind, how wild, and its seed — so the same patch can be had again.
+
 Studio Manager. Version 1.10.0 — the Sub 37 from a recipe, and AI as a source.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

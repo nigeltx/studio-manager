@@ -128,6 +128,19 @@ the updater) at the foot of the section rail (1.0).
   tests/patches/test_recipe_gaps.py locks them. CP Classic, HH Lab and SY Chip are left out: their published
   knob list doesn't match the knobs the sweep found. The CC path also shows which parameters are bipolar,
   where the two reads are symmetric about 64.
+- The Sub 37 (1.10, Nigel 1 Dec 2026: "It is now ok to write the sub37"): `sm/patches/library/sub37_params.py`
+  the 164 saved parameters with Moog's own names and where each lives in the 745 data bytes (73 three-byte
+  groups; 91 bit fields, six bits to a byte, carrying on in the byte BELOW when one fills); `sub37.py` the
+  checksum ((1 - the sum of the 248 groups) mod 65536), reading/writing a value or name in place, and building
+  a preset from a patch.json on top of sm/data/sub37_init.bin; `sub37send.py` the write — read the slot first
+  and keep it, send as type 02, read back, Put it back; `sub37random.py` (1.11) Randomize, which never makes
+  silence; `patchrequest.py` Request a patch. UI in `sm/patches/ui/sub37_ui.py` (RequestPatchDialog, Sub37Page
+  at center index 4, RandomDialog). Format worked out at the bench, findings in the claude.ai project at
+  claude/sub37-bench-test/findings-2026-12-01.md; checked against all 256 presets of a real backup.
+- AI is a source in every library (1.10, spec 19): `Patches\<Synth>\Sources\AI\<AI>`, `Samples\AI\<AI>`,
+  `Patterns\AI\<AI>` (L.CLAUDE; `move_to_ai` does the one-time move at start-up, before any scan) and
+  `Songs\AI\<AI>` (Studio.ai_songs). Sources are still never edited in place; `layout.ADDED_TO` names the two
+  the app itself adds to (user, ai). The AI mark is `models.is_ai`, and `source:ai` / `source:claude` in search.
 - `sm/idfile.py` — 1.0: ids.json beside a library ({key: ID}, {code: last}), merged on save. Used by Samples
   (_Sample Manager\ids.json, key = audio hash; LibraryDB.library_root) and Patterns (_Pattern Manager\ids.json, IM/US,
   key = content hash; DB.ids_path). Patches has its own (sm/patches/library/ids.py, since Patch Manager 0.12).
@@ -172,6 +185,7 @@ the updater) at the foot of the section rail (1.0).
   Samples section writes Studio\Samples, the Deluge's card and the Syntakt exactly as the Sample Manager did.
 - Never rename or move anything in Studio\Songs that the app didn't make.
 - Bump `sm/__init__.py` `__version__` and `RELEASE_NOTES.txt` for each release.
+- The Sub 37 is written only through `sub37send.send_preset`: it reads the slot first (so there is always a backup), sends, reads back and compares. Randomize and Audition use the edit buffer only and store nothing. The app never writes without naming the sound in the slot and asking.
 - After each release, put the Setup .exe and a source zip (`git archive`, named `Studio Manager X.Y.Z - source.zip`)
   in Google Drive at Studio → Software → Studio Manager, and move the previous pair into its Archive subfolder.
 - Test the UI offscreen and look at screenshots before pushing.

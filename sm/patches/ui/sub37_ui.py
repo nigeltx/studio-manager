@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import time
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
@@ -128,17 +129,21 @@ class RequestPatchDialog(QDialog):
 
 
 def value_text(name: str, given) -> str:
-    """What a value is, in the synth's own words where it has them: "3 · 24 dB/Oct" rather than "3"."""
+    """A value in words a person can use: a stepped one by its own name ("3 · 24 dB/Oct"), a full-range one as
+    a percentage beside the number, because 0 to 16383 means nothing to anybody."""
     choices = S.CHOICES.get(name)
-    if not choices:
-        return str(given)
-    if isinstance(given, str):
-        return given
     try:
         n = int(given)
     except (TypeError, ValueError):
         return str(given)
-    return f"{n} \u00b7 {choices[n]}" if 0 <= n < len(choices) else str(given)
+    if choices:
+        return f"{n} \u00b7 {choices[n]}" if 0 <= n < len(choices) else str(n)
+    if isinstance(given, str):
+        return given
+    kind, _where, top = S.PARAMS.get(name, ("", None, 0))
+    if kind == "group" and top:
+        return f"{n:,} \u00b7 {round(100 * n / top)}%"
+    return str(n)
 
 
 class Sub37Page(QWidget):
@@ -326,4 +331,128 @@ class Sub37Page(QWidget):
         self.changed.emit()
 
 
-__all__ = ["RequestPatchDialog", "SLOTS", "Sub37Page", "value_text"]
+
+
+class RandomDialog(QDialog):
+    """Randomize (1.11, Nigel 1 Dec 2026). Press it until something is interesting; keep the one that is.
+
+    Everything here goes to the edit buffer, which stores nothing, so there is no cost to pressing again and
+    nothing on the synth to put back."""
+
+    def __init__(self, parent, session, root="", next_id=None, db=None):
+        super().__init__(parent)
+        from ..library import sub37random as RND
+        self.RND = RND
+        self.session = session
+        self.root = root
+        self.next_id = next_id
+        self.db = db
+        self.recipe: S.Recipe | None = None
+        self.setWindowTitle("Randomize a Sub 37 patch")
+        self.setMinimumWidth(560)
+        v = QVBoxLayout(self)
+        intro = QLabel("A patch made on the spot, straight into the Sub 37's edit buffer. Nothing is stored, so "
+                       "press it as often as you like — <b>Keep this one</b> is what saves a good roll.")
+        intro.setWordWrap(True)
+        v.addWidget(intro)
+        form = QFormLayout()
+        self.kind = QComboBox()
+        for k in RND.KINDS:
+            self.kind.addItem("Anything" if k == "any" else k.title(), k)
+        form.addRow("Kind of sound", self.kind)
+        wild = QHBoxLayout()
+        self.wild = QComboBox()
+        for n, what in ((1, "1 — a nudge"), (2, "2"), (3, "3 — a fair roll"), (4, "4"), (5, "5 — anything goes")):
+            self.wild.addItem(what, n)
+        self.wild.setCurrentIndex(RND.WILD_DEFAULT - 1)
+        wild.addWidget(self.wild)
+        wild.addStretch(1)
+        w = QWidget()
+        w.setLayout(wild)
+        form.addRow("How wild", w)
+        v.addLayout(form)
+        row = QHBoxLayout()
+        self.go = QPushButton("Randomize")
+        self.again = QPushButton("Again")
+        self.keep = QPushButton("Keep this one")
+        for b in (self.go, self.again, self.keep):
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.note = QLabel("Nothing rolled yet.")
+        self.note.setWordWrap(True)
+        v.addWidget(self.note)
+        self.table = QTableWidget(0, 2)
+        self.table.setHorizontalHeaderLabels(["Parameter", "Value"])
+        style.table(self.table)
+        v.addWidget(self.table, 1)
+        bb = QDialogButtonBox(QDialogButtonBox.Close)
+        bb.rejected.connect(self.reject)
+        v.addWidget(bb)
+        self.go.clicked.connect(self.roll)
+        self.again.clicked.connect(self.roll)
+        self.keep.clicked.connect(self.keep_it)
+        self.keep.setEnabled(False)
+        self.again.setEnabled(False)
+
+    def _dev(self):
+        dev = self.session.device("sub37") if hasattr(self.session, "device") else None
+        if dev is None:
+            QMessageBox.information(self, "Sub 37", "The Sub 37 isn't connected. Check it is on and plugged in "
+                                                    "over USB, then try again.")
+        return dev
+
+    def roll(self):
+        dev = self._dev()
+        if dev is None:
+            return
+        self.recipe = self.RND.recipe(self.kind.currentData(), self.wild.currentData())
+        try:
+            msg, left = self.recipe.preset()
+        except FormatError as e:
+            self.note.setText(str(e))
+            return
+        W.audition(dev, msg)
+        r = self.recipe
+        self.note.setText(f"“{r.name}” — {r.type}, wild {self.wild.currentData()}. It is in the edit buffer; play "
+                          "it. Nothing has been stored, and the preset you had selected is untouched.")
+        self.table.setRowCount(len(r.values))
+        for i, (k, val) in enumerate(sorted(r.values.items())):
+            self.table.setItem(i, 0, QTableWidgetItem(k))
+            self.table.setItem(i, 1, QTableWidgetItem(value_text(k, val)))
+        self.table.resizeColumnToContents(0)
+        self.keep.setEnabled(bool(self.root))
+        self.again.setEnabled(True)
+        log.info("Randomize: %s (%s, wild %s, seed %s)", r.name, r.type,
+                 r.raw.get("random", {}).get("wild"), r.raw.get("random", {}).get("seed"))
+
+    def keep_it(self):
+        """Into the AI source, as a recipe and the preset built from it — a patch like any other (spec 19.1)."""
+        from ..library import layout as L
+        if not self.recipe or not self.root:
+            return
+        r = self.recipe
+        rid = self.next_id(r.type) if self.next_id else ""
+        folder = L.ai_dir(self.root, "sub37")
+        try:
+            os.makedirs(folder, exist_ok=True)
+            r.id = rid
+            d = dict(r.raw)
+            d["id"] = rid
+            d["made"] = time.strftime("%Y-%m-%d")
+            stem = f"{rid} {r.name}".strip()
+            with open(os.path.join(folder, stem + ".patch.json"), "w", encoding="utf-8") as fh:
+                json.dump(d, fh, indent=1)
+            msg, _ = S.Recipe(d).preset()
+            with open(os.path.join(folder, stem + ".syx"), "wb") as fh:
+                fh.write(msg)
+        except (OSError, FormatError) as e:
+            self.note.setText(f"Couldn't keep it: {e}")
+            return
+        self.note.setText(f"Kept as {stem} in Sources › AI › Claude. It joins the library at the next scan, with "
+                          "its own ID, and Build from the recipe can put it on a preset.")
+        self.keep.setEnabled(False)
+        log.info("Randomize kept %s", stem)
+
+
+__all__ = ["RandomDialog", "RequestPatchDialog", "SLOTS", "Sub37Page", "value_text"]
