@@ -3,8 +3,9 @@ import os
 
 import pytest
 
-from sm.patches.library import kits as K
-from sm.patches.library import syntaktkits as sk
+from sm.kits.library import kits as K
+from sm.kits.library import layout as L
+from sm.kits.library import syntaktkits as sk
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REAL_KIT = open(os.path.join(HERE, "data", "syntakt_kit_6A.syx"), "rb").read()     # Nigel's Syntakt, 19 Nov 2026
@@ -30,7 +31,7 @@ def test_builtin_kits_send_what_the_guide_says():
 
 
 def test_seed_scan_and_edit(tmp_path):
-    root = str(tmp_path / "Patches")
+    root = str(tmp_path / "Kits")
     pdfs = tmp_path / "pdfs"
     pdfs.mkdir()
     (pdfs / "A02 Psybient.pdf").write_bytes(b"%PDF-1.4 test")
@@ -40,7 +41,9 @@ def test_seed_scan_and_edit(tmp_path):
     assert [k.slot for k in ks] == ["A01", "A02", "A03", "A04", "A05", "A06", "B01"]
     psybient = ks[1]
     assert psybient.pdf.endswith("A02 Psybient.pdf") and ks[0].pdf == ""
-    assert os.path.isfile(os.path.join(root, "Syntakt", "Kits", "A02 Psybient", "kit.json"))
+    # 1.14: the built-in kits are Claude's, so they land in Sources › AI › Claude
+    assert os.path.isfile(os.path.join(L.ai_dir(root, "syntakt"), "A02 Psybient", "kit.json"))
+    assert all(k.kind == "ai" and k.who == "Claude" and k.kid for k in ks)
     # your own change to a kit's values is what gets sent, and seeding never overwrites it
     psybient.tracks[9]["values"]["DEC"] = 99
     K.save(psybient, root)
@@ -50,7 +53,7 @@ def test_seed_scan_and_edit(tmp_path):
     # a new kit Claude writes: a techno kit in C01
     new = K.Kit("C01", "Techno Detroit", "techno detroit", "about 128 BPM", "52%", "Dry and machine-like.", "",
                 [{"track": 9, "voice": "Kick", "machine": "BD HARD", "rows": "1", "values": {"DEC": 40}, "you": ""}])
-    K.save(new, root)
+    K.save(new, root, kind="ai", who="Claude")
     ks = K.scan(root)
     assert ks[-1].slot == "C01" and K.messages(ks[-1]) == [(9, 20, 40)]
     names, by_genre = K.genre_kits(ks)
@@ -258,79 +261,23 @@ def test_sendable_picks_the_newest_kept_dump(tmp_path):
     assert K.sendable(kit)["path"] == best["path"]
 
 
-def test_recipes_is_its_own_section_after_sources(tmp_path, monkeypatch):
-    """1.13 (Nigel, 1 Dec 2026): the Syntakt kits and the Sub 37 recipes are a RECIPES section of their own,
-    straight after SOURCES — not branches at the foot of LIBRARY. An empty branch still shows, with a line
-    saying how to fill it, because the section is where you go to look for these."""
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    import json
-    from PySide6.QtWidgets import QApplication, QMessageBox
-    app = QApplication.instance() or QApplication([])
-    for n in ("information", "warning"):
-        monkeypatch.setattr(QMessageBox, n, staticmethod(lambda *a, **k: QMessageBox.Ok))
-    from sm.patches.library.db import DB
-    from sm.patches.library import layout as L
-    from sm.patches.ui.main_window import MainWindow
-    root = tmp_path / "Patches"
-    root.mkdir()
-    db = DB(str(tmp_path / "p.db"))
-    db.set_setting("library_root", str(root)); db.set_setting("reorganize_offered", "1")
-    w = MainWindow(db)
-    w.fill_tree()
-
-    def heads():
-        return [w.tree.topLevelItem(i).text(0) for i in range(w.tree.topLevelItemCount())]
-
-    def head(text):
-        return next(w.tree.topLevelItem(i) for i in range(w.tree.topLevelItemCount())
-                    if w.tree.topLevelItem(i).text(0) == text)
-
-    names = heads()
-    assert "RECIPES" in names and names.index("RECIPES") == names.index("SOURCES  🔒") + 1
-    lib = [lib_it.text(0) for lib_it in
-           (head("LIBRARY").child(i) for i in range(head("LIBRARY").childCount()))]
-    assert not any("kit" in t.lower() or "recipe" in t.lower() for t in lib), lib
-
-    rec = head("RECIPES")
-    kids = [rec.child(i).text(0) for i in range(rec.childCount())]
-    assert kids[0].startswith("Syntakt kits  (7)") and kids[1] == "Sub 37 recipes  (0)"
-    empty = rec.child(1)                                   # no recipes yet: the branch still says what to do
-    assert empty.childCount() == 1 and "Request a patch" in empty.child(0).text(0)
-
-    folder = L.ai_dir(str(root), "sub37", "Claude")
-    os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, "BS219 Tar Pit.patch.json"), "w", encoding="utf-8") as f:
-        json.dump({"name": "Tar Pit", "synth": "sub37", "type": "Bass", "values": {}}, f)
-    w.fill_tree()
-    rec = head("RECIPES")
-    kids = [rec.child(i).text(0) for i in range(rec.childCount())]
-    assert kids[1] == "Sub 37 recipes  (1)"
-    w.tree.setCurrentItem(rec.child(1).child(0)); app.processEvents()
-    assert w.center.currentIndex() == 4                     # the Sub 37 page, as before
-    w.show_kits()
-    assert w.center.currentIndex() == 3 and w.kitview.kit.slot == "A01"
-    w.shutdown(); w.deleteLater()
-
-
 def test_kit_page_in_patches(tmp_path, monkeypatch):
+    """1.14: the kit page is the Kits section's, reached by choosing a kit in its list."""
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QMessageBox
     app = QApplication.instance() or QApplication([])
     for n in ("information", "warning"):
         monkeypatch.setattr(QMessageBox, n, staticmethod(lambda *a, **k: QMessageBox.Ok))
-    from sm.patches.library.db import DB
-    from sm.patches.ui.main_window import MainWindow
-    root = tmp_path / "Patches"
-    root.mkdir()
-    db = DB(str(tmp_path / "p.db"))
-    db.set_setting("library_root", str(root))
-    db.set_setting("reorganize_offered", "1")
-    w = MainWindow(db)
-    w.fill_tree()
-    assert len(w.kits) == 7 and os.path.isfile(root / "Syntakt" / "Kits" / "A02 Psybient" / "A02 Psybient.pdf")
-    w.show_kits()
-    assert w.center.currentIndex() == 3 and w.kitview.kit.slot == "A01" and not w.details.isVisibleTo(w)
-    kv = w.kitview
+    from sm.kits.ui.main_window import MainWindow
+    root = str(tmp_path / "Kits")
+    w = MainWindow(root)
+    w.scan()
+    assert len(w.kits) == 7
+    assert os.path.isfile(os.path.join(L.ai_dir(root, "syntakt"), "A02 Psybient", "A02 Psybient.pdf"))
+    assert [k.kid for k in w.kits][:1] == ["PDSY001"]        # Psy › Dub on the Syntakt
+    w.show_kit(w.kits[0])
+    assert w.center.currentIndex() == 1 and w.view.kit.slot == "A01"
+    kv = w.view
     assert kv.table.rowCount() == 12 and "PSYDUB" in kv.steps.text() and kv.b_pdf.isEnabled()
     assert "Not read yet" in kv.read_lbl.text()
 
@@ -376,7 +323,7 @@ def test_kit_page_in_patches(tmp_path, monkeypatch):
     Sess.drivers = {"syntakt": Drv()}
     kv.from_recipe()
     assert "built from its recipe" in kv.status.text(), kv.status.text()
-    from sm.patches.library import recipe as R
+    from sm.kits.library import recipe as R
     held = K.unpack7(Drv.dev.held[10:-5])
     at = K.kit_at(held) + K.KIT_BEFORE_MARK
     assert held[at + R.MACHINE_BYTE] == R.CODE["BD MODERN"]      # A01 track 1 is BD MODERN
@@ -385,26 +332,29 @@ def test_kit_page_in_patches(tmp_path, monkeypatch):
     w._reselect({})
     w._scope_changed()
     assert w.center.currentIndex() == 0
-    from sm.patches.ui.kitview import PdfDialog
+    from sm.kits.ui.kitview import PdfDialog
     w.close()
     app.processEvents()
     assert PdfDialog
 
 
 def test_kits_are_not_scanned_as_patches(tmp_path):
-    """Syntakt\\Kits holds guides, kit.json and dumps kept as a record: the scanner never reads it, and a library that
-    has only kits isn't offered Reorganize."""
+    """1.14: kits are their own library beside Patches, so the patch scanner never meets them at all — and a
+    Studio folder whose kits have moved out isn't offered Reorganize for what is left."""
     from sm.patches.library import layout
     from sm.patches.library.db import DB
     from sm.patches.library.scanner import Scanner
-    root = str(tmp_path / "Patches")
-    K.seed(root)
-    kit = K.scan(root)[0]
+    studio = tmp_path / "Studio"
+    patches, kits = str(studio / "Patches"), str(studio / "Kits")
+    os.makedirs(patches)
+    K.seed(kits)
+    kit = K.scan(kits)[0]
     K.keep_read(kit, {"kit": REAL_KIT, "pattern": None, "sounds": ["x"] * 12}, when=0)
+    assert kit.folder.startswith(kits)                      # nothing of a kit sits under Patches any more
     db = DB(str(tmp_path / "p.db"))
-    Scanner(db.path, [(root, "library")]).run()
+    Scanner(db.path, [(patches, "library")]).run()
     assert db.one("SELECT COUNT(*) FROM source_file") == 0 and db.one("SELECT COUNT(*) FROM patch") == 0
-    plan = layout.reorganize_plan(root)
+    plan = layout.reorganize_plan(patches)
     assert not plan.moves and not plan.splits
 
 
@@ -413,7 +363,7 @@ def test_kits_are_not_scanned_as_patches(tmp_path):
 def test_both_sends_go_through_the_one_safe_path(tmp_path, monkeypatch):
     """1.5.2: Send kit and Send demo share kits.send_pattern, so the safe steps are written once. If a new send
     path appears that doesn't use it, this is the test that should fail."""
-    from sm.patches.library import demo as D
+    from sm.kits.library import demo as D
     monkeypatch.setattr(K.time, "sleep", lambda s: None)
     kit = _kit(tmp_path)
     seen = []

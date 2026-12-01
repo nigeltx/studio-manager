@@ -91,7 +91,7 @@ class Studio:
         genres.apply(genres.read(self.genres_path) or genres.DEFAULT_GENRES,      # 1.1.3: Settings › Genres
                      {**genres.DEFAULT_SHORTS, **genres.read_shorts(self.genres_path)})
         try:                                           # 1.3: the Syntakt kits in the Patches library name each genre's kit
-            from sm.patches.library import kits as K
+            from sm.kits.library import kits as K
             genres.set_kits(*K.genre_kits(K.scan(os.path.join(self.root, "Patches"))))
         except Exception:  # noqa: BLE001 — the built-in table stays
             pass

@@ -6,7 +6,7 @@ to recipe.PARAMS cannot quietly drop them - re-finding them costs a bench sessio
 """
 import pytest
 
-from sm.patches.library import recipe as R
+from sm.kits.library import recipe as R
 
 NAMED = [
     # machine, parameter, byte, centre

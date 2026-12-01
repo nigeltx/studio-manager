@@ -1,0 +1,128 @@
+"""The Kits library on Drive (1.14, Nigel 1 Dec 2026: "make Kits a separate item at the same level as samples
+and patches. Kits need to cover both Syntakt and Deluge").
+
+A kit is a named set of slots, each one a sample, a patch, or a sound written into the kit itself. Because a kit
+can draw on either library, it is not part of either: Kits is its own section with its own folder, laid out the
+same way Patches is, so the rules you already know hold here too.
+
+    Studio\\Kits\\
+      Syntakt\\
+        Sources\\Factory\\            what came with the instrument
+        Sources\\Paid\\<pack>\\
+        Sources\\Free\\<pack>\\
+        Sources\\User\\               kits you made on the synth and saved
+        Sources\\AI\\Claude\\         kits Claude designed — the genre kits and their guides
+        Songs\\<song>\\               a song's own kits
+        Backups\\                     dated dumps; never a source, never scanned
+      Deluge\\                        the same (1.16)
+      _Kit Manager\\ids.json          the kit IDs, kept beside the library so another PC agrees
+
+Sources is never written except by new reads — Get from synth saving into User, and Claude writing into AI —
+exactly as in Patches. There is no rebuilt "Kits" view the way Patches has one: a kit is already a folder of its
+own with its kit.json, its guide and what has been read from the synth, so copying it somewhere else by genre
+would only make a second copy to keep in step.
+"""
+from __future__ import annotations
+
+import os
+
+ROOT = "Kits"
+SYNTHS = ("syntakt", "deluge")
+SYNTH_DIR = {"syntakt": "Syntakt", "deluge": "Deluge"}
+SYNTH_LABEL = {"syntakt": "Syntakt", "deluge": "Deluge"}
+
+SOURCES = "Sources"
+SONGS = "Songs"
+BACKUPS = "Backups"
+MINE = "_Kit Manager"
+AI_WHO = "Claude"
+
+# a source's folder name, and whether the app itself ever adds to it
+TYPES = {"factory": "Factory", "paid": "Paid", "free": "Free", "user": "User", "ai": "AI", "songs": "Songs"}
+TYPE_LABEL = {"factory": "Factory", "paid": "Paid", "free": "Free", "user": "User", "ai": "AI",
+              "songs": "Song kits"}
+ADDED_TO = ("user", "ai")                      # the only two the app writes into (spec 19)
+NEVER_SCANNED = {BACKUPS.lower(), "archive", MINE.lower(), "read"}
+
+
+def kits_root(studio_root: str) -> str:
+    return os.path.join(studio_root, ROOT) if studio_root else ""
+
+
+def synth_dir(root: str, synth: str) -> str:
+    return os.path.join(root, SYNTH_DIR[synth])
+
+
+def sources_dir(root: str, synth: str) -> str:
+    return os.path.join(synth_dir(root, synth), SOURCES)
+
+
+def source_dir(root: str, synth: str, kind: str, who: str = "") -> str:
+    """Sources\\Factory, Sources\\Paid\\<pack>, Sources\\AI\\Claude …"""
+    out = os.path.join(sources_dir(root, synth), TYPES[kind])
+    if kind == "ai":
+        out = os.path.join(out, who or AI_WHO)
+    elif who:
+        out = os.path.join(out, who)
+    return out
+
+
+def ai_dir(root: str, synth: str, who: str = AI_WHO) -> str:
+    return source_dir(root, synth, "ai", who)
+
+
+def user_dir(root: str, synth: str) -> str:
+    return source_dir(root, synth, "user")
+
+
+def songs_dir(root: str, synth: str, song: str = "") -> str:
+    out = os.path.join(synth_dir(root, synth), SONGS)
+    return os.path.join(out, song) if song else out
+
+
+def backups_dir(root: str, synth: str) -> str:
+    return os.path.join(synth_dir(root, synth), BACKUPS)
+
+
+def mine_dir(root: str) -> str:
+    return os.path.join(root, MINE)
+
+
+def is_library(root: str) -> bool:
+    """A folder is the Kits library once one synth's Sources is there."""
+    return bool(root) and any(os.path.isdir(sources_dir(root, s)) for s in SYNTHS)
+
+
+def make_library(root: str) -> str:
+    """Make the empty folders. Safe to call again: nothing that exists is touched."""
+    for synth in SYNTHS:
+        for kind in ("factory", "paid", "free", "user"):
+            os.makedirs(source_dir(root, synth, kind), exist_ok=True)
+        os.makedirs(ai_dir(root, synth), exist_ok=True)
+        os.makedirs(songs_dir(root, synth), exist_ok=True)
+        os.makedirs(backups_dir(root, synth), exist_ok=True)
+    os.makedirs(mine_dir(root), exist_ok=True)
+    return root
+
+
+def where(root: str, folder: str) -> tuple:
+    """(synth, kind, who) for a kit's folder — ('syntakt', 'ai', 'Claude'), ('syntakt', 'songs', 'PG04') — or
+    ('', '', '') when the folder isn't under a synth's Sources or Songs."""
+    try:
+        rel = os.path.relpath(folder, root).split(os.sep)
+    except ValueError:                                  # a different drive
+        return ("", "", "")
+    if len(rel) < 3 or rel[0] in ("..", "."):
+        return ("", "", "")
+    synth = next((s for s, d in SYNTH_DIR.items() if d.lower() == rel[0].lower()), "")
+    if not synth:
+        return ("", "", "")
+    if rel[1].lower() == SONGS.lower():
+        return (synth, "songs", rel[2] if len(rel) > 2 else "")
+    if rel[1].lower() != SOURCES.lower() or len(rel) < 3:
+        return ("", "", "")
+    kind = next((k for k, d in TYPES.items() if d.lower() == rel[2].lower()), "")
+    if not kind:
+        return ("", "", "")
+    who = rel[3] if len(rel) > 3 and kind in ("paid", "free", "ai") else ""
+    return (synth, kind, who)

@@ -232,7 +232,9 @@ class KitView(QWidget):
         self.only.clear()
         self.only.addItem("All 12 tracks", None)
         for t in kit.tracks:
-            self.only.addItem(f"Track {t['track']} only — {t['voice']} ({t['machine']})", t["track"])
+            # 1.14: a kit.json written by hand need not name the voice or the machine, so neither is assumed
+            what = " · ".join(x for x in (t.get("voice", ""), t.get("machine", "")) if x)
+            self.only.addItem(f"Track {t['track']} only" + (f" — {what}" if what else ""), t["track"])
         can = bool(kit.tracks) and not kit.problem
         for b in (self.b_select, self.b_get):
             b.setEnabled(bool(kit.slot))

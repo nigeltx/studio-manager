@@ -1,8 +1,13 @@
-"""Syntakt genre kits as a library (1.3, Nigel 30 Nov 2026): one folder per kit in Studio\\Patches\\Syntakt\\Kits,
+"""Syntakt kits (1.3; their own section since 1.14): one folder per kit under Studio\\Kits\\Syntakt,
 
-    Kits\\A02 Psybient\\kit.json            the kit: its pattern slot, genre, and each track's machine and values
-    Kits\\A02 Psybient\\A02 Psybient.pdf    its guide, opened from the app
-    Kits\\A02 Psybient\\Read\\<date time> kit.syx     the kit as read from the Syntakt (Get from Syntakt)
+    Sources\\AI\\Claude\\A02 Psybient\\kit.json    the kit: its ID, pattern slot, genre, and each track's machine
+                                                 and values
+    Sources\\AI\\Claude\\A02 Psybient\\A02 Psybient.pdf    its guide, opened from the app
+    Sources\\AI\\Claude\\A02 Psybient\\Read\\<date time> kit.syx    as read from the Syntakt (Get from Syntakt)
+
+Where the folder sits says where the kit came from, the same as in Patches: Sources\\AI\\Claude for the genre kits
+Claude designed, Sources\\User for ones you made on the synth and saved, Songs\\<song> for a song's own
+(sm/kits/library/layout.py). Before 1.14 they all lived in Patches\\Syntakt\\Kits; move.py does that move once.
 
 All kits live in one Syntakt project, "Kits": bank A (A01–A16) is psy, B is IDM, C is techno. A pattern's program
 number is its position counted from 0 (A01 = 0, B01 = 16, C16 = 47).
@@ -25,14 +30,19 @@ import os
 import re
 import shutil
 import time
+import logging
 from dataclasses import dataclass, field
 
 from sm import genres as _genres
 
+from . import ids as kids
+from . import layout as L
 from . import syntaktkits as sk
 
+log = logging.getLogger("sm.kits")
+
 FORMAT = "studio-manager-syntakt-kit"
-FOLDER = os.path.join("Syntakt", "Kits")
+SYNTH = "syntakt"
 BANKS = {"A": "Psy", "B": "IDM", "C": "Techno"}          # the Kits project's banks (Nigel, 30 Nov 2026)
 SLOT_RX = re.compile(r"^([A-H])(0[1-9]|1[0-6])$")
 YOU_ALSO = {1: "TUNE = the kick's, per song", 5: "Pick the shaker sample (SMP1)", 6: "Pick the ride sample (SMP1)",
@@ -65,10 +75,28 @@ class Kit:
     tracks: list = field(default_factory=list)   # [{"track", "voice", "machine", "rows", "values": {label: n}, "you"}]
     folder: str = ""
     problem: str = ""
+    kid: str = ""              # 1.14: its kit ID, PCSY001 — written into its kit.json and never changed
+    synth: str = SYNTH         # 1.14: which instrument it plays on
+    kind: str = ""             # 1.14: where it came from — factory | paid | free | user | ai | songs
+    who: str = ""              # 1.14: the pack, the AI, or the song, where its source has one
 
     @property
     def label(self) -> str:
         return f"{self.slot} {self.name}"
+
+    @property
+    def is_ai(self) -> bool:
+        return self.kind == "ai"
+
+    @property
+    def source_label(self) -> str:
+        """'AI › Claude', 'User', 'Song PG04' — where the kit came from, for the list and the details."""
+        if not self.kind:
+            return ""
+        if self.kind == "songs":
+            return f"Song {self.who}" if self.who else "Song"
+        base = L.TYPE_LABEL.get(self.kind, self.kind.title())
+        return f"{base} › {self.who}" if self.who else base
 
     @property
     def pgm(self) -> int:
@@ -104,7 +132,8 @@ class Kit:
         """1.12 (Nigel: "The Syntakt kits need both"): the genre and the sub-genre are written out as their own
         fields beside the whole name, so a kit says which genre it belongs to without anything having to look
         its code up."""
-        return {"format": FORMAT, "schema": 1, "slot": self.slot, "name": self.name, "genre": self.genre,
+        return {"format": FORMAT, "schema": 2, "id": self.kid, "synth": self.synth,
+                "slot": self.slot, "name": self.name, "genre": self.genre,
                 "family": self.family, "sub": self.sub, "code": self.code,
                 "bpm": self.bpm, "swing": self.swing, "feel": self.feel, "fx": self.fx, "tracks": self.tracks}
 
@@ -125,9 +154,12 @@ def from_dict(d: dict, folder: str = "") -> Kit:
     elif genre:                                # before 1.12, or a kit.json Claude wrote with one name
         code = _genres.code_for(genre)
         genre = _genres.GENRES.get(code, "").lower() or genre
-    return Kit(slot, str(d.get("name", "")).strip() or slot, genre,
-               str(d.get("bpm", "")), str(d.get("swing", "")), str(d.get("feel", "")), str(d.get("fx", "")),
-               tracks, folder)
+    kit = Kit(slot, str(d.get("name", "")).strip() or slot, genre,
+              str(d.get("bpm", "")), str(d.get("swing", "")), str(d.get("feel", "")), str(d.get("fx", "")),
+              tracks, folder)
+    kit.kid = str(d.get("id", "")).strip().upper() if kids.is_id(str(d.get("id", "")).strip().upper()) else ""
+    kit.synth = str(d.get("synth", "")).strip().lower() or SYNTH
+    return kit
 
 
 def builtin() -> list[Kit]:
@@ -151,10 +183,11 @@ def messages(kit: Kit, only=None) -> list:
     a track names a machine or a value the app has no control change for."""
     msgs = []
     for t in kit.tracks:
-        if only and t["track"] != only:
+        if only and t.get("track") != only:
             continue
-        if t["machine"] not in sk.SYN:
-            raise KeyError(f"track {t['track']}: the app can't send values for the machine {t['machine']} yet")
+        if t.get("machine") not in sk.SYN:
+            raise KeyError(f"track {t.get('track')}: the app can't send values for the machine "
+                           f"{t.get('machine') or '(none named)'} yet")
         msgs += sk.track_messages(t["track"], t["machine"], t.get("values") or {})
     return msgs
 
@@ -185,35 +218,48 @@ def values_text(values: dict) -> str:
 
 
 # ---------------------------------------------------------------- the folder
-def kits_dir(patches_root: str) -> str:
-    return os.path.join(patches_root, FOLDER)
-
-
 def _safe(name: str) -> str:
     return re.sub(r'[<>:"/\\|?*]', "-", name).strip()
 
 
-def save(kit: Kit, patches_root: str) -> str:
-    """Write the kit's kit.json into its folder (made if need be). -> the folder."""
-    folder = kit.folder or os.path.join(kits_dir(patches_root), _safe(kit.label))
+def folder_for(root: str, kit: Kit, kind: str = "", who: str = "") -> str:
+    """Where a kit's folder goes: Sources\\<Kind>\\[who]\\<slot> <name>, or Songs\\<song>\\<slot> <name>."""
+    kind = kind or kit.kind or "user"
+    who = who or kit.who
+    base = L.songs_dir(root, kit.synth, who) if kind == "songs" else L.source_dir(root, kit.synth, kind, who)
+    return os.path.join(base, _safe(kit.label))
+
+
+def save(kit: Kit, root: str = "", kind: str = "", who: str = "") -> str:
+    """Write the kit's kit.json into its folder (made if need be). -> the folder.
+
+    A kit that has no ID yet is given one here, from the registry on Drive, and carries it from then on."""
+    folder = kit.folder or folder_for(root, kit, kind, who)
     os.makedirs(folder, exist_ok=True)
+    kit.folder = folder
+    if root:
+        kit.kind, kit.who = (kind or kit.kind, who or kit.who) if kind or not kit.kind else (kit.kind, kit.who)
+        if not kit.kid:
+            reg = kids.Registry(root)
+            kit.kid = reg.take(kit.code, kit.synth, key=kit.label)
+            reg.save()
     tmp = os.path.join(folder, "kit.json.tmp")
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(kit.to_dict(), f, indent=1, ensure_ascii=False)
     os.replace(tmp, os.path.join(folder, "kit.json"))
-    kit.folder = folder
     return folder
 
 
-def seed(patches_root: str, pdf_dir: str = "") -> list[str]:
+def seed(root: str, pdf_dir: str = "") -> list[str]:
     """Make the folders for the built-in kits that aren't in the library yet, each with its kit.json and its guide
-    from pdf_dir (the PDFs that ship with the app). A slot that already has a folder is left alone. -> what was added."""
-    have = {k.slot for k in scan(patches_root)}
+    from pdf_dir (the PDFs that ship with the app). They are Claude's, so they go in Sources › AI › Claude
+    (Nigel, 1 Dec 2026). A slot that already has a folder anywhere is left alone. -> what was added."""
+    have = {k.slot for k in scan(root)}
     added = []
     for kit in builtin():
         if kit.slot in have:
             continue
-        folder = save(kit, patches_root)
+        folder = save(kit, root, kind="ai", who=L.AI_WHO)
         src = os.path.join(pdf_dir, kit.label + ".pdf") if pdf_dir else ""
         if src and os.path.isfile(src):
             shutil.copyfile(src, os.path.join(folder, kit.label + ".pdf"))
@@ -221,25 +267,69 @@ def seed(patches_root: str, pdf_dir: str = "") -> list[str]:
     return added
 
 
-def scan(patches_root: str) -> list[Kit]:
-    """Every kit folder under Syntakt\\Kits, by slot. A folder whose kit.json can't be read is listed with its problem."""
-    base = kits_dir(patches_root) if patches_root else ""
+def _read_folder(root: str, folder: str) -> Kit | None:
+    path = os.path.join(folder, "kit.json")
+    if not os.path.isfile(path):
+        return None
+    synth, kind, who = L.where(root, folder)
+    try:
+        with open(path, encoding="utf-8") as f:
+            kit = from_dict(json.load(f), folder)
+    except (OSError, ValueError, TypeError, KeyError) as e:
+        m = re.match(r"^([A-H]\d\d) (.+)$", os.path.basename(folder))
+        kit = Kit(m.group(1) if m else "", m.group(2) if m else os.path.basename(folder),
+                  folder=folder, problem=str(e))
+    kit.kind, kit.who = kind, who
+    if synth:
+        kit.synth = synth
+    return kit
+
+
+def scan(root: str) -> list[Kit]:
+    """Every kit in the library, by synth then slot. A folder whose kit.json can't be read is listed with its
+    problem rather than left out, so nothing goes quietly missing.
+
+    A kit that has no ID yet is given one and its kit.json written back — the one time the app writes into a
+    source, and only to fill in what wasn't there."""
     out = []
-    if not base or not os.path.isdir(base):
+    if not root or not os.path.isdir(root):
         return out
-    for n in sorted(os.listdir(base)):
-        folder = os.path.join(base, n)
-        path = os.path.join(folder, "kit.json")
-        if not os.path.isfile(path):
-            continue
-        try:
-            with open(path, encoding="utf-8") as f:
-                out.append(from_dict(json.load(f), folder))
-        except (OSError, ValueError, TypeError, KeyError) as e:
-            m = re.match(r"^([A-H]\d\d) (.+)$", n)
-            out.append(Kit(m.group(1) if m else "", m.group(2) if m else n, folder=folder, problem=str(e)))
-    out.sort(key=lambda k: (k.slot or "ZZZ", k.name.lower()))
+    for synth in L.SYNTHS:
+        for base in (L.sources_dir(root, synth), L.songs_dir(root, synth)):
+            if not os.path.isdir(base):
+                continue
+            for here, dirs, _files in os.walk(base):
+                dirs[:] = [d for d in sorted(dirs) if d.lower() not in L.NEVER_SCANNED]
+                kit = _read_folder(root, here)
+                if kit is not None:
+                    out.append(kit)
+                    dirs[:] = []                 # a kit's folder holds no other kits
+    give_ids(root, out)
+    out.sort(key=lambda k: (k.synth, k.slot or "ZZZ", k.name.lower()))
     return out
+
+
+def give_ids(root: str, found: list) -> list:
+    """Make sure every kit carries an ID, and that no number is ever handed out twice. -> the ones newly given."""
+    if not root:
+        return []
+    reg = kids.Registry(root)
+    for k in found:
+        if k.kid:
+            reg.remember(k.kid, key=k.label)
+    fresh = []
+    for k in found:
+        if k.kid or k.problem:
+            continue
+        k.kid = reg.take(k.code, k.synth, key=k.label)
+        fresh.append(k)
+        try:
+            save(k)
+        except OSError as e:                     # a read-only folder: the ID is still in ids.json
+            log.warning("Couldn't write the ID into %s: %s", k.folder, e)
+    if fresh or reg.ids:
+        reg.save()
+    return fresh
 
 
 def genre_kits(kits) -> tuple[dict, dict]:

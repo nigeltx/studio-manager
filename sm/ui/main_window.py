@@ -120,10 +120,11 @@ class MainWindow(QMainWindow):
         self.patterns = None              # the Patterns section's window (0.5), the same
         self.samples = None               # the Samples section's window (0.6), the same
         self.sample_db = None
+        self.kits = None                  # the Kits section's window (1.14)
         self.holders = {"deluge": None, "syntakt": None}     # the section using each now (spec 11.3, 12.3)
         # 1.13.1: what each section's folder looked like when that section last read it, so opening a section
         # picks up what another one wrote (sm/freshness.py)
-        self.watch = {k: freshness.Watch() for k in ("patches", "patterns", "samples")}
+        self.watch = {k: freshness.Watch() for k in ("patches", "patterns", "kits", "samples")}
         self._freshness_busy = False
         self.patch_db = None
         self.links = None
@@ -139,7 +140,8 @@ class MainWindow(QMainWindow):
         self.back_btn.clicked.connect(self.go_back)
         rv.addWidget(self.back_btn)
         QShortcut(QKeySequence("Alt+Left"), self, activated=self.go_back)
-        for key, text in (("songs", "SONGS"), ("patterns", "PATTERNS"), ("patches", "PATCHES"), ("samples", "SAMPLES")):
+        for key, text in (("songs", "SONGS"), ("patterns", "PATTERNS"), ("patches", "PATCHES"),
+                          ("kits", "KITS"), ("samples", "SAMPLES")):
             b = QToolButton()
             b.setText(text)
             b.setCheckable(True)
@@ -148,6 +150,7 @@ class MainWindow(QMainWindow):
             b.setSizePolicy(b.sizePolicy().horizontalPolicy(), b.sizePolicy().verticalPolicy())
             b.setFixedWidth(76)
             b.setToolTip({"songs": "Song cards",
+                          "kits": "The kit library: the Syntakt's genre kits, the ones you made, and a song's own",
                           "samples": "The sample library, the Deluge's card and the Syntakt's samples",
                           "patches": "The patch library, audition, Get from synth and the synths' slots",
                           "patterns": "The pattern library, Request patterns, Read and Send to the Deluge"}[key])
@@ -325,6 +328,7 @@ class MainWindow(QMainWindow):
         if not root or not os.path.isdir(root):
             self.statusBar().showMessage("The Studio folder isn't there — check Settings.")
             return
+        self._move_kits(root)
         try:
             self._open_patch_db()
             self._open_sample_db()
@@ -1066,7 +1070,8 @@ class MainWindow(QMainWindow):
         self.links = patchlinks.SongLinks(lambda: self.studio, self.open_song, self)
         self.links.db = self.patch_db
         w = PatchesWindow(self.patch_db, songs=self.links,
-                          read_on_connect=lambda: bool(self.settings.get("read_synths_on_connect")))
+                          read_on_connect=lambda: bool(self.settings.get("read_synths_on_connect")),
+                          open_kits=lambda: self.show_section("kits"))
         w.setWindowFlags(Qt.Widget)
         self.sections.addWidget(w)
         self.patches = w
@@ -1075,6 +1080,62 @@ class MainWindow(QMainWindow):
             from PySide6.QtCore import QTimer
             QTimer.singleShot(0, w.scan)               # anything new on Drive since the Patch Manager last scanned
         return w
+
+    def _move_kits(self, root: str):
+        """1.14: the Syntakt kits used to live inside the patch library. Move them into the Kits library once, at
+        start-up, before anything reads either folder — so they are in one place whether or not you open KITS."""
+        if getattr(self, "_kits_moved", False):
+            return
+        self._kits_moved = True
+        try:
+            from sm.kits.library import move as kmove
+            moved = kmove.run(root)
+        except OSError as e:
+            log.warning("Couldn't move the kits into the Kits library: %s", e)
+            return
+        if moved:
+            log.info("Moved %d kit(s) into the Kits library", len(moved))
+            self.mark_stale("kits", why="the one-time move")
+
+    def _kits_window(self):
+        """The Kits section (1.14). It shares the Patches session, because the Syntakt is one MIDI port and only
+        one section is on screen at a time, and it reads its folder straight from Drive — a kit.json is small."""
+        if self.kits is not None:
+            return self.kits
+        root = self.settings.get("studio_root")
+        if not root:
+            return None
+        from sm.kits.library import layout as KL
+        from sm.kits.ui.main_window import MainWindow as KitsWindow
+        patches = self._patches_window()                   # for the Syntakt's port; None only if its db won't open
+        kroot = KL.kits_root(root)
+        try:
+            KL.make_library(kroot)
+        except OSError as e:
+            log.warning("Couldn't make the Kits folders: %s", e)
+        w = KitsWindow(kroot, session=patches.session if patches else None, hooks=self._kit_hooks())
+        w.setWindowFlags(Qt.Widget)
+        self.sections.addWidget(w)
+        self.kits = w
+        w.scan()
+        return w
+
+    def _kit_hooks(self):
+        """What the Kits section asks Studio Manager for: the drum patterns of a genre, for a kit's Send demo."""
+        class Hooks:
+            def __init__(self, win):
+                self.win = win
+
+            def patterns_for(self, genre):
+                st = self.win.studio
+                if st is None:
+                    return []
+                pats = [p for p in getattr(st, "patterns", {}).values()
+                        if (p.genre or "").lower() == (genre or "").lower()
+                        and (p.part or "").lower() in ("drums", "perc")]
+                return [(p.pid, p.name, p.path) for p in sorted(pats, key=lambda p: p.pid, reverse=True)]
+
+        return Hooks(self)
 
     def _picker_hooks(self):
         """Add sound…'s Play and Get from synth buttons (spec 10.4), both through the Patches section."""
@@ -1096,7 +1157,7 @@ class MainWindow(QMainWindow):
 
     def _rail(self, key):
         """Which section you are in. 1.13.1: the one you are in is drawn in reverse, so it reads at a glance."""
-        for k in ("songs", "patches", "patterns", "samples"):
+        for k in ("songs", "patches", "patterns", "kits", "samples"):
             b = getattr(self, f"rail_{k}")
             b.setChecked(k == key)
             style.rail_selected(b, k == key)
@@ -1107,9 +1168,9 @@ class MainWindow(QMainWindow):
                      if w is not None and cur is w), "songs")
 
     def show_section(self, key):
-        if key in ("patches", "patterns", "samples"):
+        if key in ("patches", "patterns", "kits", "samples"):
             w = {"patches": self._patches_window, "patterns": self._patterns_window,
-                 "samples": self._samples_window}[key]()
+                 "kits": self._kits_window, "samples": self._samples_window}[key]()
             if w is None:
                 self._rail(self._section_on_screen())
                 return
@@ -1121,6 +1182,11 @@ class MainWindow(QMainWindow):
                     if self.holders[dev] == "samples" and self.samples is not None and self.samples.release(dev):
                         self.give_device(dev, "samples")
                 w.fill_tree(); w.refresh()
+            elif key == "kits":
+                # 1.14: the Syntakt is one port — Samples hands it back when Kits comes on screen
+                if self.holders["syntakt"] == "samples" and self.samples is not None and self.samples.release("syntakt"):
+                    self.give_device("syntakt", "samples")
+                w.scan()
             elif key == "samples":
                 w.take_back()
                 w._rows_gen += 1                       # 1.13.1: the list is drawn again from the database
@@ -1141,7 +1207,8 @@ class MainWindow(QMainWindow):
     def section_root(self, key):
         """The folder a section reads: <Studio>\\Patches, \\Patterns or \\Samples."""
         root = self.settings.get("studio_root")
-        return os.path.join(root, {"patches": "Patches", "patterns": "Patterns", "samples": "Samples"}[key]) \
+        return os.path.join(root, {"patches": "Patches", "patterns": "Patterns", "kits": "Kits",
+                                   "samples": "Samples"}[key]) \
             if root else ""
 
     def mark_stale(self, *keys, why=""):
@@ -1154,7 +1221,8 @@ class MainWindow(QMainWindow):
                 w.mark(why or k)
 
     def _section_window(self, key):
-        return {"patches": self.patches, "patterns": self.patterns, "samples": self.samples}.get(key)
+        return {"patches": self.patches, "patterns": self.patterns, "kits": self.kits,
+                "samples": self.samples}.get(key)
 
     def _rescan_section(self, key):
         """Ask a section to read its folder, the same way its own Rescan does."""
@@ -1166,6 +1234,8 @@ class MainWindow(QMainWindow):
             w.scan()
         elif key == "patterns":
             w.scan(quiet=True)
+        elif key == "kits":
+            w.scan()
         else:
             w._scan_library(quiet=True)
 

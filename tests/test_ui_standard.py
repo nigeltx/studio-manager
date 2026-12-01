@@ -84,7 +84,7 @@ def test_every_section_has_the_same_frame(win):
     make_song(w.studio, "PT01")
     rail_y = w.rail_songs.mapTo(w, w.rail_songs.rect().topLeft()).y()
     assert _heads(w.tree) == ["LIBRARY", "STATUS", "TARGETS", "SMART LISTS"]
-    for key in ("patterns", "patches", "samples"):
+    for key in ("patterns", "patches", "kits", "samples"):
         if key == "patches":
             pw = w._patches_window()
             pw.db.set_setting("reorganize_offered", "1")

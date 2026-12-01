@@ -171,7 +171,7 @@ def run(where: str) -> int:
         and nobody added it. The self-test passed, because nothing in it touched the Sub 37. This step is
         here so that cannot happen quietly again: it opens each file rather than checking a path."""
         from sm.patches.library import sub37 as S37
-        from sm.patches.library import syntaktkits as SK
+        from sm.kits.library import syntaktkits as SK
         init = S37.init_data()
         assert len(init) == S37.DATA_LEN, f"the Sub 37 Init Preset is {len(init)} bytes"
         rec = S37.Recipe({"name": "Self Test", "synth": "sub37", "values": {"Filter Cutoff": 4200}})

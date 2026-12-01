@@ -4,8 +4,8 @@ import os
 
 import pytest
 
-from sm.patches.library import kits as K
-from sm.patches.library import recipe as R
+from sm.kits.library import kits as K
+from sm.kits.library import recipe as R
 
 HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 A01 = open(os.path.join(HERE, "data", "syntakt_a01_kit.syx"), "rb").read()
@@ -77,7 +77,7 @@ def test_build_refuses_a_pattern_of_another_size(tmp_path):
 
 
 def test_send_recipe_goes_through_the_one_safe_path(tmp_path, monkeypatch):
-    from tests.patches.test_kits import SendFake, REAL_PATTERN
+    from tests.kits.test_kits import SendFake, REAL_PATTERN
     monkeypatch.setattr(K.time, "sleep", lambda s: None)
     kit = kit_of(tmp_path, "A01")
     dev = SendFake(held=REAL_PATTERN)

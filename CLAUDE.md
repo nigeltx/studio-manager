@@ -101,8 +101,8 @@ the updater) at the foot of the section rail (1.0).
   holds them while open and hands them over via release() unless changes are pending; showing Patches takes the
   Syntakt/Deluge back from Samples; showing Samples takes back what it handed over. Songs' Read Deluge reads SONGS
   and then asks Patterns to read PATTERNS.
-- Syntakt genre kits (1.3, Nigel 30 Nov 2026): `sm/patches/library/kits.py` — one folder per kit in
-  Studio\Patches\Syntakt\Kits\<slot> <name> (kit.json = slot, genre, 12 tracks' machines and values; the guide PDF;
+- Syntakt genre kits (1.3, Nigel 30 Nov 2026; `sm/kits/` since 1.14): `sm/kits/library/kits.py` — one folder per kit in
+  Studio\Kits\Syntakt\Sources\<source>\<slot> <name> (kit.json = slot, genre, 12 tracks' machines and values; the guide PDF;
   Read\ = dumps kept by Get from Syntakt). One Syntakt project "Kits": bank A psy, B IDM, C techno; program =
   position from 0 (B01 = 16). seed() makes the built-in kits' folders from syntaktkits.BASE with the PDFs shipped in
   sm/data/kits (built by the project's claude/syntakt-kit-guides); a folder that exists is never overwritten. New kits
@@ -116,29 +116,42 @@ the updater) at the foot of the section rail (1.0).
   pattern already in a slot and leaves its trigs alone. Sound dumps (5B) are still ignored and CC 15 does not pick
   machines, so kit.json's control changes are only the by-hand route for a kit never read. Every send goes through kits.send_pattern (1.5.2, the one safe path for
   both Send kit and Send demo): select the slot, read what is in it, build the message from that read, send,
-  select again, read back and compare; the caller keeps the pattern that was there in the kit's Read folder. 1.13 (Nigel 1 Dec 2026): the kits and the Sub 37 recipes are Patches' own RECIPES section, after SOURCES, not branches under LIBRARY (main_window._kits_branch / _fill_recipes / _empty_recipe_branch; an empty branch still shows with a line saying how to fill it). `sm/patches/ui/kitview.py` is the kit's page
-  (center index 3) and the PDF viewer. genres.set_kits() makes the cards' kit tables follow the library; genres also
+  select again, read back and compare; the caller keeps the pattern that was there in the kit's Read folder. `sm/kits/ui/kitview.py` is the kit's page
+  (Kits' center index 1) and the PDF viewer. genres.set_kits() makes the cards' kit tables follow the library; genres also
   hold a short name per genre (SHORTS, genres.json "short") = the kit pattern's name on the Syntakt.
-  1.5 (Nigel 30 Nov 2026): `sm/patches/library/demo.py` writes a drum pattern into a kit's pattern as trigs (Send
+  1.5 (Nigel 30 Nov 2026): `sm/kits/library/demo.py` writes a drum pattern into a kit's pattern as trigs (Send
   demo on the kit page) so it can be heard on the Syntakt; the kit is untouched. The trig layout (step words 0x0381,
   velocity, micro timing in 1/384 bar, conditions, retrigs, NOTE locks, tempo × 120) is in its docstring, from the
   bench test's tab 6 (tests/data/syntakt_*_68.syx are those reads). Nigel turns the Syntakt's TRANSPORT RECEIVE off.
-  1.6 (30 Nov 2026): `sm/patches/library/recipe.py` writes a kit.json straight into a pattern — Build from
+  1.6 (30 Nov 2026): `sm/kits/library/recipe.py` writes a kit.json straight into a pattern — Build from
   the recipe on the kit page — so a kit Claude invents needs no hand setup. MACHINES is the 0–44 table the
   Syntakt gave (round A of bench test 2.0); PARAMS is machine -> {value: (byte, centre)} and SHARED the
   bytes that mean the same on every machine (84 FREQ, 86 RESO, 88 ENV+64, 94 FDEC, 116 DEL, 118 REV,
   122 LEVEL, 172 machine). The raw byte is the number the Syntakt shows; a bipolar value is centred at 64;
   the SYN page is ten slots, bytes 62–80, in the machine's own order. Worked out from Nigel's seven kits
   (findings-2026-11-30-parameters.md); tests/data/syntakt_a0*_kit.syx are two of those reads, and
-  tests/patches/test_recipe.py checks the app's bytes against the kits he actually built. 1.7 added the
+  tests/kits/test_recipe.py checks the app's bytes against the kits he actually built. 1.7 added the
   17 values that fitting could not reach, from round E of the bench test (findings-2026-11-30-round-e.md).
   1.8 replaced the lot with the sweep (findings-2026-11-30-sweep.md): the Syntakt takes a control change for
   each of the eight SYN-page knobs (CC 17-24, knob A to H), so the bench test set each to 0, read, set it to
   127, read again, and the byte that differs is that knob's; the name comes from the manual's machine list in
   knob order. 296 values across 40 machines, and everything the earlier work proved came back identical.
-  tests/patches/test_recipe_gaps.py locks them. CP Classic, HH Lab and SY Chip are left out: their published
+  tests/kits/test_recipe_gaps.py locks them. CP Classic, HH Lab and SY Chip are left out: their published
   knob list doesn't match the knobs the sweep found. The CC path also shows which parameters are bipolar,
   where the two reads are symmetric about 64.
+- `sm/kits/` — the Kits section (1.14, Nigel 1 Dec 2026: "Since kits can be made from samples, patches, or a
+  combination, make Kits a separate item at the same level as samples and patches. Kits need to cover both Syntakt
+  and Deluge"). KITS is on the rail between PATCHES and SAMPLES. `library/layout.py` is Studio\Kits laid out like
+  Patches — <Synth>\Sources\{Factory,Paid,Free,User,AI\Claude}, <Synth>\Songs\<song>, <Synth>\Backups,
+  _Kit Manager\ids.json — and `where()` reads a folder back to (synth, kind, who); there is no rebuilt view,
+  because a kit is already a folder of its own. `library/ids.py` is the ID: sub-genre code + synth code (SY, DL)
+  + three digits, PCSY001, written into the kit's own kit.json the first time it is seen and merged into ids.json
+  (sm/idfile.py) so another PC agrees; Registry.save makes _Kit Manager if it isn't there, without which every kit
+  would be handed 001 again. `library/move.py` does the one-time move out of Patches\Syntakt\Kits into
+  Sources\AI\Claude, run from MainWindow.rescan before anything reads either folder, never writing over a kit
+  that is already there. `ui/main_window.py` is the window (no database: a kit.json is small, so the library is
+  read from Drive); it shares the Patches session, because the Syntakt is one port. Patches keeps `recipe_for` /
+  `show_recipe` so a Sub 37 recipe opens from its patch's right-click menu (RECIPES, 1.13, is gone).
 - The Sub 37 (1.10, Nigel 1 Dec 2026: "It is now ok to write the sub37"): `sm/patches/library/sub37_params.py`
   the 164 saved parameters with Moog's own names and where each lives in the 745 data bytes (73 three-byte
   groups; 91 bit fields, six bits to a byte, carrying on in the byte BELOW when one fills); `sub37.py` the
@@ -164,7 +177,7 @@ the updater) at the foot of the section rail (1.0).
 - `sm/ui/style.py` — 1.2 (Nigel's UI review): the one look every section uses — title/muted/heading, tree_head,
   table + remember_columns (ui.json), pill, Stars, plural, friendly; ui_get/ui_set. New UI goes through it: toolbar
   order = actions, Rescan, search, ?, Save as smart list, spacer, device state; History/Help only on the rail; left
-  pane LIBRARY / SOURCES or STATUS / (RECIPES) / TARGETS / (CRATES) / SMART LISTS with counts, no colour; no hard-coded text
+  pane LIBRARY / SOURCES or STATUS / TARGETS / (CRATES) / SMART LISTS with counts, no colour; no hard-coded text
   colours (dark theme). 1.9 (Nigel, 30 Nov 2026: "remove the blue and green colors"): no blue and no green
   anywhere in the app - amber, rust, red and the rating gold stay, and everything that was blue or green is a
   neutral grey, bold text or the words themselves. The window's selection highlight is the theme's own and is
@@ -194,7 +207,7 @@ the updater) at the foot of the section rail (1.0).
 - `sm/selftest.py` — `StudioManager.exe --selftest <folder>`; `sm/data/PC01.pmset` ships with the app for it.
 - `tests` — `python -m pytest -q` must pass (QT_QPA_PLATFORM=offscreen); conftest.make_studio builds a small Studio
   and seed_libraries puts a few patches and samples into the test's Patches and Samples databases.
-  `tests/patches`, `tests/patterns` and `tests/samples` are the old apps' own tests; `tests/test_*_section.py`
+  `tests/patches`, `tests/patterns`, `tests/kits` and `tests/samples` are each section's own tests; `tests/test_*_section.py`
   the joins.
 - `packaging` + `.github/workflows/build.yml` — installer built, installed and self-tested on a clean Windows PC, then
   released, on every push to main. 1.13.2: the tests are their own job running beside the build, not in front of it

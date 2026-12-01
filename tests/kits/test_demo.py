@@ -2,8 +2,8 @@
 itself wrote in the Syntakt Kit Bench Test, tab 6 (30 Nov 2026)."""
 import os
 
-from sm.patches.library import demo as D
-from sm.patches.library import kits as K
+from sm.kits.library import demo as D
+from sm.kits.library import kits as K
 from sm.patterns import model as M
 
 DATA = os.path.join(os.path.dirname(__file__), "..", "data")

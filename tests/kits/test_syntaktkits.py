@@ -1,4 +1,4 @@
-from sm.patches.library import syntaktkits as sk
+from sm.kits.library import syntaktkits as sk
 BASE = sk.BASE
 
 

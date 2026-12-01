@@ -1,3 +1,28 @@
+Studio Manager. Version 1.14.0 — Kits is a section of its own.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- KITS is on the rail between PATCHES and SAMPLES. A kit can be made of samples, of patches, or of both, so it
+  belongs beside them rather than inside either.
+- Your Syntakt kits have moved out of the patch library into Studio\Kits, which is laid out the same way
+  Patches is: Sources (Factory, Paid, Free, User, AI › Claude), Songs\<song> and Backups. The genre kits I
+  designed are in Sources › AI › Claude, marked as mine, and each folder moved whole — its kit.json, its guide
+  and everything read from the Syntakt. The move happens once, at start-up.
+- Every kit now has an ID: the sub-genre's code, then the instrument, then a number. Psy › Chill on the
+  Syntakt is PCSY001, IDM › Ambient is IASY001, and Deluge kits will be PCDL001 when they arrive. The ID is
+  written into the kit's own kit.json and kept in Kits\_Kit Manager\ids.json, so another PC sees the same one.
+  Numbers are never handed out twice.
+- The left pane is the one you know: LIBRARY by instrument and genre, SOURCES by where a kit came from,
+  TARGETS showing what is in each bank of the Kits project, and SMART LISTS — Claude's, Mine, In a song,
+  Problems. Everything on a kit's page is as it was: the guide, the twelve tracks, Send kit, Build from the
+  recipe, Send demo and Get from Syntakt.
+- RECIPES has gone, a day old. The kits are in Kits; the Sub 37 recipes are among the patches where they
+  already were, marked as mine — right-click one and choose Open the recipe to build it onto the synth.
+- A kit written by hand that doesn't name a track's voice or machine no longer stops its page from opening.
+
+Still to come: saving what you made on the synth as a User or a song's kit, with the app asking which; Deluge
+kits; and kits on the song card.
+
 Studio Manager. Version 1.13.2 — faster builds.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

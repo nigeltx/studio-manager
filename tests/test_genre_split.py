@@ -197,7 +197,7 @@ def test_an_older_series_keeps_its_own_name():
 # ---------------------------------------------------------------- the Syntakt kits (Nigel: "need both")
 
 def test_a_kit_records_its_genre_and_its_sub_genre():
-    from sm.patches.library import kits as K
+    from sm.kits.library import kits as K
     k = K.Kit("A03", "Psychill", "psy chill")
     assert (k.code, k.family, k.sub) == ("PC", "Psy", "Chill")
     d = k.to_dict()
@@ -205,7 +205,7 @@ def test_a_kit_records_its_genre_and_its_sub_genre():
 
 
 def test_a_kit_written_before_the_split_still_knows_both():
-    from sm.patches.library import kits as K
+    from sm.kits.library import kits as K
     k = K.from_dict({"format": K.FORMAT, "schema": 1, "slot": "A03", "name": "Psychill",
                      "genre": "psychill", "tracks": []})
     assert k.genre == "psy chill" and k.family == "Psy" and k.sub == "Chill"
@@ -213,13 +213,13 @@ def test_a_kit_written_before_the_split_still_knows_both():
 
 def test_a_kit_keeps_its_own_name():
     """The name is the folder on Drive and the guide PDF beside it, so the split must not rename it."""
-    from sm.patches.library import kits as K
+    from sm.kits.library import kits as K
     names = {k.slot: k.name for k in K.builtin()}
     assert names["A02"] == "Psybient" and names["A03"] == "Psychill"
     assert {k.slot: k.genre for k in K.builtin()}["A02"] == "psy ambient"
 
 
 def test_the_built_in_kits_all_know_their_genre():
-    from sm.patches.library import kits as K
+    from sm.kits.library import kits as K
     for k in K.builtin():
         assert k.code and k.family and k.sub, k.slot
