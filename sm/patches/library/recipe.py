@@ -35,21 +35,57 @@ SHARED = {"FTYPE": (82, 0), "FREQ": (84, 0), "RESO": (86, 0), "ENV": (88, 64), "
 # The first round came from fitting Nigel's seven built kits; round E of the bench test (30 Nov 2026) named
 # the rest by changing one parameter per track and reading which byte moved. PNCH is a switch: 0 off, 1 on.
 # BD MODERN has no MENV - the one reading for it caught the filter type instead, and was thrown away.
+# machine -> {parameter: (byte, centre)}  — centre 64 means the value is bipolar.
+# The sweep of 30 Nov 2026 (Syntakt Kit Bench Test 3.2) found these without a knob being turned: the
+# Syntakt takes a control change for each of the eight SYN-page knobs, so the tool set each knob to 0,
+# read the pattern, set it to 127, read again, and the byte that differs between those two reads is
+# that knob's. The knob's name comes from the machine list in the Syntakt manual, in knob order.
+# Everything the earlier fitting and round E had proved came back identical, and nothing they had is
+# lost. A parameter is centred where the two reads are symmetric about 64, or where the app already
+# knew it was. OVER was missed on nine machines and filled in from the rest: 80 digital, 62 analog.
+# Left out, because the published knob list does not match the knobs the sweep found: CP Classic,
+# HH Lab, SY Chip. See findings-2026-11-30-sweep.md.
 PARAMS = {
+    "BD ACOUSTIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "HOLD": (68, 0), "STIM": (70, 0), "SDEP": (72, 0), "WAVE": (74, 0), "IMP": (76, 0)},
+    "BD CLASSIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "HOLD": (68, 0), "STIM": (70, 0), "SDEP": (72, 0), "WAVE": (74, 0), "TRAN": (76, 0)},
+    "BD FM": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "FMA": (68, 0), "STIM": (70, 0), "FMS": (72, 0), "FMD": (74, 0), "FMT": (76, 0)},
     "BD HARD": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "HOLD": (68, 0), "STIM": (70, 0), "SNAP": (72, 0), "WAV": (74, 0), "TICK": (76, 0)},
-    "BD MODERN": {"TUNE": (64, 64), "SMOD": (66, 0), "TMOD": (68, 0), "SWEP": (70, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "FREQ": (84, 0), "REV": (118, 0)},
+    "BD MODERN": {"TUNE": (64, 64), "SMOD": (66, 0), "TMOD": (68, 0), "SWEP": (70, 0), "MENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "FREQ": (84, 0), "REV": (118, 0)},
+    "BD PLASTIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "TYPE": (68, 0), "MOD": (70, 0), "STIM": (72, 0), "SDEP": (74, 0), "TICK": (76, 0)},
+    "BD SHARP": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "HOLD": (68, 0), "STIM": (70, 0), "SDEP": (72, 0), "WAVE": (74, 0), "TICK": (76, 0)},
+    "BD SILKY": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "HOLD": (68, 0), "STIM": (70, 0), "SDEP": (72, 0), "DUST": (74, 0), "CLIK": (76, 0)},
+    "CB CLASSIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "DET": (68, 0)},
+    "CB METALLIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "DET": (68, 0)},
     "CH CLASSIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "NCOL": (68, 0)},
-    "CP VINTAGE": {"BODY": (66, 0), "BAL": (68, 0), "SPCR": (70, 0), "BENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "REV": (118, 0)},
+    "CH METALLIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0)},
+    "CP VINTAGE": {"TUNE": (64, 64), "BODY": (66, 0), "BAL": (68, 0), "SPCR": (70, 0), "BENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "REV": (118, 0)},
     "CY ALLOY": {"TUNE": (64, 64), "RADIO": (66, 0), "MOD": (68, 0), "SHIM": (70, 0), "MENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "FREQ": (84, 0), "REV": (118, 0)},
+    "CY CLASSIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "NCOL": (68, 0), "TONE": (70, 0)},
+    "CY METALLIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "TONE": (68, 0), "TDEC": (70, 0)},
+    "CY RIDE": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "TYPE": (68, 0), "HITD": (70, 0), "HIT": (72, 0), "TIMB": (74, 0), "WASH": (76, 0)},
+    "DUAL VCO": {"OVER": (62, 0), "TUNE": (64, 64), "DEC1": (66, 0), "DET": (68, 64), "DEC2": (70, 0), "BAL": (72, 0), "BEND": (74, 0), "CNFG": (76, 0)},
+    "HH BASIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "TONE": (68, 0), "TDEC": (70, 0), "RST": (72, 0)},
+    "OH CLASSIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "NCOL": (68, 0)},
+    "OH METALLIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0)},
     "PC CARBON": {"TUNE": (64, 64), "INHM": (66, 0), "MOD": (68, 0), "SWEP": (70, 0), "MENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "FREQ": (84, 0), "RESO": (86, 0), "ENV": (88, 64), "FDEC": (94, 0), "DEL": (116, 0)},
-    # RS HARD lays its page out as SD HARD does: OVER, TUNE, DEC, SDEP and TICK were each proved in the same
-    # place (round E). STIM was one of two bytes that moved, 72 and 76; 76 is where SD HARD keeps it, and that
-    # is the one that matches the RS HARD track of the kit Nigel built (A05). NLEV is NOT at SD HARD's 74 -
-    # that byte holds 64 in A05 where the recipe asks for 25 - and round E saw nothing move for it, so it is
-    # left unplaced rather than guessed.
-    "RS HARD": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "SDEP": (68, 0), "TICK": (70, 0), "STIM": (76, 0), "DEL": (116, 0), "REV": (118, 0)},
+    "RS CLASSIC": {"OVER": (62, 0), "TUN1": (64, 64), "DEC": (66, 0), "BAL": (68, 0), "TUN2": (70, 64), "SYM": (72, 0), "NLEV": (74, 0), "TICK": (76, 0)},
+    "RS HARD": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "SDEP": (68, 0), "TICK": (70, 0), "NLEV": (72, 0), "SYM": (74, 0), "STIM": (76, 0), "DEL": (116, 0), "REV": (118, 0)},
+    "SD ACOUSTIC": {"OVER": (62, 0), "TUNE": (64, 64), "BDEC": (66, 0), "NDEC": (68, 0), "NLEV": (70, 0), "HOLD": (72, 0), "SDEP": (74, 0), "IMP": (76, 0)},
+    "SD BASIC": {"TUNE": (64, 64), "INHM": (66, 0), "MDFB": (68, 0), "SWEP": (70, 0), "MENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0)},
+    "SD CLASSIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "DET": (68, 0), "SNAP": (70, 0), "NDEC": (72, 0), "NLEV": (74, 0), "BAL": (76, 0)},
+    "SD FM": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "FMT": (68, 0), "FMD": (70, 0), "NDEC": (72, 0), "NLEV": (74, 0), "FMA": (76, 0)},
     "SD HARD": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "SDEP": (68, 0), "TICK": (70, 0), "NDEC": (72, 0), "NLEV": (74, 0), "STIM": (76, 0), "REV": (118, 0)},
-    "SP TWINSHOT": {"FLT1": (68, 64), "MIX": (70, 64), "DEC1": (78, 0), "REV": (118, 0)},
+    "SD NATURAL": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "NDEC": (68, 0), "BAL": (70, 0), "LPF": (72, 0), "HPF": (74, 0), "RESO": (76, 0)},
+    "SD VINTAGE": {"TUNE": (64, 64), "INHM": (66, 0), "FCMP": (68, 0), "SWEP": (70, 0), "MENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0)},
+    "SP TWINSHOT": {"TUN1": (64, 64), "SMP1": (66, 0), "FLT1": (68, 64), "MIX": (70, 64), "TUN2": (72, 64), "SMP2": (74, 0), "DEC1": (78, 0), "OVER": (80, 0), "REV": (118, 0)},
+    "SY BITS": {"TUNE": (64, 64), "DET": (66, 64), "BAL": (68, 0), "SRR": (70, 0), "WAVE": (72, 0), "BR": (74, 0), "DEC": (78, 0), "OVER": (80, 0)},
+    "SY CHORD": {"TUNE": (64, 64), "BAL": (66, 0), "TYPE": (68, 0), "WAVE": (70, 0), "FENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0)},
+    "SY RAW": {"OVER": (62, 0), "TUNE": (64, 64), "DEC2": (66, 0), "DET": (68, 64), "NLEV": (70, 0), "WAV1": (72, 0), "WAV2": (74, 0), "LEV2": (76, 0)},
+    "SY SWARM": {"TUNE": (64, 64), "NMOD": (66, 0), "ANIM": (68, 0), "DET": (70, 0), "MIX": (72, 64), "SUB": (74, 0), "DEC": (78, 0), "OVER": (80, 0)},
+    "SY TONE": {"TUNE": (64, 64), "RATIO": (66, 0), "MOD": (68, 0), "FDBK": (70, 0), "MENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0)},
+    "SY TOY": {"TUNE": (64, 64), "FORM": (66, 0), "IMP": (68, 0), "BRIG": (70, 0), "PAR": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0)},
+    "UT IMPULSE": {"LEV": (62, 0), "ATK": (64, 0), "DEC": (66, 0), "POL": (76, 0)},
+    "UT NOISE": {"LEV": (62, 0), "LPF": (64, 0), "DEC": (66, 0), "HPF": (68, 0), "RESO": (70, 0), "ATK": (72, 0), "STIM": (74, 0), "SDEP": (76, 0)},
 }
 
 

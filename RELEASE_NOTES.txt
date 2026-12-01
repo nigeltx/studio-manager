@@ -1,3 +1,21 @@
+Studio Manager. Version 1.8.0 — the recipe knows every machine now.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Build from the recipe can write 296 values across 40 of the Syntakt's 45 machines, up from about 60 across
+  nine. It came from a sweep that needed no knob turning: the Syntakt takes a control change for each of the
+  eight SYN-page knobs, so the bench test set each knob to 0, read the pattern, set it to 127, read again, and
+  the byte that differs between those two reads is that knob's. Five minutes, 43 machines.
+- Every byte the earlier fitting and the by-hand round had proved came back identical. Nothing was lost and
+  nothing disagreed, which is the strongest check the map has had.
+- Two things 1.7 got wrong are fixed. BD Modern does have a MENV, at byte 72, where PC Carbon and CY Alloy
+  keep the same knob; the by-hand reading for it had caught the filter type instead. RS Hard's NLEV is byte
+  72, not SD Hard's 74 — RS Hard has one more knob before TICK than the published list shows.
+- The filter type (FTYPE) is byte 82 on every machine, and the Melodic Techno kit (C01) now builds complete:
+  nothing left to set by hand but the two sample picks on tracks 5 and 6.
+- Left out on purpose: CP Classic, HH Lab and SY Chip. The published knob list for those three doesn't match
+  the knobs the sweep found, so rather than guess a name onto a byte they are not in the map at all.
+
 Studio Manager. Version 1.7.0 — the recipe can write the techno machines too.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

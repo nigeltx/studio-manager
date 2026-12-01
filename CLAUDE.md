@@ -120,10 +120,14 @@ the updater) at the foot of the section rail (1.0).
   the SYN page is ten slots, bytes 62–80, in the machine's own order. Worked out from Nigel's seven kits
   (findings-2026-11-30-parameters.md); tests/data/syntakt_a0*_kit.syx are two of those reads, and
   tests/patches/test_recipe.py checks the app's bytes against the kits he actually built. 1.7 added the
-  17 values that fitting could not reach, from round E of the bench test (findings-2026-11-30-round-e.md):
-  one parameter changed per track, the byte that moved is the byte, and the raw byte against the number
-  shown gives the centre. tests/patches/test_recipe_gaps.py locks them. Still open: RS Hard's NLEV (not
-  SD Hard's byte 74 - A05 holds something else there). BD Modern has no MENV.
+  17 values that fitting could not reach, from round E of the bench test (findings-2026-11-30-round-e.md).
+  1.8 replaced the lot with the sweep (findings-2026-11-30-sweep.md): the Syntakt takes a control change for
+  each of the eight SYN-page knobs (CC 17-24, knob A to H), so the bench test set each to 0, read, set it to
+  127, read again, and the byte that differs is that knob's; the name comes from the manual's machine list in
+  knob order. 296 values across 40 machines, and everything the earlier work proved came back identical.
+  tests/patches/test_recipe_gaps.py locks them. CP Classic, HH Lab and SY Chip are left out: their published
+  knob list doesn't match the knobs the sweep found. The CC path also shows which parameters are bipolar,
+  where the two reads are symmetric about 64.
 - `sm/idfile.py` — 1.0: ids.json beside a library ({key: ID}, {code: last}), merged on save. Used by Samples
   (_Sample Manager\ids.json, key = audio hash; LibraryDB.library_root) and Patterns (_Pattern Manager\ids.json, IM/US,
   key = content hash; DB.ids_path). Patches has its own (sm/patches/library/ids.py, since Patch Manager 0.12).
