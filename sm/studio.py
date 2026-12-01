@@ -3,7 +3,7 @@
 - Studio\\Songs: one folder per song, named "<ID> <name>" (TR01 and PS01 already exist from before the app). The card
   is <ID>.song inside it; Deluge, Sheets and Recordings sub-folders hold the Deluge copies, song sheets and recordings.
   Studio\\Songs\\_Studio Manager holds the ID registry (ids.json) and the History.
-- Studio\\Patterns: the patterns a card lists (1.1, spec 11): Claude\\<Genre>\\<Part>\\*.pmpat and the song copies in
+- Studio\\Patterns: the patterns a card lists (1.1, spec 11): AI\\Claude\\<Genre>\\<Part>\\*.pmpat and the song copies in
   Songs\\<song>\\*.pmpat, read directly (Archive folders are older revisions).
 - The Patches and Samples databases (patch_db, sample_db): the patches and samples a card can point at, by ID.
 
@@ -28,6 +28,8 @@ from sm.patterns import model as PM
 log = logging.getLogger("sm.studio")
 OWN = "_Studio Manager"
 SAMPLE_ID = re.compile(r"^([A-Z]{2}\d{4})(?=[ _.\-]|$)")
+AI, AI_WHO = "AI", "Claude"                   # 1.10: AI is a source in every library (spec 19)
+PATTERNS_AI = os.path.join(AI, AI_WHO)        # the AI source in Studio\\Patterns (spec 19.1)
 
 
 @dataclass
@@ -64,6 +66,7 @@ class Studio:
     problems: list = field(default_factory=list)         # (path, reason)
     notes: list = field(default_factory=list)            # what is missing, for the status bar
     deluge_names: set = field(default_factory=set)       # song files last seen on the Deluge (for next_id)
+    ai_songs: set = field(default_factory=set)           # 1.10: IDs of songs an AI wrote (Songs\\AI\\<AI>, spec 19.4)
     scanned_at: float = 0.0
     patch_db: object = None                              # 0.4: the Patches section's database 
     sample_db: object = None                             # 0.6: the Samples section's database 
@@ -92,27 +95,53 @@ class Studio:
             genres.set_kits(*K.genre_kits(K.scan(os.path.join(self.root, "Patches"))))
         except Exception:  # noqa: BLE001 — the built-in table stays
             pass
-        for d in sorted(os.listdir(self.songs_dir)):
-            full = os.path.join(self.songs_dir, d)
-            if not os.path.isdir(full) or d.startswith("_"):
-                continue
-            files = sorted(glob.glob(os.path.join(full, "*" + S.EXT)))
+        self.ai_songs = set()
+        for where, by in self._song_folders():
+            d = os.path.basename(where)
+            files = sorted(glob.glob(os.path.join(where, "*" + S.EXT)))
             if files:
                 try:
-                    self.songs.append(S.load(files[0]))
+                    song = S.load(files[0])
                 except S.SongError as e:
                     self.problems.append((files[0], str(e)))
+                    continue
+                self.songs.append(song)
+                if by:
+                    self.ai_songs.add(song.sid)            # 1.10: written by an AI, and marked as such (spec 19.4)
             elif S.id_in(d):
-                self.folders[S.id_in(d)] = full
+                self.folders[S.id_in(d)] = where
         self.read_patterns()
         self.read_libraries()
         self.scanned_at = time.time()
         return self
 
+    def _song_folders(self):
+        """Every song folder, as (path, the AI that wrote it or ""). A song of yours is straight under Songs;
+        one an AI wrote is under Songs\\AI\\<AI> (1.10, spec 19.4)."""
+        out = []
+        for d in sorted(os.listdir(self.songs_dir)):
+            full = os.path.join(self.songs_dir, d)
+            if not os.path.isdir(full) or d.startswith("_"):
+                continue
+            if d.lower() == AI.lower():
+                for who in sorted(os.listdir(full)):
+                    wdir = os.path.join(full, who)
+                    if not os.path.isdir(wdir):
+                        continue
+                    out += [(os.path.join(wdir, x), who) for x in sorted(os.listdir(wdir))
+                            if os.path.isdir(os.path.join(wdir, x)) and not x.startswith("_")]
+                continue
+            out.append((full, ""))
+        return out
+
+    def ai_dir(self, who: str = AI_WHO) -> str:
+        """Where an AI's own songs live. A source like any other: added to, never edited in place."""
+        return os.path.join(self.songs_dir, AI, who)
+
     def read_patterns(self):
         """1.1: every library pattern and song copy, from their files (cheap: small JSON files)."""
         self.patterns = {}
-        for where in ("Claude", "Songs"):
+        for where in (PATTERNS_AI, "Songs"):
             for path in sorted(glob.glob(os.path.join(self.patterns_dir, where, "**", "*.pmpat"), recursive=True)):
                 if "archive" in [x.lower() for x in os.path.relpath(path, self.patterns_dir).split(os.sep)]:
                     continue

@@ -20,9 +20,12 @@ from .formats import AUDIO_EXT, PATCH_EXT, SYNTH_LABEL
 
 APP_FOLDER = "_Patch Manager"
 SOURCES, PATCHES, BACKUPS, SAMPLES = "Sources", "Patches", "Backups", "Samples"
-SOURCE_TYPES = ["Factory", "Paid", "Free", "User"]           # folder names, in name-priority order (spec 4.5)
+AI = "AI"                                                     # 1.10: a source per AI, Sources\\AI\\<AI>\\… (spec 19)
+SOURCE_TYPES = ["AI", "Factory", "Paid", "Free", "User"]      # folder names, in name-priority order (spec 4.5)
 LIB_TYPES = tuple(t.lower() for t in SOURCE_TYPES)            # source types that feed Patches
-LOCKED_TYPES = LIB_TYPES                                      # fingerprinted; the app never writes them
+LOCKED_TYPES = LIB_TYPES                                      # fingerprinted
+ADDED_TO = ("user", "ai")                                     # …but these two the app adds to, so a new file in
+                                                              # them is not "the library changed under us"
 SYNTH_ORDER = ("take5", "sub37", "syntakt", "deluge")
 IGNORED_FILES = {"desktop.ini", "thumbs.db", ".ds_store"}
 
@@ -305,3 +308,11 @@ def load_types(db, root) -> int:
     db.con.executemany("INSERT OR REPLACE INTO type_user(hash, types) VALUES(?,?)", rows)
     db.con.commit()
     return len(rows)
+
+
+def ai_dir(root, synth, which="Claude"):
+    """1.10: where an AI's own material lives for one synth — Patches\\<Synth>\\Sources\\AI\\Claude.
+
+    It is a source like any other: the app adds to it, never edits it in place, and Rebuild pulls what is in it
+    into Patches\\<Type> with everything else (spec 19.1)."""
+    return os.path.join(sources_dir(root, synth, AI), which)

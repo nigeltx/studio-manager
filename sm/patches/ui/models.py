@@ -12,13 +12,18 @@ C_TYPE, C_TAGS, C_RATING, C_COPIES, C_ID = 3, 7, 8, 9, 10
 from .theme import INK, tone  # noqa: E402
 
 PICKED, AMBER, AMBER_TEXT = "#e5e7eb", "#fde7c7", "#7c2d12"
-TYPE_LABEL = {"free": "Free", "factory": "Factory", "paid": "Paid", "user": "User", "songs": "Songs", "unsorted": "Unsorted", "backup": "Backup",
+TYPE_LABEL = {"ai": "AI", "free": "Free", "factory": "Factory", "paid": "Paid", "user": "User", "songs": "Songs", "unsorted": "Unsorted", "backup": "Backup",
               "card": "SD Card"}
 STAR = "★"
 
 
 def stars(n):
     return STAR * (n or 0)
+
+
+def is_ai(r) -> bool:
+    """1.10: the patch came from an AI source (spec 19.2). It is a mark, not a colour — 1.9 took those out."""
+    return "ai" in set((r.get("types") or "").split(",")) - {""}
 
 
 def type_text(r):
@@ -49,7 +54,7 @@ class PatchModel(QAbstractTableModel):
         if orientation == Qt.Horizontal and role == Qt.ToolTipRole and section == 0:
             return "▶ = a preview recording is available (press Space to play it)"
         if orientation == Qt.Horizontal and role == Qt.ToolTipRole and section == 1:
-            return "F = a factory preset. A green row is a sound that is on a synth now."
+            return "F = a factory preset, AI = written by an AI. A shaded row is a sound that is on a synth now."
         return None
 
     def data(self, index, role=Qt.DisplayRole):
@@ -60,7 +65,7 @@ class PatchModel(QAbstractTableModel):
             if c == 0:
                 return "▶" if r["has_preview"] else ""
             if c == 1:
-                return "F" if r.get("is_factory") else ""
+                return "F" if r.get("is_factory") else ("AI" if is_ai(r) else "")
             if c == 2:
                 return r["name"]
             if c == C_TYPE:
@@ -90,12 +95,14 @@ class PatchModel(QAbstractTableModel):
         if role == Qt.BackgroundRole:
             if c == 1 and r.get("is_factory"):
                 return QColor(AMBER)
+            if c == 1 and is_ai(r):
+                return QColor(PICKED)
             if r.get("on_synth"):
                 return QColor(PICKED)
         if role == Qt.TextAlignmentRole and c == 1:
             return int(Qt.AlignCenter)
         if role == Qt.ForegroundRole:
-            lit = (c == 1 and r.get("is_factory")) or r.get("on_synth")      # on a light highlight: dark text
+            lit = (c == 1 and (r.get("is_factory") or is_ai(r))) or r.get("on_synth")   # light highlight: dark text
             if c == C_TYPE and r["kind"] == "sound" and not r.get("ptype_user"):
                 return QColor("#4b5563") if lit else tone("#4b5563", "#9ca3af")
             if c == C_RATING:
@@ -115,6 +122,8 @@ class PatchModel(QAbstractTableModel):
                 return "On the synth now: " + (r.get("places") or "")
             if c == 1 and r.get("is_factory"):
                 return "A factory preset"
+            if c == 1 and is_ai(r):
+                return "Written by an AI — it lives in Sources › AI"
             if c == C_TYPE and r["kind"] == "sound":
                 return ptypes.how(r).capitalize() + " · right-click → Set type… to change it"
             if c == C_ID and r.get("pid"):

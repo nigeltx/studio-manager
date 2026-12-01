@@ -265,6 +265,13 @@ class MainWindow(SendMixin, QMainWindow):
     def _startup(self):
         root = self.settings["library_root"]
         if os.path.isdir(os.path.dirname(root.rstrip("\\/")) or root) or os.path.isdir(root):
+            try:                                   # 1.10 (spec 19.3): Claude becomes the AI source, before anything
+                moved = L.move_to_ai(root)         # is scanned, so the move is invisible to everything after it
+                if moved:
+                    log.info("Moved the Claude folder into the AI source: %s", moved)
+            except OSError as e:
+                QMessageBox.warning(self, APP_NAME, "Couldn't move the Claude folder into AI \u203a Claude in "
+                                                    f"{root}:\n{e}\n\nPatterns will still read it where it is.")
             try:
                 made = L.make_folders(root)
                 if made:
@@ -414,7 +421,11 @@ class MainWindow(SendMixin, QMainWindow):
         if not genres:
             QTreeWidgetItem(h, ["No patterns yet"]).setFlags(Qt.NoItemFlags)
         h = self._head("SOURCES")
-        for name, n in (("Claude", len(lib.claude)), ("Imported", sum(p.source == "imported" for p in lib.imports)),
+        ai = QTreeWidgetItem(h, [f"AI  ({len(lib.claude)})"])         # 1.10: one heading, a child per AI (spec 19.2)
+        ai.setData(0, Qt.UserRole, ("source", "claude"))
+        QTreeWidgetItem(ai, [f"Claude  ({len(lib.claude)})"]).setData(0, Qt.UserRole, ("source", "claude"))
+        ai.setExpanded(True)
+        for name, n in (("Imported", sum(p.source == "imported" for p in lib.imports)),
                         ("User", sum(p.source == "user" for p in lib.imports))):
             QTreeWidgetItem(h, [f"{name}  ({n})"]).setData(0, Qt.UserRole, ("source", name.lower()))
         sg = QTreeWidgetItem(h, [f"Songs  ({len(lib.copies)})"])
@@ -546,7 +557,7 @@ class MainWindow(SendMixin, QMainWindow):
         self.welcome.setText(
             "<b>The library has no patterns yet.</b><br><br>Ask Claude for some in the Music Studio chat — "
             "<b>Request patterns…</b> on the toolbar writes the request for you. Claude saves each pattern into "
-            f"<code>{os.path.join(self.settings['library_root'], 'Claude')}</code> › genre › part, and it appears "
+            f"<code>{os.path.join(self.settings['library_root'], L.CLAUDE)}</code> › genre › part, and it appears "
             "here within seconds.")
         self.stack.setCurrentWidget(self.welcome)
         self.steps.set_pattern(None)
@@ -981,7 +992,7 @@ class MainWindow(SendMixin, QMainWindow):
             menu.addAction("Delete this smart list", lambda: (self.db.delete_smart(d[1]), self._fill_tree()))
         if d and d[0] == "gp":
             ps = self.lib.genres().get(d[1], {}).get(d[2], [])
-            folder = os.path.join(root, "Claude", d[1], PART_NAMES.get(d[2], d[2].title()))
+            folder = os.path.join(root, L.CLAUDE, d[1], PART_NAMES.get(d[2], d[2].title()))
             menu.addAction("Request more like these…", lambda: self._request(genre=d[1], part=PART_NAMES.get(d[2])))
             menu.addAction(f"Send these {len(ps)} to the Deluge…", lambda: self.send_patterns(ps, f"{d[1]} {d[2]}"))
             menu.addAction("Open the folder", lambda: open_folder(folder))

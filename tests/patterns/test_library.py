@@ -16,9 +16,9 @@ PATTERNS = os.path.join(os.path.dirname(DATA), "..", "..", "sm", "data", "patter
 def make_lib(tmp_path, with_set=False):
     root = tmp_path / "Patterns"
     L.make_folders(str(root))
-    shutil.copytree(PATTERNS, root / "Claude" / "Psychill")
+    shutil.copytree(PATTERNS, root / "AI" / "Claude" / "Psychill")
     if with_set:
-        dest = root / "Claude" / "Psychill" / "PC01 Velvet Dusk"
+        dest = root / "AI" / "Claude" / "Psychill" / "PC01 Velvet Dusk"
         dest.mkdir(parents=True)
         shutil.copy(os.path.join(DATA, "PC01.pmset"), dest / "PC01.pmset")
     return str(root)
@@ -26,11 +26,11 @@ def make_lib(tmp_path, with_set=False):
 
 def test_scan_ids_and_problems(tmp_path, db):
     root = make_lib(tmp_path)
-    bad = os.path.join(root, "Claude", "Psychill", "Bass", "PCBS009 Broken.pmpat")
+    bad = os.path.join(root, L.CLAUDE, "Psychill", "Bass", "PCBS009 Broken.pmpat")
     open(bad, "w").write("{not json")
-    wrong = json.load(open(os.path.join(root, "Claude", "Psychill", "Lead", "PCLD001 Night Call.pmpat")))
+    wrong = json.load(open(os.path.join(root, L.CLAUDE, "Psychill", "Lead", "PCLD001 Night Call.pmpat")))
     wrong["id"] = "Night"
-    json.dump(wrong, open(os.path.join(root, "Claude", "Psychill", "Lead", "Night.pmpat"), "w"))
+    json.dump(wrong, open(os.path.join(root, L.CLAUDE, "Psychill", "Lead", "Night.pmpat"), "w"))
     lib = L.scan(root, db)
     assert [p.pid for p in lib.claude] == ["PCBS001", "PCCH001", "PCDR001", "PCDR002", "PCLD001"]
     assert {os.path.basename(pr.path) for pr in lib.problems} == {"PCBS009 Broken.pmpat", "Night.pmpat"}
@@ -74,7 +74,7 @@ def test_revisions_and_the_deluge(tmp_path, db):
     assert sum(1 for v in by.values() if v[0] == "current") == 5
     assert by["PATTERNS/RHYTHMIC/KIT/Tuesday.XML"][0] == "yours"
     # revision 2 of PCDR001: the older one moves to Archive, its file on the Deluge is "old"
-    folder = os.path.join(root, "Claude", "Psychill", "Drums")
+    folder = os.path.join(root, L.CLAUDE, "Psychill", "Drums")
     path = os.path.join(folder, "PCDR001 Velvet Groove.pmpat")
     d = json.load(open(path))
     os.makedirs(os.path.join(folder, "Archive"))
@@ -135,8 +135,8 @@ def test_retire_sets(tmp_path, db):
     root = make_lib(tmp_path, with_set=True)
     lib = L.scan(root, db)
     assert any("retired" in pr.reason for pr in lib.problems)
-    assert L.retire_sets(root) == [os.path.join("Claude", "Psychill", "PC01 Velvet Dusk")]
-    assert os.path.isfile(os.path.join(root, "Claude", "Archive", "Sets", "PC01 Velvet Dusk", "PC01.pmset"))
+    assert L.retire_sets(root) == [os.path.join(L.CLAUDE, "Psychill", "PC01 Velvet Dusk")]
+    assert os.path.isfile(os.path.join(root, L.CLAUDE, "Archive", "Sets", "PC01 Velvet Dusk", "PC01.pmset"))
     assert L.retire_sets(root) == []
     lib = L.scan(root, db)
     assert not lib.problems and len(lib.retired) == 22     # 23 patterns, two with the same notes
@@ -152,7 +152,7 @@ def test_feedback_file(tmp_path, db):
     db.set_meta("PCBS001", rating=3, tags=["Busy", " rolling "], notes="a touch busy")
     out = json.load(open(L.write_feedback(lib, db, "psychill", "bass")))
     assert out["patterns"]["PCBS001 Velvet Roll"] == {"rating": 3, "tags": ["busy", "rolling"], "notes": "a touch busy"}
-    assert os.path.isfile(os.path.join(root, "Claude", "Psychill", "Bass", "feedback.json"))
+    assert os.path.isfile(os.path.join(root, L.CLAUDE, "Psychill", "Bass", "feedback.json"))
 
 
 def test_search(tmp_path, db):
@@ -180,7 +180,7 @@ def test_search(tmp_path, db):
 def test_signature_notices_a_new_pattern(tmp_path):
     root = make_lib(tmp_path)
     a = L.signature(root)
-    os.makedirs(os.path.join(root, "Claude", "Acid Techno", "Drums"))
+    os.makedirs(os.path.join(root, L.CLAUDE, "Acid Techno", "Drums"))
     shutil.copy(os.path.join(PATTERNS, "Drums", "PCDR001 Velvet Groove.pmpat"),
-                os.path.join(root, "Claude", "Acid Techno", "Drums", "TCDR001 X.pmpat"))
+                os.path.join(root, L.CLAUDE, "Acid Techno", "Drums", "TCDR001 X.pmpat"))
     assert L.signature(root) != a

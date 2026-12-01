@@ -20,7 +20,8 @@ from dataclasses import dataclass
 
 from .db import DB
 from .formats import (AUDIO_EXT, PATCH_EXT, SYNTH_FOLDERS, FormatError, read_file)
-from .layout import APP_FOLDER, BACKUPS, IGNORED_FILES, LIB_TYPES, LOCKED_TYPES, PATCHES, SAMPLES, SOURCES, app_dir
+from .layout import (ADDED_TO, APP_FOLDER, BACKUPS, IGNORED_FILES, LIB_TYPES, LOCKED_TYPES, PATCHES,
+                     SAMPLES, SOURCES, app_dir)
 
 TYPES = {t: t for t in LIB_TYPES}
 ZIP_SEP = "::"
@@ -391,7 +392,7 @@ class Scanner:
                 continue
             if ZIP_SEP in path:
                 continue                                    # members follow their zip, below
-            if r["type"] in LOCKED_TYPES and r["type"] != "user" and r["sha1"] and r["sha1"] not in self.new_shas:
+            if r["type"] in LOCKED_TYPES and r["type"] not in ADDED_TO and r["sha1"] and r["sha1"] not in self.new_shas:
                 if r["state"] != "missing":
                     con.execute("UPDATE source_file SET state='missing' WHERE id=?", (r["id"],))
                     self.p.missing += 1

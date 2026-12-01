@@ -46,7 +46,7 @@ def seed_libraries():
 
 def build(where: str) -> tuple[str, str]:
     root = os.path.join(where, "Studio")
-    shutil.copytree(data_file("patterns"), os.path.join(root, "Patterns", "Claude", "Psychill"))   # 1.1: patterns
+    shutil.copytree(data_file("patterns"), os.path.join(root, "Patterns", "AI", "Claude", "Psychill"))   # 1.1: patterns
     os.makedirs(os.path.join(root, "Songs", "PS01 Fractal Dawn"), exist_ok=True)
     from sm.samples.library import layout as sample_layout
     sample_layout.make_library(os.path.join(root, "Samples"))      # 0.6: a real (empty) sample library

@@ -8,6 +8,8 @@ import pytest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+from sm.patterns import library as L        # noqa: E402  (after sys.path)
 HERE = os.path.dirname(os.path.abspath(__file__))
 DATA = os.path.join(HERE, "data")
 
@@ -29,7 +31,7 @@ def make_studio(root, seed=True):
     """Studio with: a small pattern library (PCDR001, PCDR002, PCBS001, PCCH001, PCLD001 — sm/data/patterns), the
     TR01 and PS01 song folders from before the app, and a few patches and samples in the Patches and Samples databases
     (seed_libraries)."""
-    lib = os.path.join(root, "Patterns", "Claude", "Psychill")
+    lib = os.path.join(root, "Patterns", L.CLAUDE, "Psychill")
     shutil.copytree(os.path.join(HERE, "..", "sm", "data", "patterns"), lib)
     for d in ("TR01", "PS01 Fractal Dawn"):
         os.makedirs(os.path.join(root, "Songs", d))

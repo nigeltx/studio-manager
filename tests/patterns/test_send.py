@@ -30,7 +30,7 @@ def test_new_then_replace_then_undo(tmp_path, db):
     files = t.read_all()
     assert len(files) == 5 and not any(f["path"].endswith(".TMP") for f in files)
     # revision 2 of PCDR001: the older one to Archive
-    folder = os.path.join(root, "Claude", "Psychill", "Drums")
+    folder = os.path.join(root, L.CLAUDE, "Psychill", "Drums")
     path = os.path.join(folder, "PCDR001 Velvet Groove.pmpat")
     d = json.load(open(path))
     os.makedirs(os.path.join(folder, "Archive"))

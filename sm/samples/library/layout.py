@@ -1,6 +1,7 @@
 """The library's folders (spec v2.2 section 2).
 
     Studio\\Samples                      the library root (Settings)
+        AI\\Claude                        1.10: what an AI made, one folder per AI — a source like the rest (spec 19)
         Factory\\Deluge, Syntakt          each device's factory samples — complete (2.1)
         Paid, Free, User                 packs as they came, folders or zips; never changed by the app
         Backups\\Deluge, Syntakt          dated dumps of a device — never read as samples
@@ -19,7 +20,8 @@ APP_FOLDER = "_Sample Manager"
 OLD_APP_FOLDER = "_DSM"
 OLD_SOURCES, OLD_SAMPLES = "Sources", "Samples"     # 0.9.0's folders, taken away by Reorganize
 BACKUPS = "Backups"
-SOURCE_TYPES = ["Factory", "Paid", "Free", "User"]
+AI = "AI"                             # 1.10: Samples\\AI\\<AI>\\… (spec 19.1)
+SOURCE_TYPES = ["AI", "Factory", "Paid", "Free", "User"]
 DEVICES = ["Deluge", "Syntakt"]
 LOOPS = "Loops"
 ARCHIVE = "Archive"                   # Clean up Studio.cmd moves things here; never read
@@ -45,7 +47,7 @@ def app_dir(root: str) -> str:
 
 
 def source_dirs(root: str) -> list[tuple[str, str]]:
-    """[(type, real path)] for Factory, Paid, Free and User as they are on disk (matched without regard to case)."""
+    """[(type, real path)] for AI, Factory, Paid, Free and User as they are on disk (case ignored)."""
     out = []
     for t in SOURCE_TYPES:
         n = find_child(root, t)
@@ -114,3 +116,9 @@ def add_to_cleanup(root: str, paths: list[str]) -> bool:
             for r in new:
                 f.write(r.encode("utf-8") + b"\r\n")
     return True
+
+
+def ai_dir(root: str, which: str = "Claude") -> str:
+    """1.10: where an AI's own samples live — Samples\\AI\\Claude. A source like any other: added to, never
+    edited in place, and listed by type with everything else (spec 19.1)."""
+    return os.path.join(root, find_child(root, AI) or AI, which)

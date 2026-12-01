@@ -103,11 +103,17 @@ def build(text: str, scope: dict | None = None) -> tuple[str, list]:
             cond, a = f"COALESCE(m.rating, 0) {op} ?", [int(m.group(2))]
         elif val and key == "source":
             v = val.lower()
-            if v not in ("free", "factory", "paid", "user", "unsorted", "backup", "card"):
-                raise QueryError("source is factory, paid, free, user, unsorted, backup or card")
-            cond = ("EXISTS(SELECT 1 FROM live_origin po JOIN source_file sf ON sf.id=po.file_id JOIN source s "
-                    "ON s.id=sf.source_id WHERE po.patch_id=p.id AND s.type=?)")
-            a = [v]
+            if v in ("claude",):                      # 1.10: an AI by name, which is the source's pack (spec 19.2)
+                cond = ("EXISTS(SELECT 1 FROM live_origin po JOIN source_file sf ON sf.id=po.file_id JOIN source s "
+                        "ON s.id=sf.source_id WHERE po.patch_id=p.id AND s.type='ai' AND LOWER(s.pack)=?)")
+                a = [v]
+            else:
+                if v not in ("ai", "free", "factory", "paid", "user", "unsorted", "backup", "card"):
+                    raise QueryError("source is ai, factory, paid, free, user, unsorted, backup or card "
+                                     "(or an AI by name, like source:claude)")
+                cond = ("EXISTS(SELECT 1 FROM live_origin po JOIN source_file sf ON sf.id=po.file_id JOIN source s "
+                        "ON s.id=sf.source_id WHERE po.patch_id=p.id AND s.type=?)")
+                a = [v]
         elif val and key == "pack":
             cond = ("EXISTS(SELECT 1 FROM live_origin po JOIN source_file sf ON sf.id=po.file_id JOIN source s "
                     "ON s.id=sf.source_id WHERE po.patch_id=p.id AND s.pack LIKE ?)")

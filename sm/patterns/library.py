@@ -1,7 +1,7 @@
 """The library folder, Studio\\Patterns (spec 11, Studio Manager 1.1): a library of single patterns.
 
-    Claude\\<Genre>\\<Part>\\PCBS014 Velvet Roll.pmpat   patterns Claude wrote; older revisions in an Archive folder
-    Claude\\Archive\\Sets\\…                              the pattern sets of 0.5–1.0, retired (spec 11.8)
+    AI\\Claude\\<Genre>\\<Part>\\PCBS014 Velvet Roll.pmpat   patterns Claude wrote — a source per AI since 1.10 (spec 19)
+    AI\\Claude\\Archive\\Sets\\…                              the pattern sets of 0.5–1.0, retired (spec 11.8)
     Imported\\…, User\\…                                 Deluge pattern files and MIDI files; you give each a genre and
                                                        part, and it gets an ID from the same series (spec 11.3)
     Songs\\PG01 Ember Gate\\PG01 DR.pmpat               song copies (spec 11.5)
@@ -26,7 +26,9 @@ from sm.patterns.db import DB
 
 log = logging.getLogger("sm.patterns.library")
 
-SOURCES = ("Claude", "Imported", "User", "Songs")
+AI, AI_WHO = "AI", "Claude"                 # 1.10: a source per AI, under one AI heading (spec 19.1)
+CLAUDE = os.path.join(AI, AI_WHO)           # what used to be the top-level "Claude" folder
+SOURCES = (CLAUDE, "Imported", "User", "Songs")
 OWN = "_Pattern Manager"
 SET_EXT = ".pmset"
 EXT = m.PATTERN_EXT
@@ -111,11 +113,47 @@ def make_folders(root: str) -> list[str]:
 
 
 def is_library(root: str) -> bool:
-    return bool(root) and os.path.isdir(os.path.join(root, "Claude"))
+    """A library made before 1.10 has a top-level Claude folder rather than AI\\Claude; both count."""
+    return bool(root) and (os.path.isdir(os.path.join(root, CLAUDE)) or os.path.isdir(os.path.join(root, AI_WHO)))
+
+
+def old_claude_dir(root: str) -> str | None:
+    """The pre-1.10 top-level Claude folder, if it is still there with something in it."""
+    old = os.path.join(root, AI_WHO)
+    if os.path.isdir(old) and os.listdir(old):
+        return old
+    return None
+
+
+def move_to_ai(root: str) -> list[str]:
+    """1.10's one-time move: Patterns\\Claude becomes Patterns\\AI\\Claude (spec 19.3).
+
+    Pattern IDs are the genre, the part and a number — the folder has never been part of one — so nothing is
+    renumbered and nothing is read again. The Archive of retired sets moves with it. Safe to run at every
+    start: with nothing to move it does nothing. -> what moved, relative to the root."""
+    old = old_claude_dir(root)
+    if not old:
+        return []
+    dest = os.path.join(root, CLAUDE)
+    os.makedirs(os.path.dirname(dest), exist_ok=True)
+    moved = []
+    if not os.path.exists(dest):
+        os.rename(old, dest)
+        moved.append(AI_WHO)
+    else:                                        # AI\Claude already there: fold the old one into it
+        for name in sorted(os.listdir(old)):
+            src, to = os.path.join(old, name), os.path.join(dest, name)
+            if os.path.exists(to):
+                continue
+            os.rename(src, to)
+            moved.append(os.path.join(AI_WHO, name))
+        if not os.listdir(old):
+            os.rmdir(old)
+    return moved
 
 
 def set_files(root: str) -> list[str]:
-    return sorted(glob.glob(os.path.join(root, "Claude", "**", "*" + SET_EXT), recursive=True))
+    return sorted(glob.glob(os.path.join(root, CLAUDE, "**", "*" + SET_EXT), recursive=True))
 
 
 def signature(root: str) -> tuple:
@@ -148,12 +186,12 @@ def retire_sets(root: str) -> list[str]:
     """Move every pattern set (.pmset) outside an Archive folder into Claude\\Archive\\Sets, with its folder when the
     folder is the set's own. -> what was moved (relative paths). Safe to run every start: nothing to do is a no-op."""
     moved = []
-    dest_root = os.path.join(root, "Claude", "Archive", "Sets")
+    dest_root = os.path.join(root, CLAUDE, "Archive", "Sets")
     for f in set_files(root):
         if _archived(os.path.relpath(f, root)):
             continue
         folder = os.path.dirname(f)
-        own = os.path.normcase(os.path.dirname(os.path.dirname(folder))) == os.path.normcase(os.path.join(root, "Claude"))
+        own = os.path.normcase(os.path.dirname(os.path.dirname(folder))) == os.path.normcase(os.path.join(root, CLAUDE))
         src = folder if own else f
         if not os.path.exists(src):
             continue
@@ -173,7 +211,7 @@ def retire_sets(root: str) -> list[str]:
 def scan(root: str, db: DB, progress=None) -> Library:
     lib = Library(root=root, scanned_at=time.time())
     db.ids_path = os.path.join(root, OWN, "ids.json")    # Studio Manager 1.0 (spec 13.2)
-    files = sorted(glob.glob(os.path.join(root, "Claude", "**", "*" + EXT), recursive=True))
+    files = sorted(glob.glob(os.path.join(root, CLAUDE, "**", "*" + EXT), recursive=True))
     by_id: dict = {}
     for i, f in enumerate(files):
         if progress:
@@ -212,7 +250,7 @@ def scan(root: str, db: DB, progress=None) -> Library:
     for f in set_files(root):                          # the retired sets: their files on the Deluge say "retired"
         if not _archived(os.path.relpath(f, root)):
             lib.problems.append(Problem(os.path.relpath(f, root), "pattern sets are retired (1.1): it moves to "
-                                                                  "Claude › Archive › Sets at the next start", "Claude"))
+                                                                  "AI › Claude › Archive › Sets at the next start", "Claude"))
         try:
             for p in m.load_set(f).patterns:
                 lib.retired.add(p.hash)
@@ -291,7 +329,7 @@ def give_ids(lib: Library, db: DB, picks: list) -> int:
 # ------------------------------------------------------------------ feedback (spec 11.4)
 def write_feedback(lib: Library, db: DB, genre: str, part: str) -> str:
     """Ratings, tags and notes for one genre-and-part folder's patterns, for Claude to read before writing more."""
-    folder = os.path.join(lib.root, "Claude", genre.title(), m.PART_TITLES.get(part, part.title()))
+    folder = os.path.join(lib.root, CLAUDE, genre.title(), m.PART_TITLES.get(part, part.title()))
     out = {"genre": genre, "part": part, "patterns": {}, "written": time.strftime("%Y-%m-%d %H:%M")}
     for p in lib.claude:
         if p.genre == genre and p.part == part:

@@ -1,4 +1,5 @@
 """Window behaviour that matters to Nigel's data, offscreen."""
+from sm.patterns import library as L
 import os
 import shutil
 import time
@@ -21,7 +22,7 @@ def window(tmp_path, db, hooks=None):
     while time.time() < end and (w.lib is None or w.scanning):
         app.processEvents()
         time.sleep(0.02)
-    return app, w, os.path.join(lib, "Claude", "Psychill")
+    return app, w, os.path.join(lib, L.CLAUDE, "Psychill")
 
 
 def test_library_by_genre_and_part(tmp_path, db):
