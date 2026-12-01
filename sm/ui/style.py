@@ -146,9 +146,11 @@ def help_button(tip: str, fn) -> QPushButton:
 
 
 def pill(label, text: str, ok: bool = False, warn: bool = False):
-    """A device's state at the right of the toolbar: green when connected or read, grey otherwise."""
+    """A device's state at the right of the toolbar: amber when something wants attention, grey
+    otherwise. `ok` is kept so callers read the same, but it no longer colours anything (1.9: no
+    blue or green in the app) - the words in the pill say whether it is connected."""
     label.setText(f"  {text}  ")
-    bg, fg = ("#d8f0e4", "#065f46") if ok else ("#fde8d0", "#7c2d12") if warn else ("#e5e7eb", "#1f2937")
+    bg, fg = ("#fde8d0", "#7c2d12") if warn else ("#e5e7eb", "#1f2937")   # no green for ok: the words say it
     label.setStyleSheet(f"background:{bg};color:{fg};font-weight:600;border-radius:8px;padding:3px;")
 
 

@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderV
 
 from ..library import factory, userslots
 from ..library.scanner import Scanner
-from .models import AMBER, GREEN
+from .models import AMBER, PICKED
 from .theme import paint
 
 TITLE = "Take 5 user slots"
@@ -92,7 +92,7 @@ class SlotsDialog(QDialog):
 
     def _paint(self, i):
         for c in range(4):
-            paint(self.table.item(i, c), GREEN if self.steps[i].tick else None)
+            paint(self.table.item(i, c), PICKED if self.steps[i].tick else None)
 
     def _ticked(self, item):
         if item.column() != 0:
@@ -223,7 +223,7 @@ class ClearDialog(SlotsDialog):
 
     def _show_init(self):
         if self.init:
-            self.init_lbl.setText(f"<span style='color:#065f46'>Using <b>{self.init[2]}</b> (kept from before). "
+            self.init_lbl.setText(f"<span>Using <b>{self.init[2]}</b> (kept from before). "
                                   "Read a slot again to use a different one.</span>")
         else:
             self.init_lbl.setText("Not made yet.")
@@ -344,7 +344,7 @@ class UndoDialog(SlotsDialog):
 
 
 # ---------------------------------------------------------------- Send to slot (spec 5.2, 7.1)
-STATE_COLOUR = {"free": "#d8f0e4", "yours": "#e5e7eb", "unknown": "#fde8c8"}
+STATE_COLOUR = {"free": "#f3f4f6", "yours": "#e5e7eb", "unknown": "#fde8c8"}
 
 
 class SendDialog(SlotsDialog):
@@ -530,7 +530,7 @@ def make_grid(multi=False):
     g.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
     g.verticalHeader().setDefaultSectionSize(20)
     g.setMinimumHeight(16 * 20 + 30)
-    g.setStyleSheet("QTableWidget { font-size: 8pt; } QTableWidget::item:selected { background: #2f80c3; color: white; }")
+    g.setStyleSheet("QTableWidget { font-size: 8pt; }")   # selection uses the theme's own highlight
     return g
 
 
@@ -573,7 +573,7 @@ class InitDialog(SlotsDialog):
 
     def _show_init(self):
         if self.init:
-            self.init_lbl.setText(f"<span style='color:#065f46'><b>{self.init[2]}</b> (kept from before)</span>")
+            self.init_lbl.setText(f"<span><b>{self.init[2]}</b> (kept from before)</span>")
         else:
             self.init_lbl.setText("<span style='color:#b45309'>Not taken yet — choose Init Program on the Take 5's "
                                   "panel, then press the button.</span>")

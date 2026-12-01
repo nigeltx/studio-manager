@@ -21,7 +21,7 @@ from ..library import factory
 from .theme import is_dark, paint
 from ..library.formats import SYNTAKT_BANKS, place
 
-GREEN, AMBER, FACTORY_BG = "#d8f0e4", "#fde8c8", "#eef1f5"
+IN_LIB, AMBER, FACTORY_BG = "#dcdfe4", "#fde8c8", "#eef1f5"
 
 
 def layout_for(synth: str, syn_bank: int = 1):
@@ -72,11 +72,11 @@ class BankView(QWidget):
         self.grid.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
         self.grid.verticalHeader().setDefaultSectionSize(22)
         self.grid.setStyleSheet("QTableWidget { font-size: 8pt; } "
-                                "QTableWidget::item:selected { background: #2f80c3; color: white; }")
+                                "")
         self.grid.cellClicked.connect(self._clicked)
         v.addWidget(self.grid, 1)
         self.legend = QLabel(
-            f"<span style='background:{GREEN}; color:#111827'>&nbsp;in your library&nbsp;</span> &nbsp; "
+            f"<span style='background:{IN_LIB}; color:#111827'>&nbsp;in your library&nbsp;</span> &nbsp; "
             f"<span style='background:{AMBER}; color:#111827'>&nbsp;in no source yet — Get from synth keeps it&nbsp;</span> &nbsp; "
             f"<span style='background:{FACTORY_BG}; color:#8b919a'>&nbsp;factory bank&nbsp;</span> &nbsp; blank: empty or not read")
         self.legend.setTextFormat(Qt.RichText)
@@ -117,8 +117,8 @@ class BankView(QWidget):
             where = place(synth, b, s)
             if st:
                 n_on += 1
-                bg = GREEN if st["hash"] in self.library else AMBER
-                tip = ("in your library — click to select it" if bg == GREEN
+                bg = IN_LIB if st["hash"] in self.library else AMBER
+                tip = ("in your library — click to select it" if bg == IN_LIB
                        else "in no source yet — Get from synth keeps it")
                 paint(it, bg, "#4b5563" if b in fac else None)
                 if b in fac:

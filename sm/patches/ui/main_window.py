@@ -950,7 +950,7 @@ class MainWindow(QMainWindow):
             label = SYNTH_LABEL[key]
             mark, colour, tip = {"absent": ("○", "#6b7280", "Not connected to the PC"),
                                  "checking": ("◌", "#b7791f", "Checking…"),
-                                 "ready": ("●", "#047857", "Connected and checked — click for details"),
+                                 "ready": ("●", "#1f2937", "Connected and checked — click for details"),
                                  "problem": ("●", "#b91c1c", "Connected, but the check failed — click for details")}[st]
             b.setText(f"{mark} {label}"); b.setStyleSheet(f"color:{colour}; font-weight:600;"); b.setToolTip(tip)
         if not any(state.get(k) in ("ready", "checking") for k in ("take5", "sub37", "syntakt")):

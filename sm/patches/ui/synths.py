@@ -15,7 +15,7 @@ from ..library.db import DB
 from ..library.formats import SYNTAKT_BANKS, SYNTH_LABEL
 from ..library.scanner import Scanner
 from .theme import paint
-from .models import AMBER, GREEN
+from .models import AMBER, PICKED
 
 READ_SYNTHS = ("take5", "sub37", "syntakt", "deluge")
 MODES = {"get": "Get from synth", "init": "Initialize factory presets", "backup": "Back up",
@@ -138,7 +138,7 @@ class ReadDialog(QDialog):
                       "replaces those marks for the sounds it reads.")
         t = QLabel(intro); t.setWordWrap(True); t.setTextFormat(Qt.RichText); v.addWidget(t)
         how = QLabel(HOW[synth]); how.setWordWrap(True); how.setTextFormat(Qt.RichText)
-        how.setStyleSheet("background:#f1f4fb; color:#111827; padding:8px; border-radius:4px;"); v.addWidget(how)
+        how.setStyleSheet("background:#f3f4f6; color:#111827; padding:8px; border-radius:4px;"); v.addWidget(how)
         self.banks = None
         if mode == "init" and synth != "deluge":
             h = QHBoxLayout()
@@ -286,7 +286,7 @@ class ReadDialog(QDialog):
     def _paint(self, i):
         r = self.rows[self.table.item(i, 0).data(Qt.UserRole)]
         for c in range(4):
-            paint(self.table.item(i, c), (GREEN if self.mode == "get" else AMBER) if r.tick else None)
+            paint(self.table.item(i, c), (PICKED if self.mode == "get" else AMBER) if r.tick else None)
         # the tick box is hard to see in dark mode (Nigel, 28 Nov 2026), so the cell says it too
         self.table.item(i, 0).setText(("keep" if self.mode == "get" else "factory") if r.tick else "—")
 

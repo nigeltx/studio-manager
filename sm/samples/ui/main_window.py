@@ -45,7 +45,7 @@ from sm.ui import style
 from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.ui")
-AMBER, RED, GREEN, GREY = QColor("#9a3412"), QColor("#b91c1c"), QColor("#065f46"), QColor("#6b6f77")
+AMBER, RED, GREEN, GREY = QColor("#9a3412"), QColor("#b91c1c"), QColor("#1f2937"), QColor("#6b6f77")
 BROWSE = "Browse for a card or folder…"
 USB = "usb"
 USB_AUTOLOAD = 400_000        # over USB, samples up to this size load as soon as they are selected
@@ -209,7 +209,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         rm = QPushButton("Remove")
         rm.clicked.connect(self._remove_pending)
         self.apply_btn = QPushButton("Apply…")
-        self.apply_btn.setStyleSheet("background:#2563eb;color:white;font-weight:600;padding:6px 14px;")
+        self.apply_btn.setStyleSheet("background:#4b5563;color:white;font-weight:600;padding:6px 14px;")
         self.apply_btn.clicked.connect(self._apply)
         tl.addWidget(rm)
         tl.addWidget(self.apply_btn)
@@ -1102,7 +1102,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             row["origin"] = org
             o = QTableWidgetItem(("🔒 " if org == "Factory" else "") + org)
             if org == "Factory":
-                o.setForeground(QColor("#1d4ed8"))
+                o.setForeground(QColor("#4b5563"))
                 o.setToolTip("Factory sample — locked: it can't be renamed, moved, trashed or overwritten")
             self.table.setItem(i, 2, o)
             oc = QTableWidgetItem("✓" if on_card else "")
@@ -1365,7 +1365,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
                 msgs.append(f"<span style='color:{colour}'>● {p.lstrip('!')}</span>")
             if info.error:
                 msgs.append(f"<span style='color:#b91c1c'>● {info.error}</span>")
-            self.problems.setText("<br/>".join(msgs) if msgs else "<span style='color:#065f46'>● Plays on the Deluge</span>")
+            self.problems.setText("<br/>".join(msgs) if msgs else "<span>● Plays on the Deluge</span>")
         else:
             for w in (self.f_format, self.f_rate, self.f_len, self.f_loop, self.problems):
                 w.setText("…")
@@ -1975,7 +1975,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             f"{human_size(rec.total_bytes)}.<br/><b>{rec.copied}</b> of them copied untouched into the library "
             f"(FACTORY folder) with a checksum.<br/>" +
             (f"<span style='color:#b91c1c'>{len(problems)} missing or changed on the card — see below.</span>"
-             if problems else "<span style='color:#065f46'>Every factory sample is on the card, the size the factory "
+             if problems else "<span>Every factory sample is on the card, the size the factory "
                               "made it.</span>") +
             "<br/><br/>Saved in the library as _DSM/factory-record.json and on the card as DSM/FACTORY_RECORD.JSON."))
         box = QPlainTextEdit("\n".join([f"{k.upper():8} {t}" for k, t in problems] + ([""] if problems else []) +

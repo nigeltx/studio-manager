@@ -32,7 +32,7 @@ log = logging.getLogger("sm.patterns.ui")
 
 
 def GREEN():
-    return tone("#065f46", "#6ee7b7")
+    return tone("#1f2937", "#d1d5db")
 
 
 def AMBER():

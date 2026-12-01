@@ -119,7 +119,7 @@ class AuditionPanel(QFrame):
                                   "and press FUNC + YES there to hear it (Play here sends nothing to the Syntakt).")
             else:
                 self.safe.setText("Saved programs on the synth are untouched: audition only fills the edit buffer.")
-            self.safe.setStyleSheet("color:#16a34a;")
+            self.safe.setStyleSheet("")
             tags = [t["name"] for t in self.db.tags_for(row["hash"])]
             key = default_for(tags)
             if self.phrase.currentData() != "file" or self.own is None:
@@ -165,7 +165,7 @@ class AuditionPanel(QFrame):
         self.transport_btn.blockSignals(True)
         self.transport_btn.setChecked(running)
         self.transport_btn.setText("■ Stop transport" if running else "▶ Start transport")
-        self.transport_btn.setStyleSheet("background:#d1fae5; color:#065f46; font-weight:600;" if running else "")
+        self.transport_btn.setStyleSheet("background:#e5e7eb; color:#1f2937; font-weight:600;" if running else "")
         self.transport_btn.blockSignals(False)
 
     def _bpm(self, x):

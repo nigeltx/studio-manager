@@ -43,7 +43,7 @@ class ApplyDialog(QDialog):
         if edit_plan is not None and edit_plan.xml:
             what += f", plus a copy of the {len(edit_plan.xml)} preset and song files that change"
         after = "re-read every new and changed file and check every rewritten path points at a real file."
-        lay.addWidget(QLabel(f"<span style='color:#065f46'>Before writing: back up {what} to {backup_root}.<br/>"
+        lay.addWidget(QLabel(f"<span>Before writing: back up {what} to {backup_root}.<br/>"
                              f"After writing: {after}<br/>"
                              "Only the sample path inside each preset changes — every other byte stays as the Deluge "
                              "wrote it.</span>"))

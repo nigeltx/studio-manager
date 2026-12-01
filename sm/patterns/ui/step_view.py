@@ -9,8 +9,8 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from sm.patterns import model as m
 
-BLUE = QColor("#1d4ed8")
-GREEN = QColor("#065f46")
+NOTE = QColor("#4b5563")          # the note blocks; was blue until 1.9
+BADGE = QColor("#111827")         # the iterance badge, white text on it
 RUST = QColor("#9a3412")
 GRID = QColor("#e1e3e7")
 BEAT = QColor("#c9cbd0")
@@ -80,7 +80,8 @@ class StepView(QWidget):
             black = p.kind == "melodic" and (k % 12) in (1, 3, 6, 8, 10)
             root = p.kind == "melodic" and k % 12 == p.root % 12
             qp.fillRect(QRectF(LABEL_W, y, steps * sw, ROW_H), QColor("#f4f5f7") if black else QColor("#ffffff"))
-            qp.setPen(QColor("#14161a") if not root else BLUE)
+            qp.setPen(QColor("#14161a"))
+            f = qp.font(); f.setBold(bool(root)); qp.setFont(f)   # the root row is bold, not coloured
             qp.drawText(QRectF(4, y, LABEL_W - 8, ROW_H), Qt.AlignRight | Qt.AlignVCenter, label)
             qp.setPen(QPen(GRID, 0.6))
             qp.drawLine(LABEL_W, y + ROW_H, LABEL_W + steps * sw, y + ROW_H)
@@ -98,7 +99,7 @@ class StepView(QWidget):
             y = top + index[k] * ROW_H + 2
             x = LABEL_W + t * tick_w + 1
             w = max(3.0, ln * tick_w - 2)
-            c = QColor(BLUE)
+            c = QColor(NOTE)
             c.setAlphaF(0.25 + 0.75 * vel / 127)
             if prob < 100:
                 c.setAlphaF(max(0.15, c.alphaF() * 0.45))
@@ -118,10 +119,10 @@ class StepView(QWidget):
             if label:
                 if it:
                     br = QRectF(x, y, max(w, 22), ROW_H - 4)
-                    qp.setPen(Qt.NoPen); qp.setBrush(GREEN); qp.drawRoundedRect(br, 2, 2)
+                    qp.setPen(Qt.NoPen); qp.setBrush(BADGE); qp.drawRoundedRect(br, 2, 2)
                     qp.setPen(QColor("#ffffff"))
                     qp.drawText(br, Qt.AlignCenter, label)
                 else:
-                    qp.setPen(BLUE)
+                    qp.setPen(NOTE)
                     qp.drawText(r, Qt.AlignCenter, label)
         qp.end()

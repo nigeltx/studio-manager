@@ -25,7 +25,7 @@ def make_grid():
     g.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
     g.verticalHeader().setDefaultSectionSize(22)
     g.setMinimumHeight(8 * 22 + 30)
-    g.setStyleSheet("QTableWidget { font-size: 8pt; } QTableWidget::item:selected { background: #2f80c3; color: white; }")
+    g.setStyleSheet("QTableWidget { font-size: 8pt; }")   # selection uses the theme's own highlight
     return g
 
 

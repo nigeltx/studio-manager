@@ -69,7 +69,7 @@ class FlowLayout(QLayout):
         return y + line - rect.y()
 
 
-CHIP = ("QPushButton{border:1px solid #93b0ea;background:#dbe5fb;color:#1d4ed8;border-radius:9px;"
+CHIP = ("QPushButton{border:1px solid #c9cbd0;background:#f3f4f6;color:#1f2937;border-radius:9px;"
         "padding:1px 8px;font-weight:600;}")
 GUESS = ("QPushButton{border:1px dashed #b0b4bb;background:#f3f4f6;color:#6b6f77;border-radius:9px;"
          "padding:1px 8px;}")

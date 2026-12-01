@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMenu, QPushButton,
 from sm.samples.edit import duplicates as dup
 from sm.samples.edit.factory import is_factory_card
 
-GREEN, GREY, BLUE = QColor("#065f46"), QColor("#6b6f77"), QColor("#1d4ed8")
+KEEP, GREY, FACTORY = QColor("#1f2937"), QColor("#6b6f77"), QColor("#4b5563")
 
 
 def human_size(n: int) -> str:
@@ -52,7 +52,7 @@ class DuplicatesDialog(QDialog):
         self.total = QLabel()
         row.addWidget(self.total, 1)
         self.tidy_btn = QPushButton("Tidy the card")
-        self.tidy_btn.setStyleSheet("background:#2563eb;color:white;font-weight:600;padding:6px 14px;")
+        self.tidy_btn.setStyleSheet("background:#4b5563;color:white;font-weight:600;padding:6px 14px;")
         self.tidy_btn.clicked.connect(self._tidy)
         close = QPushButton("Close")
         close.clicked.connect(self.reject)
@@ -82,7 +82,7 @@ class DuplicatesDialog(QDialog):
                 n = g.uses.get(rel, 0)
                 ch = QTreeWidgetItem([label, f"{n} preset{'s' if n != 1 else ''}" if n else "—", ""])
                 ch.setData(0, Qt.UserRole, ("file", k, rel))
-                ch.setForeground(0, GREEN if keep else (BLUE if is_factory_card(rel) else GREY))
+                ch.setForeground(0, KEEP if keep else (FACTORY if is_factory_card(rel) else GREY))
                 if keep:
                     f = ch.font(0)
                     f.setBold(True)

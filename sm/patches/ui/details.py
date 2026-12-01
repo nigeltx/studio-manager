@@ -187,7 +187,7 @@ class Details(QScrollArea):
             for syn, ss in by.items():
                 when = max(x["read_at"] or 0 for x in ss)
                 names = ", ".join(x["place"] or "" for x in ss[:12]) + (f" and {len(ss) - 12} more" if len(ss) > 12 else "")
-                parts.append(f"<span style='background:#d8f0e4; color:#065f46; font-weight:600;'>&nbsp;On the "
+                parts.append(f"<span style='background:#e5e7eb; color:#1f2937; font-weight:600;'>&nbsp;On the "
                              f"{SYNTH_LABEL.get(syn, syn)}&nbsp;</span> {names} "
                              f"<span style='color:#8b919a;'>— as read {time.strftime('%d %b %H:%M', time.localtime(when))}</span>")
         else:
@@ -219,7 +219,7 @@ class Details(QScrollArea):
             self.tags.add(b)
         for t in self.db.all_tags():
             if t["grp"] and t["name"] not in have:
-                b = QPushButton("+ " + t["name"]); b.setFlat(True); b.setStyleSheet("color:#3b82f6; text-align:left;")
+                b = QPushButton("+ " + t["name"]); b.setFlat(True); b.setStyleSheet("text-align:left;")
                 b.clicked.connect(lambda _=False, n=t["name"]: self._tag(n, True))
                 self.starter.add(b)
         comp = QCompleter([t["name"] for t in self.db.all_tags()]); comp.setCaseSensitivity(Qt.CaseInsensitive)

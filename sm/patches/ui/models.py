@@ -11,7 +11,7 @@ COLUMNS = ["", "F", "Name", "Type", "Synth", "Pack", "Source", "Tags", "Rating",
 C_TYPE, C_TAGS, C_RATING, C_COPIES, C_ID = 3, 7, 8, 9, 10
 from .theme import INK, tone  # noqa: E402
 
-GREEN, AMBER, AMBER_TEXT = "#d8f0e4", "#fde7c7", "#7c2d12"
+PICKED, AMBER, AMBER_TEXT = "#e5e7eb", "#fde7c7", "#7c2d12"
 TYPE_LABEL = {"free": "Free", "factory": "Factory", "paid": "Paid", "user": "User", "songs": "Songs", "unsorted": "Unsorted", "backup": "Backup",
               "card": "SD Card"}
 STAR = "★"
@@ -91,7 +91,7 @@ class PatchModel(QAbstractTableModel):
             if c == 1 and r.get("is_factory"):
                 return QColor(AMBER)
             if r.get("on_synth"):
-                return QColor(GREEN)
+                return QColor(PICKED)
         if role == Qt.TextAlignmentRole and c == 1:
             return int(Qt.AlignCenter)
         if role == Qt.ForegroundRole:
@@ -101,7 +101,7 @@ class PatchModel(QAbstractTableModel):
             if c == C_RATING:
                 return QColor("#b7791f") if lit else tone("#b7791f", "#f6c453")
             if c == 0:
-                return QColor("#2563eb") if lit else tone("#2563eb", "#7cb4ff")
+                return QColor("#111827") if lit else tone("#111827", "#e5e7eb")
             if c == 1:
                 return QColor(AMBER_TEXT) if lit else tone(AMBER_TEXT, "#fdba74")
             if r["kind"] != "sound":

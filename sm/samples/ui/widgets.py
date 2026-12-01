@@ -26,7 +26,7 @@ class Waveform(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         r = self.rect().adjusted(1, 1, -1, -1)
-        p.fillRect(r, QColor("#f1f4fb"))
+        p.fillRect(r, QColor("#f3f4f6"))
         p.setPen(QPen(QColor("#c9cbd0")))
         p.drawRect(r)
         if self.peaks is None or len(self.peaks) == 0:
@@ -36,7 +36,7 @@ class Waveform(QWidget):
         mid, h, w = r.center().y(), r.height() / 2 - 4, r.width()
         n = len(self.peaks)
         top = max(float(self.peaks.max()), 1e-6)
-        pen = QPen(QColor("#2563eb"))
+        pen = QPen(QColor("#4b5563"))
         pen.setWidthF(max(1.0, w / n))
         p.setPen(pen)
         for i, v in enumerate(self.peaks):
@@ -45,7 +45,7 @@ class Waveform(QWidget):
             p.drawLine(int(x), int(mid - a), int(x), int(mid + a))
         if self.loop and self.frames:
             s, e = self.loop
-            p.setPen(QPen(QColor("#065f46"), 1.5, Qt.DashLine))
+            p.setPen(QPen(QColor("#6b6f77"), 1.5, Qt.DashLine))
             for f in (s, e):
                 x = r.left() + f / self.frames * w
                 p.drawLine(int(x), r.top(), int(x), r.bottom())

@@ -16,7 +16,7 @@ from sm.samples.importer.convert import PROFILES
 from sm.samples.importer.naming import SOURCES, guess_vendor_pack
 from sm.samples.importer.plan import ImportBatch, build_plan, bytes_needed
 
-GREY, AMBER, GREEN = QColor("#6b6f77"), QColor("#9a3412"), QColor("#065f46")
+GREY, AMBER, GREEN = QColor("#6b6f77"), QColor("#9a3412"), QColor("#1f2937")
 
 
 class ImportDialog(QDialog):

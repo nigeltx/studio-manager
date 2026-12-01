@@ -12,7 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderV
 from ..library import layout, rebuild
 from ..library.formats import SYNTH_LABEL
 from .theme import paint
-from .models import AMBER, GREEN
+from .models import AMBER, PICKED
 
 GREY = "#f3f4f6"
 
@@ -79,9 +79,9 @@ class RebuildDialog(QDialog):
         v.addWidget(self.table, 1)
         rows = []
         for dst, w in self.plan.adds:
-            rows.append((["Add", SYNTH_LABEL[w.synth], self._p(dst), "new in Sources"], GREEN))
+            rows.append((["Add", SYNTH_LABEL[w.synth], self._p(dst), "new in Sources"], PICKED))
         for src, dst, _ in self.plan.moves:
-            rows.append((["Move", self._synth(dst), self._p(dst), "was " + self._p(src)], "#dbeafe"))
+            rows.append((["Move", self._synth(dst), self._p(dst), "was " + self._p(src)], "#f3f4f6"))
         for p, dst in self.plan.hand:
             rows.append((["Keep in Sources › User", self._synth(p), self._p(p), "you put it there; its sound is in no source"],
                          AMBER))
@@ -137,10 +137,10 @@ class ReorganizeDialog(QDialog):
         v.addWidget(self.table, 1)
         rows = []
         for m in self.plan.moves:
-            rows.append((["Move — " + m.why, _rel(root, m.src), _rel(root, m.dst)], "#dbeafe"))
+            rows.append((["Move — " + m.why, _rel(root, m.src), _rel(root, m.dst)], "#f3f4f6"))
         for synth, f in self.plan.splits:
             rows.append((["Split a factory read", _rel(root, f),
-                          f"{SYNTH_LABEL[synth]} › Sources › Factory and › User"], GREEN))
+                          f"{SYNTH_LABEL[synth]} › Sources › Factory and › User"], PICKED))
         for d in self.plan.make:
             rows.append((["New folder", "", _rel(root, d)], None))
         for p, why in self.plan.skipped:
