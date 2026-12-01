@@ -1,3 +1,25 @@
+Studio Manager. Version 1.10.0 — the Sub 37 from a recipe, and AI as a source.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Ask Claude for a Sub 37 sound and the app puts it on the synth. Request a patch… on the Patches toolbar
+  writes the request, with the next free ID filled in. Claude writes the recipe into the library, and Build
+  from the recipe stores the whole preset — 164 parameters — into the preset you have selected.
+- Nothing is written blind. The app reads the slot first and names the sound that is in it, so a wrong
+  preset is obvious before anything happens; what was there is kept, and Put it back is one press. Audition
+  plays a recipe from the edit buffer, storing nothing, while a sound is still being argued about.
+- There is nothing to save on the synth afterwards: a stored preset is stored, and survives changing preset
+  and coming back.
+- What an AI writes is now a source like Factory, Paid, Free and User, with a folder for each AI, in all
+  four libraries: Patches\<Synth>\Sources\AI\Claude, Samples\AI\Claude, Patterns\AI\Claude and
+  Songs\AI\Claude. An AI item carries an AI mark in the list and the details, and source:ai finds them.
+- Patterns' Claude folder moves into AI\Claude the first time 1.10 runs, with the plan shown first. Pattern
+  IDs are the genre, the part and a number, so nothing is renumbered and nothing is read again.
+
+The Sub 37's preset format was worked out on the bench on 1 December 2026 and checked against all 256
+presets of a real backup: the checksum reproduces every one, and 164 parameters x 256 presets is 41,984
+readings, every one inside its own range.
+
 Studio Manager. Version 1.9.1 — the last of the blue.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
