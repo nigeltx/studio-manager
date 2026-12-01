@@ -155,7 +155,11 @@ the updater) at the foot of the section rail (1.0).
   the kit page's Slot and genre section — `kits.retune(kit, root, slot, code, others)` writes both into kit.json
   and renames the folder to match (a slot another kit has is refused by name; `_same` compares by ID or folder,
   not identity, because a rescan gives new objects), and `kits.genre_clash` names the kit that already has a
-  genre, since the lowest slot is the one genre_kits() hands the song cards. tests/kits/test_assign.py.
+  genre, since the lowest slot is the one genre_kits() hands the song cards. 1.17.1 (Nigel: "how do i rename a
+  kit"): retune also takes `name`, and the kit's guide PDF is renamed with it (_rename_guide; a PDF by another
+  name is left alone, since the page finds it either way). retune works everything out and checks it before the
+  kit is touched, so a refusal leaves the object, the file and the folder exactly as they were.
+  tests/kits/test_assign.py.
   1.17 (Nigel, 1 Dec 2026: "I need the ability to make a pattern on the Syntakt and grab it as a kit"):
   `recipe.read_tracks` is the machine table read backwards — machine from MACHINE_BYTE, each parameter the
   sweep proved from its byte less its centre — so a pattern becomes kit.json tracks; a machine the table

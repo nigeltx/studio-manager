@@ -111,3 +111,89 @@ def test_the_kit_page_sets_slot_and_genre(tmp_path, monkeypatch):
     w.show_kit(again)
     assert "already goes to" in kv.where_lbl.text()       # A03 Psychill is the seeded kit for Psy › Chill
     w.deleteLater()
+
+
+# ---------------------------------------------------------------- renaming (1.17.1)
+def test_a_kit_is_renamed_and_its_folder_and_guide_follow(tmp_path):
+    """Nigel, 1 Dec 2026: "how do i rename a kit". The name is in kit.json and in the folder name, and the
+    guide is named after the kit, so all three move together."""
+    root = str(tmp_path / "Kits")
+    L.make_library(root)
+    k = _kit(root, "H01", "My Kit", "psy chill")
+    open(os.path.join(k.folder, "H01 My Kit.pdf"), "wb").write(b"%PDF-1.4 ")
+    open(os.path.join(k.folder, "notes.pdf"), "wb").write(b"%PDF-1.4 ")
+    said = K.retune(k, root, name="Warehouse", others=K.scan(root))
+    assert said == ["renamed to Warehouse"]
+    folder = os.path.join(L.user_dir(root, "syntakt"), "H01 Warehouse")
+    assert k.folder == folder and os.path.isdir(folder)
+    assert os.path.isfile(os.path.join(folder, "H01 Warehouse.pdf"))      # the guide came along
+    assert os.path.isfile(os.path.join(folder, "notes.pdf"))              # a PDF that isn't ours is left alone
+    with open(os.path.join(folder, "kit.json"), encoding="utf-8") as f:
+        assert json.load(f)["name"] == "Warehouse"
+    again = K.scan(root)[0]
+    assert again.name == "Warehouse" and again.kid == k.kid              # the same kit, with the same ID
+
+
+def test_renaming_and_moving_at_once(tmp_path):
+    root = str(tmp_path / "Kits")
+    L.make_library(root)
+    k = _kit(root, "H01", "My Kit")
+    said = K.retune(k, root, slot="H07", name="Warehouse", code="PC", others=K.scan(root))
+    assert said == ["renamed to Warehouse", "moved to H07", "set to Psy › Chill"]
+    assert os.path.isdir(os.path.join(L.user_dir(root, "syntakt"), "H07 Warehouse"))
+    assert [(x.slot, x.name, x.code) for x in K.scan(root)] == [("H07", "Warehouse", "PC")]
+
+
+def test_a_name_that_would_collide_is_refused(tmp_path):
+    root = str(tmp_path / "Kits")
+    L.make_library(root)
+    mine = _kit(root, "H01", "Mine")
+    os.makedirs(os.path.join(L.user_dir(root, "syntakt"), "H01 Taken"))
+    with pytest.raises(ValueError, match="already a folder"):
+        K.retune(mine, root, name="Taken", others=K.scan(root))
+    assert mine.name == "Mine" and os.path.isdir(mine.folder)        # nothing moved, nothing written
+
+
+def test_a_name_a_folder_cannot_have_is_refused(tmp_path):
+    root = str(tmp_path / "Kits")
+    L.make_library(root)
+    k = _kit(root, "H01", "Mine")
+    with pytest.raises(ValueError, match="can't have"):
+        K.retune(k, root, name="??///", others=K.scan(root))
+    assert k.name == "Mine"
+
+
+def test_the_kit_page_renames(tmp_path, monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    app = QApplication.instance() or QApplication([])
+    said = []
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: said.append(a[2])))
+    from sm.kits.ui.main_window import MainWindow
+    root = str(tmp_path / "Kits")
+    w = MainWindow(root)
+    w.scan()
+    _kit(root, "H01", "My Live Kit")
+    w.scan()
+    kit = next(k for k in w.kits if k.slot == "H01")
+    w.show_kit(kit)
+    kv = w.view
+    assert kv.name_box.text() == "My Live Kit"
+
+    kv.name_box.setText("Warehouse")
+    kv.assign()
+    app.processEvents()
+    assert "renamed to Warehouse" in kv.status.text()
+    assert os.path.isdir(os.path.join(L.user_dir(root, "syntakt"), "H01 Warehouse"))
+
+    # a name already taken is refused, and the box goes back to what the kit really is
+    _kit(root, "H02", "Taken")
+    w.scan()
+    kit = next(k for k in w.kits if k.slot == "H01")
+    w.show_kit(kit)
+    os.makedirs(os.path.join(L.user_dir(root, "syntakt"), "H01 Taken"), exist_ok=True)
+    kv.name_box.setText("Taken")
+    kv.assign()
+    assert said and "already a folder" in said[0]
+    assert kv.name_box.text() == "Warehouse"
+    w.deleteLater()

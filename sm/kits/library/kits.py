@@ -342,35 +342,62 @@ def _same(a: Kit, b: Kit) -> bool:
     return bool(a.folder) and os.path.normcase(a.folder) == os.path.normcase(b.folder)
 
 
-def retune(kit: Kit, root: str, slot: str = "", code: str = "", others=()) -> list:
-    """1.16 (Nigel, 1 Dec 2026: "how do i indicate to the app which syntakt slots are assigned to which genre"):
-    give a kit a different slot, a different genre, or both, and write it back.
+def retune(kit: Kit, root: str, slot: str = "", code: str = "", name: str = "", others=()) -> list:
+    """1.16 (Nigel, 1 Dec 2026: "how do i indicate to the app which syntakt slots are assigned to which genre");
+    1.17.1 (Nigel: "how do i rename a kit"): give a kit a different name, slot, genre, or any of them, and write
+    it back.
 
-    Both live in the kit's own kit.json, and the slot is in its folder name as well, so the folder is renamed to
-    match — the two can never disagree. -> what to tell the user; raises ValueError if the slot is already another
-    kit's, or isn't a slot at all."""
+    All three live in the kit's own kit.json, and the name and slot are its folder name as well, so the folder is
+    renamed to match — they can never disagree. The guide PDF is named after the kit too, so it comes along.
+    -> what to tell the user; raises ValueError if the slot is already another kit's, isn't a slot at all, or a
+    folder of the new name is in the way."""
+    # Everything is worked out and checked before the kit is touched, so a refusal leaves it exactly as it was —
+    # in the file, in its folder, and in the object the window is still showing.
     slot = (slot or kit.slot or "").strip().upper()
     program(slot)                                       # raises ValueError when it isn't A01–H16
     code = (code or "").strip().upper()
+    name = (name or "").strip()
+    if name and not _safe(name).strip("-. "):
+        raise ValueError("That name is nothing but characters a folder can't have.")
     clash = next((k for k in others if not _same(k, kit) and k.slot == slot and k.synth == kit.synth), None)
     if clash:
         raise ValueError(f"{slot} is already {clash.name}. Move that kit first, or pick another slot.")
+
+    was_label = kit.label
+    new_name = name or kit.name                         # an empty name or code means "leave that as it is"
+    new_genre = (_genres.GENRES.get(code, "") or "").lower() if (code and code != kit.code) else kit.genre
+    want = os.path.join(os.path.dirname(kit.folder), _safe(f"{slot} {new_name}".strip())) if kit.folder else ""
+    moving = bool(want) and os.path.normcase(want) != os.path.normcase(kit.folder)
+    if moving and os.path.exists(want):
+        raise ValueError(f"There is already a folder called “{os.path.basename(want)}”.")
+
     said = []
+    if new_name != kit.name:
+        said.append(f"renamed to {new_name}")
     if slot != kit.slot:
         said.append(f"moved to {slot}")
-        kit.slot = slot
-    if code and code != kit.code:                       # an empty code means "leave the genre as it is"
-        kit.genre = (_genres.GENRES.get(code, "") or "").lower()
+    if new_genre != kit.genre:
         said.append(f"set to {_genres.label(code)}")
-    want = os.path.join(os.path.dirname(kit.folder), _safe(kit.label)) if kit.folder else ""
-    if want and os.path.normcase(want) != os.path.normcase(kit.folder):
-        if os.path.exists(want):
-            raise ValueError(f"There is already a folder called “{os.path.basename(want)}”.")
+    kit.name, kit.slot, kit.genre = new_name, slot, new_genre
+    if moving:
+        _rename_guide(kit.folder, was_label, kit.label)
         shutil.move(kit.folder, want)
         kit.folder = want
     save(kit, root)
     log.info("%s: %s", kit.label, "; ".join(said) or "written back")
     return said
+
+
+def _rename_guide(folder: str, was: str, now: str):
+    """The kit's guide is named after the kit, so a rename takes it along. A PDF by any other name is left alone —
+    the page finds it either way, and it isn't ours to rename."""
+    old = os.path.join(folder, _safe(was) + ".pdf")
+    new = os.path.join(folder, _safe(now) + ".pdf")
+    if os.path.isfile(old) and not os.path.exists(new):
+        try:
+            os.replace(old, new)
+        except OSError as e:
+            log.warning("Couldn't rename the guide beside %s: %s", was, e)
 
 
 def genre_clash(kit: Kit, code: str, others) -> str:

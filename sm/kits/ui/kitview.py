@@ -9,7 +9,7 @@ import time
 
 from PySide6.QtCore import QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout, QLabel, QMessageBox, QPushButton,
+from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from sm import genres
@@ -97,11 +97,18 @@ class KitView(QWidget):
         # 1.16 (Nigel, 1 Dec 2026: "how do i indicate to the app which syntakt slots are assigned to which
         # genre"): which slot this kit lives in, and which genre it is for. Both are in its kit.json, and the
         # slot is its folder name too, so setting them here writes the file and renames the folder together.
-        v.addWidget(style.heading("Slot and genre"))
+        v.addWidget(style.heading("Name, slot and genre"))
         self.where_lbl = style.muted(QLabel())
         self.where_lbl.setWordWrap(True)
         v.addWidget(self.where_lbl)
         row = QHBoxLayout()
+        row.addWidget(QLabel("Name"))
+        self.name_box = QLineEdit()                   # 1.17.1 (Nigel: "how do i rename a kit")
+        self.name_box.setToolTip("What the kit is called here, and the name of its folder on Drive")
+        self.name_box.setMinimumWidth(160)
+        self.name_box.returnPressed.connect(self.assign)
+        row.addWidget(self.name_box, 1)
+        row.addSpacing(12)
         row.addWidget(QLabel("Slot"))
         self.slot_box = QComboBox()
         self.slot_box.setToolTip("The pattern slot this kit lives in, in the Syntakt's Kits project")
@@ -117,7 +124,7 @@ class KitView(QWidget):
         self.sub_box = QComboBox()
         self.sub_box.setToolTip("Songs and patterns of this genre are told to load this kit")
         row.addWidget(self.sub_box)
-        self.b_assign = QPushButton("Set slot and genre")
+        self.b_assign = QPushButton("Set")
         self.b_assign.clicked.connect(self.assign)
         row.addWidget(self.b_assign)
         row.addStretch(1)
@@ -237,13 +244,14 @@ class KitView(QWidget):
     def _show_where(self, kit):
         """The slot and genre boxes set to what this kit says, and a line about who else wants this genre."""
         self._fill_fams()
+        self.name_box.setText(kit.name or "")
         self.slot_box.setCurrentText(kit.slot or "A01")
         self.fam_box.setCurrentIndex(max(0, self.fam_box.findData((kit.code or "")[:1])))
         self._fill_subs()
         if kit.code:
             self.sub_box.setCurrentIndex(max(0, self.sub_box.findData(kit.code)))
         ok = bool(self.kits_fn) and not kit.problem
-        for w in (self.slot_box, self.fam_box, self.sub_box, self.b_assign):
+        for w in (self.name_box, self.slot_box, self.fam_box, self.sub_box, self.b_assign):
             w.setEnabled(ok)
         others = [k for k in (self.kits_fn() if self.kits_fn else []) if k is not kit]
         taken = K.genre_clash(kit, kit.code, others)
@@ -256,15 +264,17 @@ class KitView(QWidget):
             self.where_lbl.setText(f"Songs and patterns of {genres.label(kit.code)} load this kit.")
 
     def assign(self):
-        """Write the slot and genre into the kit, and rename its folder to match."""
+        """Write the name, slot and genre into the kit, and rename its folder to match."""
         if self.kit is None:
             return
         others = self.kits_fn() if self.kits_fn else []
         try:
             said = K.retune(self.kit, self.root_fn() if self.root_fn else "",
-                            slot=self.slot_box.currentText(), code=self.sub_box.currentData(), others=others)
+                            slot=self.slot_box.currentText(), code=self.sub_box.currentData(),
+                            name=self.name_box.text(), others=others)
         except (ValueError, OSError) as e:
-            QMessageBox.warning(self, "Slot and genre", str(e))
+            QMessageBox.warning(self, "Name, slot and genre", str(e))
+            self.name_box.setText(self.kit.name or "")       # put back what it really is
             return
         self.status.setText(f"{self.kit.label}: {'; '.join(said)}." if said else "Nothing to change.")
         self.changed.emit()
