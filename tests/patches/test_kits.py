@@ -312,6 +312,19 @@ def test_kit_page_in_patches(tmp_path, monkeypatch):
     assert held[at:at + 16].split(b"\0")[0] == b"PSYDUB"       # named for us
     kept = [f for f in os.listdir(os.path.join(kv.kit.folder, "Read")) if "replaced pattern" in f]
     assert len(kept) == 1
+
+    # 1.6: Build from the recipe, pressed the way Nigel presses it. This is the path that raised NameError in
+    # 1.6.0 because its import had not landed and no test came through here.
+    assert kv.b_recipe.isEnabled()
+    Drv.dev = SendFake(held=REAL_PATTERN)
+    Sess.drivers = {"syntakt": Drv()}
+    kv.from_recipe()
+    assert "built from its recipe" in kv.status.text(), kv.status.text()
+    from sm.patches.library import recipe as R
+    held = K.unpack7(Drv.dev.held[10:-5])
+    at = K.kit_at(held) + K.KIT_BEFORE_MARK
+    assert held[at + R.MACHINE_BYTE] == R.CODE["BD MODERN"]      # A01 track 1 is BD MODERN
+    assert held[at + 78] == 55                                   # its DEC
     # back to a patch list: the details pane returns
     w._reselect({})
     w._scope_changed()

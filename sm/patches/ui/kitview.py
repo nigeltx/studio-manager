@@ -17,6 +17,7 @@ from sm.ui import style
 
 from ..library import demo as D
 from ..library import kits as K
+from ..library import recipe as R
 
 ONCE = ("<b>Once</b> — on the Syntakt, load the project <b>Kits</b>; SETTINGS › MIDI CONFIG › PORT CONFIG: RECEIVE "
         "CC/NRPN and RECEIVE PROG CH on, INPUT FROM including USB. Keep the Syntakt stopped.")
