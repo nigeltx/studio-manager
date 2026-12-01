@@ -1,3 +1,16 @@
+Studio Manager. Version 1.7.0 — the recipe can write the techno machines too.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Build from the recipe now places 17 values it used to leave at the machine's default, across six machines:
+  BD Modern's TUNE, SMOD, TMOD, SWEP and PNCH; BD Hard's TUNE and WAV; PC Carbon's PNCH and OVER; CY Alloy's
+  PNCH; RS Hard's TUNE, SDEP, TICK and STIM; SP Twinshot's MIX; and FTYPE, the filter type, on every machine.
+  They came from round E of the Syntakt Kit Bench Test: one parameter changed per track, and the byte that
+  moved is the byte. The Melodic Techno kit (C01) now builds complete bar one value.
+- The one left is RS Hard's NLEV. Its byte isn't SD Hard's — that byte already holds something else in the
+  RS Hard track of A05 — so it is left unset rather than guessed, and the kit page says so.
+- BD Modern has no MENV. The kit guide for C01 no longer asks for one.
+
 Studio Manager. Version 1.6.1 — Build from the recipe works.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

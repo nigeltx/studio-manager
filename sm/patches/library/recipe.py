@@ -25,20 +25,31 @@ CODE = {n.upper(): i for i, n in enumerate(MACHINES)}
 MACHINE_BYTE = 172
 
 # The bytes that hold the same thing on every machine.
-SHARED = {"FREQ": (84, 0), "RESO": (86, 0), "ENV": (88, 64), "FDEC": (94, 0), "DEL": (116, 0), "REV": (118, 0),
-          "LEVEL": (122, 0)}
+SHARED = {"FTYPE": (82, 0), "FREQ": (84, 0), "RESO": (86, 0), "ENV": (88, 64), "FDEC": (94, 0), "DEL": (116, 0),
+          "REV": (118, 0), "LEVEL": (122, 0)}
+# FTYPE was proved on BD MODERN only (round E, 30 Nov): it sits just under FREQ, so it is taken to be the
+# filter page's own byte like the rest of SHARED. Its number is the raw byte, whatever the Syntakt calls
+# that option - 1 showed HP.
 
-# machine -> {parameter: (byte, centre)}  — centre 64 means the value is bipolar
+# machine -> {parameter: (byte, centre)}  — centre 64 means the value is bipolar.
+# The first round came from fitting Nigel's seven built kits; round E of the bench test (30 Nov 2026) named
+# the rest by changing one parameter per track and reading which byte moved. PNCH is a switch: 0 off, 1 on.
+# BD MODERN has no MENV - the one reading for it caught the filter type instead, and was thrown away.
 PARAMS = {
-    "BD HARD": {"OVER": (62, 0), "DEC": (66, 0), "HOLD": (68, 0), "STIM": (70, 0), "SNAP": (72, 0), "TICK": (76, 0)},
-    "BD MODERN": {"DEC": (78, 0), "OVER": (80, 0), "FREQ": (84, 0), "REV": (118, 0)},
+    "BD HARD": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "HOLD": (68, 0), "STIM": (70, 0), "SNAP": (72, 0), "WAV": (74, 0), "TICK": (76, 0)},
+    "BD MODERN": {"TUNE": (64, 64), "SMOD": (66, 0), "TMOD": (68, 0), "SWEP": (70, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "FREQ": (84, 0), "REV": (118, 0)},
     "CH CLASSIC": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "NCOL": (68, 0)},
     "CP VINTAGE": {"BODY": (66, 0), "BAL": (68, 0), "SPCR": (70, 0), "BENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "REV": (118, 0)},
-    "CY ALLOY": {"TUNE": (64, 64), "RADIO": (66, 0), "MOD": (68, 0), "SHIM": (70, 0), "MENV": (72, 0), "DEC": (78, 0), "OVER": (80, 0), "FREQ": (84, 0), "REV": (118, 0)},
-    "PC CARBON": {"TUNE": (64, 64), "INHM": (66, 0), "MOD": (68, 0), "SWEP": (70, 0), "MENV": (72, 0), "DEC": (78, 0), "FREQ": (84, 0), "RESO": (86, 0), "ENV": (88, 64), "FDEC": (94, 0), "DEL": (116, 0)},
-    "RS HARD": {"OVER": (62, 0), "DEC": (66, 0), "DEL": (116, 0), "REV": (118, 0)},
+    "CY ALLOY": {"TUNE": (64, 64), "RADIO": (66, 0), "MOD": (68, 0), "SHIM": (70, 0), "MENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "FREQ": (84, 0), "REV": (118, 0)},
+    "PC CARBON": {"TUNE": (64, 64), "INHM": (66, 0), "MOD": (68, 0), "SWEP": (70, 0), "MENV": (72, 0), "PNCH": (74, 0), "DEC": (78, 0), "OVER": (80, 0), "FREQ": (84, 0), "RESO": (86, 0), "ENV": (88, 64), "FDEC": (94, 0), "DEL": (116, 0)},
+    # RS HARD lays its page out as SD HARD does: OVER, TUNE, DEC, SDEP and TICK were each proved in the same
+    # place (round E). STIM was one of two bytes that moved, 72 and 76; 76 is where SD HARD keeps it, and that
+    # is the one that matches the RS HARD track of the kit Nigel built (A05). NLEV is NOT at SD HARD's 74 -
+    # that byte holds 64 in A05 where the recipe asks for 25 - and round E saw nothing move for it, so it is
+    # left unplaced rather than guessed.
+    "RS HARD": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "SDEP": (68, 0), "TICK": (70, 0), "STIM": (76, 0), "DEL": (116, 0), "REV": (118, 0)},
     "SD HARD": {"OVER": (62, 0), "TUNE": (64, 64), "DEC": (66, 0), "SDEP": (68, 0), "TICK": (70, 0), "NDEC": (72, 0), "NLEV": (74, 0), "STIM": (76, 0), "REV": (118, 0)},
-    "SP TWINSHOT": {"FLT1": (68, 64), "DEC1": (78, 0), "REV": (118, 0)},
+    "SP TWINSHOT": {"FLT1": (68, 64), "MIX": (70, 64), "DEC1": (78, 0), "REV": (118, 0)},
 }
 
 
