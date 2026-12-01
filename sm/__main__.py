@@ -18,6 +18,8 @@ def main() -> int:
     app = QApplication(sys.argv)
     app.setApplicationName(APP_NAME)
     app.setStyle("Fusion")
+    from sm.ui.style import no_blue
+    no_blue(app)        # the selection, the stripes and the sliders in grey, not Fusion's blue
     import os
     from PySide6.QtGui import QIcon
     from sm.selftest import data_file

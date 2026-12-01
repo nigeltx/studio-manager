@@ -18,6 +18,26 @@ ROW_H = 24
 GOLD = "#b7791f"
 
 
+def no_blue(app):
+    """Nigel, 1 Dec 2026: "No blue". Fusion draws the selected row, the striped rows, a slider's groove and
+    the focus ring in its own blue, and that blue comes from the palette rather than from anything the app
+    sets. This swaps those few palette roles for neutral greys, in whichever theme Windows is in. It is the
+    only place the app touches the palette: everything else still follows Windows."""
+    from PySide6.QtGui import QColor
+    pal = app.palette()
+    dark = pal.color(QPalette.Window).lightness() < 128
+    rows = {QPalette.Highlight: QColor("#4b5563") if not dark else QColor("#5b6472"),
+            QPalette.HighlightedText: QColor("#ffffff"),
+            QPalette.AlternateBase: QColor("#f3f4f6") if not dark else QColor("#2a2f38"),
+            QPalette.Link: QColor("#1f2937") if not dark else QColor("#d1d5db"),
+            QPalette.LinkVisited: QColor("#4b5563") if not dark else QColor("#9ca3af")}
+    for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
+        for role, colour in rows.items():
+            pal.setColor(group, role, colour)
+    pal.setColor(QPalette.Inactive, QPalette.Highlight, QColor("#9ca3af") if not dark else QColor("#3f4552"))
+    app.setPalette(pal)
+
+
 # ---------------------------------------------------------------- words
 def plural(n: int, word: str, many: str = "") -> str:
     """'1 song', '2 songs', '1 patch', '3 patches'."""

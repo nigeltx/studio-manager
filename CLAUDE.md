@@ -144,7 +144,11 @@ the updater) at the foot of the section rail (1.0).
   colours (dark theme). 1.9 (Nigel, 30 Nov 2026: "remove the blue and green colors"): no blue and no green
   anywhere in the app - amber, rust, red and the rating gold stay, and everything that was blue or green is a
   neutral grey, bold text or the words themselves. The window's selection highlight is the theme's own and is
-  left alone; the song sheet PDF (sm/sheet.py) keeps its colours. Songs is a nested QMainWindow (songs_win) like the other sections; MainWindow.go_back /
+  left alone; the song sheet PDF (sm/sheet.py) keeps its colours. 1.9.1 (Nigel: "The select a patch section is
+  still blue. The rows in the lists alternate with blue. No blue"): style.no_blue(app), called once from
+  sm/__main__.py after setStyle("Fusion"), puts Highlight, HighlightedText, AlternateBase and Link in neutral
+  greys - Fusion draws the selected row, the striped rows, a slider's groove and the focus ring from those
+  roles. It is the only place the app sets the palette; everything else still follows Windows. Songs is a nested QMainWindow (songs_win) like the other sections; MainWindow.go_back /
   _remember_place are Back.
 - `sm/ui` — main_window (no file logic), card (CardView), dialogs (Settings/first run, New song, Sound), jobs (the one
   background-job helper; Patterns and Samples use it too since 1.0.1).
