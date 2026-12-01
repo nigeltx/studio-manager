@@ -1,3 +1,11 @@
+Studio Manager. Version 1.5.1 — a send says whether the pattern's name took.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Send kit to the Syntakt names the pattern for its genre, but the Syntakt may keep the slot's own name. The send
+  now reads the name back along with the kit and says which it is, instead of reporting plain success: if the name
+  did not take it tells you what the slot is still called and to rename it there (SETTINGS › PATTERN › RENAME).
+
 Studio Manager. Version 1.5.0 — hear a drum pattern on its Syntakt kit.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

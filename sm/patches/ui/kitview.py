@@ -361,7 +361,12 @@ class KitView(QWidget):
         self.session.log(f"KITS sent {self.kit.slot} ({'pattern' if whole else 'kit'}): "
                          f"{'ok' if r['ok'] else 'NOT ok'} - {r['note']}; replaced pattern kept as {kept}")
         self.show_kit(self.kit)
-        if r["ok"]:
+        if r["ok"] and r.get("named") is False:
+            self.status.setText(f"{self.kit.label} is on the Syntakt in {self.kit.slot}, read back and checked — but "
+                                f"the pattern is still called {r.get('now_named') or '(no name)'}. The Syntakt keeps "
+                                f"the slot's own name, so rename it there: SETTINGS › PATTERN › RENAME to {name}. "
+                                "Then SETTINGS › PATTERN › SAVE TO PROJ.")
+        elif r["ok"]:
             self.status.setText(f"{self.kit.label} is on the Syntakt in {self.kit.slot}, read back and checked. "
                                 "Save it there: SETTINGS › PATTERN › SAVE TO PROJ.")
         else:

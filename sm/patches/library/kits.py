@@ -351,6 +351,15 @@ def with_kit(pattern: bytes, source: bytes) -> bytes:
     return rebuild(pattern, bytes(d), SEND_ID)
 
 
+def name_in(msg: bytes) -> str:
+    """The pattern's name as the dump carries it."""
+    d = unpack7(msg[10:-5])
+    at = kit_at(d)
+    if at < NAME_BEFORE_KIT:
+        return ""
+    return d[at - NAME_BEFORE_KIT:at - NAME_BEFORE_KIT + 16].split(b"\0")[0].decode("latin-1", "replace").strip()
+
+
 def named(pattern: bytes, name: str) -> bytes:
     """The same pattern, renamed. The name sits 369 bytes before the kit block, 16 bytes, NUL padded."""
     if not name:
@@ -398,14 +407,19 @@ def send_to_syntakt(dev, auto_channel: int, kit: Kit, source: bytes, whole: bool
     want = kit_payload(msg)
     got = kit_payload(after)
     ok = got == want
+    named_ok = None if not name else name_in(after) == name
     if ok:
         note = "the kit is in the slot: what was read back matches what was sent, byte for byte"
+        if named_ok is False:
+            note += (f". The name did not take — the slot is still called {name_in(after) or '(no name)'}, so rename "
+                     f"it on the Syntakt: SETTINGS › PATTERN › RENAME")
     elif unpack7(after[10:-5]) == unpack7(before[10:-5]):
         note = ("the Syntakt ignored it and the slot is unchanged — is SYSEX RECEIVE waiting "
                 "(SETTINGS › SYSEX DUMP › SYSEX RECEIVE)?")
     else:
         note = f"the slot changed but is not what was sent ({sum(a != b for a, b in zip(want, got))} bytes differ)"
-    return {"backup": before, "sent": msg, "read": after, "ok": ok, "note": note}
+    return {"backup": before, "sent": msg, "read": after, "ok": ok, "named": named_ok,
+            "was_named": name_in(before), "now_named": name_in(after), "note": note}
 
 
 def keep_backup(kit: Kit, data: bytes, when=None) -> str:
