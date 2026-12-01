@@ -36,7 +36,7 @@ def fill_grid(grid, db):
         if s == ss.SCRATCH:
             it = QTableWidgetItem("audition")
             it.setToolTip("H128 is the audition slot — not used for keeping sounds")
-            paint(it, "#f3f4f6", "#9ca3af")
+            paint(it, "#f4f4f4", "#a2a2a2")
             it.setFlags(Qt.NoItemFlags)
         else:
             v = sm.get(s)

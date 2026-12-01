@@ -9,7 +9,7 @@ from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMenu, QPushButton,
 from sm.samples.edit import duplicates as dup
 from sm.samples.edit.factory import is_factory_card
 
-KEEP, GREY, FACTORY = QColor("#1f2937"), QColor("#6b6f77"), QColor("#4b5563")
+KEEP, GREY, FACTORY = QColor("#282828"), QColor("#6f6f6f"), QColor("#545454")
 
 
 def human_size(n: int) -> str:
@@ -52,7 +52,7 @@ class DuplicatesDialog(QDialog):
         self.total = QLabel()
         row.addWidget(self.total, 1)
         self.tidy_btn = QPushButton("Tidy the card")
-        self.tidy_btn.setStyleSheet("background:#4b5563;color:white;font-weight:600;padding:6px 14px;")
+        self.tidy_btn.setStyleSheet("background:#545454;color:white;font-weight:600;padding:6px 14px;")
         self.tidy_btn.clicked.connect(self._tidy)
         close = QPushButton("Close")
         close.clicked.connect(self.reject)

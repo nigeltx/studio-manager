@@ -49,7 +49,7 @@ class ReorganizeDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.Cancel)
         if any(s.kind != "factory-wait" for s in steps):
             ok = bb.addButton("Reorganize", QDialogButtonBox.AcceptRole)
-            ok.setStyleSheet("background:#4b5563;color:white;font-weight:600;padding:5px 14px;")
+            ok.setStyleSheet("background:#545454;color:white;font-weight:600;padding:5px 14px;")
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -156,7 +156,7 @@ class GetDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.Cancel)
         if found:
             ok = bb.addButton("Keep ticked in User", QDialogButtonBox.AcceptRole)
-            ok.setStyleSheet("background:#4b5563;color:white;font-weight:600;padding:5px 14px;")
+            ok.setStyleSheet("background:#545454;color:white;font-weight:600;padding:5px 14px;")
         bb.accepted.connect(self._done)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)

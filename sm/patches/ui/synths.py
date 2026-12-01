@@ -138,7 +138,7 @@ class ReadDialog(QDialog):
                       "replaces those marks for the sounds it reads.")
         t = QLabel(intro); t.setWordWrap(True); t.setTextFormat(Qt.RichText); v.addWidget(t)
         how = QLabel(HOW[synth]); how.setWordWrap(True); how.setTextFormat(Qt.RichText)
-        how.setStyleSheet("background:#f3f4f6; color:#111827; padding:8px; border-radius:4px;"); v.addWidget(how)
+        how.setStyleSheet("background:#f4f4f4; color:#181818; padding:8px; border-radius:4px;"); v.addWidget(how)
         self.banks = None
         if mode == "init" and synth != "deluge":
             h = QHBoxLayout()
@@ -147,11 +147,11 @@ class ReadDialog(QDialog):
             hint = {"take5": "U1–U16 are user banks, F1–F16 factory banks — e.g. F1-F16, or U1-U8, F1-F16",
                     "sub37": "e.g. 1-9 — banks after these are yours",
                     "syntakt": "sound banks A-H, e.g. A-G — the factory sounds fill A to G"}[synth]
-            hl = QLabel(hint); hl.setStyleSheet("color:#8b919a;"); h.addWidget(hl); h.addStretch(1)
+            hl = QLabel(hint); hl.setStyleSheet("color:#909090;"); h.addWidget(hl); h.addStretch(1)
             v.addLayout(h)
             sub = QLabel("Presets in these banks are ticked as factory. So is any sound that matches a maker's file in "
                          "your Factory folder, wherever it sits. Everything else starts unticked, as yours.")
-            sub.setWordWrap(True); sub.setStyleSheet("color:#8b919a;"); v.addWidget(sub)
+            sub.setWordWrap(True); sub.setStyleSheet("color:#909090;"); v.addWidget(sub)
         self.bar = QProgressBar(); self.bar.setRange(0, 1); self.bar.setValue(0); v.addWidget(self.bar)
         self.status = QLabel("Press Start when the synth is ready."); self.status.setWordWrap(True); v.addWidget(self.status)
 

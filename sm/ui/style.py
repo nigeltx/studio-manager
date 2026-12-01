@@ -17,25 +17,64 @@ from sm.settings import app_dir
 ROW_H = 24
 GOLD = "#b7791f"
 
+# 1.13.1 (Nigel, 1 Dec 2026: "The background under Select a patch in patches is still blue"). The greys the app
+# had were "cool" greys — more blue in them than red — which is what kept reading as blue on a wide screen. Every
+# grey the app chooses is now a true grey: red, green and blue the same. GREYS is the whole set, light then dark,
+# and test_no_blue.py checks that nothing here or in a stylesheet breaks the rule.
+GREYS = {
+    "select":   ("#595959", "#6e6e6e"),       # the selected row, and the section you are in
+    "select_q": ("#a0a0a0", "#4a4a4a"),       # the same, when the window hasn't got the focus
+    "stripe":   ("#f2f2f2", "#2b2b2b"),       # every other row, and the panels that use alternate-base
+    "ink":      ("#262626", "#d6d6d6"),       # a link, and other text that must not be the system's blue
+    "ink_soft": ("#595959", "#9c9c9c"),       # a visited link, a dim mark
+    "on_select": ("#ffffff", "#ffffff"),      # text on "select"
+}
+
+
+def grey(name: str, dark: bool | None = None) -> str:
+    """One of the app's true greys, for the theme in use (GREYS above)."""
+    if dark is None:
+        from sm.patches.ui.theme import is_dark
+        dark = is_dark()
+    return GREYS[name][1 if dark else 0]
+
 
 def no_blue(app):
     """Nigel, 1 Dec 2026: "No blue". Fusion draws the selected row, the striped rows, a slider's groove and
     the focus ring in its own blue, and that blue comes from the palette rather than from anything the app
-    sets. This swaps those few palette roles for neutral greys, in whichever theme Windows is in. It is the
-    only place the app touches the palette: everything else still follows Windows."""
+    sets. This swaps those few palette roles for true greys (GREYS above), in whichever theme Windows is in.
+    It is the only place the app touches the palette: everything else still follows Windows."""
     from PySide6.QtGui import QColor
     pal = app.palette()
     dark = pal.color(QPalette.Window).lightness() < 128
-    rows = {QPalette.Highlight: QColor("#4b5563") if not dark else QColor("#5b6472"),
-            QPalette.HighlightedText: QColor("#ffffff"),
-            QPalette.AlternateBase: QColor("#f3f4f6") if not dark else QColor("#2a2f38"),
-            QPalette.Link: QColor("#1f2937") if not dark else QColor("#d1d5db"),
-            QPalette.LinkVisited: QColor("#4b5563") if not dark else QColor("#9ca3af")}
+    rows = {QPalette.Highlight: QColor(grey("select", dark)),
+            QPalette.HighlightedText: QColor(grey("on_select", dark)),
+            QPalette.AlternateBase: QColor(grey("stripe", dark)),
+            QPalette.Link: QColor(grey("ink", dark)),
+            QPalette.LinkVisited: QColor(grey("ink_soft", dark))}
     for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
         for role, colour in rows.items():
             pal.setColor(group, role, colour)
-    pal.setColor(QPalette.Inactive, QPalette.Highlight, QColor("#9ca3af") if not dark else QColor("#3f4552"))
+    pal.setColor(QPalette.Inactive, QPalette.Highlight, QColor(grey("select_q", dark)))
     app.setPalette(pal)
+
+
+def rail_selected(button, on: bool):
+    """1.13.1 (Nigel: "The major areas … need to highlight which one is selected by reversing the text and
+    background colors"). The section you are in is drawn the other way round — background where the text was —
+    so it reads at a glance from across the room. Qt's own "checked" look is a faint sunken edge, which on a
+    wide screen is no mark at all."""
+    from sm.patches.ui.theme import is_dark
+    dark = is_dark()
+    if on:
+        button.setStyleSheet(
+            f"QToolButton {{ background:{grey('select', dark)}; color:{grey('on_select', dark)}; "
+            f"font-weight:700; border:1px solid {grey('select', dark)}; border-radius:4px; }}"
+            f"QToolButton:hover {{ background:{grey('select', dark)}; }}")
+    else:
+        button.setStyleSheet(
+            "QToolButton { background:transparent; border:1px solid transparent; border-radius:4px; }"
+            f"QToolButton:hover {{ background:{grey('stripe', dark)}; }}")
 
 
 # ---------------------------------------------------------------- words
@@ -170,7 +209,7 @@ def pill(label, text: str, ok: bool = False, warn: bool = False):
     otherwise. `ok` is kept so callers read the same, but it no longer colours anything (1.9: no
     blue or green in the app) - the words in the pill say whether it is connected."""
     label.setText(f"  {text}  ")
-    bg, fg = ("#fde8d0", "#7c2d12") if warn else ("#e5e7eb", "#1f2937")   # no green for ok: the words say it
+    bg, fg = ("#fde8d0", "#7c2d12") if warn else ("#e7e7e7", "#282828")   # no green for ok: the words say it
     label.setStyleSheet(f"background:{bg};color:{fg};font-weight:600;border-radius:8px;padding:3px;")
 
 

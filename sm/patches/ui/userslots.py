@@ -344,7 +344,7 @@ class UndoDialog(SlotsDialog):
 
 
 # ---------------------------------------------------------------- Send to slot (spec 5.2, 7.1)
-STATE_COLOUR = {"free": "#f3f4f6", "yours": "#e5e7eb", "unknown": "#fde8c8"}
+STATE_COLOUR = {"free": "#f4f4f4", "yours": "#e7e7e7", "unknown": "#fde8c8"}
 
 
 class SendDialog(SlotsDialog):

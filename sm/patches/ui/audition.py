@@ -104,7 +104,7 @@ class AuditionPanel(QFrame):
             why = {"deluge": "Deluge audition over USB arrives with milestone M4.",
                    "syntakt": "Syntakt projects go to the Syntakt with Elektron Transfer; only single sounds are auditioned."}
             self.safe.setText(why.get(syn, "This item is not a single sound, so it cannot be auditioned."))
-            self.safe.setStyleSheet("color:#8b919a;")
+            self.safe.setStyleSheet("color:#909090;")
         elif not ready:
             st = self.session.state.get(syn, "absent")
             self.safe.setText(f"The {SYNTH_LABEL[syn]} is not connected to the PC." if st == "absent" else
@@ -165,7 +165,7 @@ class AuditionPanel(QFrame):
         self.transport_btn.blockSignals(True)
         self.transport_btn.setChecked(running)
         self.transport_btn.setText("■ Stop transport" if running else "▶ Start transport")
-        self.transport_btn.setStyleSheet("background:#e5e7eb; color:#1f2937; font-weight:600;" if running else "")
+        self.transport_btn.setStyleSheet("background:#e7e7e7; color:#282828; font-weight:600;" if running else "")
         self.transport_btn.blockSignals(False)
 
     def _bpm(self, x):

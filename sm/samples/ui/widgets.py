@@ -26,17 +26,17 @@ class Waveform(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         r = self.rect().adjusted(1, 1, -1, -1)
-        p.fillRect(r, QColor("#f3f4f6"))
-        p.setPen(QPen(QColor("#c9cbd0")))
+        p.fillRect(r, QColor("#f4f4f4"))
+        p.setPen(QPen(QColor("#cbcbcb")))
         p.drawRect(r)
         if self.peaks is None or len(self.peaks) == 0:
-            p.setPen(QColor("#6b6f77"))
+            p.setPen(QColor("#6f6f6f"))
             p.drawText(r, Qt.AlignCenter, self.message)
             return
         mid, h, w = r.center().y(), r.height() / 2 - 4, r.width()
         n = len(self.peaks)
         top = max(float(self.peaks.max()), 1e-6)
-        pen = QPen(QColor("#4b5563"))
+        pen = QPen(QColor("#545454"))
         pen.setWidthF(max(1.0, w / n))
         p.setPen(pen)
         for i, v in enumerate(self.peaks):
@@ -45,7 +45,7 @@ class Waveform(QWidget):
             p.drawLine(int(x), int(mid - a), int(x), int(mid + a))
         if self.loop and self.frames:
             s, e = self.loop
-            p.setPen(QPen(QColor("#6b6f77"), 1.5, Qt.DashLine))
+            p.setPen(QPen(QColor("#6f6f6f"), 1.5, Qt.DashLine))
             for f in (s, e):
                 x = r.left() + f / self.frames * w
                 p.drawLine(int(x), r.top(), int(x), r.bottom())

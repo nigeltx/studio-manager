@@ -1,3 +1,21 @@
+Studio Manager. Version 1.13.1 — which section you are in, sections kept in step, and the last of the blue.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The section you are in is now drawn in reverse on the rail — its text and background swapped — so you can see
+  at a glance whether you are in Songs, Patterns, Patches or Samples.
+- Sections keep in step. Opening a section reads its folder again when something has changed there since that
+  section last looked. Anything the app itself wrote — a song copy, which goes into all three libraries — is
+  known at once; for anything from outside (Drive syncing from the other PC, a pack dropped in by hand) the
+  app takes a quick look at the folder in the background, and only rereads when it differs. Switching back and
+  forth with nothing changed costs nothing.
+- Coming back to Songs now reads the patterns again too, so a pattern or song copy made in Patterns shows on
+  the cards without a Rescan.
+- The last of the blue. The greys the app used were cool greys — more blue in them than red — which is what the
+  panel under "Select a patch" was. Every grey the app chooses is now a true grey, and a test walks the whole
+  source and fails on any colour with more blue in it than red, so none can creep back. The song sheet PDF
+  keeps its colours.
+
 Studio Manager. Version 1.13.0 — a RECIPES section in Patches.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

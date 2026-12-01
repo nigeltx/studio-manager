@@ -172,10 +172,22 @@ the updater) at the foot of the section rail (1.0).
   still blue. The rows in the lists alternate with blue. No blue"): style.no_blue(app), called once from
   sm/__main__.py after setStyle("Fusion"), puts Highlight, HighlightedText, AlternateBase and Link in neutral
   greys - Fusion draws the selected row, the striped rows, a slider's groove and the focus ring from those
-  roles. It is the only place the app sets the palette; everything else still follows Windows. Songs is a nested QMainWindow (songs_win) like the other sections; MainWindow.go_back /
+  roles. It is the only place the app sets the palette; everything else still follows Windows. 1.13.1 (Nigel:
+  "The background under Select a patch in patches is still blue"): the app's greys were cool greys (more blue in
+  them than red), which is what still read as blue. style.GREYS is now the whole set, light and dark, and every
+  grey in it is a true grey (r=g=b); style.grey(name) picks one for the theme. tests/test_no_blue.py walks the
+  source and fails on any colour with more blue in it than red (sm/sheet.py excepted — the PDF keeps its colours).
+  style.rail_selected() draws the section you are in with its text and background reversed. Songs is a nested QMainWindow (songs_win) like the other sections; MainWindow.go_back /
   _remember_place are Back.
 - `sm/ui` — main_window (no file logic), card (CardView), dialogs (Settings/first run, New song, Sound), jobs (the one
   background-job helper; Patterns and Samples use it too since 1.0.1).
+- `sm/freshness.py` — 1.13.1 (Nigel: "changes from one are not being seen in the other"): each section only reads
+  its folder when you press Rescan, so anything written while you were elsewhere was invisible. MainWindow.watch
+  holds a Watch per section; mark_stale(...) is called by whatever writes into another section's folder (a song
+  copy writes into all three), and _check_freshness() on opening a section compares freshness.signature(folder)
+  — files, bytes, newest date, skipping Backups/Archive/_Xxx Manager — against what that section last read, on a
+  background job, and calls the section's own Rescan only when it differs. Songs' refresh_libraries() also reads
+  the patterns again.
 - `sm/logs.py` — the one log file (1.0.1); loggers are named sm.patches.* / sm.patterns.* / sm.samples.* so each line
   says its section.
 - `sm/updater.py` — self-update from GitHub releases (same file as the other apps; repo must be public).

@@ -24,7 +24,7 @@ from sm.samples.ui.tag_widgets import SearchHelp, TagBox, TagsDialog, VocabDialo
 from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.tags")
-GREY = QColor("#6b6f77")
+GREY = QColor("#6f6f6f")
 COL_BPM, COL_KEY, COL_TAGS = 10, 11, 12
 SEARCH_LIMIT = 5000
 
@@ -199,13 +199,13 @@ class TagsMixin:
         self.bpm_edit.setToolTip("Type a tempo and press Enter; clear it to go back to the guess")
         self.bpm_edit.editingFinished.connect(self._bpm_typed)
         self.bpm_how = QLabel()
-        self.bpm_how.setStyleSheet("color:#8a8f98;")
+        self.bpm_how.setStyleSheet("color:#8f8f8f;")
         self.key_edit = QLineEdit()
         self.key_edit.setFixedWidth(60)
         self.key_edit.setToolTip("Type a key such as F#m and press Enter; clear it to go back to the guess")
         self.key_edit.editingFinished.connect(self._key_typed)
         self.key_how = QLabel()
-        self.key_how.setStyleSheet("color:#8a8f98;")
+        self.key_how.setStyleSheet("color:#8f8f8f;")
         h.addWidget(self.bpm_edit)
         h.addWidget(self.bpm_how)
         h.addSpacing(12)

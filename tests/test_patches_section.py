@@ -167,3 +167,63 @@ def test_sound_picker_hooks(win):
     assert "isn't connected" in d.note.text()
     d._ok()
     assert d.line["origin"] == "UN1559" and d.line["hash"] == "h1"
+
+
+def test_sections_reread_their_folder_when_something_else_changed_it(win, monkeypatch):
+    """1.13.1 (Nigel: "changes from one are not being seen in the other"). Opening a section rereads its folder
+    when something wrote there since the section last looked — either because a writer said so (mark_stale),
+    or because the folder itself no longer matches. Nothing else triggers a reread, so switching back and
+    forth does not rescan over and over."""
+    w = win
+    app = QApplication.instance()
+    done = []
+    monkeypatch.setattr(w, "_rescan_section", lambda key: done.append(key))
+
+    w.show_section("patches"); app.processEvents()
+    assert w.watch["patches"].root.endswith(os.path.join("Studio", "Patches"))
+    for _ in range(40):                                    # the first look only records where things stand
+        app.processEvents()
+        if w.watch["patches"].last is not None:
+            break
+    assert w.watch["patches"].last is not None and done == []
+
+    w.show_section("songs"); app.processEvents()
+    w.show_section("patches")                              # nothing changed: no reread
+    for _ in range(40):
+        app.processEvents()
+    assert done == []
+
+    # something outside the app writes into Patches — Drive syncing from the other PC, or a pack dropped in
+    where = os.path.join(w.watch["patches"].root, "Take 5", "Paid")
+    os.makedirs(where, exist_ok=True)
+    with open(os.path.join(where, "new.syx"), "wb") as f:
+        f.write(b"\xf0\x01\xf7")
+    w.show_section("songs"); app.processEvents()
+    w.show_section("patches")
+    for _ in range(40):
+        app.processEvents()
+        if done:
+            break
+    assert done == ["patches"]
+
+    # and a song copy, which Studio Manager writes into all three libraries itself
+    done.clear()
+    w.mark_stale("patches", "patterns", "samples", why="test")
+    assert all(w.watch[k].dirty for k in ("patches", "patterns", "samples"))
+    w.show_section("songs"); app.processEvents()
+    w.show_section("patches"); app.processEvents()
+    assert done == ["patches"] and not w.watch["patches"].dirty
+
+
+def test_the_rail_shows_which_section_you_are_in(win):
+    """1.13.1: reversed text and background on the one you are in, and only that one."""
+    from sm.ui import style
+    w = win
+    app = QApplication.instance()
+    sel = style.grey("select", dark=False)
+    for key in ("songs", "patches"):
+        w.show_section(key); app.processEvents()
+        for k in ("songs", "patterns", "patches", "samples"):
+            b = getattr(w, f"rail_{k}")
+            assert b.isChecked() == (k == key), k
+            assert (sel in b.styleSheet() and "font-weight:700" in b.styleSheet()) == (k == key), k

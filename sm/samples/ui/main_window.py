@@ -45,7 +45,7 @@ from sm.ui import style
 from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.ui")
-AMBER, RED, GREEN, GREY = QColor("#9a3412"), QColor("#b91c1c"), QColor("#1f2937"), QColor("#6b6f77")
+AMBER, RED, GREEN, GREY = QColor("#9a3412"), QColor("#b91c1c"), QColor("#282828"), QColor("#6f6f6f")
 BROWSE = "Browse for a card or folder…"
 USB = "usb"
 USB_AUTOLOAD = 400_000        # over USB, samples up to this size load as soon as they are selected
@@ -209,7 +209,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         rm = QPushButton("Remove")
         rm.clicked.connect(self._remove_pending)
         self.apply_btn = QPushButton("Apply…")
-        self.apply_btn.setStyleSheet("background:#4b5563;color:white;font-weight:600;padding:6px 14px;")
+        self.apply_btn.setStyleSheet("background:#545454;color:white;font-weight:600;padding:6px 14px;")
         self.apply_btn.clicked.connect(self._apply)
         tl.addWidget(rm)
         tl.addWidget(self.apply_btn)
@@ -1102,7 +1102,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             row["origin"] = org
             o = QTableWidgetItem(("🔒 " if org == "Factory" else "") + org)
             if org == "Factory":
-                o.setForeground(QColor("#4b5563"))
+                o.setForeground(QColor("#545454"))
                 o.setToolTip("Factory sample — locked: it can't be renamed, moved, trashed or overwritten")
             self.table.setItem(i, 2, o)
             oc = QTableWidgetItem("✓" if on_card else "")

@@ -16,7 +16,7 @@ from sm.samples.importer.convert import PROFILES
 from sm.samples.importer.naming import SOURCES, guess_vendor_pack
 from sm.samples.importer.plan import ImportBatch, build_plan, bytes_needed
 
-GREY, AMBER, GREEN = QColor("#6b6f77"), QColor("#9a3412"), QColor("#1f2937")
+GREY, AMBER, GREEN = QColor("#6f6f6f"), QColor("#9a3412"), QColor("#282828")
 
 
 class ImportDialog(QDialog):
@@ -73,7 +73,7 @@ class ImportDialog(QDialog):
         self.fade = QCheckBox("5 ms fade-out")
         for w in (self.mono, self.trim, self.norm, self.fade):
             pl.addWidget(w)
-        pl.addWidget(QLabel("<span style='color:#4f535b'>Always: WAV, 44.1 kHz, 24-bit, plain header, loop points kept.<br/>"
+        pl.addWidget(QLabel("<span style='color:#535353'>Always: WAV, 44.1 kHz, 24-bit, plain header, loop points kept.<br/>"
                             "Files already in that format are copied untouched.</span>"))
         top.addWidget(pbox, 2)
         lay.addLayout(top)

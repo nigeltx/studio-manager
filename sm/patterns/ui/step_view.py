@@ -9,13 +9,13 @@ from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from sm.patterns import model as m
 
-NOTE = QColor("#4b5563")          # the note blocks; was blue until 1.9
-BADGE = QColor("#111827")         # the iterance badge, white text on it
+NOTE = QColor("#545454")          # the note blocks; was blue until 1.9
+BADGE = QColor("#181818")         # the iterance badge, white text on it
 RUST = QColor("#9a3412")
-GRID = QColor("#e1e3e7")
-BEAT = QColor("#c9cbd0")
-BAR_LINE = QColor("#7d838c")
-SHADE_A = QColor("#f1f2f4")
+GRID = QColor("#e3e3e3")
+BEAT = QColor("#cbcbcb")
+BAR_LINE = QColor("#828282")
+SHADE_A = QColor("#f2f2f2")
 LABEL_W = 92
 ROW_H = 18
 MIN_STEP_W = 9
@@ -59,7 +59,7 @@ class StepView(QWidget):
         qp.setRenderHint(QPainter.Antialiasing)
         qp.fillRect(self.rect(), QColor("#ffffff"))
         if not self.p:
-            qp.setPen(QColor("#6b6f77"))
+            qp.setPen(QColor("#6f6f6f"))
             qp.drawText(self.rect(), Qt.AlignCenter, "Choose a pattern to see its notes")
             return
         p = self.p
@@ -70,7 +70,7 @@ class StepView(QWidget):
         small = QFont(self.font()); small.setPointSizeF(max(6.5, self.font().pointSizeF() - 2))
         qp.setFont(small)
         # header: bar numbers
-        qp.setPen(QColor("#4f535b"))
+        qp.setPen(QColor("#535353"))
         for b in range(p.width // m.BAR + (1 if p.width % m.BAR else 0)):
             qp.drawText(QRectF(LABEL_W + b * 16 * sw + 2, 2, 60, 16), Qt.AlignLeft | Qt.AlignVCenter, f"Bar {b + 1}")
         index = {k: i for i, (k, _) in enumerate(self.rows)}
@@ -79,8 +79,8 @@ class StepView(QWidget):
             y = top + i * ROW_H
             black = p.kind == "melodic" and (k % 12) in (1, 3, 6, 8, 10)
             root = p.kind == "melodic" and k % 12 == p.root % 12
-            qp.fillRect(QRectF(LABEL_W, y, steps * sw, ROW_H), QColor("#f4f5f7") if black else QColor("#ffffff"))
-            qp.setPen(QColor("#14161a"))
+            qp.fillRect(QRectF(LABEL_W, y, steps * sw, ROW_H), QColor("#f5f5f5") if black else QColor("#ffffff"))
+            qp.setPen(QColor("#161616"))
             f = qp.font(); f.setBold(bool(root)); qp.setFont(f)   # the root row is bold, not coloured
             qp.drawText(QRectF(4, y, LABEL_W - 8, ROW_H), Qt.AlignRight | Qt.AlignVCenter, label)
             qp.setPen(QPen(GRID, 0.6))

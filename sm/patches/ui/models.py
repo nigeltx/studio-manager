@@ -11,7 +11,7 @@ COLUMNS = ["", "F", "Name", "Type", "Synth", "Pack", "Source", "Tags", "Rating",
 C_TYPE, C_TAGS, C_RATING, C_COPIES, C_ID = 3, 7, 8, 9, 10
 from .theme import INK, tone  # noqa: E402
 
-PICKED, AMBER, AMBER_TEXT = "#e5e7eb", "#fde7c7", "#7c2d12"
+PICKED, AMBER, AMBER_TEXT = "#e7e7e7", "#fde7c7", "#7c2d12"
 TYPE_LABEL = {"ai": "AI", "free": "Free", "factory": "Factory", "paid": "Paid", "user": "User", "songs": "Songs", "unsorted": "Unsorted", "backup": "Backup",
               "card": "SD Card"}
 STAR = "★"
@@ -104,15 +104,15 @@ class PatchModel(QAbstractTableModel):
         if role == Qt.ForegroundRole:
             lit = (c == 1 and (r.get("is_factory") or is_ai(r))) or r.get("on_synth")   # light highlight: dark text
             if c == C_TYPE and r["kind"] == "sound" and not r.get("ptype_user"):
-                return QColor("#4b5563") if lit else tone("#4b5563", "#9ca3af")
+                return QColor("#545454") if lit else tone("#545454", "#a2a2a2")
             if c == C_RATING:
                 return QColor("#b7791f") if lit else tone("#b7791f", "#f6c453")
             if c == 0:
-                return QColor("#111827") if lit else tone("#111827", "#e5e7eb")
+                return QColor("#181818") if lit else tone("#181818", "#e7e7e7")
             if c == 1:
                 return QColor(AMBER_TEXT) if lit else tone(AMBER_TEXT, "#fdba74")
             if r["kind"] != "sound":
-                return QColor("#6b7280") if lit else tone("#6b7280", "#9ca3af")
+                return QColor("#727272") if lit else tone("#727272", "#a2a2a2")
             if lit:
                 return QColor(INK)
         if role == Qt.FontRole and c == 1:

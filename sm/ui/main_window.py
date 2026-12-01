@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
                                QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget, QDialog, QDialogButtonBox)
 
-from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, genres, search, sheet
+from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, search, sheet
 from sm import song as S
 from sm.logs import log_dir, open_folder
 from sm.studio import is_studio, open_studio
@@ -121,6 +121,10 @@ class MainWindow(QMainWindow):
         self.samples = None               # the Samples section's window (0.6), the same
         self.sample_db = None
         self.holders = {"deluge": None, "syntakt": None}     # the section using each now (spec 11.3, 12.3)
+        # 1.13.1: what each section's folder looked like when that section last read it, so opening a section
+        # picks up what another one wrote (sm/freshness.py)
+        self.watch = {k: freshness.Watch() for k in ("patches", "patterns", "samples")}
+        self._freshness_busy = False
         self.patch_db = None
         self.links = None
         rail = QWidget()
@@ -148,6 +152,7 @@ class MainWindow(QMainWindow):
                           "patches": "The patch library, audition, Get from synth and the synths' slots",
                           "patterns": "The pattern library, Request patterns, Read and Send to the Deluge"}[key])
             b.clicked.connect(lambda _=False, k=key: self.show_section(k))
+            style.rail_selected(b, key == "songs")       # 1.13.1: the section you are in, in reverse
             rv.addWidget(b)
             setattr(self, f"rail_{key}", b)
         rv.addStretch(1)
@@ -335,15 +340,19 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, lambda: QMessageBox.information(self, APP_NAME, note))
 
     def refresh_libraries(self):
-        """1.0.1: back in Songs from another section. Only the patch and sample lists can have changed there (sounds
-        kept or retyped in Patches, samples read in Samples; a set made into a song is already in the list), so they
-        are read again from the two databases and nothing else on Drive is. A full read is Rescan, start-up and Read
-        Deluge."""
+        """1.0.1: back in Songs from another section. The patch and sample lists are read again from the two
+        databases, and (1.13.1) the patterns from their files — a song copy or a new pattern made in Patterns
+        was invisible here until the next Rescan. Nothing else on Drive is read; a full read is Rescan,
+        start-up and Read Deluge."""
         if self.studio is None:
             return self.rescan()
         self.studio.patch_db, self.studio.sample_db = self._open_patch_db(), self._open_sample_db()
         self.studio.problems = [p for p in self.studio.problems if p[0] not in ("Patches", "Samples")]
         self.studio.read_libraries()
+        try:
+            self.studio.read_patterns()             # 1.13.1: patterns are small JSON files, so this is cheap
+        except OSError as e:
+            log.warning("Couldn't read the patterns again: %s", e)
         self._shown_again()
 
     def _shown_again(self):
@@ -766,6 +775,7 @@ class MainWindow(QMainWindow):
                 return
             new = w.make_song_copy(p, s.sid)
             if new:
+                self.mark_stale("patterns", why=f"pattern song copy for {s.sid}")
                 s.remove_pattern(pid)
                 s.save()
                 st.read_patterns()
@@ -797,6 +807,8 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP_NAME, str(e))
             return
         notes = self._copy_song_items(s, n)
+        # 1.13.1: a song copy writes into all three libraries, so each reads its folder again when next opened
+        self.mark_stale("patches", "patterns", "samples", why=f"song copy {n.sid}")
         self._go_song(n.sid)
         if notes:
             self.statusBar().showMessage(" · ".join(notes))
@@ -1083,8 +1095,11 @@ class MainWindow(QMainWindow):
         return {"audition": audition, "get_from_synth": get}
 
     def _rail(self, key):
+        """Which section you are in. 1.13.1: the one you are in is drawn in reverse, so it reads at a glance."""
         for k in ("songs", "patches", "patterns", "samples"):
-            getattr(self, f"rail_{k}").setChecked(k == key)
+            b = getattr(self, f"rail_{k}")
+            b.setChecked(k == key)
+            style.rail_selected(b, k == key)
 
     def _section_on_screen(self):
         cur = self.sections.currentWidget()
@@ -1108,17 +1123,85 @@ class MainWindow(QMainWindow):
                 w.fill_tree(); w.refresh()
             elif key == "samples":
                 w.take_back()
-                w._build_library_root()
+                w._rows_gen += 1                       # 1.13.1: the list is drawn again from the database
+                w._loop_filter_changed()               # (this calls _build_library_root and lists again)
             else:
                 self._sync_pattern_settings()
                 if w.lib is not None:
                     w._fill_tree(keep=True)            # Used in and the song counts follow the cards
+            self._check_freshness(key)                 # 1.13.1: and read the folder again if it has changed
         else:
             was = self.sections.currentIndex() != 0
             self.sections.setCurrentIndex(0)
             self._rail("songs")
             if was:
                 self.refresh_libraries()               # sounds kept or retyped in Patches, samples read in Samples
+
+    # ------------------------------------------------------------------ keeping the sections in step (1.13.1)
+    def section_root(self, key):
+        """The folder a section reads: <Studio>\\Patches, \\Patterns or \\Samples."""
+        root = self.settings.get("studio_root")
+        return os.path.join(root, {"patches": "Patches", "patterns": "Patterns", "samples": "Samples"}[key]) \
+            if root else ""
+
+    def mark_stale(self, *keys, why=""):
+        """Something we just did wrote into these sections' folders, so they must read them again before they
+        are shown. Called by the writers themselves (a song copy writes into all three), which is both cheaper
+        and surer than hoping the dates give it away."""
+        for k in keys:
+            w = self.watch.get(k)
+            if w is not None:
+                w.mark(why or k)
+
+    def _section_window(self, key):
+        return {"patches": self.patches, "patterns": self.patterns, "samples": self.samples}.get(key)
+
+    def _rescan_section(self, key):
+        """Ask a section to read its folder, the same way its own Rescan does."""
+        w = self._section_window(key)
+        if w is None:
+            return
+        log.info("%s: rereading its folder — something changed since it last looked", key)
+        if key == "patches":
+            w.scan()
+        elif key == "patterns":
+            w.scan(quiet=True)
+        else:
+            w._scan_library(quiet=True)
+
+    def _check_freshness(self, key):
+        """Has this section's folder changed since the section last read it? Marked changes are known at once;
+        anything else (Drive syncing from the other PC, a pack dropped in by hand) takes a look at the folder,
+        which runs on a background thread so switching sections never waits for it."""
+        watch = self.watch.get(key)
+        if watch is None or self._section_window(key) is None:
+            return
+        watch.root = self.section_root(key)
+        if watch.dirty:
+            watch.settle()
+            self._rescan_section(key)
+            return
+        if watch.last is None or self._freshness_busy or not watch.root:
+            if watch.last is None and watch.root:
+                self._freshness_busy = True            # the first look only records where things stand
+                run_job(Job(freshness.signature, watch.root),
+                        done=lambda sig, k=key: self._freshness_done(k, sig, rescan=False),
+                        failed=lambda _e: setattr(self, "_freshness_busy", False))
+            return
+        self._freshness_busy = True
+        run_job(Job(freshness.signature, watch.root),
+                done=lambda sig, k=key: self._freshness_done(k, sig, rescan=True),
+                failed=lambda _e: setattr(self, "_freshness_busy", False))
+
+    def _freshness_done(self, key, sig, rescan):
+        self._freshness_busy = False
+        watch = self.watch.get(key)
+        if watch is None:
+            return
+        changed = rescan and watch.last is not None and sig != watch.last
+        watch.settle(sig)
+        if changed:
+            self._rescan_section(key)
 
     # ------------------------------------------------------------------ the Patterns section (spec 11)
     def _sync_pattern_settings(self):

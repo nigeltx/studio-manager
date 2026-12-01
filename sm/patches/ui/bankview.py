@@ -21,7 +21,7 @@ from ..library import factory
 from .theme import is_dark, paint
 from ..library.formats import SYNTAKT_BANKS, place
 
-IN_LIB, AMBER, FACTORY_BG = "#dcdfe4", "#fde8c8", "#eef1f5"
+IN_LIB, AMBER, FACTORY_BG = "#dfdfdf", "#fde8c8", "#f1f1f1"
 
 
 def layout_for(synth: str, syn_bank: int = 1):
@@ -76,9 +76,9 @@ class BankView(QWidget):
         self.grid.cellClicked.connect(self._clicked)
         v.addWidget(self.grid, 1)
         self.legend = QLabel(
-            f"<span style='background:{IN_LIB}; color:#111827'>&nbsp;in your library&nbsp;</span> &nbsp; "
-            f"<span style='background:{AMBER}; color:#111827'>&nbsp;in no source yet — Get from synth keeps it&nbsp;</span> &nbsp; "
-            f"<span style='background:{FACTORY_BG}; color:#8b919a'>&nbsp;factory bank&nbsp;</span> &nbsp; blank: empty or not read")
+            f"<span style='background:{IN_LIB}; color:#181818'>&nbsp;in your library&nbsp;</span> &nbsp; "
+            f"<span style='background:{AMBER}; color:#181818'>&nbsp;in no source yet — Get from synth keeps it&nbsp;</span> &nbsp; "
+            f"<span style='background:{FACTORY_BG}; color:#909090'>&nbsp;factory bank&nbsp;</span> &nbsp; blank: empty or not read")
         self.legend.setTextFormat(Qt.RichText)
         v.addWidget(self.legend)
         self.cells = {}
@@ -120,7 +120,7 @@ class BankView(QWidget):
                 bg = IN_LIB if st["hash"] in self.library else AMBER
                 tip = ("in your library — click to select it" if bg == IN_LIB
                        else "in no source yet — Get from synth keeps it")
-                paint(it, bg, "#4b5563" if b in fac else None)
+                paint(it, bg, "#545454" if b in fac else None)
                 if b in fac:
                     tip += " · factory bank"
                 pid = f"{st['pid']}  " if st["pid"] else ""
@@ -128,7 +128,7 @@ class BankView(QWidget):
             else:
                 it.setToolTip(f"{where}  empty or not read yet")
                 if b in fac:
-                    paint(it, "#2a2f38" if is_dark() else FACTORY_BG)
+                    paint(it, "#2f2f2f" if is_dark() else FACTORY_BG)
             self.grid.setItem(r, c, it)
             self.cells[(r, c)] = st
             self.where[(r, c)] = (b, s)
@@ -137,7 +137,7 @@ class BankView(QWidget):
         stamp = time.strftime("%d %b %Y %H:%M", time.localtime(when)) if when else "never"
         bank_note = f" · bank {SYNTAKT_BANKS[self.bank.currentIndex()]}" if synth == "syntakt" else ""
         self.title.setText(f"<b>{self.label} › Targets › Presets</b>{bank_note} — {n_on} slots hold a sound "
-                           f"<span style='color:#8b919a'>(last read {stamp})</span>")
+                           f"<span style='color:#909090'>(last read {stamp})</span>")
 
     def _clicked(self, r, c):
         st = self.cells.get((r, c))

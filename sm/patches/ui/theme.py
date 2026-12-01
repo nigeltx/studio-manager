@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from PySide6.QtGui import QBrush, QColor, QGuiApplication, QPalette
 
-INK = "#111827"                       # text on the app's light highlight colours
+INK = "#181818"                       # text on the app's light highlight colours
 
 
 def is_dark() -> bool:

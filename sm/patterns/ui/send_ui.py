@@ -17,7 +17,7 @@ from sm.patterns import send as sd
 from sm.ui.jobs import Job, run_job
 
 KIND_TEXT = {"new": "New", "replace": "Replace", "rename": "Rename", "uptodate": "Up to date", "blocked": "Blocked"}
-KIND_COLOUR = {"new": "#1f2937", "replace": "#b45309", "rename": "#4b5563", "uptodate": "#9aa0a8",
+KIND_COLOUR = {"new": "#282828", "replace": "#b45309", "rename": "#545454", "uptodate": "#9f9f9f",
                "blocked": "#b91c1c"}
 
 
@@ -56,7 +56,7 @@ class PlanDialog(QDialog):
         self.summary = " · ".join(parts)
         bb = QDialogButtonBox()
         self.apply_btn = bb.addButton("Apply", QDialogButtonBox.AcceptRole)
-        self.apply_btn.setStyleSheet("background:#4b5563;color:white;font-weight:600;padding:5px 14px;")
+        self.apply_btn.setStyleSheet("background:#545454;color:white;font-weight:600;padding:5px 14px;")
         bb.addButton(QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)

@@ -177,7 +177,7 @@ class MainWindow(QMainWindow):
         self.banner = QFrame(); self.banner.setStyleSheet("QFrame{background:#fff7ed; border:1px solid #fdba74; "
                                                           "border-radius:4px;}")
         bl = QHBoxLayout(self.banner); bl.setContentsMargins(10, 6, 10, 6)
-        self.banner_lbl = QLabel(""); self.banner_lbl.setWordWrap(True); self.banner_lbl.setStyleSheet("border:none; color:#111827;")
+        self.banner_lbl = QLabel(""); self.banner_lbl.setWordWrap(True); self.banner_lbl.setStyleSheet("border:none; color:#181818;")
         bl.addWidget(self.banner_lbl, 1)
         self.banner_go = QPushButton("Initialize…"); bl.addWidget(self.banner_go)
         later = QPushButton("Later"); later.clicked.connect(self._banner_later); bl.addWidget(later)
@@ -841,7 +841,7 @@ class MainWindow(QMainWindow):
             self.search.setStyleSheet("")
             self.search.setToolTip("")
         except search.QueryError as e:
-            self.search.setStyleSheet("background:#fef2f2; color:#111827;")
+            self.search.setStyleSheet("background:#fef2f2; color:#181818;")
             self.search.setToolTip(str(e)); self.status_lbl.setText("Search: " + str(e))
             return
         if self.scope.get("songs") and self.songs:
@@ -1048,9 +1048,9 @@ class MainWindow(QMainWindow):
         for key, b in self.pills.items():
             st = state.get(key, "absent")
             label = SYNTH_LABEL[key]
-            mark, colour, tip = {"absent": ("○", "#6b7280", "Not connected to the PC"),
+            mark, colour, tip = {"absent": ("○", "#727272", "Not connected to the PC"),
                                  "checking": ("◌", "#b7791f", "Checking…"),
-                                 "ready": ("●", "#1f2937", "Connected and checked — click for details"),
+                                 "ready": ("●", "#282828", "Connected and checked — click for details"),
                                  "problem": ("●", "#b91c1c", "Connected, but the check failed — click for details")}[st]
             b.setText(f"{mark} {label}"); b.setStyleSheet(f"color:{colour}; font-weight:600;"); b.setToolTip(tip)
         if not any(state.get(k) in ("ready", "checking") for k in ("take5", "sub37", "syntakt")):
