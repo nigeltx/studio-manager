@@ -1,3 +1,15 @@
+Studio Manager. Version 1.13.0 — a RECIPES section in Patches.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches' left pane has a new section, RECIPES, straight after SOURCES. It holds the two kinds of sound the
+  app builds onto a synth from a recipe rather than sending as a file: Syntakt kits and Sub 37 recipes.
+- Both have moved out of the foot of LIBRARY, which is now patches by synth and type and nothing else.
+- A branch with nothing in it yet still shows, with one line saying how to fill it, so you can see the section
+  is there before you have asked Claude for anything.
+- Nothing else changes: a kit still opens its page, a recipe still opens the Sub 37 page, and Synths ▾ ›
+  Syntakt › Kits… still jumps to the first kit.
+
 Studio Manager. Version 1.12.1 — Request a patch works again.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

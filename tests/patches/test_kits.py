@@ -258,6 +258,60 @@ def test_sendable_picks_the_newest_kept_dump(tmp_path):
     assert K.sendable(kit)["path"] == best["path"]
 
 
+def test_recipes_is_its_own_section_after_sources(tmp_path, monkeypatch):
+    """1.13 (Nigel, 1 Dec 2026): the Syntakt kits and the Sub 37 recipes are a RECIPES section of their own,
+    straight after SOURCES — not branches at the foot of LIBRARY. An empty branch still shows, with a line
+    saying how to fill it, because the section is where you go to look for these."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    import json
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    app = QApplication.instance() or QApplication([])
+    for n in ("information", "warning"):
+        monkeypatch.setattr(QMessageBox, n, staticmethod(lambda *a, **k: QMessageBox.Ok))
+    from sm.patches.library.db import DB
+    from sm.patches.library import layout as L
+    from sm.patches.ui.main_window import MainWindow
+    root = tmp_path / "Patches"
+    root.mkdir()
+    db = DB(str(tmp_path / "p.db"))
+    db.set_setting("library_root", str(root)); db.set_setting("reorganize_offered", "1")
+    w = MainWindow(db)
+    w.fill_tree()
+
+    def heads():
+        return [w.tree.topLevelItem(i).text(0) for i in range(w.tree.topLevelItemCount())]
+
+    def head(text):
+        return next(w.tree.topLevelItem(i) for i in range(w.tree.topLevelItemCount())
+                    if w.tree.topLevelItem(i).text(0) == text)
+
+    names = heads()
+    assert "RECIPES" in names and names.index("RECIPES") == names.index("SOURCES  🔒") + 1
+    lib = [lib_it.text(0) for lib_it in
+           (head("LIBRARY").child(i) for i in range(head("LIBRARY").childCount()))]
+    assert not any("kit" in t.lower() or "recipe" in t.lower() for t in lib), lib
+
+    rec = head("RECIPES")
+    kids = [rec.child(i).text(0) for i in range(rec.childCount())]
+    assert kids[0].startswith("Syntakt kits  (7)") and kids[1] == "Sub 37 recipes  (0)"
+    empty = rec.child(1)                                   # no recipes yet: the branch still says what to do
+    assert empty.childCount() == 1 and "Request a patch" in empty.child(0).text(0)
+
+    folder = L.ai_dir(str(root), "sub37", "Claude")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "BS219 Tar Pit.patch.json"), "w", encoding="utf-8") as f:
+        json.dump({"name": "Tar Pit", "synth": "sub37", "type": "Bass", "values": {}}, f)
+    w.fill_tree()
+    rec = head("RECIPES")
+    kids = [rec.child(i).text(0) for i in range(rec.childCount())]
+    assert kids[1] == "Sub 37 recipes  (1)"
+    w.tree.setCurrentItem(rec.child(1).child(0)); app.processEvents()
+    assert w.center.currentIndex() == 4                     # the Sub 37 page, as before
+    w.show_kits()
+    assert w.center.currentIndex() == 3 and w.kitview.kit.slot == "A01"
+    w.shutdown(); w.deleteLater()
+
+
 def test_kit_page_in_patches(tmp_path, monkeypatch):
     os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
     from PySide6.QtWidgets import QApplication, QMessageBox

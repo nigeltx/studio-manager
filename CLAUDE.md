@@ -116,7 +116,7 @@ the updater) at the foot of the section rail (1.0).
   pattern already in a slot and leaves its trigs alone. Sound dumps (5B) are still ignored and CC 15 does not pick
   machines, so kit.json's control changes are only the by-hand route for a kit never read. Every send goes through kits.send_pattern (1.5.2, the one safe path for
   both Send kit and Send demo): select the slot, read what is in it, build the message from that read, send,
-  select again, read back and compare; the caller keeps the pattern that was there in the kit's Read folder. `sm/patches/ui/kitview.py` is the kit's page
+  select again, read back and compare; the caller keeps the pattern that was there in the kit's Read folder. 1.13 (Nigel 1 Dec 2026): the kits and the Sub 37 recipes are Patches' own RECIPES section, after SOURCES, not branches under LIBRARY (main_window._kits_branch / _fill_recipes / _empty_recipe_branch; an empty branch still shows with a line saying how to fill it). `sm/patches/ui/kitview.py` is the kit's page
   (center index 3) and the PDF viewer. genres.set_kits() makes the cards' kit tables follow the library; genres also
   hold a short name per genre (SHORTS, genres.json "short") = the kit pattern's name on the Syntakt.
   1.5 (Nigel 30 Nov 2026): `sm/patches/library/demo.py` writes a drum pattern into a kit's pattern as trigs (Send
@@ -164,7 +164,7 @@ the updater) at the foot of the section rail (1.0).
 - `sm/ui/style.py` — 1.2 (Nigel's UI review): the one look every section uses — title/muted/heading, tree_head,
   table + remember_columns (ui.json), pill, Stars, plural, friendly; ui_get/ui_set. New UI goes through it: toolbar
   order = actions, Rescan, search, ?, Save as smart list, spacer, device state; History/Help only on the rail; left
-  pane LIBRARY / SOURCES or STATUS / TARGETS / (CRATES) / SMART LISTS with counts, no colour; no hard-coded text
+  pane LIBRARY / SOURCES or STATUS / (RECIPES) / TARGETS / (CRATES) / SMART LISTS with counts, no colour; no hard-coded text
   colours (dark theme). 1.9 (Nigel, 30 Nov 2026: "remove the blue and green colors"): no blue and no green
   anywhere in the app - amber, rust, red and the rating gold stay, and everything that was blue or green is a
   neutral grey, bold text or the words themselves. The window's selection highlight is the theme's own and is

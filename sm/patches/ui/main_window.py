@@ -412,8 +412,10 @@ class MainWindow(QMainWindow):
 
     # ================================================================ sources tree
     def fill_tree(self):
-        """1.2: the same left pane as the other sections — LIBRARY (by synth, then type), SOURCES, TARGETS (what is on
-        each synth now), CRATES and SMART LISTS — with no colour. Each line's scope is what it always was."""
+        """1.2: the same left pane as the other sections — LIBRARY (by synth, then type), SOURCES, RECIPES (1.13:
+        the Syntakt kits and the Sub 37 sounds Claude wrote, which are built onto a synth rather than sent as a
+        file), TARGETS (what is on each synth now), CRATES and SMART LISTS — with no colour. Each line's scope is
+        what it always was."""
         keep = self.scope
         self.tree.blockSignals(True); self.tree.clear()
         total = self.db.one("SELECT COUNT(*) FROM patch") or 0
@@ -446,8 +448,6 @@ class MainWindow(QMainWindow):
             oi = QTreeWidgetItem([f"{label}  ({r['n']:,})"]); oi.setData(0, Qt.UserRole, {"kind": r["kind"]})
             lib.addChild(oi)
 
-        self._kits_branch(lib, keep)
-
         # ---- SOURCES
         src = head("SOURCES  🔒", "sources", "Every pack, factory set, synth read and AI as it came. The app never "
                                              "edits these files; the library is built from them.")
@@ -470,6 +470,13 @@ class MainWindow(QMainWindow):
                         pi.setData(0, Qt.UserRole, {"synth": syn, "type": t, "pack": r["pack"]}); ti.addChild(pi)
                 if keep.get("synth") == syn and keep.get("type") == t:
                     si.setExpanded(True); ti.setExpanded(True)
+
+        # ---- RECIPES (1.13, Nigel 1 Dec 2026): what Claude writes and the app builds onto a synth
+        rec = head("RECIPES", "recipes_section",
+                   "Sounds written as a recipe rather than read from a file — the Syntakt's genre kits and the "
+                   "Sub 37 patches Claude wrote. The app builds them onto the synth.")
+        self._kits_branch(rec, keep)
+        self._fill_recipes(rec, keep, self.db.setting("library_root"))
 
         # ---- TARGETS
         tg = head("TARGETS", "targets")
@@ -514,14 +521,16 @@ class MainWindow(QMainWindow):
         self.tree.blockSignals(False)
         self._reselect(keep)
 
-    def _kits_branch(self, lib, keep):
-        """LIBRARY › Syntakt kits (1.3): the kit folders in Syntakt\\Kits, by bank — A psy, B IDM, C techno. The
-        built-in kits get their folders, with their guides, the first time the library is shown."""
+    def _kits_branch(self, under, keep):
+        """RECIPES › Syntakt kits (1.3; under RECIPES since 1.13): the kit folders in Syntakt\\Kits, by bank —
+        A psy, B IDM, C techno. The built-in kits get their folders, with their guides, the first time the
+        library is shown."""
         from sm.selftest import data_file
         from ..library import kits as K
         root = self.db.setting("library_root")
         if not root or not os.path.isdir(root):
             self.kits = []
+            self._empty_recipe_branch(under, "Syntakt kits", "kits", "Set your library folder to see the genre kits")
             return
         if not self._kits_seeded:
             self._kits_seeded = True
@@ -537,7 +546,7 @@ class MainWindow(QMainWindow):
         top = QTreeWidgetItem([f"Syntakt kits  ({len(self.kits):,})"]); top.setData(0, Qt.UserRole, {"header": "kits"})
         top.setToolTip(0, "The genre kits in the Syntakt's Kits project: each with its guide, its values to send, and "
                           "what was read from the Syntakt")
-        lib.addChild(top)
+        under.addChild(top)
         for letter, name in K.BANKS.items():
             mine = [k for k in self.kits if k.slot[:1] == letter]
             bi = QTreeWidgetItem([f"{name}  {letter}01–{letter}16  ({len(mine)})"])
@@ -565,29 +574,38 @@ class MainWindow(QMainWindow):
             ki = QTreeWidgetItem([k.label + ("  ⚠" if k.problem else "")])
             ki.setData(0, Qt.UserRole, {"kit": k.folder}); top.addChild(ki)
         top.setExpanded(bool(keep.get("kit")))
-        self._fill_recipes(lib, keep, root)
 
-    def _fill_recipes(self, lib, keep, root):
-        """1.10 (spec 20.6): the Sub 37 patches Claude has written, each with its recipe. They are a source like
-        any other, so they are in the list with every other patch too; this is the way to the page that builds
-        one onto the synth."""
+    def _empty_recipe_branch(self, under, label, key, hint):
+        """1.13: a RECIPES branch with nothing in it yet still shows, with one line saying how to fill it — the
+        section is where you look for these, so an empty one must say so rather than vanish."""
+        top = QTreeWidgetItem([f"{label}  (0)"]); top.setData(0, Qt.UserRole, {"header": key})
+        under.addChild(top)
+        hi = QTreeWidgetItem([hint]); hi.setFlags(Qt.NoItemFlags); top.addChild(hi)
+        top.setExpanded(True)
+
+    def _fill_recipes(self, under, keep, root):
+        """RECIPES › Sub 37 recipes (1.10, spec 20.6): the Sub 37 patches Claude has written, each with its
+        recipe. They are a source like any other, so they are in the list with every other patch too; this is
+        the way to the page that builds one onto the synth."""
         from ..library import layout as L
         from ..library import sub37 as S
         self.recipes = []
         for who in ("Claude",):
-            folder = L.ai_dir(root, "sub37", who)
-            if not os.path.isdir(folder):
+            folder = L.ai_dir(root, "sub37", who) if root else ""
+            if not folder or not os.path.isdir(folder):
                 continue
             for name in sorted(os.listdir(folder)):
                 if name.lower().endswith(".patch.json"):
                     self.recipes.append(os.path.join(folder, name))
         if not self.recipes:
+            self._empty_recipe_branch(under, "Sub 37 recipes", "recipes",
+                                      "Ask Claude for one with Request a patch… on the toolbar")
             return
         top = QTreeWidgetItem([f"Sub 37 recipes  ({len(self.recipes):,})"])
         top.setData(0, Qt.UserRole, {"header": "recipes"})
         top.setToolTip(0, "Sounds Claude wrote for the Sub 37. Open one to build it onto the preset you have "
                           "selected on the synth.")
-        lib.addChild(top)
+        under.addChild(top)
         for path in self.recipes:
             try:
                 label = S.read_recipe(path).label
@@ -599,7 +617,7 @@ class MainWindow(QMainWindow):
         top.setExpanded(bool(keep.get("recipe")))
 
     def show_kits(self):
-        """Synths ▾ › Syntakt › Kits…: go to the first kit under LIBRARY › Syntakt kits."""
+        """Synths ▾ › Syntakt › Kits…: go to the first kit under RECIPES › Syntakt kits (1.13)."""
         self.fill_tree()
         if self.kits:
             self._reselect({"kit": self.kits[0].folder})
