@@ -48,9 +48,10 @@ def next_free(db, ptype: str) -> str:
 
     It only reads: the number is actually handed out when the patch is scanned in and assign_ids runs, so
     asking twice gives the same answer and nothing is used up by asking."""
-    code = code_for([ptype.lower()])
-    row = db.one("SELECT last FROM pid_last WHERE code=?", (code,))
-    return fmt(code, (row["last"] if row else 0) + 1)
+    want = (ptype or "").strip().lower()
+    code = code_for([next((t for t in CODES if t.lower() == want), ptypes.UNKNOWN)])
+    last = db.one("SELECT last FROM pid_last WHERE code=?", (code,))
+    return fmt(code, int(last or 0) + 1)
 
 
 def type_of(code: str) -> str:

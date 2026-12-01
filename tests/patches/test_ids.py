@@ -93,3 +93,17 @@ def test_index_for_studio_manager(tmp_path):
     row = next(p for p in index.build(db) if p["hash"] == h)
     assert row["slots"] == [{"bank": 15, "slot": 14, "place": "U16-15", "name": "Kick 1"}]
     assert not os.path.exists(index.path(str(root)))
+
+
+def test_next_free_reads_the_last_number(tmp_path):
+    """1.12.1: Request a patch asks what the next ID would be. Reading only — nothing is handed out, so asking
+    twice gives the same answer. (1.12.0 crashed here: db.one returns the value, not a row.)"""
+    db = DB(str(tmp_path / "l.db"))
+    assert ids.next_free(db, "Bass") == "BS001"              # nothing of that type yet
+    assert ids.next_free(db, "Bass") == "BS001"              # asking does not use it up
+    assert ids.next_free(db, "Lead") == "LD001"
+    assert ids.next_free(db, "Nonsense") == "UN001"          # a type with no code
+    db.con.execute("INSERT OR REPLACE INTO pid_last VALUES('BS', 218)")
+    db.con.commit()
+    assert ids.next_free(db, "Bass") == "BS219" and ids.next_free(db, "Lead") == "LD001"
+    db.con.close()

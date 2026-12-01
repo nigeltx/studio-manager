@@ -75,6 +75,23 @@ def test_the_request_names_the_next_free_id(app):
     d.deleteLater()
 
 
+def test_the_request_wired_to_a_real_database(app, tmp_path):
+    """1.12.1: the same wiring MainWindow uses — the real ids.next_free, not a stub. 1.12.0's Request a patch
+    crashed here and the stubs above could not see it, so every type the combo offers is asked for real."""
+    from sm.patches.library import ids
+    from sm.patches.library.db import DB
+    from sm.patches.library import ptypes
+    db = DB(str(tmp_path / "l.db"))
+    d = RequestPatchDialog(None, next_id=lambda t: ids.next_free(db, t), songs=[])
+    for i in range(d.type.count()):
+        d.type.setCurrentIndex(i)
+        name = d.type.currentText()
+        want = ids.CODES.get(name, ids.CODES[ptypes.UNKNOWN])
+        assert f"Use ID {want}001." in d.out.toPlainText(), name
+    d.deleteLater()
+    db.con.close()
+
+
 def test_a_request_for_a_song_goes_to_the_song_folder(app):
     d = RequestPatchDialog(None, next_id=lambda t: "BS219", songs=[("PG04", "PG04 Ember Gate")])
     d.song.setCurrentIndex(1)

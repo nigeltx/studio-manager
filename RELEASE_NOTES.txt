@@ -1,3 +1,15 @@
+Studio Manager. Version 1.12.1 — Request a patch works again.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Request a patch no longer fails with "'int' object is not subscriptable". The part that works out
+  the next free patch ID was reading the database wrongly.
+- While fixing it: the same code was also looking up the patch type in lower case, which never matched, so
+  every request would have said UN001 instead of BS001, LD001 and so on. Both are right now, and the ID in a
+  request is the one the patch will actually get.
+- Request a patch is now tested the way the app really wires it up, every type it offers, so this class of
+  slip cannot reach an installer again.
+
 Studio Manager. Version 1.12.0 — genres and sub-genres.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
