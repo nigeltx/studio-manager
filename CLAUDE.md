@@ -119,7 +119,11 @@ the updater) at the foot of the section rail (1.0).
   122 LEVEL, 172 machine). The raw byte is the number the Syntakt shows; a bipolar value is centred at 64;
   the SYN page is ten slots, bytes 62–80, in the machine's own order. Worked out from Nigel's seven kits
   (findings-2026-11-30-parameters.md); tests/data/syntakt_a0*_kit.syx are two of those reads, and
-  tests/patches/test_recipe.py checks the app's bytes against the kits he actually built.
+  tests/patches/test_recipe.py checks the app's bytes against the kits he actually built. 1.7 added the
+  17 values that fitting could not reach, from round E of the bench test (findings-2026-11-30-round-e.md):
+  one parameter changed per track, the byte that moved is the byte, and the raw byte against the number
+  shown gives the centre. tests/patches/test_recipe_gaps.py locks them. Still open: RS Hard's NLEV (not
+  SD Hard's byte 74 - A05 holds something else there). BD Modern has no MENV.
 - `sm/idfile.py` — 1.0: ids.json beside a library ({key: ID}, {code: last}), merged on save. Used by Samples
   (_Sample Manager\ids.json, key = audio hash; LibraryDB.library_root) and Patterns (_Pattern Manager\ids.json, IM/US,
   key = content hash; DB.ids_path). Patches has its own (sm/patches/library/ids.py, since Patch Manager 0.12).
