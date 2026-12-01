@@ -11,6 +11,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
 from sm import genres
 from sm import song as S
 from sm.deluge import find_cards
+from sm.ui import style
 from sm.updater import MODES
 
 
@@ -301,6 +302,86 @@ class NewSongDialog(QDialog):
     @property
     def code(self):
         return self.genre.currentData()
+
+
+class ChangeGenreDialog(QDialog):
+    """Change a song's genre (1.15, Nigel 1 Dec 2026: "I need to change the genre of EL01 to HT01 (House Tech)").
+
+    A song's ID says its genre, so this changes the ID too — and with it the folder, the card, every file named
+    after the song and the song copies the other libraries keep. The dialog plans all of that first and shows
+    what it would do, so nothing happens until you have read it."""
+
+    def __init__(self, parent, studio, song):
+        super().__init__(parent)
+        from sm import regenre
+        self.regenre, self.studio, self.song, self.plan = regenre, studio, song, None
+        self.setWindowTitle("Change genre")
+        self.setMinimumWidth(520)
+        v = QVBoxLayout(self)
+        head = QLabel(f"<b>{song.label}</b> is {genres.label(song.genre_code) or 'in no genre'}.")
+        head.setWordWrap(True)
+        v.addWidget(head)
+        form = QFormLayout()
+        self.family = QComboBox()
+        for letter, fam in genres.families_in_use():
+            self.family.addItem(fam, letter)
+        self.genre = QComboBox()
+        self.family.currentIndexChanged.connect(self._fill_subs)
+        self.family.setCurrentIndex(max(0, self.family.findData((song.genre_code or "")[:1])))
+        self._fill_subs()
+        self.genre.setCurrentIndex(max(0, self.genre.findData(song.genre_code)))
+        self.genre.currentIndexChanged.connect(self._update)
+        form.addRow("Genre", self.family)
+        form.addRow("Sub-genre", self.genre)
+        v.addLayout(form)
+        self.note = QLabel()
+        self.note.setWordWrap(True)
+        self.note.setTextFormat(Qt.RichText)
+        v.addWidget(self.note)
+        self.bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
+        self.bb.button(QDialogButtonBox.Ok).setText("Change it")
+        self.bb.accepted.connect(self.accept)
+        self.bb.rejected.connect(self.reject)
+        v.addWidget(self.bb)
+        self._update()
+
+    def _fill_subs(self):
+        letter = self.family.currentData() or ""
+        self.genre.blockSignals(True)
+        self.genre.clear()
+        for c in genres.codes_in(letter):
+            self.genre.addItem(f"{genres.sub_of(c)}  ({c})", c)
+        self.genre.blockSignals(False)
+        self._update()
+
+    def _update(self):
+        code = self.genre.currentData()
+        if not code or not hasattr(self, "bb"):      # the sub-genres are filled before the buttons exist
+            return
+        try:
+            self.plan = self.regenre.plan(self.studio, self.song, code)
+        except Exception as e:  # noqa: BLE001 — a plan that can't even be worked out is still something to say
+            self.plan = None
+            self.note.setText(f"<span style='color:palette(window-text)'>{e}</span>")
+            self.bb.button(QDialogButtonBox.Ok).setEnabled(False)
+            return
+        p = self.plan
+        self.bb.button(QDialogButtonBox.Ok).setEnabled(p.ok)
+        if not p.ok:
+            self.note.setText("<br>".join(p.problems))
+            return
+        bits = [f"<b>{p.old_id}</b> becomes <b>{p.new_id}</b>.",
+                f"The folder becomes “{os.path.basename(p.folder_to)}”."]
+        if p.files:
+            bits.append(style.plural(len(p.files), "file") + " named after the song are renamed.")
+        if p.copies:
+            bits.append(style.plural(len(p.copies), "song-copy folder") + " in the other libraries move too: "
+                        + ", ".join(w for w, _f, _t in p.copies) + ".")
+        bits.append(f"{p.old_id} is never given to another song.")
+        self.note.setText("<br>".join(bits))
+
+    def chosen(self):
+        return self.plan
 
 
 class SoundDialog(QDialog):

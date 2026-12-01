@@ -90,9 +90,10 @@ class Studio:
         os.makedirs(self.own_dir, exist_ok=True)
         genres.apply(genres.read(self.genres_path) or genres.DEFAULT_GENRES,      # 1.1.3: Settings › Genres
                      {**genres.DEFAULT_SHORTS, **genres.read_shorts(self.genres_path)})
-        try:                                           # 1.3: the Syntakt kits in the Patches library name each genre's kit
+        try:                        # 1.3: the Syntakt kits name each genre's kit; 1.14: they live in Studio\Kits
             from sm.kits.library import kits as K
-            genres.set_kits(*K.genre_kits(K.scan(os.path.join(self.root, "Patches"))))
+            from sm.kits.library import layout as KL
+            genres.set_kits(*K.genre_kits(K.scan(KL.kits_root(self.root))))
         except Exception:  # noqa: BLE001 — the built-in table stays
             pass
         self.ai_songs = set()
@@ -396,14 +397,17 @@ class Studio:
             json.dump(reg, f, indent=1, sort_keys=True)
 
     # ---------------------------------------------------------------- making cards
+    def folder_name(self, sid: str, name: str) -> str:
+        """What a song's folder is called: "PT01 Obsidian Current", or just the ID when it has no name."""
+        return re.sub(r'[<>:"/\\|?*]', "", f"{sid} {name}".strip()).rstrip(". ") or sid
+
     def folder_for(self, sid: str, name: str) -> str:
         if sid in self.folders:
             return self.folders[sid]
         for s in self.songs:
             if s.sid == sid and s.folder:
                 return s.folder
-        safe = re.sub(r'[<>:"/\\|?*]', "", f"{sid} {name}".strip()).rstrip(". ")
-        return os.path.join(self.songs_dir, safe or sid)
+        return os.path.join(self.songs_dir, self.folder_name(sid, name))
 
     def _add(self, s) -> "S.Song":
         if self.song(s.sid):

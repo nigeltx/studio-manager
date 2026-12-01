@@ -173,6 +173,15 @@ the updater) at the foot of the section rail (1.0).
 - `sm/recordings.py` — 1.1.5: a song's Recordings (audio files, the card's `master` file name) and RecPlayer, which
   streams a file through sounddevice; the card's Recordings section (play, seek, Set as master) is in sm/ui/card.py.
 - `sm/sheet.py` — the song sheet PDF (Qt's QPdfWriter, Kindle page; _fix_info repairs Qt 6.8.1's info dictionary).
+- `sm/regenre.py` — 1.15 (Nigel, 1 Dec 2026: "I need to change the genre of EL01 to HT01 (House Tech)"): a song's
+  ID says its genre, so changing the genre renames the song. plan(studio, song, code) works out the new ID
+  (studio.next_id — never a number that series has used) and lists every rename without touching anything:
+  the folder (studio.folder_name), the card and its `id`/genre fields, files in the folder whose name starts with
+  the old ID (_renamed matches any case and the A/B letter of a second sound, 'EL01A.syx', but not 'EL012…'), and
+  the song-copy folders each library keeps under Songs\<song> (COPY_DIRS: Patterns, Samples, Kits\<synth>,
+  Patches\<synth>). run() refuses a plan with problems and does the song's own folder last. The old number is
+  never freed. UI: ChangeGenreDialog (sm/ui/dialogs.py) shows the plan; MainWindow.change_genre from Songs'
+  right-click menu marks all four sections stale after. tests/test_regenre.py.
 - `sm/search.py` — filters and smart lists (Songs\_Studio Manager\smart-lists.json).
 - `sm/ui/style.py` — 1.2 (Nigel's UI review): the one look every section uses — title/muted/heading, tree_head,
   table + remember_columns (ui.json), pill, Stars, plural, friendly; ui_get/ui_set. New UI goes through it: toolbar

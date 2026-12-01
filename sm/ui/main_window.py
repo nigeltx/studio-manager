@@ -792,6 +792,32 @@ class MainWindow(QMainWindow):
                 self.card.show_card(s, st)
                 self._card_changed()
 
+    def change_genre(self, sid=None):
+        """Songs › right-click › Change genre… (1.15). A song's ID says its genre, so this renames the song:
+        the ID, its folder, its card, the files named after it and the song copies the other libraries keep."""
+        s = self.studio.song(sid) if sid else self.card.card
+        if s is None:
+            return
+        from sm.ui.dialogs import ChangeGenreDialog
+        d = ChangeGenreDialog(self, self.studio, s)
+        if d.exec() != QDialog.Accepted:
+            return
+        plan = d.chosen()
+        if plan is None or not plan.ok:
+            return
+        try:
+            from sm import regenre
+            regenre.run(self.studio, plan)
+        except (S.SongError, OSError) as e:
+            QMessageBox.warning(self, APP_NAME, f"{plan.old_id} was not changed: {e}")
+            self.rescan()
+            return
+        # the other three libraries keep this song's copies, so each must read its folder again
+        self.mark_stale("patches", "patterns", "kits", "samples", why=f"{plan.old_id} became {plan.new_id}")
+        self.rescan()
+        self._go_song(plan.new_id)
+        self.statusBar().showMessage(f"{plan.old_id} is now {plan.new_id} — {plan.genre}")
+
     def copy_song(self):
         """Make a song copy of a song (spec 15.2): the card, and the song's own patterns, patches and samples."""
         s = self.card.card
@@ -1508,6 +1534,7 @@ class MainWindow(QMainWindow):
             s = self.studio.song(d[1])
             m.addAction("Song sheet", lambda: (self._go_song(d[1]), self.song_sheet()))
             m.addAction("Make a song copy…", lambda: (self._go_song(d[1]), self.copy_song()))
+            m.addAction("Change genre…", lambda: self.change_genre(d[1]))      # 1.15
             m.addAction("Open the song's folder", lambda: open_folder(s.folder))
         elif d[0] == "folder":
             m.addAction("Make card", lambda: (setattr(self, "current", tuple(d)), self._make_current()))
