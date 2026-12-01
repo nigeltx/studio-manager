@@ -25,7 +25,6 @@ Nigel's Syntakt (OS 1.41) on 30 Nov 2026 — claude/syntakt-kit-bench-test/findi
 """
 from __future__ import annotations
 
-import time
 
 from sm.patterns import model as M
 
@@ -203,35 +202,20 @@ def tempo_for(pattern) -> float:
 def send_demo(dev, auto_channel: int, kit, pattern, wait: float = 0.45, settle: float = 2.0,
               timeout: float = 6.0) -> dict:
     """Put `pattern` as trigs into the kit's pattern on the Syntakt and check it arrived. The kit is not changed.
-    -> {"backup", "sent", "ok", "note", "notes"}. Nothing is written until the slot has been read."""
-    dev.send([0xC0 | (auto_channel - 1), kit.pgm])
-    time.sleep(wait)
+    Goes through kits.send_pattern, so the slot is read and kept before anything is sent, and read back after.
+    -> that result, plus "notes": what had to be approximated."""
+    held: dict = {}
 
-    def ask():
-        return dev.request(K.request_message(K.REQ_PATTERN),
-                           lambda m: m.startswith(K.DUMP) and len(m) > 9 and m[6] == K.REQ_PATTERN - 0x10, timeout)
-    before = ask()
-    if before is None or not K.valid(bytes(before)):
-        raise K.KitReadError("the Syntakt didn't answer — is it connected over USB and not in a menu?")
-    before = bytes(before)
-    payload, notes = build(K.unpack7(before[10:-5]), pattern, tempo_for(pattern))
-    msg = K.rebuild(before, payload, K.SEND_ID, kit.pgm)
-    dev.send(msg)
-    time.sleep(settle)
-    dev.send([0xC0 | (auto_channel - 1), kit.pgm])
-    time.sleep(wait)
-    after = ask()
-    if after is None or not K.valid(bytes(after)):
-        return {"backup": before, "sent": msg, "ok": False, "notes": notes,
-                "note": "the Syntakt stopped answering after the send; the pattern it had is kept in the kit's Read "
-                        "folder"}
-    got = K.unpack7(bytes(after)[10:-5])
-    ok = got == payload
-    if ok:
-        note = "the demo is in the slot: read back and checked, byte for byte"
-    elif got == K.unpack7(before[10:-5]):
-        note = ("the Syntakt ignored it and the slot is unchanged — is SYSEX RECEIVE waiting "
-                "(SETTINGS › SYSEX DUMP › SYSEX RECEIVE)?")
-    else:
-        note = f"the slot changed but is not what was sent ({sum(a != b for a, b in zip(payload, got))} bytes differ)"
-    return {"backup": before, "sent": msg, "read": bytes(after), "ok": ok, "note": note, "notes": notes}
+    def make(before):
+        payload, notes = build(K.unpack7(before[10:-5]), pattern, tempo_for(pattern))
+        held["payload"], held["notes"] = payload, notes
+        return K.rebuild(before, payload, K.SEND_ID, kit.pgm)
+
+    def check(sent, read):
+        want, got = held["payload"], K.unpack7(read[10:-5])
+        return got == want, sum(a != b for a, b in zip(want, got))
+
+    r = K.send_pattern(dev, auto_channel, kit, make, check,
+                       "the demo is in the slot: read back and checked, byte for byte", wait, settle, timeout)
+    r["notes"] = held.get("notes", [])
+    return r

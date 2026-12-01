@@ -101,7 +101,7 @@ def test_conditions():
 
 
 def test_send_demo_reads_first_and_checks(monkeypatch):
-    monkeypatch.setattr(D.time, "sleep", lambda s: None)
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)     # the waits live in kits.send_pattern since 1.5.2
 
     class Dev:
         def __init__(self):

@@ -374,53 +374,80 @@ def named(pattern: bytes, name: str) -> bytes:
     return rebuild(pattern, bytes(d), SEND_ID)
 
 
+def select(dev, auto_channel: int, pgm: int, wait: float = 0.45):
+    """Put the Syntakt on a pattern. Every read and write needs this first: the position byte in a dump request is
+    ignored, so the Syntakt always answers with the pattern that is selected (bench test, 30 Nov 2026)."""
+    dev.send([0xC0 | (auto_channel - 1), pgm])
+    time.sleep(wait)
+
+
+def read_pattern(dev, timeout: float = 6.0):
+    """The selected pattern, or None if the Syntakt didn't answer with a whole one."""
+    m = dev.request(request_message(REQ_PATTERN),
+                    lambda x: x.startswith(DUMP) and len(x) > 9 and x[6] == REQ_PATTERN - 0x10, timeout)
+    return bytes(m) if m is not None and valid(bytes(m)) else None
+
+
+def send_pattern(dev, auto_channel: int, kit: Kit, make, check, arrived: str,
+                 wait: float = 0.45, settle: float = 2.0, timeout: float = 6.0) -> dict:
+    """The one way anything is written to the Syntakt. Both Send kit (1.4) and Send demo (1.5) go through here, so
+    the safe steps are written once: select the slot, read what is in it, build the message from what was read,
+    send, select again (a send may leave another pattern selected), read back and compare.
+
+    make(before)          -> the message to send, built from the pattern that is in the slot
+    check(sent, read)     -> (ok, how many bytes differ) — what counts as arrived for this kind of send
+    arrived               -> what to say when it did
+    -> {"backup", "sent", "read", "ok", "note"}. Nothing is written until the slot has been read, so the caller
+    always has a backup to keep."""
+    select(dev, auto_channel, kit.pgm, wait)
+    before = read_pattern(dev, timeout)
+    if before is None:
+        raise KitReadError("the Syntakt didn't answer — is it connected over USB and not in a menu?")
+    msg = make(before)
+    dev.send(msg)
+    time.sleep(settle)
+    select(dev, auto_channel, kit.pgm, wait)
+    after = read_pattern(dev, timeout)
+    if after is None:
+        return {"backup": before, "sent": msg, "ok": False,
+                "note": "the Syntakt stopped answering after the send; nothing was lost — the pattern it had is kept "
+                        "in the kit's Read folder"}
+    ok, differ = check(msg, after)
+    if ok:
+        note = arrived
+    elif unpack7(after[10:-5]) == unpack7(before[10:-5]):
+        note = ("the Syntakt ignored it and the slot is unchanged — is SYSEX RECEIVE waiting "
+                "(SETTINGS › SYSEX DUMP › SYSEX RECEIVE)?")
+    else:
+        note = f"the slot changed but is not what was sent ({differ} bytes differ)"
+    return {"backup": before, "sent": msg, "read": after, "ok": ok, "note": note}
+
+
 def send_to_syntakt(dev, auto_channel: int, kit: Kit, source: bytes, whole: bool = False, name: str = "",
                     wait: float = 0.45, settle: float = 2.0, timeout: float = 6.0) -> dict:
     """Put `source`'s kit into the kit's pattern on the Syntakt and check that it arrived.
 
     whole=False  the slot's own pattern is read, its kit replaced, and it is sent back: the trigs stay.
     whole=True   `source` is sent as it is: its kit AND its sequence land in the slot.
-    -> {"backup": the pattern that was there, "sent": what went, "ok": bool, "note": str}
-    Nothing is written to the Syntakt until the slot has been read, so there is always a backup."""
-    dev.send([0xC0 | (auto_channel - 1), kit.pgm])
-    time.sleep(wait)
+    -> send_pattern's result, plus named / was_named / now_named."""
+    def make(before):
+        msg = rebuild(source, unpack7(source[10:-5]), SEND_ID, kit.pgm) if whole else with_kit(before, source)
+        return named(msg, name) if name else msg
 
-    def ask():
-        return dev.request(request_message(REQ_PATTERN),
-                           lambda m: m.startswith(DUMP) and len(m) > 9 and m[6] == REQ_PATTERN - 0x10, timeout)
-    before = ask()
-    if before is None or not valid(bytes(before)):
-        raise KitReadError("the Syntakt didn't answer — is it connected over USB and not in a menu?")
-    before = bytes(before)
-    msg = rebuild(source, unpack7(source[10:-5]), SEND_ID, kit.pgm) if whole else with_kit(before, source)
-    if name:
-        msg = named(msg, name)
-    dev.send(msg)
-    time.sleep(settle)
-    dev.send([0xC0 | (auto_channel - 1), kit.pgm])       # a send may leave another pattern selected
-    time.sleep(wait)
-    after = ask()
-    if after is None or not valid(bytes(after)):
-        return {"backup": before, "sent": msg, "ok": False,
-                "note": "the Syntakt stopped answering after the send; nothing was lost — the pattern it had is kept "
-                        "in the kit's Read folder"}
-    after = bytes(after)
-    want = kit_payload(msg)
-    got = kit_payload(after)
-    ok = got == want
-    named_ok = None if not name else name_in(after) == name
-    if ok:
-        note = "the kit is in the slot: what was read back matches what was sent, byte for byte"
-        if named_ok is False:
-            note += (f". The name did not take — the slot is still called {name_in(after) or '(no name)'}, so rename "
-                     f"it on the Syntakt: SETTINGS › PATTERN › RENAME")
-    elif unpack7(after[10:-5]) == unpack7(before[10:-5]):
-        note = ("the Syntakt ignored it and the slot is unchanged — is SYSEX RECEIVE waiting "
-                "(SETTINGS › SYSEX DUMP › SYSEX RECEIVE)?")
-    else:
-        note = f"the slot changed but is not what was sent ({sum(a != b for a, b in zip(want, got))} bytes differ)"
-    return {"backup": before, "sent": msg, "read": after, "ok": ok, "named": named_ok,
-            "was_named": name_in(before), "now_named": name_in(after), "note": note}
+    def check(sent, read):
+        want, got = kit_payload(sent), kit_payload(read)
+        return got == want, sum(a != b for a, b in zip(want, got))
+
+    r = send_pattern(dev, auto_channel, kit, make, check,
+                     "the kit is in the slot: what was read back matches what was sent, byte for byte",
+                     wait, settle, timeout)
+    r["was_named"] = name_in(r["backup"])
+    r["now_named"] = name_in(r["read"]) if r.get("read") else ""
+    r["named"] = None if not name else r["now_named"] == name
+    if r["ok"] and r["named"] is False:
+        r["note"] += (f". The name did not take — the slot is still called {r['now_named'] or '(no name)'}, so rename "
+                      f"it on the Syntakt: SETTINGS › PATTERN › RENAME")
+    return r
 
 
 def keep_backup(kit: Kit, data: bytes, when=None) -> str:

@@ -103,8 +103,9 @@ the updater) at the foot of the section rail (1.0).
   dumps nest: a 263-byte sound inside the 5,632-byte kit (at the first BEEFBACE marker less 46) inside the
   31,744-byte pattern, with the pattern's 16-byte name 369 before the kit. So with_kit() writes a kit into the
   pattern already in a slot and leaves its trigs alone. Sound dumps (5B) are still ignored and CC 15 does not pick
-  machines, so kit.json's control changes are only the by-hand route for a kit never read. Every send reads the slot
-  first and keeps that pattern in the kit's Read folder, then reads back and compares. `sm/patches/ui/kitview.py` is the kit's page
+  machines, so kit.json's control changes are only the by-hand route for a kit never read. Every send goes through kits.send_pattern (1.5.2, the one safe path for
+  both Send kit and Send demo): select the slot, read what is in it, build the message from that read, send,
+  select again, read back and compare; the caller keeps the pattern that was there in the kit's Read folder. `sm/patches/ui/kitview.py` is the kit's page
   (center index 3) and the PDF viewer. genres.set_kits() makes the cards' kit tables follow the library; genres also
   hold a short name per genre (SHORTS, genres.json "short") = the kit pattern's name on the Syntakt.
   1.5 (Nigel 30 Nov 2026): `sm/patches/library/demo.py` writes a drum pattern into a kit's pattern as trigs (Send

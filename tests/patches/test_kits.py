@@ -135,6 +135,7 @@ def test_genre_short_names_and_kit_tables(tmp_path):
 
 # ---------------------------------------------------------------- 1.4: sending a kit back (bench test, 30 Nov 2026)
 REAL_PATTERN = open(os.path.join(HERE, "data", "syntakt_pattern_68.syx"), "rb").read()    # A01 PSYDUB
+H16 = open(os.path.join(HERE, "data", "syntakt_h16_before_68.syx"), "rb").read()          # the scratch pattern
 OTHER_PATTERN = open(os.path.join(HERE, "data", "syntakt_pattern_68_b.syx"), "rb").read()  # A02 PSYBIENT
 
 
@@ -338,3 +339,27 @@ def test_kits_are_not_scanned_as_patches(tmp_path):
     assert not plan.moves and not plan.splits
 
 
+
+
+def test_both_sends_go_through_the_one_safe_path(tmp_path, monkeypatch):
+    """1.5.2: Send kit and Send demo share kits.send_pattern, so the safe steps are written once. If a new send
+    path appears that doesn't use it, this is the test that should fail."""
+    from sm.patches.library import demo as D
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    kit = _kit(tmp_path)
+    seen = []
+    real = K.send_pattern
+    monkeypatch.setattr(K, "send_pattern", lambda *a, **k: (seen.append(a[5]), real(*a, **k))[1])
+    K.send_to_syntakt(SendFake(held=REAL_PATTERN), 14, kit, OTHER_PATTERN)
+    from sm.patterns import model as M
+    pat = M.load_pattern(os.path.join(HERE, "..", "sm", "data", "patterns", "Drums", "PCDR002 Velvet Drop.pmpat"))
+    D.send_demo(SendFake(held=H16), 14, kit, pat)
+    assert len(seen) == 2 and all(isinstance(t, str) and "byte for byte" in t for t in seen)
+
+
+def test_select_then_read_is_how_every_send_starts(tmp_path, monkeypatch):
+    """The position byte is ignored, so the slot must be selected before each read."""
+    monkeypatch.setattr(K.time, "sleep", lambda s: None)
+    dev = SendFake(held=REAL_PATTERN)
+    K.send_to_syntakt(dev, 14, _kit(tmp_path), OTHER_PATTERN)
+    assert dev.programs == [0, 0]                       # before the read, and again before the read-back
