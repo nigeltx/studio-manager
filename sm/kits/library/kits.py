@@ -446,6 +446,65 @@ def kit_sounds(m: bytes) -> tuple[str, list[str]]:
     return name, [d[o + 12:o + 28].split(b"\0")[0].decode("latin-1").strip() for o in offs[:12]]
 
 
+def first_free_slot(kits, bank: str = "H") -> str:
+    """1.17: a slot no kit is in, for one grabbed off a slot that is already somebody's. Bank H first (the
+    audition bank), then anywhere — '' when every one of the 128 is taken."""
+    used = {k.slot for k in kits if k.synth == "syntakt"}
+    for letters in (bank, "ABCDEFGH"):
+        for letter in letters:
+            for n in range(1, 17):
+                slot = f"{letter}{n:02d}"
+                if slot not in used:
+                    return slot
+    return ""
+
+
+def kit_payload_of(read: dict) -> bytes:
+    """1.17: the kit's bytes out of a read, whichever of the two dumps it came in."""
+    for key in ("kit", "pattern"):
+        if read.get(key):
+            try:
+                return kit_payload(read[key])
+            except KitReadError:
+                continue
+    raise KitReadError("nothing readable came back from the Syntakt")
+
+
+def slot_of(pgm: int) -> str:
+    """0 -> 'A01', 4 -> 'A05', 127 -> 'H16'. The inverse of program()."""
+    n = int(pgm)
+    if not 0 <= n <= 127:
+        raise ValueError(f"{pgm} isn't a pattern position")
+    return f"{chr(65 + n // 16)}{n % 16 + 1:02d}"
+
+
+def position_of(message: bytes) -> int:
+    """Which pattern a reply is for. 1.17: the Syntakt ignores the position in a *request* — the answer is always
+    the selected pattern — but it says in its *reply* which that was, in the byte after the two ones. Proven
+    against Nigel's own dumps: A01 reads 0, A05 reads 4, H16 reads 127."""
+    if len(message) < 10 or not message.startswith(DUMP):
+        raise KitReadError("that isn't a Syntakt dump")
+    return message[9]
+
+
+def read_selected(dev, timeout: float = 4.0) -> dict:
+    """1.17 (Nigel: "make a pattern on the Syntakt and grab it as a kit"): read whatever pattern is selected on
+    the Syntakt, without selecting anything first. Nothing on the Syntakt is changed at all.
+
+    -> the same as read_from_syntakt, plus "slot" — which pattern it turned out to be."""
+    def ask(rid):
+        return dev.request(request_message(rid), lambda m: m.startswith(DUMP) and len(m) > 9 and m[6] == rid - 0x10,
+                           timeout)
+    k = ask(REQ_KIT)
+    if k is None:
+        raise KitReadError("the Syntakt didn't answer — is it connected over USB and not in a menu?")
+    k = bytes(k)
+    name, sounds = kit_sounds(k)
+    p = ask(REQ_PATTERN)
+    return {"kit": k, "pattern": bytes(p) if p is not None and valid(bytes(p)) else None,
+            "kit_name": name, "sounds": sounds, "slot": slot_of(position_of(k))}
+
+
 def read_from_syntakt(dev, auto_channel: int, kit: Kit, wait: float = 0.4, timeout: float = 4.0) -> dict:
     """Select the kit's pattern (program change on the auto channel) and ask the Syntakt for that pattern's kit and
     the pattern itself. -> {"kit": bytes, "pattern": bytes or None, "kit_name", "sounds": [12 names]}. Nothing on
@@ -462,7 +521,7 @@ def read_from_syntakt(dev, auto_channel: int, kit: Kit, wait: float = 0.4, timeo
     name, sounds = kit_sounds(bytes(k))
     p = ask(REQ_PATTERN)
     return {"kit": bytes(k), "pattern": bytes(p) if p is not None and valid(bytes(p)) else None,
-            "kit_name": name, "sounds": sounds}
+            "kit_name": name, "sounds": sounds, "slot": slot_of(position_of(bytes(k)))}
 
 
 def pack7(data: bytes) -> bytes:

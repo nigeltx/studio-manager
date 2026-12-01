@@ -48,6 +48,11 @@ class MainWindow(QMainWindow):
         rescan.setToolTip("Read the Kits folder again (F5)")
         rescan.triggered.connect(lambda: self.scan())
         tb.addAction(rescan); self.addAction(rescan)
+        self.grab_act = QAction("Grab from the Syntakt…", self)      # 1.17
+        self.grab_act.setToolTip("Read whatever pattern is selected on the Syntakt and keep it as a kit. "
+                                 "Nothing on the Syntakt is changed.")
+        self.grab_act.triggered.connect(lambda: self.grab())
+        tb.addAction(self.grab_act)
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, genre or instrument")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
@@ -112,6 +117,37 @@ class MainWindow(QMainWindow):
             self.kits = []
         _genres.set_kits(*K.genre_kits([k for k in self.kits if k.synth == "syntakt"]))
         self.fill_tree(); self.refresh()
+
+    def grab(self):
+        """1.17 (Nigel: "make a pattern on the Syntakt and grab it as a kit"). Reads what is selected — the app
+        sends nothing first, so the pattern you are looking at is the one that is read."""
+        from PySide6.QtWidgets import QApplication
+        from .grab import grab as do_grab
+        drv = (self.session.drivers.get("syntakt") if self.session else None)
+        if not self.root:
+            QMessageBox.information(self, APP, "Set your Studio folder in Settings first.")
+            return
+        if not drv or not self.session.ready("syntakt") or drv.dev is None:
+            QMessageBox.information(self, APP, "The Syntakt isn't connected over USB.")
+            return
+        songs = self.hooks.songs() if (self.hooks and hasattr(self.hooks, "songs")) else []
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            kit = do_grab(drv.dev, self.root, parent=self, songs=songs)
+        except K.KitReadError as e:
+            QMessageBox.warning(self, APP, str(e))
+            return
+        except OSError as e:
+            QMessageBox.warning(self, APP, f"The kit couldn't be written: {e}")
+            return
+        finally:
+            QApplication.restoreOverrideCursor()
+        if kit is None:
+            return
+        self.scan()
+        if not self.show_kit_id(kit.kid):
+            self.refresh()
+        self.statusBar().showMessage(f"Grabbed {kit.label} ({kit.kid}) from the Syntakt")
 
     def kit_by_id(self, kid: str):
         return next((k for k in self.kits if k.kid == kid), None)

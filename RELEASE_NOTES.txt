@@ -1,3 +1,24 @@
+Studio Manager. Version 1.17.0 — make a pattern on the Syntakt and grab it as a kit.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Kits has a Grab from the Syntakt… button. Build a pattern on the Syntakt by hand, press it, and the app
+  reads whatever pattern is selected — it sends nothing first, so the one you are looking at is the one it
+  reads, and nothing on the Syntakt changes.
+- It works out the twelve tracks' machines and all their values, and tells you which slot it came from: the
+  reply says so itself, so you don't have to. You give it a name, a genre and whether it is one of yours or
+  one song's; everything else comes off the synth. The raw dumps are kept in the kit's Read folder too.
+- A grab onto a slot another kit already has goes to the first free slot instead, rather than two kits
+  claiming one.
+- Get from Syntakt on a kit's page now also notices when the kit on the synth is no longer what the kit says,
+  lists what changed, and offers to take it. Until now it kept the dump and left the kit stale.
+- Three machines can't be decoded — CP Classic, HH Lab and SY Chip, whose published knob lists didn't match
+  what the bench test found. A track using one keeps its machine, says "values not read" on the page, and the
+  grab tells you which tracks to set by hand. Nothing is guessed.
+- The reading was checked against your own Syntakt: decoding the A01 and A05 dumps you read on 30 November
+  gives back exactly the machines and values of the kits you built, and what comes back can be sent again
+  byte for byte.
+
 Studio Manager. Version 1.16.0 — tell the app which slot and genre a kit is, and see a song's genre on its card.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

@@ -573,3 +573,37 @@ class KitView(QWidget):
         self.status.setText(f"Read {self.kit.slot} from the Syntakt and kept it. Check the last column against the "
                             "Syntakt's tracks.")
         self.changed.emit()
+        self._offer_update(read)
+
+    def _offer_update(self, read):
+        """1.17 (Nigel: refresh an existing kit too). What was just read is the kit as it is on the Syntakt now,
+        so if it no longer matches the kit.json, say what changed and offer to take it."""
+        try:
+            tracks, notes = R.read_tracks(K.kit_payload_of(read))
+        except K.KitReadError as e:
+            self.session.log(f"KITS couldn't decode what {self.kit.slot} sent back: {e}")
+            return
+        changed = R.differences(self.kit.tracks, tracks)
+        if not changed:
+            self.status.setText(self.status.text() + " Its machines and values match the kit.")
+            return
+        m = QMessageBox(self)
+        m.setWindowTitle("Get from Syntakt")
+        m.setText(f"{self.kit.label} on the Syntakt is not what the kit says.")
+        m.setInformativeText("Take what the Syntakt has as the kit? The dump just read is kept either way.")
+        m.setDetailedText("\n".join(changed + ([""] + notes if notes else [])))
+        take = m.addButton("Update the kit", QMessageBox.AcceptRole)
+        m.addButton("Leave it", QMessageBox.RejectRole)
+        m.exec()
+        if m.clickedButton() is not take:
+            return
+        self.kit.tracks = tracks
+        try:
+            K.save(self.kit, self.root_fn() if self.root_fn else "")
+        except OSError as e:
+            QMessageBox.warning(self, "Get from Syntakt", f"The kit couldn't be written: {e}")
+            return
+        self.show_kit(self.kit)
+        self.status.setText(f"{self.kit.label} updated from the Syntakt: {len(changed)} change"
+                            f"{'s' if len(changed) != 1 else ''}.")
+        self.changed.emit()

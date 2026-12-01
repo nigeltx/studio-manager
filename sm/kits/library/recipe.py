@@ -119,6 +119,82 @@ def write_sound(block: bytearray, machine: str, values: dict):
     return missed
 
 
+# ---------------------------------------------------------------- the other way: a pattern back into a kit
+# 1.17 (Nigel, 1 Dec 2026: "I need the ability to make a pattern on the Syntakt and grab it as a kit"). The
+# same table read backwards: the machine is the byte at MACHINE_BYTE, and every parameter the sweep proved for
+# that machine is the byte at its place, less its centre. Nothing is guessed — a machine the table doesn't
+# cover (CP Classic, HH Lab, SY Chip, whose published knob lists didn't match the sweep) gives its name and no
+# values, and says so, rather than a kit that looks complete and isn't.
+
+def read_sound(block: bytes) -> tuple[str, dict, str]:
+    """One track's sound block -> (machine, {name: value}, a note when its values can't be read)."""
+    if len(block) < MACHINE_BYTE + 1:
+        return ("", {}, "the sound block is too short to read")
+    code = block[MACHINE_BYTE]
+    if code >= len(MACHINES):
+        return ("", {}, f"machine {code} isn't one this app knows")
+    machine = MACHINES[code]
+    known = PARAMS.get(machine.upper())
+    if known is None:
+        return (machine, {}, f"{machine}: values not read — this machine isn't in the app's table")
+    values = {}
+    for name, (byte, centre) in {**known, **SHARED}.items():
+        if byte < len(block):
+            values[name] = block[byte] - centre
+    return (machine, values, "")
+
+
+def read_tracks(payload: bytes) -> tuple[list, list]:
+    """A pattern (or a kit) as read from the Syntakt -> (tracks for a kit.json, notes about what couldn't be read).
+
+    The tracks come out in the shape kit.json uses, so what is read can be written straight back out and sent
+    again without anything in between having to understand it."""
+    at0 = K.kit_at(payload) if len(payload) == K.PATTERN_LEN else 0
+    if at0 < 0:
+        raise K.KitReadError("there is no kit in that pattern")
+    base = at0 + K.KIT_BEFORE_MARK if len(payload) == K.PATTERN_LEN else K.KIT_BEFORE_MARK
+    tracks, notes = [], []
+    for n in range(1, 13):
+        at = base + K.SOUND_LEN * (n - 1)
+        block = payload[at:at + K.SOUND_LEN]
+        if len(block) < K.SOUND_LEN:
+            notes.append(f"track {n}: not in the dump")
+            continue
+        machine, values, why = read_sound(block)
+        if why:
+            notes.append(f"track {n}: {why}")
+        tracks.append({"track": n, "voice": "", "machine": machine, "rows": "",
+                       "values": {k: v for k, v in sorted(values.items())},
+                       "you": "values not read — set this track by hand" if why else ""})
+    if not tracks:
+        raise K.KitReadError("no tracks could be read from that pattern")
+    return tracks, notes
+
+
+def differences(old: list, new: list) -> list:
+    """What changed between a kit's tracks and the ones just read, in words — so an update can be read before
+    it is accepted rather than after."""
+    out = []
+    by_old = {int(t.get("track", 0)): t for t in old or []}
+    for t in new:
+        n = int(t.get("track", 0))
+        was = by_old.get(n)
+        if was is None:
+            out.append(f"track {n}: new ({t.get('machine') or '?'})")
+            continue
+        if (was.get("machine") or "").upper() != (t.get("machine") or "").upper():
+            out.append(f"track {n}: {was.get('machine') or '?'} → {t.get('machine') or '?'}")
+        a, b = was.get("values") or {}, t.get("values") or {}
+        moved = [k for k in sorted(set(a) | set(b)) if a.get(k) != b.get(k)]
+        if moved:
+            out.append(f"track {n} ({t.get('machine') or '?'}): " + ", ".join(
+                f"{k} {a.get(k, '—')}→{b.get(k, '—')}" for k in moved[:6])
+                + (f" and {len(moved) - 6} more" if len(moved) > 6 else ""))
+    for n in sorted(set(by_old) - {int(t.get("track", 0)) for t in new}):
+        out.append(f"track {n}: no longer in the kit")
+    return out
+
+
 def build(payload: bytes, kit) -> tuple[bytes, list[str]]:
     """A decoded pattern with the kit's recipe written into its twelve sounds. The trigs and the name stay.
     -> (new payload, notes about what couldn't be written)."""

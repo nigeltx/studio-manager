@@ -268,6 +268,9 @@ def test_kit_page_in_patches(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     for n in ("information", "warning"):
         monkeypatch.setattr(QMessageBox, n, staticmethod(lambda *a, **k: QMessageBox.Ok))
+    # 1.17: Get from Syntakt may ask whether to take what it read; a test must never sit on a dialog
+    monkeypatch.setattr(QMessageBox, "exec", lambda self: 0)
+    monkeypatch.setattr(QMessageBox, "clickedButton", lambda self: None)
     from sm.kits.ui.main_window import MainWindow
     root = str(tmp_path / "Kits")
     w = MainWindow(root)

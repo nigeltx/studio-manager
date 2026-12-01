@@ -150,7 +150,23 @@ the updater) at the foot of the section rail (1.0).
   would be handed 001 again. `library/move.py` does the one-time move out of Patches\Syntakt\Kits into
   Sources\AI\Claude, run from MainWindow.rescan before anything reads either folder, never writing over a kit
   that is already there. `ui/main_window.py` is the window (no database: a kit.json is small, so the library is
-  read from Drive); it shares the Patches session, because the Syntakt is one port. Patches keeps `recipe_for` /
+  read from Drive); it shares the Patches session, because the Syntakt is one port.
+  1.16 (Nigel, 1 Dec 2026: "how do i indicate to the app which syntakt slots are assigned to which genre"):
+  the kit page's Slot and genre section — `kits.retune(kit, root, slot, code, others)` writes both into kit.json
+  and renames the folder to match (a slot another kit has is refused by name; `_same` compares by ID or folder,
+  not identity, because a rescan gives new objects), and `kits.genre_clash` names the kit that already has a
+  genre, since the lowest slot is the one genre_kits() hands the song cards. tests/kits/test_assign.py.
+  1.17 (Nigel, 1 Dec 2026: "I need the ability to make a pattern on the Syntakt and grab it as a kit"):
+  `recipe.read_tracks` is the machine table read backwards — machine from MACHINE_BYTE, each parameter the
+  sweep proved from its byte less its centre — so a pattern becomes kit.json tracks; a machine the table
+  doesn't cover (CP Classic, HH Lab, SY Chip) keeps its name, gets no invented values and is flagged.
+  `kits.read_selected` reads what is selected without sending a program change, and `kits.position_of` /
+  `slot_of` take the slot from byte 9 of the reply (A01=0, A05=4, H16=127, proven against Nigel's dumps);
+  `first_free_slot` keeps a grab off a slot that is taken. `ui/grab.py` asks the three things the Syntakt
+  can't say (name, genre, User or a song's) and writes the kit with the dumps in its Read folder;
+  `recipe.differences` and kitview._offer_update let Get from Syntakt refresh a kit that has drifted.
+  tests/kits/test_readback.py and test_grab.py.
+  Patches keeps `recipe_for` /
   `show_recipe` so a Sub 37 recipe opens from its patch's right-click menu (RECIPES, 1.13, is gone).
 - The Sub 37 (1.10, Nigel 1 Dec 2026: "It is now ok to write the sub37"): `sm/patches/library/sub37_params.py`
   the 164 saved parameters with Moog's own names and where each lives in the 745 data bytes (73 three-byte
@@ -181,7 +197,9 @@ the updater) at the foot of the section rail (1.0).
   the song-copy folders each library keeps under Songs\<song> (COPY_DIRS: Patterns, Samples, Kits\<synth>,
   Patches\<synth>). run() refuses a plan with problems and does the song's own folder last. The old number is
   never freed. UI: ChangeGenreDialog (sm/ui/dialogs.py) shows the plan; MainWindow.change_genre from Songs'
-  right-click menu marks all four sections stale after. tests/test_regenre.py.
+  right-click menu marks all four sections stale after. 1.16: the card has a read-only Genre line with a
+  Change Genre button (CardView.genre / genre_btn, action "genre"); a code the genre list doesn't know (EL01,
+  from before genres) says so rather than reading its first letter as a genre. tests/test_regenre.py.
 - `sm/search.py` — filters and smart lists (Songs\_Studio Manager\smart-lists.json).
 - `sm/ui/style.py` — 1.2 (Nigel's UI review): the one look every section uses — title/muted/heading, tree_head,
   table + remember_columns (ui.json), pill, Stars, plural, friendly; ui_get/ui_set. New UI goes through it: toolbar
