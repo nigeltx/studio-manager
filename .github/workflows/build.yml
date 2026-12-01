@@ -9,6 +9,25 @@ permissions:
   contents: write
 
 jobs:
+  # 1.13.2 (Nigel, 1 Dec 2026: "The builds are taking a long time"): the tests are a job of their own, running
+  # beside the build instead of in front of it. Same tests, same kind of runner — they just no longer hold the
+  # installer up, which takes a run from about seven minutes to about four. Nothing is published unless they
+  # pass: the release job waits for this one as well as for the build.
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pytest
+      - name: Test
+        run: python -m pytest -q
+
   build:
     runs-on: windows-latest
     outputs:
@@ -24,10 +43,7 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements.txt pyinstaller pytest pyflakes
-
-      - name: Test
-        run: python -m pytest -q
+          pip install -r requirements.txt pyinstaller
 
       - name: Version
         id: ver
@@ -90,7 +106,7 @@ jobs:
           if ($p.ExitCode -ne 0) { throw "Self-test failed (exit $($p.ExitCode))" }
 
   release:
-    needs: [build, clean-pc]
+    needs: [build, test, clean-pc]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

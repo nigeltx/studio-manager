@@ -197,7 +197,9 @@ the updater) at the foot of the section rail (1.0).
   `tests/patches`, `tests/patterns` and `tests/samples` are the old apps' own tests; `tests/test_*_section.py`
   the joins.
 - `packaging` + `.github/workflows/build.yml` — installer built, installed and self-tested on a clean Windows PC, then
-  released, on every push to main.
+  released, on every push to main. 1.13.2: the tests are their own job running beside the build, not in front of it
+  (about seven minutes down to about four); the release job needs build, test and clean-pc, so nothing is published
+  unless the tests pass.
 
 ## Rules
 - Songs writes only to Studio\Songs — except a song copy of a song, which also writes the new song's copies into each

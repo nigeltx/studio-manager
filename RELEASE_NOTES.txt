@@ -1,3 +1,12 @@
+Studio Manager. Version 1.13.2 — faster builds.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Nothing changes in the app. This release is about the wait: the tests now run in a job of their own,
+  alongside the build, instead of in front of it. A run goes from about seven minutes to about four.
+- Nothing is tested any less, and nothing is published unless the tests pass — the release step waits for
+  them as well as for the installer and the clean-PC check.
+
 Studio Manager. Version 1.13.1 — which section you are in, sections kept in step, and the last of the blue.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
