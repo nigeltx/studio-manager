@@ -27,6 +27,8 @@ import shutil
 import time
 from dataclasses import dataclass, field
 
+from sm import genres as _genres
+
 from . import syntaktkits as sk
 
 FORMAT = "studio-manager-syntakt-kit"
@@ -55,7 +57,7 @@ def bank_name(slot: str) -> str:
 class Kit:
     slot: str
     name: str
-    genre: str = ""            # the genre whose songs play on it (lower case), or ""
+    genre: str = ""            # the whole genre whose songs play on it, lower case ("psy chill"), or ""
     bpm: str = ""
     swing: str = ""
     feel: str = ""
@@ -83,8 +85,27 @@ class Kit:
         pdfs = [os.path.join(self.folder, n) for n in os.listdir(self.folder) if n.lower().endswith(".pdf")]
         return max(pdfs, key=os.path.getmtime) if pdfs else ""
 
+    @property
+    def code(self) -> str:
+        """The genre's two letters, or '' when its genre isn't one the list knows."""
+        return _genres.code_for(self.genre)
+
+    @property
+    def family(self) -> str:
+        """1.12: the genre on its own — 'Psy'. A kit is a sub-genre's, and the genre is what groups them."""
+        return _genres.family_of(self.code)
+
+    @property
+    def sub(self) -> str:
+        """1.12: the sub-genre on its own — 'Chill'."""
+        return _genres.sub_of(self.code)
+
     def to_dict(self) -> dict:
+        """1.12 (Nigel: "The Syntakt kits need both"): the genre and the sub-genre are written out as their own
+        fields beside the whole name, so a kit says which genre it belongs to without anything having to look
+        its code up."""
         return {"format": FORMAT, "schema": 1, "slot": self.slot, "name": self.name, "genre": self.genre,
+                "family": self.family, "sub": self.sub, "code": self.code,
                 "bpm": self.bpm, "swing": self.swing, "feel": self.feel, "fx": self.fx, "tracks": self.tracks}
 
 
@@ -97,7 +118,14 @@ def from_dict(d: dict, folder: str = "") -> Kit:
     for t in tracks:
         if not 1 <= int(t.get("track", 0)) <= 12:
             raise ValueError(f"track {t.get('track')} isn't 1–12")
-    return Kit(slot, str(d.get("name", "")).strip() or slot, str(d.get("genre", "")).strip().lower(),
+    genre = str(d.get("genre", "")).strip().lower()
+    fam, sub_name = str(d.get("family", "")).strip(), str(d.get("sub", "")).strip()
+    if fam and sub_name:                       # 1.12: written split; the two parts are what counts
+        genre = f"{fam} {sub_name}".lower()
+    elif genre:                                # before 1.12, or a kit.json Claude wrote with one name
+        code = _genres.code_for(genre)
+        genre = _genres.GENRES.get(code, "").lower() or genre
+    return Kit(slot, str(d.get("name", "")).strip() or slot, genre,
                str(d.get("bpm", "")), str(d.get("swing", "")), str(d.get("feel", "")), str(d.get("fx", "")),
                tracks, folder)
 
@@ -110,7 +138,11 @@ def builtin() -> list[Kit]:
         crash = dict(vals[3]); crash.update(vals[6]); vals[6] = crash       # the crash starts from the open hat
         tracks = [{"track": t[0], "voice": t[1], "machine": t[2], "rows": t[4], "values": v, "you": YOU_ALSO.get(t[0], "")}
                   for t, v in zip(sk.TRACKS, vals)]
-        out.append(Kit(g["slot"], g["name"], g["name"].lower(), g["bpm"], g["swing"], g["feel"], g["fx"], tracks))
+        # 1.12: a kit keeps its own name — it is the folder on Drive and the guide PDF beside it — and what
+        # changed is that its genre is now recorded split, as Psy › Chill rather than one word.
+        code = _genres.code_for(g["name"])
+        genre = _genres.GENRES.get(code, "").lower() or g["name"].lower()
+        out.append(Kit(g["slot"], g["name"], genre, g["bpm"], g["swing"], g["feel"], g["fx"], tracks))
     return out
 
 

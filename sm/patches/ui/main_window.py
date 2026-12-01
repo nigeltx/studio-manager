@@ -31,6 +31,7 @@ APP = "Studio Manager"                   # 1.0.1: message titles say Studio Mana
 import logging
 
 from sm.patches import __version__
+from sm import genres as _genres
 from sm.ui import style
 VERSION = f"{__version__} (Sources, Patches, Backups · duplicates · Take 5 user slots)"
 SYNTH_ORDER = ["take5", "sub37", "deluge", "syntakt"]
@@ -542,9 +543,22 @@ class MainWindow(QMainWindow):
             bi = QTreeWidgetItem([f"{name}  {letter}01–{letter}16  ({len(mine)})"])
             bi.setData(0, Qt.UserRole, {"header": "kits"})
             top.addChild(bi)
+            # 1.12: a kit is a sub-genre's, so its genre is what groups the bank's kits (Nigel, 1 Dec 2026)
+            groups = {}
             for k in mine:
-                ki = QTreeWidgetItem([k.label + ("  ⚠" if k.problem else "")])
-                ki.setData(0, Qt.UserRole, {"kit": k.folder}); bi.addChild(ki)
+                groups.setdefault(k.family or "", []).append(k)
+            for fam, ks in groups.items():
+                under = bi
+                if fam and len(groups) > 1:            # only where a bank holds more than one genre
+                    under = QTreeWidgetItem([f"{fam}  ({len(ks)})"])
+                    under.setData(0, Qt.UserRole, {"header": "kits"})
+                    bi.addChild(under)
+                    under.setExpanded(True)
+                for k in ks:
+                    text = (f"{k.slot} {k.sub}" if (under is not bi and k.sub) else k.label)
+                    ki = QTreeWidgetItem([text + ("  ⚠" if k.problem else "")])
+                    ki.setToolTip(0, f"{k.label} — {_genres.label(k.code)}" if k.code else k.label)
+                    ki.setData(0, Qt.UserRole, {"kit": k.folder}); under.addChild(ki)
             bi.setExpanded(bool(mine))
         other = [k for k in self.kits if k.slot[:1] not in K.BANKS]
         for k in other:

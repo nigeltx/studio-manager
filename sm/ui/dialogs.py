@@ -126,25 +126,32 @@ class GenresDialog(QDialog):
         self.setWindowTitle("Genres")
         self.resize(720, 700)
         v = QVBoxLayout(self)
-        lb = QLabel("The genres for songs and patterns. The abbreviation starts every song ID (TM01) and pattern ID "
-                    "(TMBS001). A genre that IDs already use is locked: it can't be renamed or removed. "
-                    "The short name (PSYBIENT) is what the genre's kit pattern is called on the Syntakt; it can always "
-                    "be changed. The order here is the order of the genre lists.")
+        lb = QLabel("The genres for songs and patterns. Since 1.12 each is a <b>genre</b> and a <b>sub-genre</b>, "
+                    "and the abbreviation is one letter of each: Psy › Chill is PC, and that starts every song ID "
+                    "(PC01) and pattern ID (PCBS001). A sub-genre's letter only has to be unlike the others in its "
+                    "own genre, so Techno can have both Melodic (M) and Minimal (N). A genre that IDs already use is "
+                    "locked: it can't be renamed or removed. The short name (PSYCHILL) is what its kit pattern is "
+                    "called on the Syntakt and can always be changed. The order here is the order of every genre "
+                    "list in the app.")
         lb.setWordWrap(True)
         v.addWidget(lb)
-        self.table = QTableWidget(0, 4)
-        self.table.setHorizontalHeaderLabels(["Abbreviation", "Name", "Short name", "Used by"])
-        self.table.horizontalHeaderItem(2).setToolTip("1.3: the name the genre's kit pattern has on the Syntakt "
-                                                      "(PSYBIENT): capitals, 15 at most. It can always be changed.")
-        self.table.setColumnWidth(2, 120)
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(["Abbreviation", "Genre", "Sub-genre", "Short name", "Used by"])
+        self.table.horizontalHeaderItem(1).setToolTip("The genre, shared by every sub-genre whose abbreviation "
+                                                      "starts with the same letter. Renaming it here renames it "
+                                                      "for all of them.")
+        self.table.horizontalHeaderItem(3).setToolTip("1.3: the name the genre's kit pattern has on the Syntakt "
+                                                      "(PSYCHILL): capitals, 15 at most. It can always be changed.")
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setColumnWidth(0, 100)
-        self.table.setColumnWidth(1, 200)
+        self.table.setColumnWidth(1, 130)
+        self.table.setColumnWidth(2, 150)
+        self.table.setColumnWidth(3, 120)
         self.table.verticalHeader().setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
-        for c, n in genres.GENRES.items():
-            self._add_row(c, n)
+        for c in genres.SUBS:
+            self._add_row(c, genres.family_of(c), genres.sub_of(c))
         self.table.itemSelectionChanged.connect(self._sel)
         v.addWidget(self.table, 1)
         row = QHBoxLayout()
@@ -165,14 +172,14 @@ class GenresDialog(QDialog):
         v.addWidget(bb)
         self._sel()
 
-    def _add_row(self, code="", name="", at=None):
+    def _add_row(self, code="", family="", sub="", at=None):
         r = self.table.rowCount() if at is None else at
         self.table.insertRow(r)
         locked = code in self.in_use and code in genres.GENRES
-        for j, text in enumerate([code, name, genres.SHORTS.get(code, "") if code else "",
+        for j, text in enumerate([code, family, sub, genres.SHORTS.get(code, "") if code else "",
                                   self.in_use.get(code, "") if locked else ""]):
             it = QTableWidgetItem(text)
-            if (locked and j != 2) or j == 3:
+            if (locked and j != 3) or j == 4:
                 it.setFlags(it.flags() & ~Qt.ItemIsEditable)
             if locked:
                 it.setToolTip(f"Locked: {self.in_use[code]} use {code}")
@@ -206,7 +213,7 @@ class GenresDialog(QDialog):
         t = r + step
         if r < 0 or not 0 <= t < self.table.rowCount():
             return
-        items = [self.table.takeItem(r, j) for j in range(4)]
+        items = [self.table.takeItem(r, j) for j in range(self.table.columnCount())]
         self.table.removeRow(r)
         self.table.insertRow(t)
         for j, it in enumerate(items):
@@ -214,18 +221,23 @@ class GenresDialog(QDialog):
         self.table.setCurrentCell(t, 1)
 
     def table_now(self) -> dict:
+        """-> {code: (genre, sub-genre)} in the table's order."""
         out, dup = {}, []
         self._shorts = {}
+
+        def cell(r, j):
+            it = self.table.item(r, j)
+            return (it.text() if it else "").strip()
+
         for r in range(self.table.rowCount()):
-            code = (self.table.item(r, 0).text() if self.table.item(r, 0) else "").strip().upper()
-            name = (self.table.item(r, 1).text() if self.table.item(r, 1) else "").strip()
-            if not code and not name:
+            code = cell(r, 0).upper()
+            fam, sub = cell(r, 1), cell(r, 2)
+            if not code and not fam and not sub:
                 continue
             if code in out:
                 dup.append(code)
-            out[code] = name
-            sh = (self.table.item(r, 2).text() if self.table.item(r, 2) else "").strip().upper()
-            self._shorts[code] = sh or genres.default_short(code, name)
+            out[code] = (fam, sub)
+            self._shorts[code] = cell(r, 3).upper() or genres.default_short(code, f"{fam} {sub}".strip())
         self._dups = dup
         return out
 
@@ -249,12 +261,18 @@ class NewSongDialog(QDialog):
         self.setMinimumWidth(440)
         v = QVBoxLayout(self)
         form = QFormLayout()
+        # 1.12: a genre and then a sub-genre, because that is what a code now is (Nigel, 1 Dec 2026)
+        self.family = QComboBox()
+        for letter, fam in genres.families_in_use():
+            self.family.addItem(fam, letter)
         self.genre = QComboBox()
-        for c, g in genres.GENRES.items():
-            self.genre.addItem(f"{g} ({c})", c)
+        self.family.currentIndexChanged.connect(self._fill_subs)
+        self.family.setCurrentIndex(max(0, self.family.findData((genre_code or "")[:1])))
+        self._fill_subs()
         self.genre.setCurrentIndex(max(0, self.genre.findData(genre_code)))
         self.genre.currentIndexChanged.connect(self._update)
-        form.addRow("Genre", self.genre)
+        form.addRow("Genre", self.family)
+        form.addRow("Sub-genre", self.genre)
         self.name = QLineEdit(name)
         self.name.setPlaceholderText("Ember Gate")
         form.addRow("Name", self.name)
@@ -265,6 +283,16 @@ class NewSongDialog(QDialog):
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
+        self._update()
+
+    def _fill_subs(self):
+        """The sub-genres of the genre that is picked, each with the code the two of them make."""
+        letter = self.family.currentData() or ""
+        self.genre.blockSignals(True)
+        self.genre.clear()
+        for c in genres.codes_in(letter):
+            self.genre.addItem(f"{genres.sub_of(c)}  ({c})", c)
+        self.genre.blockSignals(False)
         self._update()
 
     def _update(self):

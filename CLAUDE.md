@@ -27,6 +27,17 @@ the updater) at the foot of the section rail (1.0).
   folder and the Deluge's song names). Older IDs keep theirs (PS01 → series PS). 1.1: pattern IDs are a separate
   series with the same genre codes: genre + part code + three digits (PCBS014; parts DR BS CH LD PR AR FX), kept in
   Patterns\_Pattern Manager\ids.json. No sets, no sketches, no Make song.
+- Genres and sub-genres (1.12, Nigel 1 Dec 2026): a code is still two capital letters, and the first is the
+  **genre** and the second the **sub-genre** within it — Psy › Chill is PC. A sub-genre's letter only has to be
+  unlike the others in its own genre (so Techno has Melodic M and Minimal N). sm/genres.py holds FAMILIES
+  (letter → genre) and SUBS (code → sub-genre) beside GENRES (code → "Psy Chill"); folder_parts() gives
+  ("Psy", "Chill"), and read() splits a pre-1.12 genres.json on the way in. 1.12 renamed the two codes that
+  could not be split and were in no use — Psybient PB → Psy › Ambient PA, Hard Techno TK → Techno › Hard TR —
+  and folded plain Trance (T is Techno) into Psy › Trance, which freed TR. Patterns live under
+  AI\Claude\<Genre>\<Sub-genre>\<Part> and the Deluge path matches; library.split_genre_folders() does the
+  one-time move at start-up. A song card keeps both as its own fields (Song.genre_family / .subgenre), though
+  its ID is the truth; a Syntakt kit records family/sub/code beside its genre but keeps its own name, because
+  that name is its folder on Drive and its guide PDF.
 - Genres (1.1.3): sm/genres.py, the list in Songs\_Studio Manager\genres.json, edited in Settings › Genres…
   (GenresDialog, Studio.save_genres; a code IDs use is locked). genres.apply() refreshes the tables made from it
   (LISTENERS: patterns.model, patterns.request); DEFAULT_GENRES is only the start.

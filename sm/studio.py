@@ -327,7 +327,8 @@ class Studio:
     def save_genres(self, table: dict, shorts: dict | None = None) -> list:
         """Check, write genres.json and use the new list. shorts (1.3): {code: short name}. -> problems (nothing is
         written when there are any)."""
-        problems = genres.check(table, self.genres_in_use(), dict(genres.GENRES))
+        was = {c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS}
+        problems = genres.check(table, self.genres_in_use(), was)
         shorts = dict(genres.SHORTS if shorts is None else shorts)
         problems += genres.check_shorts(table, shorts)
         if problems:
@@ -335,9 +336,10 @@ class Studio:
         old, old_sh = dict(genres.GENRES), dict(genres.SHORTS)
         genres.apply(table, shorts)
         genres.save(self.genres_path, table)
-        added = [f"{n} ({c})" for c, n in table.items() if c not in old]
-        gone = [f"{n} ({c})" for c, n in old.items() if c not in table]
-        renamed = [f"{old[c]} → {n} ({c})" for c, n in table.items() if c in old and old[c] != n]
+        now = {c: genres.whole(c, p) for c, p in table.items()}
+        added = [f"{n} ({c})" for c, n in now.items() if c not in old]
+        gone = [f"{n} ({c})" for c, n in old.items() if c not in now]
+        renamed = [f"{old[c]} → {n} ({c})" for c, n in now.items() if c in old and old[c] != n]
         short = [f"{c} {old_sh[c]} → {genres.SHORTS[c]}" for c in table if c in old_sh and old_sh[c] != genres.SHORTS[c]]
         bits = [f"added {', '.join(added)}"] * bool(added) + [f"removed {', '.join(gone)}"] * bool(gone) + \
                [f"renamed {', '.join(renamed)}"] * bool(renamed) + [f"short names {', '.join(short)}"] * bool(short)

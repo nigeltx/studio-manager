@@ -21,7 +21,7 @@ def test_slots_and_banks():
 def test_builtin_kits_send_what_the_guide_says():
     ks = K.builtin()
     assert [k.slot for k in ks] == ["A01", "A02", "A03", "A04", "A05", "A06", "B01"]
-    assert ks[6].name == "IDM Ambient" and ks[6].pgm == 16 and ks[1].genre == "psybient"
+    assert ks[6].name == "IDM Ambient" and ks[6].pgm == 16 and ks[1].genre == "psy ambient"
     for k, g in zip(ks, sk.BASE):
         assert K.messages(k) == sk.kit_messages(g) and len(k.tracks) == 12
     only = K.messages(ks[0], only=9)

@@ -177,9 +177,11 @@ def test_genres_dialog(studio):
         assert d._row_locked(rows["PG"]) and not d._row_locked(rows["TA"])
         d._add()
         r = d.table.rowCount() - 1
-        d.table.item(r, 0).setText("TX"); d.table.item(r, 1).setText("Industrial Techno")
+        d.table.item(r, 0).setText("TX")
+        d.table.item(r, 1).setText("Techno"); d.table.item(r, 2).setText("Industrial")
         d.table.setCurrentCell(rows["TA"], 1); d._remove()
-        d._ok()
+        assert d._ok() is not False
+        assert not d.isVisible()                 # it closed, so save_genres found nothing wrong
         assert genres.GENRES.get("TX") == "Techno Industrial" and "TA" not in genres.GENRES
     finally:
         genres.apply(genres.DEFAULT_GENRES)

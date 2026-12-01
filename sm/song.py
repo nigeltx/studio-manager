@@ -65,11 +65,37 @@ class Song:
 
     @property
     def genre(self) -> str:
-        """1.12: the genre as the list names it now. A card written before the split says 'psychill'; it means
-        'psy chill', and the card shows what the app calls it today (spec 3.2)."""
-        raw = self.d.get("genre", "")
-        code = genres.code_for(raw)
-        return genres.GENRES.get(code, "") or raw
+        """The whole genre, "Psy Chill" (1.12). A card written before the split says "psychill"; it means the
+        same thing, and the card shows what the app calls it today (spec 3.2)."""
+        code = self.genre_code
+        return genres.GENRES.get(code, "") or self.d.get("genre", "")
+
+    @property
+    def genre_code(self) -> str:
+        """1.12: every song has a genre and a sub-genre, and the two letters of its own ID are them. The ID is
+        the truth — PC04 is Psy › Chill whatever the card's own fields say — and the fields are what a song
+        with no ID yet, or one of an older series like PS01, falls back on."""
+        code = (self.sid or "")[:2].upper()
+        if code in genres.SUBS:
+            return code
+        fam, sub = self.d.get("genre", ""), self.d.get("subgenre", "")
+        return genres.code_for(f"{fam} {sub}".strip() or fam)
+
+    @property
+    def genre_family(self) -> str:
+        """The genre on its own: "Psy"."""
+        return genres.family_of(self.genre_code) or self.d.get("genre", "")
+
+    @property
+    def subgenre(self) -> str:
+        """The sub-genre on its own: "Chill"."""
+        return genres.sub_of(self.genre_code) or self.d.get("subgenre", "")
+
+    def set_genre(self, code: str):
+        """Give the song a genre and a sub-genre, and write both into the card so it says so in words as well
+        as in its ID (1.12, Nigel: "Every song needs to be able to have a genre and sub-genre")."""
+        self.d["genre"] = genres.family_of(code) or self.d.get("genre", "")
+        self.d["subgenre"] = genres.sub_of(code)
 
     @property
     def status(self) -> str:
@@ -183,9 +209,16 @@ def load(path: str) -> Song:
 
 
 def new(sid: str, name: str, genre: str) -> Song:
-    return Song({"format": FORMAT, "schema": 1, "id": sid, "name": name, "genre": genre, "status": "in-progress",
+    """A new card. `genre` may be the whole name ("Psy Chill") or a code; the card keeps the genre and the
+    sub-genre as two fields of its own (1.12), and its ID carries the same two letters."""
+    code = genre if genre in genres.SUBS else genres.code_for(genre)
+    code = code or (sid or "")[:2].upper()
+    fam, sub = genres.family_of(code), genres.sub_of(code)
+    return Song({"format": FORMAT, "schema": 1, "id": sid, "name": name,
+                 "genre": fam or genre, "subgenre": sub, "status": "in-progress",
                  "patterns": [], "bpm": None, "key": {}, "swing": None, "arrangement": [], "section_names": {},
-                 "syntakt": {"kit": genres.kit_for(genre), "played_by": "SYNTAKT"}, "sounds": [],
+                 "syntakt": {"kit": genres.kit_for(genres.GENRES.get(code, genre)), "played_by": "SYNTAKT"},
+                 "sounds": [],
                  "deluge": {}, "samples": [], "mix": {"cq_scene": "", "notes": ""}, "recordings": [],
                  "from": None, "rating": 0, "tags": [], "notes": "", "started": time.strftime("%Y-%m-%d")})
 
