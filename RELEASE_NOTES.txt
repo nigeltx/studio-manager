@@ -1,3 +1,22 @@
+Studio Manager. Version 1.6.0 — a genre kit built from its recipe, with nothing set up by hand.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Syntakt kits › a kit › Build from the recipe: the twelve machines and every value in the kit's own
+  kit.json are written straight into its pattern on the Syntakt. Nothing needs to have been read first, so a kit
+  Claude has just written goes onto the Syntakt the same way as one you built yourself. The pattern's trigs stay
+  as they are, and it is named for its genre.
+- As with every send, the pattern in the slot is read and kept in the kit's Read folder first, and what lands is
+  read back and compared byte for byte. If a value isn't mapped yet the page says which, rather than writing
+  something wrong.
+- The four by-hand steps stay as a fallback, behind "Set the kit up by hand instead", and no longer open themselves.
+
+This came from the seven kits you read on 30 November. Each kit.json says what every value was meant to be and the
+dump says which byte holds it, so 84 tracks gave the whole map without a knob being turned: the raw byte is the
+number the Syntakt shows, a bipolar value like TUNE is centred at 64, and the SYN page is ten slots from byte 62 to
+80 whose order depends on the machine. The app's output now matches the A01 and A05 kits on your Syntakt byte for
+byte, which is what the new tests check.
+
 Studio Manager. Version 1.5.3 — one safe path to the Syntakt.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

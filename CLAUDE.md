@@ -112,6 +112,14 @@ the updater) at the foot of the section rail (1.0).
   demo on the kit page) so it can be heard on the Syntakt; the kit is untouched. The trig layout (step words 0x0381,
   velocity, micro timing in 1/384 bar, conditions, retrigs, NOTE locks, tempo × 120) is in its docstring, from the
   bench test's tab 6 (tests/data/syntakt_*_68.syx are those reads). Nigel turns the Syntakt's TRANSPORT RECEIVE off.
+  1.6 (30 Nov 2026): `sm/patches/library/recipe.py` writes a kit.json straight into a pattern — Build from
+  the recipe on the kit page — so a kit Claude invents needs no hand setup. MACHINES is the 0–44 table the
+  Syntakt gave (round A of bench test 2.0); PARAMS is machine -> {value: (byte, centre)} and SHARED the
+  bytes that mean the same on every machine (84 FREQ, 86 RESO, 88 ENV+64, 94 FDEC, 116 DEL, 118 REV,
+  122 LEVEL, 172 machine). The raw byte is the number the Syntakt shows; a bipolar value is centred at 64;
+  the SYN page is ten slots, bytes 62–80, in the machine's own order. Worked out from Nigel's seven kits
+  (findings-2026-11-30-parameters.md); tests/data/syntakt_a0*_kit.syx are two of those reads, and
+  tests/patches/test_recipe.py checks the app's bytes against the kits he actually built.
 - `sm/idfile.py` — 1.0: ids.json beside a library ({key: ID}, {code: last}), merged on save. Used by Samples
   (_Sample Manager\ids.json, key = audio hash; LibraryDB.library_root) and Patterns (_Pattern Manager\ids.json, IM/US,
   key = content hash; DB.ids_path). Patches has its own (sm/patches/library/ids.py, since Patch Manager 0.12).

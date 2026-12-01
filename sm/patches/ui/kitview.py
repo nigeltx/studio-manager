@@ -105,6 +105,11 @@ class KitView(QWidget):
                             "sequence that was captured with it.")
         row.addWidget(self.b_put)
         row.addWidget(self.how)
+        self.b_recipe = QPushButton("Build from the recipe")
+        self.b_recipe.setToolTip("Write this kit's machines and values from kit.json straight into its pattern. "
+                                 "Needs no earlier read.")
+        self.b_recipe.clicked.connect(self.from_recipe)
+        row.addWidget(self.b_recipe)
         row.addStretch(1)
         v.addLayout(row)
         self.b_hand = QPushButton("Set the kit up by hand instead")
@@ -196,8 +201,8 @@ class KitView(QWidget):
         machines = " · ".join(f"{t['track']} {t['machine']}" for t in kit.tracks)
         trig = int(kit.slot[1:]) if kit.slot else 0
         have = K.sendable(kit)
-        self.b_hand.setChecked(not have)
-        self._show_hand(not have)
+        self.b_hand.setChecked(False)                        # 1.6: the recipe is the route, by hand is the fallback
+        self._show_hand(False)
         self.b_put.setEnabled(bool(have) and bool(kit.slot))
         self.how.setEnabled(bool(have))
         self.how.model().item(1).setEnabled(bool(have.get("whole")))
@@ -210,9 +215,10 @@ class KitView(QWidget):
                 f"read back and compared.")
         else:
             self.send_lbl.setText(
-                "Nothing has been read for this kit yet, so there is nothing to send. Set it up on the Syntakt with "
-                "the steps below, then <b>Get from Syntakt</b> — after that the app can put it back on any slot, "
-                "any time, in one message.")
+                "Nothing has been read for this kit yet, so there is nothing to send back. <b>Build from the "
+                "recipe</b> writes its machines and values from kit.json instead, which needs no earlier read; "
+                "then <b>Get from Syntakt</b> keeps the result. The steps below are the hand route if you'd "
+                "rather.")
         self.steps.setText(
             ONCE + f"<br><b>1</b> Select pattern — the Syntakt switches to {kit.slot} (or [PTN] + [TRIG {trig}] in bank "
             f"{kit.slot[:1]}). For a new kit, clear it first: SETTINGS › PATTERN › CLEAR › KIT DATA.<br>"
@@ -374,6 +380,44 @@ class KitView(QWidget):
         else:
             QMessageBox.warning(self, "Send kit to the Syntakt", r["note"])
             self.status.setText(r["note"])
+        self.changed.emit()
+
+    def from_recipe(self):
+        drv = self._driver()
+        if not drv or not self.kit:
+            return
+        name = pattern_name(self.kit)
+        if QMessageBox.question(
+                self, "Build from the recipe",
+                f"Write {self.kit.label}'s twelve machines and their values into pattern {self.kit.slot}?\n\n"
+                f"They come from the kit's own kit.json, so nothing needs to have been read from the Syntakt first. "
+                f"The pattern is named {name}; its trigs stay as they are.\n\n"
+                f"The pattern now in {self.kit.slot} is read and kept in the kit's Read folder first.",
+                QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes) != QMessageBox.Yes:
+            return
+        r = err = None
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            r = R.send_recipe(drv.dev, drv.channel, self.kit, name=name)
+        except K.KitReadError as e:
+            err = str(e)
+        finally:
+            QApplication.restoreOverrideCursor()
+        if err:
+            QMessageBox.warning(self, "Build from the recipe", err)
+            return
+        kept = K.keep_backup(self.kit, r["backup"])
+        self.session.log(f"KITS recipe {self.kit.slot}: {'ok' if r['ok'] else 'NOT ok'} - {r['note']}; "
+                         f"{'; '.join(r['notes']) or 'every value placed'}; replaced pattern kept as {kept}")
+        left = (" Not written, because those values aren't mapped yet: " + "; ".join(r["notes"]) + "."
+                if r["notes"] else " Every value in the recipe was written.")
+        self.show_kit(self.kit)
+        if r["ok"]:
+            self.status.setText(f"{self.kit.label} is on the Syntakt in {self.kit.slot}, built from its recipe and "
+                                f"checked byte for byte.{left} Save it there: SETTINGS › PATTERN › SAVE TO PROJ.")
+        else:
+            QMessageBox.warning(self, "Build from the recipe", r["note"])
+            self.status.setText(r["note"] + left)
         self.changed.emit()
 
     def demo(self):
