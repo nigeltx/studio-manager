@@ -1,3 +1,20 @@
+Studio Manager. Version 1.18.5 — find out what the frozen window is stuck on.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The window is freezing solid while the card scan is getting on with its work quite happily. 1.18.4's
+  watchdog watched the WORK, so it saw nothing wrong and said nothing: the scan was beating away while the
+  window was dead, and the only thing on screen was whichever file name had been painted last. That is why
+  the log came back empty again.
+- So this release watches the window instead, from outside it. A timer marks the time once a second on the
+  window's own thread; an ordinary thread checks that mark. If the window has not managed to answer for ten
+  seconds, every thread's stack goes into the log, including the window's own, naming the exact line it is
+  stuck on. It also notes when the window starts answering again. It is on all the time, costs one tick a
+  second, and says nothing unless something is wrong.
+
+This still does not fix the freeze — it finds it. If it freezes again, wait fifteen seconds and the log will
+have the answer: %LOCALAPPDATA%\StudioManager\logs\sm.log.
+
 Studio Manager. Version 1.18.4 — the app says where it is stuck.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

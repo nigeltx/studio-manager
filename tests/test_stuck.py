@@ -59,3 +59,36 @@ def test_a_broken_logger_cannot_break_the_work(monkeypatch):
     monkeypatch.setattr(stuck, "stacks", lambda: 1 / 0)
     with stuck.Watchdog("The test", seconds=0.05):
         time.sleep(0.3)      # must not raise anywhere
+
+
+# ---------------------------------------------------------------- watching the window (1.18.5)
+def test_the_ui_pulse_reports_a_frozen_window(caplog):
+    """The case the Watchdog above cannot see: the work is fine and the WINDOW has stopped."""
+    pulse = stuck.UiPulse(seconds=0.1)
+    pulse.last = time.time() - 5            # as if the UI thread had not run its timer for five seconds
+    with caplog.at_level(logging.ERROR, logger="sm.stuck"):
+        threading.Thread(target=pulse._watch, daemon=True).start()
+        time.sleep(1.4)
+        pulse.stop()
+    assert "has not answered" in caplog.text
+    assert "MainThread" in caplog.text, "the window's own stack is the whole point"
+
+
+def test_the_ui_pulse_is_quiet_while_the_window_answers(caplog):
+    pulse = stuck.UiPulse(seconds=2.0)
+    with caplog.at_level(logging.ERROR, logger="sm.stuck"):
+        threading.Thread(target=pulse._watch, daemon=True).start()
+        for _ in range(6):
+            pulse._tick()
+            time.sleep(0.2)
+        pulse.stop()
+    assert caplog.text == ""
+
+
+def test_it_says_when_the_window_comes_back(caplog):
+    pulse = stuck.UiPulse(seconds=0.1)
+    pulse.reported = True
+    with caplog.at_level(logging.ERROR, logger="sm.stuck"):
+        pulse._tick()
+    assert "answering again" in caplog.text
+    assert pulse.reported is False

@@ -26,10 +26,17 @@ def main() -> int:
     icon = data_file("icon.png")
     if os.path.exists(icon):
         app.setWindowIcon(QIcon(icon))
+    # Watches the window from outside and writes every thread's stack to the log if it stops answering, which
+    # is the only way to see what a frozen window is stuck on. Silent unless something is wrong.
+    from sm.stuck import UiPulse
+    pulse = UiPulse().start()
     w = MainWindow(Settings.load())
     w.show()
     w.updates.start()           # checks GitHub for a new version, as set in Settings or Help ▾ › Update settings
-    return app.exec()
+    try:
+        return app.exec()
+    finally:
+        pulse.stop()
 
 
 if __name__ == "__main__":

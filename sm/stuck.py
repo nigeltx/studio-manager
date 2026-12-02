@@ -15,6 +15,7 @@ from __future__ import annotations
 import logging
 import sys
 import threading
+import time
 import traceback
 
 log = logging.getLogger("sm.stuck")
@@ -80,3 +81,56 @@ def stacks() -> str:
         out.append(f"--- {names.get(ident, '?')} ({ident}) ---")
         out.extend(line.rstrip() for line in traceback.format_stack(frame))
     return "\n".join(out)
+
+
+class UiPulse:
+    """Watch the window from outside it, and say where it is when it stops answering (1.18.5).
+
+    The Watchdog above watches a piece of work and is beaten by the thread doing it. That is no use when the
+    work is going fine and it is the WINDOW that has died: the beats keep coming and nothing is reported,
+    which is exactly what happened on 2 Dec 2026 — Nigel's window was frozen solid while the card scan was
+    getting on with it quite happily, so the only thing on screen was whichever file name had been painted
+    last.
+
+    So this is the other way round. A timer on the UI thread marks the time once a second; an ordinary thread
+    checks that mark. If the UI thread has not managed to run its timer for `seconds`, every thread's stack
+    goes into the log — including the UI thread's, which names the exact line the window is stuck on. It is
+    left running for the life of the app: it costs one timer tick a second and says nothing at all unless
+    something is wrong.
+    """
+
+    def __init__(self, seconds: float = 10.0, every_ms: int = 1000):
+        self.seconds, self.every_ms = seconds, every_ms
+        self.last = time.time()
+        self.reported = False
+        self._timer = None
+        self._over = threading.Event()
+
+    def start(self) -> "UiPulse":
+        from PySide6.QtCore import QTimer
+        self._timer = QTimer()
+        self._timer.timeout.connect(self._tick)
+        self._timer.start(self.every_ms)
+        threading.Thread(target=self._watch, name="watchdog", daemon=True).start()
+        return self
+
+    def stop(self) -> None:
+        self._over.set()
+
+    def _tick(self) -> None:
+        self.last = time.time()
+        if self.reported:
+            log.error("The window is answering again (it was stuck for a while above).")
+            self.reported = False
+
+    def _watch(self) -> None:
+        while not self._over.wait(1.0):
+            late = time.time() - self.last
+            if late < self.seconds or self.reported:
+                continue
+            self.reported = True
+            try:
+                log.error("The window has not answered for %.0f seconds. Where every thread is:\n%s",
+                          late, stacks())
+            except Exception:            # noqa: BLE001 — a watchdog must never make things worse
+                pass
