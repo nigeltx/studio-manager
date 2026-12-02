@@ -66,6 +66,25 @@ the updater) at the foot of the section rail (1.0).
   folders like TR01 get their card in place), the patterns' .pmpat files (read_patterns, misfits), the patch and sample
   lists from the two databases (read_libraries), the ID registry, New song, Make a song copy (copies the pattern
   copies too), history.txt.
+- `sm/usb/driver.py` — 1.18.7 (Nigel, 2 Dec 2026: the app froze solid again, "right after i sent my new
+  sample to the deluge"): ONE lock, `driver.PORTS`, for the whole Windows MIDI stack. The stack capture named
+  it exactly — one thread in `MidiTransport.send` to the Deluge, another in `WinMMIn.__init__` opening the
+  SYNTAKT's input port (from `samples/syntakt/device.connect`). Windows serialises opening a port against I/O
+  on ANY port, so the two blocked each other; and because python-rtmidi's `send_message` does not release the
+  GIL, the stalled send stopped every Python thread in the app, the log included — which is why six builds
+  produced an empty log and only faulthandler could speak. MainWindow.take_device/give_device was never
+  enough: it stops two sections using the SAME device, and the Deluge and the Syntakt are different devices.
+  So opening, closing, sending and enumerating ports all take `driver.PORTS`, in `sm/usb/link.py`
+  (MidiTransport) AND `sm/patches/midi/hub.py` (Device, list_ports) — any new port goes behind it too, which
+  tests/test_driver_lock.py checks by reading the source. `winmm_in._work` deliberately does NOT take it: the
+  driver needs those input buffers back to finish an open, so making it queue behind an open would be the
+  same deadlock reversed. Lock order is always the object's own lock first, then PORTS.
+- `sm/stuck.py` — 1.18.4–1.18.6, written because that freeze produced NOTHING in the log three times running.
+  `Watchdog` watches a piece of work (beaten by the thread doing it; build_index arms one). `UiPulse` watches
+  the WINDOW from outside, because a frozen window with a healthy worker beats the Watchdog happily. Both are
+  Python and so are useless when the GIL itself is stuck, which is what this was: `UiPulse` therefore also
+  drives `faulthandler`, whose timer is a C thread and writes every thread's Python stack to logs/frozen.txt
+  without the GIL. That file is what finally found the bug. Keep it armed.
 - `sm/usb/link.py` — the one Deluge USB link every section uses (1.0.1). The Deluge presents THREE port pairs
   and serves the file commands on port 1 only. Which port a Windows MIDI name means is in the MIDIIN2 /
   MIDIOUT3 prefix and nowhere else: the trailing number is Windows' own count of the names it has used, so

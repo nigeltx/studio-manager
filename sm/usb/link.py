@@ -18,6 +18,8 @@ import sys
 import threading
 import time
 
+from sm.usb import driver
+
 log = logging.getLogger("sm.usb")
 
 HDR = bytes([0xF0, 0x00, 0x21, 0x7B, 0x01])
@@ -100,9 +102,14 @@ class MidiTransport:
     """rtmidi output; input through winmm big buffers on Windows (proven in the bench test), rtmidi elsewhere."""
 
     def __init__(self, in_name: str, out_name: str):
-        import rtmidi
         self.q: queue.Queue = queue.Queue()
         self.inp = None
+        with driver.PORTS:          # no port may be opened while anything else is using the MIDI stack
+            self._open(in_name, out_name)
+        self.name = f"in '{in_name}' · out '{out_name}'"
+
+    def _open(self, in_name: str, out_name: str) -> None:
+        import rtmidi
         outs = _rtmidi_outs()
         self.out = rtmidi.MidiOut()
         self.out.open_port(outs.index(out_name))
@@ -122,12 +129,18 @@ class MidiTransport:
                 for m in ra.feed(bytes(ev[0])):
                     self.q.put(m)
             self.inp.set_callback(cb)
-        self.name = f"in '{in_name}' · out '{out_name}'"
 
     def send(self, msg: bytes):
-        self.out.send_message(list(msg))
+        # Held for the send itself: python-rtmidi does not release the interpreter's global lock here, so a
+        # send that blocks in the driver stops the whole app. It must never overlap a port being opened.
+        with driver.PORTS:
+            self.out.send_message(list(msg))
 
     def close(self):
+        with driver.PORTS:
+            self._close()
+
+    def _close(self):
         try:
             if hasattr(self.inp, "closing"):
                 self.inp.close()
@@ -189,12 +202,13 @@ def deluge_port_pairs():
       * then the rest, so a Deluge named some other way is still found.
     """
     try:
-        outs = _rtmidi_outs()
-        if sys.platform == "win32":
-            from sm.usb import winmm_in
-            ins = winmm_in.input_names()
-        else:
-            ins = _rtmidi_ins()
+        with driver.PORTS:          # asking the driver what it has is driver work like any other
+            outs = _rtmidi_outs()
+            if sys.platform == "win32":
+                from sm.usb import winmm_in
+                ins = winmm_in.input_names()
+            else:
+                ins = _rtmidi_ins()
     except Exception as e:  # noqa: BLE001 — no MIDI system at all
         raise UsbError(f"MIDI isn't available on this PC: {e}") from e
     din = [n for n in ins if "deluge" in n.lower()]

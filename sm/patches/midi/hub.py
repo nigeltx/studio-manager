@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import logging
 import threading
+
+from sm.usb import driver
 import time
 from dataclasses import dataclass
 
@@ -62,11 +64,12 @@ def match(name: str, device: str) -> bool:
 def list_ports():
     if rtmidi is None:
         return [], []
-    i, o = rtmidi.MidiIn(), rtmidi.MidiOut()
-    try:
-        return i.get_ports(), o.get_ports()
-    finally:
-        i.delete(); o.delete()
+    with driver.PORTS:
+        i, o = rtmidi.MidiIn(), rtmidi.MidiOut()
+        try:
+            return i.get_ports(), o.get_ports()
+        finally:
+            i.delete(); o.delete()
 
 
 @dataclass
@@ -86,14 +89,18 @@ class Device:
         self.waiters: list[Waiter] = []
         self.re = Reassembler()
         self.inp = self.out = None
-        if out_name:
-            self.out = rtmidi.MidiOut()
-            self.out.open_port(self.out.get_ports().index(out_name))
-        if in_name:
-            self.inp = rtmidi.MidiIn()
-            self.inp.ignore_types(sysex=False, timing=True, active_sense=True)
-            self.inp.open_port(self.inp.get_ports().index(in_name))
-            self.inp.set_callback(self._cb)
+        # Behind the one MIDI-stack lock, like every other port in the app: Windows serialises opening a port
+        # against I/O on any other, so a port opened here while Samples was mid-transfer froze the whole app
+        # (2 Dec 2026). See sm/usb/driver.py.
+        with driver.PORTS:
+            if out_name:
+                self.out = rtmidi.MidiOut()
+                self.out.open_port(self.out.get_ports().index(out_name))
+            if in_name:
+                self.inp = rtmidi.MidiIn()
+                self.inp.ignore_types(sysex=False, timing=True, active_sense=True)
+                self.inp.open_port(self.inp.get_ports().index(in_name))
+                self.inp.set_callback(self._cb)
 
     def _cb(self, ev, _=None):
         m = bytes(ev[0])
@@ -120,7 +127,7 @@ class Device:
     def send(self, msg):
         if self.out is None:
             raise RuntimeError(f"{self.key} has no MIDI output")
-        with self.lock:
+        with self.lock, driver.PORTS:
             self.out.send_message(list(msg))
 
     def request(self, msg, test, timeout=2.0):
@@ -151,15 +158,16 @@ class Device:
         return w.reply
 
     def close(self):
-        for p in (self.inp, self.out):
-            if p is not None:
-                try:
-                    if p is self.inp:
-                        p.cancel_callback()
-                    p.close_port(); p.delete()
-                except Exception:            # noqa: BLE001
-                    pass
-        self.inp = self.out = None
+        with driver.PORTS:
+            for p in (self.inp, self.out):
+                if p is not None:
+                    try:
+                        if p is self.inp:
+                            p.cancel_callback()
+                        p.close_port(); p.delete()
+                    except Exception:            # noqa: BLE001
+                        pass
+            self.inp = self.out = None
 
 
 class Hub:
