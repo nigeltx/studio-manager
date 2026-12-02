@@ -23,6 +23,16 @@ log = logging.getLogger("sm.usb")
 HDR = bytes([0xF0, 0x00, 0x21, 0x7B, 0x01])
 REQ, REPLY, PING, PONG = 0x04, 0x05, 0x00, 0x7F
 BLOCK = 512
+# What to ask for in one go. 512 is what the firmware's own examples use and is certainly safe; bigger is
+# worth a great deal, because every block is a round trip and a Deluge song is the biggest file on the card.
+# A song of 1.5 MB is three thousand round trips at 512 bytes and under four hundred at 4,096, which is the
+# difference between a scan that looks dead and one that does not (Nigel, 2 Dec 2026: SONGS/Ht01.XML, the
+# one file on his card that had never once been read to the end). The app does not assume the bigger size
+# works: it asks, and drops back to BLOCK for the rest of the session the first time the Deluge objects.
+BIG_BLOCK = 4096
+
+# No folder on a Deluge card has anywhere near this many entries; it is only here to stop listdir looping.
+MAX_ENTRIES = 20000
 
 
 class UsbError(RuntimeError):
@@ -212,6 +222,7 @@ class DelugeLink:
         self.lock = threading.RLock()
         self.mid_lo, self.mid_hi, self.seq = 1, 7, 0
         self.version = ""
+        self.block = BIG_BLOCK
 
     # ---- low level
     def _next_mid(self):
@@ -295,6 +306,11 @@ class DelugeLink:
             if len(items) < 20:
                 return out
             offset += len(items)
+            if offset > MAX_ENTRIES:
+                # A full page every time means the firmware is ignoring the offset and handing back the same
+                # page for ever. The loop would never end and never raise, which is the one way this module
+                # can hang outright rather than time out, so it is stopped by the count.
+                raise UsbError(f"Listing {path} gave more than {MAX_ENTRIES} entries; giving up")
 
     # ---- files
     def open(self, path: str, write: bool = False):
@@ -314,10 +330,20 @@ class DelugeLink:
     def read(self, path: str, progress=None) -> bytes:
         with self.lock:
             fid, size = self.open(path)
-            buf = bytearray()
+            buf, started = bytearray(), time.time()
             try:
                 while len(buf) < size:
-                    chunk = self.read_at(fid, len(buf), min(BLOCK, size - len(buf)))
+                    try:
+                        chunk = self.read_at(fid, len(buf), min(self.block, size - len(buf)))
+                    except UsbError:
+                        if self.block > BLOCK:
+                            # This firmware won't take a block that big. Drop back for the rest of the
+                            # session and ask again from the same place; nothing is lost but one round trip.
+                            log.info("The Deluge refused a %d byte read; using %d from here on",
+                                     self.block, BLOCK)
+                            self.block = BLOCK
+                            continue
+                        raise
                     if not chunk:
                         raise UsbError(f"Reading {path} stopped at {len(buf)} of {size} bytes")
                     buf.extend(chunk)
@@ -325,6 +351,9 @@ class DelugeLink:
                         progress(len(buf), size)
             finally:
                 self.close(fid)
+            took = time.time() - started
+            if size >= 64 * 1024:
+                log.info("Read %s: %d KB in %.1fs (%d byte blocks)", path, size // 1024, took, self.block)
             return bytes(buf)
 
     def write(self, path: str, data: bytes, progress=None):

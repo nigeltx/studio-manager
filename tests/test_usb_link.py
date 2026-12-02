@@ -181,3 +181,85 @@ def test_a_deluge_with_no_card_is_still_the_deluge(ports):
         link = L.connect()
     assert "Deluge 3" in link.t.name and "MIDIIN" not in link.t.name
     assert L._LAST_GOOD[0] == PORT1
+
+
+# ---------------------------------------------------------------- reading big files (1.18.3)
+class FakeDeluge:
+    """Answers open/read/close from a bytes buffer, counting the round trips a read costs.
+
+    `limit` is the biggest block this pretend firmware will serve; a bigger ask is an error, which is how a
+    real Deluge that doesn't like BIG_BLOCK would behave.
+    """
+
+    def __init__(self, data: bytes, limit: int = 1 << 30):
+        self.data, self.limit, self.reads, self.block = data, limit, 0, None
+
+    def request(self, cmd, args, data=None, timeout=None):
+        if cmd == "open":
+            return {"fid": 1, "size": len(self.data)}, b""
+        if cmd == "read":
+            self.reads += 1
+            want = args["size"]
+            self.block = want if self.block is None else max(self.block, want)
+            if want > self.limit:
+                raise L.UsbError("read failed on the Deluge (error 1)")
+            addr = args["addr"]
+            d = self.data[addr:addr + want]
+            return {"size": len(d)}, d
+        return {}, b""
+
+
+def link_over(fake) -> L.DelugeLink:
+    link = L.DelugeLink(object())
+    link.request = fake.request
+    return link
+
+
+def test_a_big_file_is_read_in_big_blocks():
+    """Every block is a round trip, so this is the whole difference between a scan that looks dead and one
+    that does not."""
+    fake = FakeDeluge(bytes(range(256)) * 2000)          # 512,000 bytes
+    got = link_over(fake).read("SONGS/HT01.XML")
+    assert got == fake.data
+    assert fake.reads == -(-len(fake.data) // L.BIG_BLOCK), "should take one round trip per big block"
+    assert fake.reads < len(fake.data) // L.BLOCK, "and far fewer than the old 512-byte block did"
+
+
+def test_a_firmware_that_refuses_a_big_block_still_gets_the_whole_file():
+    """The app asks for the bigger block rather than assuming it; a Deluge that objects is not left broken."""
+    fake = FakeDeluge(bytes(range(256)) * 40, limit=L.BLOCK)
+    link = link_over(fake)
+    assert link.read("SONGS/HT01.XML") == fake.data, "the file must still arrive whole"
+    assert link.block == L.BLOCK, "and the smaller block is kept for the rest of the session"
+
+
+def test_dropping_back_happens_once_not_once_per_block():
+    fake = FakeDeluge(bytes(range(256)) * 40, limit=L.BLOCK)
+    link = link_over(fake)
+    link.read("SONGS/HT01.XML")
+    refused = 1
+    assert fake.reads == refused + -(-len(fake.data) // L.BLOCK)
+
+
+def test_a_short_read_that_never_advances_is_an_error_not_a_hang():
+    class Stuck(FakeDeluge):
+        def request(self, cmd, args, data=None, timeout=None):
+            if cmd == "read":
+                return {"size": 0}, b""
+            return FakeDeluge.request(self, cmd, args, data, timeout)
+
+    with pytest.raises(L.UsbError, match="stopped at"):
+        link_over(Stuck(b"x" * 5000)).read("SONGS/HT01.XML")
+
+
+def test_listing_cannot_loop_for_ever():
+    """A firmware that ignores the offset would hand back the same full page endlessly: the one loop here
+    that would never end and never raise."""
+    class Groundhog:
+        def request(self, cmd, args, data=None, timeout=None):
+            return {"list": [{"name": f"F{i}.XML"} for i in range(20)]}, b""
+
+    link = L.DelugeLink(object())
+    link.request = Groundhog().request
+    with pytest.raises(L.UsbError, match="giving up"):
+        link.listdir("/SONGS")

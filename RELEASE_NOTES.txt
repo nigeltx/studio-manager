@@ -1,3 +1,19 @@
+Studio Manager. Version 1.18.3 — big files read eight times faster.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- 1.18.2 put Samples back on the Deluge port that works, but one song still sat there apparently forever.
+  It turns out that song had never once been read to the end on this PC — every other file on the card has
+  a copy saved here, and that one never did. The app asked the Deluge for 512 bytes at a time, and every
+  512 bytes is a round trip over USB: the biggest song that did get read took over three hundred of them,
+  and a song three times that size takes thousands. It now asks for 4,096 bytes at a time, which is eight
+  times fewer round trips. If a Deluge objects to the bigger size the app notices on the first try and goes
+  back to 512 for the rest of the session, so nothing is risked by it.
+- The log now records how long each big file took to read and in what size blocks, so if anything is still
+  slow there is a number to look at rather than a guess.
+- Listing a folder can no longer loop for ever if the Deluge keeps handing back the same page of names.
+  That was the one place in the USB code that could hang outright instead of giving up with a message.
+
 Studio Manager. Version 1.18.2 — the Deluge is found on the right port.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
