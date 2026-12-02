@@ -3,6 +3,11 @@ name: Build Windows installer
 on:
   push:
     branches: [main]
+    # A change to the notes for Claude alone builds nothing and releases nothing: the installer would be
+    # identical and the Releases page would carry two entries for one version, which the updater then cannot
+    # tell apart. RELEASE_NOTES.txt is deliberately NOT here — it goes into the release body.
+    paths-ignore:
+      - '**.md'
   workflow_dispatch:
 
 permissions:

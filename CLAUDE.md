@@ -66,6 +66,18 @@ the updater) at the foot of the section rail (1.0).
   folders like TR01 get their card in place), the patterns' .pmpat files (read_patterns, misfits), the patch and sample
   lists from the two databases (read_libraries), the ID registry, New song, Make a song copy (copies the pattern
   copies too), history.txt.
+- `sm/usb/link.py` — the one Deluge USB link every section uses (1.0.1). The Deluge presents THREE port pairs
+  and serves the file commands on port 1 only. Which port a Windows MIDI name means is in the MIDIIN2 /
+  MIDIOUT3 prefix and nowhere else: the trailing number is Windows' own count of the names it has used, so
+  Nigel's port 1 is "Deluge 3" in and "Deluge 4" out and his port 2 is "MIDIIN2 (Deluge) 4" and
+  "MIDIOUT2 (Deluge) 5". 1.18.1 ranked pairs by that trailing number, put port 1 last, settled on port 2 —
+  which answers a ping and nothing else — and hung on the first file read; 1.18.2 fixed it (`_deluge_port`).
+  Hence the two rules: a ping is never proof (connect() asks for the card's root folder before keeping a
+  port, and remembers the pair in `_LAST_GOOD` only once it has served a file), and `request()` ignores a
+  message identical to the one just sent, so a port that loops SysEx round is not read as an answer. A
+  FileNotFoundError from that check means no card, not a bad port, so the port is kept. Any test of port
+  choice must use the real names from his PC, enumeration numbers and all — the 1.18.1 test used tidy names
+  without them, which is why it passed on broken code (tests/test_usb_link.py).
 - `sm/deluge.py` — Read Deluge: SONGS over USB (`sm/usb/link.py`, the one copy every section uses since 1.0.1) or the card;
   parse() takes sample paths, synth and kit names, MIDI clips: <instrumentClip midiChannel="15"> (from 0, so 15 = channel 16) with
   midiBank/midiSub/midiPGM, left out or 128 when NONE — format checked on Nigel's PT01, tests/data/real_pt01.XML; apply() fills a card and keeps a
