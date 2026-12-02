@@ -210,7 +210,11 @@ class MainWindow(QMainWindow):
         self.sub37page = Sub37Page(self.session)              # 1.10: a Sub 37 patch Claude wrote (index 4)
         self.sub37page.changed.connect(self.fill_tree)
         self.center.addWidget(self.sub37page)
-        self.center.currentChanged.connect(lambda i: self.details.setVisible(i not in (3, 4)))
+        from .take5_ui import Take5Page
+        self.take5page = Take5Page(self.session)              # 1.18: a Take 5 patch Claude wrote (index 5)
+        self.take5page.changed.connect(self.fill_tree)
+        self.center.addWidget(self.take5page)
+        self.center.currentChanged.connect(lambda i: self.details.setVisible(i not in (3, 4, 5)))
         split = QSplitter(); split.addWidget(self.tree); split.addWidget(self.center); split.addWidget(self.details)
         split.setStretchFactor(1, 1); split.setSizes([250, 800, 350])
         self.setCentralWidget(split)
@@ -634,8 +638,8 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, self.open_alerts); return
         if d.get("problems"):
             self.center.setCurrentIndex(1); self._fill_problems(); return
-        if d.get("recipe"):                                   # 1.10: a Sub 37 patch Claude wrote (spec 20.6)
-            self.sub37page.show_recipe(d["recipe"]); self.center.setCurrentIndex(4)
+        if d.get("recipe"):                                   # 1.10, 1.18: a patch Claude wrote (spec 20.6, 23.5)
+            self.show_recipe(d["recipe"])
             return
         self.center.setCurrentIndex(0)
         self.refresh()
@@ -660,9 +664,28 @@ class MainWindow(QMainWindow):
         """1.11: a patch made on the spot, into the Sub 37's edit buffer. It stores nothing, so pressing it
         again costs nothing and the preset you have selected is never touched."""
         from ..library import ids as pids
-        from .sub37_ui import RandomDialog
-        RandomDialog(self, self.session, root=self.db.setting("library_root") or "",
-                     next_id=lambda t: pids.next_free(self.db, t), db=self.db).exec()
+        synth = self._which_synth("Randomize", "Which synth should it make a sound for?")
+        if not synth:
+            return
+        root, nid = self.db.setting("library_root") or "", lambda t: pids.next_free(self.db, t)
+        if synth == "take5":
+            from .take5_ui import Take5RandomDialog
+            Take5RandomDialog(self, self.session, root=root, next_id=nid, db=self.db).exec()
+        else:
+            from .sub37_ui import RandomDialog
+            RandomDialog(self, self.session, root=root, next_id=nid, db=self.db).exec()
+
+    def _which_synth(self, title: str, question: str) -> str:
+        """Both the Sub 37 and the Take 5 can be built and randomized from 1.18, so ask which. Returns the
+        synth key, or "" if the question was dismissed."""
+        from PySide6.QtWidgets import QInputDialog
+        from ..library.formats import SYNTH_LABEL
+        from ..library.patchrequest import SYNTHS
+        labels = [SYNTH_LABEL.get(k, k) for k in SYNTHS]
+        pick, ok = QInputDialog.getItem(self, title, question, labels, 0, False)
+        if not ok:
+            return ""
+        return SYNTHS[labels.index(pick)]
 
     def _bank_picked(self, h):
         """A slot in the bank view was clicked: select that patch, as if picked in the list (details, audition)."""
@@ -1373,19 +1396,29 @@ class MainWindow(QMainWindow):
         """The patch.json beside a Sub 37 patch, or '' (1.14). Claude writes a sound as a recipe and the app
         builds the .syx next to it, so a patch whose file has a .patch.json of the same name has a recipe and
         can be built onto the synth again."""
-        if not row or row.get("synth") != "sub37":
+        if not row or row.get("synth") not in ("sub37", "take5"):
             return ""
         path = self.db.one("SELECT path FROM patch_file WHERE hash=?", (row["hash"],))
         if not path:
             return ""
-        stem = re.sub(r"\.(syx|patch\.json)$", "", path, flags=re.I)
+        stem = re.sub(r"\.(syx|take5_prog|patch\.json)$", "", path, flags=re.I)
         rec = stem + ".patch.json"
         return rec if os.path.isfile(rec) else ""
 
     def show_recipe(self, path: str):
-        """Open a Sub 37 recipe on its page (center index 4)."""
-        self.sub37page.show_recipe(path)
-        self.center.setCurrentIndex(4)
+        """Open a recipe on its synth's own page: the Sub 37's is index 4, the Take 5's index 5 (1.18)."""
+        synth = ""
+        try:
+            with open(path, encoding="utf-8") as fh:
+                synth = str(json.load(fh).get("synth") or "").strip()
+        except (OSError, ValueError):
+            synth = ""
+        if synth == "take5":
+            self.take5page.show_recipe(path)
+            self.center.setCurrentIndex(5)
+        else:
+            self.sub37page.show_recipe(path)
+            self.center.setCurrentIndex(4)
 
     def shutdown(self):
         """Stop the readers, put the Take 5's edit buffer back and close the ports: when Studio Manager closes."""

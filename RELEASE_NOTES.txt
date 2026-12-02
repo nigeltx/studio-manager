@@ -1,3 +1,38 @@
+Studio Manager. Version 1.18.0 — the Take 5 written from a recipe.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Request a patch now offers the Take 5 as well as the Sub 37. Ask Claude for a sound, and the recipe and the
+  program built from it land in Patches › Sources › AI › Claude together, as a patch like any other.
+- A Take 5 patch Claude wrote gets its own page: what the recipe set, under Sequential's own parameter names
+  and in the order the synth's panel reads, with Audition, Build from the recipe, Check it stored and Put it
+  back.
+- Build from the recipe writes to the user slot you pick in the app. The Take 5's own protocol addresses a slot
+  by number, so unlike the Sub 37 there is nothing to have selected on the synth, and the read-back afterwards
+  is of that slot rather than of whatever happens to be showing.
+- Nothing is written blind: the slot is read first, so what was there is always kept and Put it back is one
+  press. U16-16 holds Basic Program and is never written over.
+- Randomize now asks which synth. On the Take 5 it rolls a program into the edit buffer only — no slot is
+  touched, nothing to undo — and it never comes out silent. You can hold the oscillators, filter, envelopes,
+  LFOs, effects or modulation still and roll the rest.
+- Audition plays a recipe from the edit buffer, so a sound can be heard and sent back to Claude for another go
+  without any slot being used.
+
+How the byte map was found, and what it leaves out:
+
+- 126 of the 131 parameters Sequential publishes are mapped, measured by sweeping each one on the synth and
+  reading the program back. The map was then checked against all 384 programs in the editor's two factory
+  banks — 41,856 readings.
+- That check corrected the published ranges in 42 places: the 0-127 group really stores 0-255, Env2Amt stops at
+  127 where Env1Amt reaches 254, FXSelect is 1-12 where the manual lists 0-8, and GlideMode is 0-3.
+- Five arpeggiator parameters are deliberately left out — ArpOnOff, ClockDivision, Minus1Oct, KeySplitNote and
+  Minus2Oct. The bytes they appeared to move are contradicted by the factory programs, so the app will not
+  write them: a recipe naming one has it listed and named rather than guessed at. Same decision as the
+  Syntakt's CP Classic, HH Lab and SY Chip.
+- Sequential's manual gives two message lengths and calls the mismatch an inconsistency. It isn't one: the last
+  packed group is padded to seven rather than cut short, which makes 4,693 and 4,695 both come out exactly
+  right.
+
 Studio Manager. Version 1.17.2 — every Syntakt bank under its own genre.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

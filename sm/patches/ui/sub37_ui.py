@@ -22,7 +22,7 @@ from sm.ui import style
 from ..library import patchrequest as request
 from ..library import sub37 as S
 from ..library import sub37send as W
-from ..library.formats import FormatError
+from ..library.formats import SYNTH_LABEL, FormatError
 
 log = logging.getLogger("sm.patches.sub37")
 
@@ -49,7 +49,8 @@ class RequestPatchDialog(QDialog):
             self.kind.addItem(f"Revise {p}", p)
         form.addRow("Request", self.kind)
         self.synth = QComboBox()
-        self.synth.addItem("Sub 37", "sub37")
+        for key in request.SYNTHS:                      # 1.18: the Take 5 joins the Sub 37
+            self.synth.addItem(SYNTH_LABEL.get(key, key), key)
         form.addRow("Synth", self.synth)
         self.type = QComboBox()
         self.type.addItems(request.TYPES)
@@ -110,6 +111,10 @@ class RequestPatchDialog(QDialog):
         new = not self.kind.currentData()
         pid = self.next_id(self.type.currentText()) if (new and self.next_id) else ""
         slot = None if self.slot.currentIndex() == 0 else self.slot.currentIndex() - 1
+        if self.synth.currentData() == "take5":
+            # The Take 5 is addressed by slot number, so there is nothing to have selected on the synth and the
+            # slot is picked on the patch's page instead (spec 23.5). The request says so and asks for no slot.
+            slot = None
         return {"synth": self.synth.currentData(), "type": self.type.currentText(),
                 "character": self.character.text(), "must_do": self.must.text(),
                 "playing": self.playing.text(), "song": self.song.currentData(), "slot": slot,
@@ -118,6 +123,10 @@ class RequestPatchDialog(QDialog):
 
     def _update(self):
         f = self.fields()
+        is_sub = f["synth"] == "sub37"
+        self.slot.setEnabled(is_sub)
+        self.slot.setToolTip("" if is_sub else "The Take 5 is written to a slot you pick on the patch's page, so "
+                                               "nothing has to be selected on the synth.")
         self.id_lbl.setText(f["pid"] or ("kept — a revision keeps its ID" if f["revise"] else "—"))
         self.revise.setEnabled(bool(f["revise"]))      # only a revision has anything to change
         self.out.setPlainText(request.build(f))

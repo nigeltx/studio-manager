@@ -80,10 +80,16 @@ def unpack_ms(b: bytes) -> bytes:
     return bytes(out)
 
 
-def pack_ms(b: bytes) -> bytes:
+def pack_ms(b: bytes, pad: bool = False) -> bytes:
+    """The reverse. pad=True fills the last group out to seven, which is what the Take 5 does: 4,096 bytes
+    become 586 groups of 8 = 4,688, and that is what makes Sequential's two published message lengths agree
+    (4,688 + F0 01 35 03 .. F7 = 4,693, + bank and program = 4,695). Left off by default because the Deluge
+    and Elektron paths pack data of their own lengths and must not gain trailing zeros."""
     out = bytearray()
     for k in range(0, len(b), 7):
-        chunk = b[k:k + 7]
+        chunk = bytes(b[k:k + 7])
+        if pad:
+            chunk = chunk.ljust(7, b"\0")
         hi = 0
         for n, x in enumerate(chunk):
             hi |= ((x >> 7) & 1) << n

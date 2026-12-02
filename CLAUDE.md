@@ -184,6 +184,19 @@ the updater) at the foot of the section rail (1.0).
   silence; `patchrequest.py` Request a patch. UI in `sm/patches/ui/sub37_ui.py` (RequestPatchDialog, Sub37Page
   at center index 4, RandomDialog). Format worked out at the bench, findings in the claude.ai project at
   claude/sub37-bench-test/findings-2026-12-01.md; checked against all 256 presets of a real backup.
+- The Take 5 (1.18, Nigel: "Same patch management as sub37"): `sm/patches/library/take5_params.py` the 126 mapped
+  parameters with Sequential's own names, as (kind, where, lowest, highest) — "byte" one offset, "pair" a
+  non-adjacent low/high pair (Osc1FreqFine is bytes 2 and 4, Osc2FreqFine 3 and 5), "bit" a switch; the ranges are
+  what the synth STORES, which differs from the published range in 42 places (checked against all 384 factory
+  programs). EXCLUDED holds the five the sweep could not establish (ArpOnOff, ClockDivision, Minus1Oct,
+  KeySplitNote, Minus2Oct) and they are never written. `take5.py` the format — 4,096 bytes, name at 195, no
+  checksum, packing that PADS the last group to seven (which is why Sequential's 4,693 and 4,695 both come out
+  right; `formats.pack_ms(pad=True)`), get/put one parameter, and the Recipe built on sm/data/take5_init.bin
+  (Basic Program). `take5send.py` the write — read the slot, keep it, send, read back BY NUMBER, compare, Put it
+  back; U16-16 is never written over. `take5random.py` Randomize, edit buffer only, never silent, with parts you
+  can hold still. UI in `sm/patches/ui/take5_ui.py` (Take5Page at center index 5, Take5RandomDialog); Request a
+  patch and Randomize both ask which synth. Format and map worked out at the bench, findings in the claude.ai
+  project at claude/take5-bench-test/findings-2026-12-01.md, map at take5-parameter-map.json.
 - AI is a source in every library (1.10, spec 19): `Patches\<Synth>\Sources\AI\<AI>`, `Samples\AI\<AI>`,
   `Patterns\AI\<AI>` (L.CLAUDE; `move_to_ai` does the one-time move at start-up, before any scan) and
   `Songs\AI\<AI>` (Studio.ai_songs). Sources are still never edited in place; `layout.ADDED_TO` names the two
@@ -264,6 +277,10 @@ the updater) at the foot of the section rail (1.0).
 - Never rename or move anything in Studio\Songs that the app didn't make.
 - Bump `sm/__init__.py` `__version__` and `RELEASE_NOTES.txt` for each release.
 - The Sub 37 is written only through `sub37send.send_preset`: it reads the slot first (so there is always a backup), sends, reads back and compares. Randomize and Audition use the edit buffer only and store nothing. The app never writes without naming the sound in the slot and asking.
+- The Take 5 is written only through `take5send.send_program`, under the same rule, with one difference: a
+  Program Data Dump carries its own bank and slot, so the app writes where it was told and reads that slot back
+  by number — there is nothing to have selected on the synth. It refuses to send to a slot it could not read
+  first, and refuses U16-16 (Basic Program) outright.
 - After each release, put the Setup .exe and a source zip (`git archive`, named `Studio Manager X.Y.Z - source.zip`)
   in Google Drive at Studio → Software → Studio Manager, and move the previous pair into its Archive subfolder.
 - Test the UI offscreen and look at screenshots before pushing.

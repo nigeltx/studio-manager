@@ -5,7 +5,8 @@ from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
 datas = [(os.path.join(ROOT, "sm", "data", n), os.path.join("sm", "data"))
-         for n in ("icon.png", "icon.ico", "PC01.pmset", "sub37_init.bin")]   # 1.10: the Sub 37's Init Preset
+         for n in ("icon.png", "icon.ico", "PC01.pmset", "sub37_init.bin", "take5_init.bin")]
+# 1.10: the Sub 37's Init Preset; 1.18: the Take 5's Basic Program, the base every built program starts from
 # 1.1: the self-test's little pattern library
 for part in ("Bass", "Chords", "Drums", "Lead"):
     folder = os.path.join(ROOT, "sm", "data", "patterns", part)
