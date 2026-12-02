@@ -159,7 +159,10 @@ the updater) at the foot of the section rail (1.0).
   kit"): retune also takes `name`, and the kit's guide PDF is renamed with it (_rename_guide; a PDF by another
   name is left alone, since the page finds it either way). retune works everything out and checks it before the
   kit is touched, so a refusal leaves the object, the file and the folder exactly as they were.
-  tests/kits/test_assign.py.
+  1.17.2 (Nigel: "Other slots under syntakt in kits should also be under their genres"): BANKS was a fixed
+  A=Psy, B=IDM, C=Techno, so a kit in D or E fell into one "Other slots" heap — `kits.bank_label` names a bank
+  after the genres of the kits in it (family, else the kit's own genre words, else the name the bank started
+  with, else its letter) and `banks_in_use` lists every bank that has kits. tests/kits/test_assign.py.
   1.17 (Nigel, 1 Dec 2026: "I need the ability to make a pattern on the Syntakt and grab it as a kit"):
   `recipe.read_tracks` is the machine table read backwards — machine from MACHINE_BYTE, each parameter the
   sweep proved from its byte less its centre — so a pattern becomes kit.json tracks; a machine the table

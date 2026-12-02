@@ -197,3 +197,59 @@ def test_the_kit_page_renames(tmp_path, monkeypatch):
     assert said and "already a folder" in said[0]
     assert kv.name_box.text() == "Warehouse"
     w.deleteLater()
+
+
+# ---------------------------------------------------------------- TARGETS banks (1.17.2)
+def test_a_bank_is_named_after_the_kits_in_it(tmp_path):
+    """Nigel, 1 Dec 2026: "Other slots under syntakt in kits should also be under their genres". A bank's name
+    comes from the genres of the kits actually in it, so a kit in D or E is under its genre like the rest."""
+    root = str(tmp_path / "Kits")
+    L.make_library(root)
+    _kit(root, "A01", "Psydub", "psy dub")
+    _kit(root, "D01", "Dutch Electro", "electro dutch")
+    _kit(root, "E01", "Bigbeat", "")                      # no genre at all
+    _kit(root, "G01", "Oddity", "dance bigbeat")          # a genre the list hasn't been told about yet
+    _kit(root, "F01", "Mixed A", "psy chill")
+    _kit(root, "F02", "Mixed B", "idm ambient")
+    found = K.scan(root)
+    banks = {letter: label for letter, label, _ in K.banks_in_use(found)}
+    assert banks["A"] == "Psy"
+    assert banks["D"] == "Electro"                        # not "Other slots" any more
+    assert banks["E"] == "E"                              # no genre, and E never had a name: just its letter
+    assert banks["G"] == "Dance"                          # a genre the list doesn't know still says what it is
+    assert banks["F"] == "Psy, IDM"                       # a bank of two genres says both
+    assert list(banks) == ["A", "D", "E", "F", "G"]       # only banks that have kits, in order
+
+
+def test_an_empty_bank_keeps_the_name_it_started_with(tmp_path):
+    assert K.bank_label("B", []) == "IDM" and K.bank_label("C", []) == "Techno"
+    assert K.bank_label("G", []) == "G"                   # one that never had a name
+
+
+def test_the_targets_tree_puts_every_kit_under_a_bank(tmp_path, monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    from PySide6.QtCore import Qt
+    app = QApplication.instance() or QApplication([])
+    from sm.kits.ui.main_window import MainWindow
+    root = str(tmp_path / "Kits")
+    w = MainWindow(root)
+    w.scan()                                              # the six seeded kits, A01-A06 and B01-B02
+    _kit(root, "D01", "Dutch Electro", "electro dutch")
+    _kit(root, "E01", "Bigbeat", "dance bigbeat")
+    w.scan()
+
+    tg = next(w.tree.topLevelItem(i) for i in range(w.tree.topLevelItemCount())
+              if w.tree.topLevelItem(i).text(0) == "TARGETS")
+    syn = tg.child(0)
+    rows = [syn.child(i).text(0) for i in range(syn.childCount())]
+    assert not any("Other slots" in r for r in rows), rows
+    assert any(r.startswith("Electro  D01–D16") for r in rows), rows
+    assert any(r.startswith("Psy  A01–A16") for r in rows), rows
+
+    counted = 0
+    for i in range(syn.childCount()):
+        w.tree.setCurrentItem(syn.child(i)); app.processEvents()
+        counted += len(w.rows)
+    assert counted == len(w.kits)                         # every kit is under exactly one bank
+    w.deleteLater()

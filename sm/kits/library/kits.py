@@ -43,7 +43,8 @@ log = logging.getLogger("sm.kits")
 
 FORMAT = "studio-manager-syntakt-kit"
 SYNTH = "syntakt"
-BANKS = {"A": "Psy", "B": "IDM", "C": "Techno"}          # the Kits project's banks (Nigel, 30 Nov 2026)
+BANKS = {"A": "Psy", "B": "IDM", "C": "Techno"}          # the Kits project's banks as they started (30 Nov 2026)
+LETTERS = "ABCDEFGH"
 SLOT_RX = re.compile(r"^([A-H])(0[1-9]|1[0-6])$")
 YOU_ALSO = {1: "TUNE = the kick's, per song", 5: "Pick the shaker sample (SMP1)", 6: "Pick the ride sample (SMP1)",
             9: "TUNE to the song's root, per song"}
@@ -409,6 +410,38 @@ def genre_clash(kit: Kit, code: str, others) -> str:
     mine = sorted((k for k in others if not _same(k, kit) and k.code == code and not k.problem),
                   key=lambda k: k.slot or "ZZZ")
     return mine[0].label if mine else ""
+
+
+def bank_label(letter: str, kits) -> str:
+    """What a bank of the Kits project is, taken from the kits in it (1.17.2, Nigel 1 Dec 2026: "Other slots
+    under syntakt in kits should also be under their genres").
+
+    BANKS started as a fixed A=Psy, B=IDM, C=Techno, which stopped being the whole story the moment a kit went
+    into D or E — those fell into one "Other slots" heap. A bank is now named after the genres of the kits
+    actually in it, so a new bank names itself and nothing is left over. A bank whose kits have no genre keeps
+    the name it started with, and failing that is just its letter."""
+    here = [k for k in kits if (k.slot or "")[:1] == letter]
+    names = []
+    for k in here:
+        # the genre's family when the genre list knows it; failing that the kit's own genre words, so a kit
+        # whose genre hasn't been added to the list yet still says what it is rather than nothing
+        words = (k.genre or "").split()
+        fam = k.family or (words[0].title() if words else "")
+        if fam and fam not in names:
+            names.append(fam)
+    if names:
+        return ", ".join(names)
+    return BANKS.get(letter, letter)
+
+
+def banks_in_use(kits) -> list:
+    """[(letter, label, [kits])] for every bank that has kits, A to H."""
+    out = []
+    for letter in LETTERS:
+        here = [k for k in kits if (k.slot or "")[:1] == letter]
+        if here:
+            out.append((letter, bank_label(letter, kits), here))
+    return out
 
 
 def genre_kits(kits) -> tuple[dict, dict]:

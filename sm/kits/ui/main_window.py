@@ -209,16 +209,15 @@ class MainWindow(QMainWindow):
             if not mine:
                 ti.setFlags(Qt.ItemIsEnabled)
                 continue
-            for letter, bank in K.BANKS.items():
-                here = [k for k in mine if k.slot[:1] == letter]
-                if not here:
-                    continue
-                bi = QTreeWidgetItem([f"{bank}  {letter}01–{letter}16  ({len(here)})"])
+            # 1.17.2: every bank that has kits, named after the genres of the kits in it — nothing is left
+            # over in an "Other slots" heap just because its letter wasn't in the original three.
+            for letter, label, here in K.banks_in_use(mine):
+                bi = QTreeWidgetItem([f"{label}  {letter}01–{letter}16  ({len(here)})"])
                 bi.setData(0, Qt.UserRole, {"synth": synth, "bank": letter})
                 ti.addChild(bi)
-            other = [k for k in mine if k.slot[:1] not in K.BANKS]
-            if other:
-                oi = QTreeWidgetItem([f"Other slots  ({len(other)})"])
+            odd = [k for k in mine if k.slot[:1] not in K.LETTERS]
+            if odd:                                      # a slot that isn't A01–H16 at all
+                oi = QTreeWidgetItem([f"Not a Syntakt slot  ({len(odd)})"])
                 oi.setData(0, Qt.UserRole, {"synth": synth, "bank": "other"})
                 ti.addChild(oi)
             ti.setExpanded(True)
@@ -264,9 +263,9 @@ class MainWindow(QMainWindow):
             out = [k for k in out if (k.family or "No genre yet") == s["family"]]
         if s.get("bank"):
             if s["bank"] == "other":
-                out = [k for k in out if k.slot[:1] not in K.BANKS]
+                out = [k for k in out if (k.slot or "")[:1] not in K.LETTERS]
             else:
-                out = [k for k in out if k.slot[:1] == s["bank"]]
+                out = [k for k in out if (k.slot or "")[:1] == s["bank"]]
         if s.get("kind"):
             out = [k for k in out if k.kind == s["kind"] and (k.who or "") == (s.get("who") or "")]
         smart = s.get("smart")
