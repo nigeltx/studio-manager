@@ -441,7 +441,12 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         def work(progress):
             from sm.usb.link import connect
             from sm.samples.usb.usbcard import UsbCard
+            if old is None:
+                # Say so while it happens: finding the Deluge means opening MIDI ports and waiting for a ping,
+                # and with no word of it on screen a few seconds of that reads as the window having hung.
+                progress(0, 1, "Looking for the Deluge on USB …")
             c = old or UsbCard(connect())
+            progress(0, 1, "Reading the card …")
             c.scan(progress=progress)
             progress(0, 1, "Reading the Deluge's presets and songs (first time is slow; after that they come from "
                            "the PC's copy) …")

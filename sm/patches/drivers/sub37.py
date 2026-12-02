@@ -3,6 +3,8 @@ stores nothing. A stored-preset dump (type 02) is turned into a buffer dump befo
 only the data, so changing the type byte is safe (bench test 13)."""
 from __future__ import annotations
 
+from ..midi import hub
+
 from ..library.formats import S37_ALL, S37_ALL_LEN, S37_BUFFER, S37_ID, S37_LEN, S37_PRESET, place, read_sub37
 
 INQUIRY = [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]
@@ -31,7 +33,7 @@ class Sub37:
     def preflight(self):
         from .take5 import Preflight
         p = Preflight(False)
-        r = self.dev.request(INQUIRY, is_inquiry_reply, 1.5)
+        r = hub.ask(self.dev, INQUIRY, is_inquiry_reply)
         if r is None:
             p.lines.append(("bad", "The Sub 37 did not answer the device inquiry. Check MIDI › 2.1 IN PORTS and "
                                    "2.2 OUT PORTS are USB."))

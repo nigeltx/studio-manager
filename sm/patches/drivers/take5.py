@@ -2,6 +2,8 @@
 and writing one user slot at a time with a read-back check (M4, spec 7.1). Factory banks are never written here."""
 from __future__ import annotations
 
+from ..midi import hub
+
 from dataclasses import dataclass, field
 
 from ..library.formats import (T5_EDIT, T5_EDIT_LEN, T5_ID, T5_NAME_AT, T5_PROG_LEN, T5_PROGRAM, place, read_take5,
@@ -72,7 +74,7 @@ class Take5:
 
     def preflight(self) -> Preflight:
         p = Preflight(False)
-        r = self.dev.request(INQUIRY, is_inquiry_reply, 1.5)
+        r = hub.ask(self.dev, INQUIRY, is_inquiry_reply)
         if r is None:
             p.lines.append(("bad", "The Take 5 did not answer the device inquiry. Check its USB cable reaches the PC "
                                    "and GLOBAL 21 MIDI SysEx is On."))

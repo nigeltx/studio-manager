@@ -13,6 +13,7 @@ import re
 import threading
 
 from ..library.formats import pack_ms, read_deluge, unpack_ms
+from ..midi import hub
 
 HDR = bytes([0xF0, 0x00, 0x21, 0x7B, 0x01])
 PING = HDR + bytes([0x00, 0x00, 0xF7])                   # answered by HDR + 7F 00 F7
@@ -144,7 +145,7 @@ class Deluge:
     def connect(self):
         """A file session, and the firmware version if the Deluge says it. -> firmware text ('' if not reported)."""
         with self.lock:
-            r = self.dev.request(INQUIRY, is_inquiry_reply, 1.5)
+            r = hub.ask(self.dev, INQUIRY, is_inquiry_reply)
             self.firmware = ".".join(str(x) for x in r[12:15]) if r is not None else ""
             self.log(f"DELUGE device inquiry: {'firmware ' + self.firmware if r is not None else 'no answer'}")
             b, _ = self.cmd("session", {"tag": "PatchManager"})

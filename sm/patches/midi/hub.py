@@ -2,9 +2,12 @@
 with a timeout, and port watching so the app knows when a patch session starts and ends."""
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from dataclasses import dataclass
+
+log = logging.getLogger("sm.patches.midi")
 
 try:
     import rtmidi
@@ -195,3 +198,24 @@ class Hub:
         ins, outs = list_ports()
         names = ins + outs
         return {k for k in DEVICES if any(match(n, k) for n in names)}
+
+
+def ask(dev, msg, test, timeouts=(2.5, 6.0)):
+    """dev.request(), but patient: ask again, waiting longer, before giving up.
+
+    A synth that has just been switched on, or has just had its USB plugged in, can take a few seconds to answer
+    its first message — and then answer everything afterwards straight away. One short attempt reads that as
+    "not connected" and tells the person so, which is both wrong and hard to argue with. Nigel hit this on the
+    Sub 37 (2 Dec 2026: "trying to connect to the sub37 too quickly and says it is not responding. It's just a
+    bit slow and needs more time").
+
+    A free function rather than a method on Device, so that anything with a request() works with it — the test
+    fakes included, which is how this interface is actually exercised.
+    """
+    for n, t in enumerate(timeouts):
+        r = dev.request(msg, test, t)
+        if r is not None:
+            if n:
+                log.info("%s answered on attempt %d (after %.1fs)", getattr(dev, "key", "the synth"), n + 1, t)
+            return r
+    return None

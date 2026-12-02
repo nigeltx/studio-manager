@@ -353,3 +353,33 @@ def test_the_request_names_the_take_5_and_the_five_it_must_not_set():
     for n in EXCLUDED:
         assert n in out, f"the request should tell Claude not to set {n}"
     assert ".take5_prog" in PR.where({"synth": "take5"})
+
+
+# ---------------------------------------------------------------- 1.18.1: a synth that answers slowly
+def test_a_slow_synth_is_asked_again_before_giving_up():
+    """Nigel, 2 Dec 2026: the Sub 37 "is just a bit slow and needs more time". One short attempt read that as
+    not connected."""
+    from sm.patches.midi.hub import ask
+    calls = []
+
+    class Slow:
+        key = "sub37"
+
+        def request(self, msg, test, timeout=2.0):
+            calls.append(timeout)
+            return b"reply" if len(calls) > 1 else None        # answers on the second, longer, attempt
+
+    assert ask(Slow(), b"\xF0\x7E\x7F\x06\x01\xF7", lambda m: True) == b"reply"
+    assert len(calls) == 2 and calls[1] > calls[0], "the second attempt must wait longer"
+
+
+def test_a_synth_that_never_answers_still_gives_up():
+    from sm.patches.midi.hub import ask
+
+    class Deaf:
+        key = "take5"
+
+        def request(self, msg, test, timeout=2.0):
+            return None
+
+    assert ask(Deaf(), b"\xF0", lambda m: True, timeouts=(0.01, 0.01)) is None

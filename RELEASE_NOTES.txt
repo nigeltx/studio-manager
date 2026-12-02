@@ -1,3 +1,18 @@
+Studio Manager. Version 1.18.1 — a slow synth is given time, and the Deluge is found faster.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The Sub 37 was being given 1.5 seconds to answer when the app connected, and told you it wasn't responding if
+  it didn't. It is simply slow to answer its first message and immediate after that. Every synth is now asked
+  twice, waiting longer the second time, before the app concludes anything — the Take 5 and the Deluge had the
+  same 1.5 seconds and the same trap.
+- Finding the Deluge on USB used to try every combination of its MIDI ports in no particular order: with three
+  in and three out that is nine pairs, eighteen ports opened and nine waits before giving up. It now tries the
+  pair whose port numbers match first, which is nearly always the right one, and remembers which pair answered
+  so a Refresh costs one attempt instead of nine. That is what made the Samples screen sit on "Looking for the
+  Deluge on USB".
+- The Samples screen now says what it is doing while it looks, instead of showing one message and going quiet.
+
 Studio Manager. Version 1.18.0 — the Take 5 written from a recipe.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

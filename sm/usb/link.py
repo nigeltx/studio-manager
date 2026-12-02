@@ -149,8 +149,25 @@ def _rtmidi_ins():
         i.delete()
 
 
+def _port_digit(name: str) -> str:
+    """The port number Windows puts in a MIDI port's name, if there is one: "MIDIIN2 (Deluge)" -> "2"."""
+    m = re.search(r"(\d+)", str(name))
+    return m.group(1) if m else ""
+
+
 def deluge_port_pairs():
-    """Every (input, output) pair whose names mention the Deluge."""
+    """Every (input, output) pair whose names mention the Deluge, best guess first.
+
+    The Deluge presents several port pairs and answers on one of them, so the order matters a great deal: the
+    full cross product of three inputs and three outputs is nine pairs, and trying them in an arbitrary order
+    means opening up to eighteen MIDI ports and waiting for nine pings before giving up. Nigel saw that as the
+    Samples screen hanging on "Looking for the Deluge on USB" (2 Dec 2026). So:
+
+      * a pair that answered earlier in this run is tried first — a refresh then costs one ping, not nine;
+      * then pairs whose names carry the same port number, which is how the matching pair is almost always
+        named;
+      * then the rest, so a Deluge named some other way is still found.
+    """
     try:
         outs = _rtmidi_outs()
         if sys.platform == "win32":
@@ -162,7 +179,19 @@ def deluge_port_pairs():
         raise UsbError(f"MIDI isn't available on this PC: {e}") from e
     din = [n for n in ins if "deluge" in n.lower()]
     dout = [n for n in outs if "deluge" in n.lower()]
-    return [(i, o) for o in dout for i in din]
+    pairs = [(i, o) for o in dout for i in din]
+
+    def rank(pair):
+        if pair == _LAST_GOOD[0]:
+            return (0, 0)
+        di, do = _port_digit(pair[0]), _port_digit(pair[1])
+        return (1, 0) if di and di == do else (2, 0)
+    return sorted(pairs, key=rank)
+
+
+# The port pair that answered last, so a refresh tries it first instead of searching again. Per run only:
+# a cable moved between runs should be found afresh.
+_LAST_GOOD: list = [None]
 
 
 # ------------------------------------------------------------------ the link
@@ -324,21 +353,26 @@ _FR = {4: ": no such file", 5: ": no such folder", 7: ": not allowed", 8: ": alr
        3: ": card not ready", 1: ": card read/write error"}
 
 
-def connect() -> DelugeLink:
-    """Find the Deluge on USB: try every Deluge-named port pair and keep the one that answers a ping."""
+def connect(patience: float = 2.5, quick: float = 0.7) -> DelugeLink:
+    """Find the Deluge on USB: try the Deluge-named port pairs, best guess first, and keep the one that answers.
+
+    The first candidate gets `patience` seconds, because a Deluge that has just been switched on or plugged in
+    can take a moment to answer its first message and then be immediate afterwards. The rest get `quick`, since
+    by then we are only searching."""
     pairs = deluge_port_pairs()
     if not pairs:
         raise UsbError("No Deluge MIDI ports found. Check the Deluge is plugged into the PC with its USB cable and "
                        "switched on.")
     problems = []
-    for i, o in pairs:
+    for n, (i, o) in enumerate(pairs):
         try:
             t = MidiTransport(i, o)
         except Exception as e:  # noqa: BLE001
             problems.append(f"{i} / {o}: {e}")
             continue
         link = DelugeLink(t)
-        if link.ping():
+        if link.ping(patience if n == 0 else quick):
+            _LAST_GOOD[0] = (i, o)
             try:
                 link.start_session()
             except UsbError as e:            # the file commands work without a session, on ids 1–7
