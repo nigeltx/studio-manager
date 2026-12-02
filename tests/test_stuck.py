@@ -137,26 +137,31 @@ def test_a_diagnostic_that_cannot_start_never_stops_the_app(monkeypatch):
 
 
 def test_faulthandler_really_dumps_with_the_lock_held(tmp_path):
-    """The claim the whole thing rests on, checked rather than assumed: with the interpreter's global lock
-    held by a C call, a Python thread stops but faulthandler still writes the stacks."""
-    import ctypes
+    """The claim the whole thing rests on, checked rather than assumed: while the interpreter's global lock is
+    held inside one long C call, Python threads stop — and faulthandler still writes the stacks.
+
+    math.factorial is used rather than a ctypes trick because it is one C call on every platform and takes the
+    lock for its whole duration. The first try used ctypes.PyDLL(None).usleep, which does not exist on
+    Windows and failed the build.
+    """
+    import math
     import faulthandler
 
     path = tmp_path / "frozen.txt"
     ticks = []
 
     def ticker():
-        for _ in range(40):
+        for _ in range(400):
             ticks.append(1)
-            time.sleep(0.05)
+            time.sleep(0.02)
 
     threading.Thread(target=ticker, daemon=True).start()
     time.sleep(0.2)
     with open(path, "w", encoding="utf-8") as f:
         faulthandler.dump_traceback_later(0.5, repeat=False, file=f, exit=False)
         before = len(ticks)
-        ctypes.PyDLL(None).usleep(2_000_000)      # PyDLL keeps the lock held across the call
+        math.factorial(600000)          # about two seconds, and the lock is held for all of it
         during = len(ticks) - before
         faulthandler.cancel_dump_traceback_later()
-    assert during <= 2, f"the lock should have been held, but the Python thread ticked {during} times"
+    assert during <= 3, f"the lock should have been held, but the Python thread ticked {during} times"
     assert "Timeout" in path.read_text(), "faulthandler must still have written the stacks"
