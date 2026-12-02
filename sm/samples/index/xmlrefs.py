@@ -69,10 +69,14 @@ def scan_xml(abs_path: str, rel: str) -> XmlDoc:
         return scan_data(f.read(), rel, st.st_size, st.st_mtime)
 
 
-def scan_card(card, rel: str, fresh: bool = False) -> XmlDoc:
+def scan_card(card, rel: str, fresh: bool = False, progress=None) -> XmlDoc:
+    """progress(bytes so far, bytes in all) while the file is read, which matters over USB: a Deluge song is the
+    biggest XML on the card and comes back 512 bytes at a time, so without it the screen sits on one file name
+    for the whole read and looks stuck (Nigel, 2 Dec 2026: "Samples seems to get stuck when scanning, this time
+    on SONGS/Ht01.XML")."""
     try:
         size, mtime = card.stat(rel)
-        return scan_data(card.read_bytes(rel, fresh=fresh), rel, size, mtime)
+        return scan_data(card.read_bytes(rel, progress=progress, fresh=fresh), rel, size, mtime)
     except Exception as e:  # noqa: BLE001 — an unreadable preset is reported, not fatal
         doc = _doc(rel, 0, 0.0)
         doc.error = f"Can't read: {e}"

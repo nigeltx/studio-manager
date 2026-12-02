@@ -1,9 +1,16 @@
-"""Finding the Deluge on USB (1.18.1).
+"""Finding the Deluge on USB (1.18.1, fixed 1.18.2).
 
-The Deluge presents several MIDI port pairs and answers on one of them. connect() used to try the whole cross
-product in an arbitrary order, so with three inputs and three outputs it could open eighteen ports and wait for
-nine pings before giving up — which Nigel saw as the Samples screen hanging on "Looking for the Deluge on USB"
-(2 Dec 2026: "The samples screen locks up alot"). These tests pin the order that fixed it.
+The Deluge presents three MIDI port pairs and serves the file commands on exactly one of them, port 1.
+connect() used to try the whole cross product in an arbitrary order, so with three inputs and three outputs it
+could open eighteen ports and wait for nine pings before giving up — which Nigel saw as the Samples screen
+hanging on "Looking for the Deluge on USB" (2 Dec 2026: "The samples screen locks up alot").
+
+1.18.1 ranked the pairs by the number in the port's name, which was wrong: Windows appends its OWN enumeration
+number to a name it has already used, so Nigel's port 1 is "Deluge 3" in and "Deluge 4" out — two different
+numbers — while port 2 is "MIDIIN2 (Deluge) 4" and "MIDIOUT2 (Deluge) 5", which share the 2 in their prefix.
+Port 1 therefore sorted last and port 2 first, port 2 answered the ping, and Samples sat forever on the first
+file it tried to read. The port names below are the real ones from his PC, which is the point: the old test used
+tidy names with no enumeration numbers and so passed on broken code.
 """
 from __future__ import annotations
 
@@ -13,8 +20,10 @@ import pytest
 
 from sm.usb import link as L
 
-INS = ["MIDIIN2 (Deluge)", "MIDIIN3 (Deluge)", "Deluge", "Some Other Synth"]
-OUTS = ["MIDIOUT2 (Deluge)", "MIDIOUT3 (Deluge)", "Deluge", "Some Other Synth"]
+# Exactly as they appear on Nigel's PC (sm.log, 2 Dec 2026).
+INS = ["Deluge 3", "MIDIIN2 (Deluge) 4", "MIDIIN3 (Deluge) 5", "Some Other Synth"]
+OUTS = ["Deluge 4", "MIDIOUT2 (Deluge) 5", "MIDIOUT3 (Deluge) 6", "Some Other Synth"]
+PORT1 = ("Deluge 3", "Deluge 4")
 
 
 @pytest.fixture
@@ -27,6 +36,14 @@ def ports():
     L._LAST_GOOD[0] = None
 
 
+def test_the_port_number_comes_from_the_prefix_not_the_enumeration_number():
+    """The whole 1.18.1 bug in one assertion: "Deluge 3" is port 1, not port 3."""
+    assert L._deluge_port("Deluge 3") == 1
+    assert L._deluge_port("Deluge") == 1
+    assert L._deluge_port("MIDIIN2 (Deluge) 4") == 2
+    assert L._deluge_port("MIDIOUT3 (Deluge) 6") == 3
+
+
 def test_only_deluge_ports_are_considered(ports):
     pairs = L.deluge_port_pairs()
     assert pairs, "the Deluge's own ports should be found"
@@ -34,16 +51,23 @@ def test_only_deluge_ports_are_considered(ports):
         assert "deluge" in i.lower() and "deluge" in o.lower()
 
 
-def test_the_same_numbered_pair_is_tried_first(ports):
-    """Which is how the pair that answers is almost always named."""
-    i, o = L.deluge_port_pairs()[0]
-    assert L._port_digit(i) and L._port_digit(i) == L._port_digit(o)
+def test_port_one_is_tried_first(ports):
+    """It is the only port that serves the file commands, so everything depends on this."""
+    assert L.deluge_port_pairs()[0] == PORT1
+
+
+def test_the_other_ports_come_after_their_own_pair(ports):
+    """Ports 2 and 3 pair with themselves before any mismatched pair is tried."""
+    pairs = L.deluge_port_pairs()
+    assert pairs[:3] == [PORT1,
+                         ("MIDIIN2 (Deluge) 4", "MIDIOUT2 (Deluge) 5"),
+                         ("MIDIIN3 (Deluge) 5", "MIDIOUT3 (Deluge) 6")]
 
 
 def test_a_pair_that_answered_before_is_tried_first(ports):
     """So a refresh costs one ping instead of nine — the thing that made it feel like a lock-up."""
-    L._LAST_GOOD[0] = ("Deluge", "MIDIOUT3 (Deluge)")
-    assert L.deluge_port_pairs()[0] == ("Deluge", "MIDIOUT3 (Deluge)")
+    L._LAST_GOOD[0] = ("Deluge 3", "MIDIOUT3 (Deluge) 6")
+    assert L.deluge_port_pairs()[0] == ("Deluge 3", "MIDIOUT3 (Deluge) 6")
 
 
 def test_every_pair_is_still_tried_eventually(ports):
@@ -59,16 +83,19 @@ def test_no_deluge_ports_says_so_plainly(ports):
             L.connect()
 
 
+class FakeTransport:
+    def __init__(self, i="in", o="out"):
+        self.name = f"in {i!r} · out {o!r}"
+        self.closed = False
+
+    def close(self):
+        self.closed = True
+
+
 def test_the_first_candidate_gets_longer_than_the_rest(ports):
     """A Deluge just switched on can be slow to answer its first message, so the best guess is given time; the
     rest are only a search and are kept quick."""
     waits = []
-
-    class FakeTransport:
-        name = "fake"
-
-        def close(self):
-            pass
 
     class FakeLink:
         def __init__(self, t):
@@ -78,9 +105,56 @@ def test_the_first_candidate_gets_longer_than_the_rest(ports):
             waits.append(timeout)
             return False
 
-    with mock.patch.object(L, "MidiTransport", lambda i, o: FakeTransport()), \
+    with mock.patch.object(L, "MidiTransport", lambda i, o: FakeTransport(i, o)), \
          mock.patch.object(L, "DelugeLink", FakeLink):
         with pytest.raises(L.UsbError):
             L.connect(patience=2.5, quick=0.7)
     assert waits[0] == 2.5 and set(waits[1:]) == {0.7}
     assert sum(waits) < 10, "a failed search should not take all day"
+
+
+def test_a_port_that_pings_but_serves_no_files_is_passed_over(ports):
+    """Ports 2 and 3 answer a ping. Keeping one of those is worse than finding nothing: the app looks
+    connected and then hangs on the first file it reads, which is what Nigel hit."""
+    tried = []
+
+    class FakeLink:
+        def __init__(self, t):
+            self.t = t
+
+        def ping(self, timeout=1.0):
+            return True
+
+        def start_session(self):
+            pass
+
+        def listdir(self, path):
+            tried.append(self.t.name)
+            if "MIDIIN2" in self.t.name:            # a port that pings and nothing more
+                raise L.UsbError("The Deluge didn't answer 'dir'. Is it still connected?")
+            return [{"name": "SONGS", "attr": 16}]
+
+    with mock.patch.object(L, "MidiTransport", lambda i, o: FakeTransport(i, o)), \
+         mock.patch.object(L, "DelugeLink", FakeLink):
+        L._LAST_GOOD[0] = ("MIDIIN2 (Deluge) 4", "MIDIOUT2 (Deluge) 5")
+        link = L.connect()
+    assert "MIDIIN2" in tried[0], "the remembered pair is tried first"
+    assert "MIDIIN2" not in link.t.name, "but it must not be kept once it fails to serve a file"
+    assert L._LAST_GOOD[0] == PORT1, "and the pair that does work is what gets remembered"
+
+
+def test_our_own_message_coming_back_is_not_a_reply():
+    """A port that loops SysEx round would otherwise look like an answer, and the app would read nonsense out
+    of it. The message we just sent is never the reply to it."""
+    import queue
+
+    class Loopback:
+        def __init__(self):
+            self.q = queue.Queue()
+
+        def send(self, msg):
+            self.q.put(bytearray(msg))          # straight back at us
+
+    link = L.DelugeLink(Loopback(), timeout=0.3)
+    with pytest.raises(L.UsbError, match="didn't answer"):
+        link.request("dir", {"path": "/"})

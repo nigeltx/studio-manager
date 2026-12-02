@@ -1,3 +1,23 @@
+Studio Manager. Version 1.18.2 — the Deluge is found on the right port.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Samples got stuck when scanning, sitting on one file name forever (Nigel saw it on SONGS/Ht01.XML). This was
+  1.18.1's fault. Your Deluge presents three pairs of MIDI ports and serves files on only one of them, and
+  1.18.1 chose the pair by the number in the port's name. That number is Windows' own count of the ports it
+  has named, not the Deluge's port: port 1 is "Deluge 3" in and "Deluge 4" out, two different numbers, while
+  port 2 is "MIDIIN2 (Deluge)" and "MIDIOUT2 (Deluge)", which match. So the one port that works sorted last
+  and the app settled on port 2, which answers a hello and nothing else. The port number is now read from the
+  MIDIIN2 / MIDIOUT2 part of the name only, and port 1 is always tried first.
+- Answering a hello is no longer taken as proof. Before the app keeps a port it asks the Deluge for the card's
+  root folder, so a port that can only say hello is passed over instead of being used and then hanging on the
+  first file. A port that echoes the app's own messages back can no longer be mistaken for an answer either.
+- The app also used to remember a port as the good one the moment it said hello, so every retry went straight
+  back to the bad port for the rest of the session. It now remembers a port only once that port has served a
+  file.
+- Scanning a big file shows the kilobytes arriving as it reads. A Deluge song is the biggest file on the card
+  and comes over USB in small blocks, so without this a slow read looked like no read at all.
+
 Studio Manager. Version 1.18.1 — a slow synth is given time, and the Deluge is found faster.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

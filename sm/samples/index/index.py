@@ -25,6 +25,10 @@ class CardIndex:
         return self.used_by.get(rel.lower(), [])
 
 
+# A file worth reporting the progress of as it is read. Below this the read is over before the label is seen.
+BIG = 64 * 1024
+
+
 def build_index(card: Card, progress=None) -> CardIndex:
     """Scan the card (if not yet scanned) and index every XML file. progress(i, n, rel) is
     called as files are read so the UI can show a bar."""
@@ -35,7 +39,14 @@ def build_index(card: Card, progress=None) -> CardIndex:
     for i, rel in enumerate(xmls):
         if progress:
             progress(i, len(xmls), rel)
-        doc = scan_card(card, rel)
+
+        def inner(got, total, _i=i, _rel=rel):
+            """Bytes within one file, so a big song shows movement instead of a frozen file name. Only for
+            files big enough for the read to be visible: a synth preset is a few KB and would just report
+            "0 of 0 KB", and there are hundreds of them."""
+            if progress and total >= BIG:
+                progress(_i, len(xmls), f"{_rel} — {got // 1024} of {total // 1024} KB")
+        doc = scan_card(card, rel, progress=inner if progress else None)
         for r in doc.refs:
             r.resolved = card.resolve(r.path)
             if r.resolved:

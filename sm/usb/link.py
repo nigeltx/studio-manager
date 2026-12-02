@@ -149,10 +149,20 @@ def _rtmidi_ins():
         i.delete()
 
 
-def _port_digit(name: str) -> str:
-    """The port number Windows puts in a MIDI port's name, if there is one: "MIDIIN2 (Deluge)" -> "2"."""
-    m = re.search(r"(\d+)", str(name))
-    return m.group(1) if m else ""
+def _deluge_port(name: str) -> int:
+    """Which of the Deluge's three USB ports a Windows MIDI port name means: 1, 2 or 3.
+
+    Windows names the first port after the device itself ("Deluge") and gives the rest a MIDIIN2 / MIDIOUT3
+    prefix, then appends its own enumeration number to any name it has already used: "Deluge 3",
+    "MIDIIN2 (Deluge) 4". That trailing number is Windows' count of ports, NOT the Deluge's port, which is
+    what 1.18.1 read it as — so on Nigel's PC ("Deluge 3" in, "Deluge 4" out) the pair that serves the file
+    commands looked mismatched and sorted last, while MIDIIN2/MIDIOUT2 looked like a match and was tried
+    first. Port 2 answers a ping but not the file commands, so Samples settled on it and then sat forever on
+    the first file it tried to read (Nigel, 2 Dec 2026: "Samples seems to get stuck when scanning, this time
+    on SONGS/Ht01.XML"). Only the prefix says the port, so only the prefix is read.
+    """
+    m = re.match(r"\s*MIDI(?:IN|OUT)(\d+)\b", str(name), re.I)
+    return int(m.group(1)) if m else 1
 
 
 def deluge_port_pairs():
@@ -164,8 +174,8 @@ def deluge_port_pairs():
     Samples screen hanging on "Looking for the Deluge on USB" (2 Dec 2026). So:
 
       * a pair that answered earlier in this run is tried first — a refresh then costs one ping, not nine;
-      * then pairs whose names carry the same port number, which is how the matching pair is almost always
-        named;
+      * then pairs that are both the same Deluge port, port 1 ahead of 2 and 3, because port 1 is the one
+        that serves the file commands;
       * then the rest, so a Deluge named some other way is still found.
     """
     try:
@@ -184,8 +194,8 @@ def deluge_port_pairs():
     def rank(pair):
         if pair == _LAST_GOOD[0]:
             return (0, 0)
-        di, do = _port_digit(pair[0]), _port_digit(pair[1])
-        return (1, 0) if di and di == do else (2, 0)
+        pi, po = _deluge_port(pair[0]), _deluge_port(pair[1])
+        return (1, pi) if pi == po else (2, pi + po)
     return sorted(pairs, key=rank)
 
 
@@ -234,7 +244,8 @@ class DelugeLink:
         """-> (reply body dict, data bytes). Raises UsbError on timeout or a FatFs error."""
         with self.lock:
             mid = self._next_mid()
-            self.t.send(encode(cmd, args, mid, data))
+            sent = encode(cmd, args, mid, data)
+            self.t.send(sent)
             end = time.time() + (timeout or self.timeout)
             while True:
                 left = end - time.time()
@@ -246,6 +257,8 @@ class DelugeLink:
                     continue
                 if len(m) < 8 or m[:5] != HDR or m[5] not in (REQ, REPLY):
                     continue
+                if bytes(m) == sent:
+                    continue  # our own message back again: a port that loops SysEx round is not the Deluge
                 rid, obj, d = decode(m)
                 # The firmware answers "session" as a fresh message with id 0 (smsysex.cpp startDirect), not as a
                 # reply carrying our id — found when Pattern Manager 0.1.0 timed out on it (27 Nov 2026). The one copy of this
@@ -372,11 +385,21 @@ def connect(patience: float = 2.5, quick: float = 0.7) -> DelugeLink:
             continue
         link = DelugeLink(t)
         if link.ping(patience if n == 0 else quick):
-            _LAST_GOOD[0] = (i, o)
             try:
                 link.start_session()
             except UsbError as e:            # the file commands work without a session, on ids 1–7
                 log.warning("No session from the Deluge (%s); using message ids 1–7", e)
+            try:
+                # A ping alone is not proof: the Deluge's ports 2 and 3 answer it and then never serve a file,
+                # which is a worse failure than not finding the Deluge at all — the app connects, looks right,
+                # and hangs on the first read. So ask for the card's root directory before keeping the port.
+                link.listdir("/")
+            except UsbError as e:
+                log.info("%s answers a ping but serves no files (%s); still looking", t.name, e)
+                problems.append(f"{i} / {o}: answers a ping but serves no files")
+                t.close()
+                continue
+            _LAST_GOOD[0] = (i, o)
             log.info("Deluge found on %s", t.name)
             link.port_name = t.name
             return link
