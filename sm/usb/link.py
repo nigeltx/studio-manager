@@ -394,6 +394,11 @@ def connect(patience: float = 2.5, quick: float = 0.7) -> DelugeLink:
                 # which is a worse failure than not finding the Deluge at all — the app connects, looks right,
                 # and hangs on the first read. So ask for the card's root directory before keeping the port.
                 link.listdir("/")
+            except FileNotFoundError:
+                # A proper "no such path" means the port IS the Deluge and spoke the protocol; it is the card
+                # that is missing. Keep the port and let the section say there is no card, which it knows how
+                # to say well.
+                log.info("%s answers, but there is no card in the Deluge", t.name)
             except UsbError as e:
                 log.info("%s answers a ping but serves no files (%s); still looking", t.name, e)
                 problems.append(f"{i} / {o}: answers a ping but serves no files")

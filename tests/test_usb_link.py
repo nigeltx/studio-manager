@@ -158,3 +158,26 @@ def test_our_own_message_coming_back_is_not_a_reply():
     link = L.DelugeLink(Loopback(), timeout=0.3)
     with pytest.raises(L.UsbError, match="didn't answer"):
         link.request("dir", {"path": "/"})
+
+
+def test_a_deluge_with_no_card_is_still_the_deluge(ports):
+    """"No such path" is a proper protocol answer: the port is the Deluge and the card is simply missing. The
+    section says so far better than a failed search would."""
+    class FakeLink:
+        def __init__(self, t):
+            self.t = t
+
+        def ping(self, timeout=1.0):
+            return True
+
+        def start_session(self):
+            pass
+
+        def listdir(self, path):
+            raise FileNotFoundError(path)
+
+    with mock.patch.object(L, "MidiTransport", lambda i, o: FakeTransport(i, o)), \
+         mock.patch.object(L, "DelugeLink", FakeLink):
+        link = L.connect()
+    assert "Deluge 3" in link.t.name and "MIDIIN" not in link.t.name
+    assert L._LAST_GOOD[0] == PORT1
