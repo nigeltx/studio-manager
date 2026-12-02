@@ -331,6 +331,10 @@ class DelugeLink:
         with self.lock:
             fid, size = self.open(path)
             buf, started = bytearray(), time.time()
+            if size >= 64 * 1024:
+                # Logged when the read STARTS, not only when it finishes: 1.18.3 logged the finish, which
+                # told us nothing whatever about the one file that never finished.
+                log.info("Reading %s: %d KB in %d byte blocks", path, size // 1024, self.block)
             try:
                 while len(buf) < size:
                     try:
@@ -340,7 +344,7 @@ class DelugeLink:
                             # This firmware won't take a block that big. Drop back for the rest of the
                             # session and ask again from the same place; nothing is lost but one round trip.
                             log.info("The Deluge refused a %d byte read; using %d from here on",
-                                     self.block, BLOCK)
+                                 self.block, BLOCK)
                             self.block = BLOCK
                             continue
                         raise
@@ -353,7 +357,7 @@ class DelugeLink:
                 self.close(fid)
             took = time.time() - started
             if size >= 64 * 1024:
-                log.info("Read %s: %d KB in %.1fs (%d byte blocks)", path, size // 1024, took, self.block)
+                log.info("Read %s: %d KB in %.1fs", path, size // 1024, took)
             return bytes(buf)
 
     def write(self, path: str, data: bytes, progress=None):

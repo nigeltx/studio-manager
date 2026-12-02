@@ -1,3 +1,17 @@
+Studio Manager. Version 1.18.4 — the app says where it is stuck.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The Samples scan has stopped dead on the same song three times, and each time the log said nothing at all:
+  no error, no crash, nothing slow. Reading the code to work out which lock or which loop it must be gave
+  two wrong answers, so this release stops guessing and asks the program. The scan now has a watchdog: if it
+  gets nowhere for thirty seconds, every thread's stack goes into the log, naming the exact line each one is
+  sitting on. That is the thing no amount of reading the source can tell you, and it will name the cause.
+- A big file now gets a log line when its read STARTS, with its size, not only when it finishes. 1.18.3
+  logged the finish, which told us nothing whatever about the one file that never finished.
+
+If the scan sticks again, the log will have the answer in it: %LOCALAPPDATA%\StudioManager\logs\sm.log.
+
 Studio Manager. Version 1.18.3 — big files read eight times faster.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

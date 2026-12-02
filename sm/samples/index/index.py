@@ -7,6 +7,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from sm.samples.card.card import Card
+from sm.stuck import Watchdog
 from sm.samples.index.xmlrefs import Reference, XmlDoc, scan_card
 
 
@@ -36,24 +37,30 @@ def build_index(card: Card, progress=None) -> CardIndex:
         card.scan()
     idx = CardIndex(card=card)
     xmls = card.xml_files()
-    for i, rel in enumerate(xmls):
-        if progress:
-            progress(i, len(xmls), rel)
+    # If this stops getting anywhere, the watchdog puts every thread's stack in the log. The scan appearing
+    # to stop dead on one file, with nothing whatever in the log, is what it was written for.
+    with Watchdog("The card scan") as dog:
+        for i, rel in enumerate(xmls):
+            dog.beat(rel)
+            if progress:
+                progress(i, len(xmls), rel)
 
-        def inner(got, total, _i=i, _rel=rel):
-            """Bytes within one file, so a big song shows movement instead of a frozen file name. Only for
-            files big enough for the read to be visible: a synth preset is a few KB and would just report
-            "0 of 0 KB", and there are hundreds of them."""
-            if progress and total >= BIG:
-                progress(_i, len(xmls), f"{_rel} — {got // 1024} of {total // 1024} KB")
-        doc = scan_card(card, rel, progress=inner if progress else None)
-        for r in doc.refs:
-            r.resolved = card.resolve(r.path)
-            if r.resolved:
-                idx.used_by[r.resolved.lower()].append(r)
-            else:
-                idx.missing.append(r)
-        idx.docs.append(doc)
+            def inner(got, total, _i=i, _rel=rel):
+                """Bytes within one file, so a big song shows movement instead of a frozen file name. Only
+                for files big enough for the read to be visible: a synth preset is a few KB and would just
+                report "0 of 0 KB", and there are hundreds of them."""
+                dog.beat(f"{_rel} ({got} of {total} bytes)")
+                if progress and total >= BIG:
+                    progress(_i, len(xmls), f"{_rel} — {got // 1024} of {total // 1024} KB")
+            doc = scan_card(card, rel, progress=inner if progress else None)
+            dog.beat(f"{rel}: resolving {len(doc.refs)} references")
+            for r in doc.refs:
+                r.resolved = card.resolve(r.path)
+                if r.resolved:
+                    idx.used_by[r.resolved.lower()].append(r)
+                else:
+                    idx.missing.append(r)
+            idx.docs.append(doc)
     if progress:
         progress(len(xmls), len(xmls), "")
     return idx
