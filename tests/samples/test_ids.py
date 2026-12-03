@@ -63,17 +63,12 @@ def test_rename_card_samples_to_ids(env):
 
 
 def test_index_for_studio_manager(tmp_path):
-    """1.1: _Sample Manager\\index.json lists every listed sample with its ID, for Studio Manager's song cards."""
-    import json
+    """Every listed sample with its ID, for the song cards. 1.19.1: this reads build() — the thing the app
+    actually calls — rather than a file. 1.0 stopped writing index.json and nothing has read one since."""
     from sm.samples.library import index
     db = LibraryDB(str(tmp_path / "l.db"))
     db.upsert([_row("Paid/V/Kick_A.wav", "a"), _row("Paid/V/Fun_Hat.wav", "h", frames=40000)])
     db.refresh_types()
     db.refresh_view()
-    root = tmp_path / "Samples"
-    root.mkdir()
-    assert index.write(db, str(root))
-    data = json.load(open(index.path(str(root)), encoding="utf-8"))
-    assert data["format"] == "sample-manager-index"
-    got = {s["id"]: (s["label"], s["file"]) for s in data["samples"]}
+    got = {s["id"]: (s["label"], s["file"]) for s in index.build(db)}
     assert got == {"KK0001": ("KK0001 Kick A", "Paid/V/Kick_A.wav"), "HO0001": ("HO0001 Fun Hat", "Paid/V/Fun_Hat.wav")}

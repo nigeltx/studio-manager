@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
                                QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget, QDialog, QDialogButtonBox)
 
-from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, marker, search, sheet
+from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, marker, migrations, search, sheet
 from sm import song as S
 from sm.logs import log_dir, open_folder
 from sm.studio import is_studio, open_studio
@@ -328,8 +328,7 @@ class MainWindow(QMainWindow):
         if not root or not os.path.isdir(root):
             self.statusBar().showMessage("The Studio folder isn't there — check Settings.")
             return
-        self._adopt_marker_folders(root)
-        self._move_kits(root)
+        self._migrate(root)
         try:
             self._open_patch_db()
             self._open_sample_db()
@@ -1136,35 +1135,18 @@ class MainWindow(QMainWindow):
             return
         log.info("Read the patterns again: %d", len(getattr(st, "patterns", {})))
 
-    def _adopt_marker_folders(self, root: str):
-        """1.19: every library's own folder is called _Studio Manager now, not _Pattern Manager and the rest
-        (Nigel, 2 Dec 2026). Done once at start-up, before anything reads a library, so each section finds its
-        ids.json wherever it is. Nothing is overwritten and nothing is deleted — see sm/marker.py."""
-        if getattr(self, "_marker_done", False):
+    def _migrate(self, root: str):
+        """Every one-time move on Drive, once (1.19.1, sm/migrations.py). Before anything reads a library, and
+        free after the first time: the five moves used to walk Drive on every launch, and three of them only
+        ran when the Patterns section was first opened even though Songs reads that folder at start-up."""
+        if getattr(self, "_migrated", False) or migrations.done(self.settings):
             return
-        self._marker_done = True
-        for lib in ("Patterns", "Patches", "Samples", "Kits", "Songs"):
-            try:
-                for line in marker.adopt(os.path.join(root, lib)):
-                    log.info("%s: %s", lib, line)
-            except OSError as e:
-                log.warning("Couldn't rename %s's own folder: %s", lib, e)
-
-    def _move_kits(self, root: str):
-        """1.14: the Syntakt kits used to live inside the patch library. Move them into the Kits library once, at
-        start-up, before anything reads either folder — so they are in one place whether or not you open KITS."""
-        if getattr(self, "_kits_moved", False):
-            return
-        self._kits_moved = True
-        try:
-            from sm.kits.library import move as kmove
-            moved = kmove.run(root)
-        except OSError as e:
-            log.warning("Couldn't move the kits into the Kits library: %s", e)
-            return
-        if moved:
-            log.info("Moved %d kit(s) into the Kits library", len(moved))
-            self.mark_stale("kits", why="the one-time move")
+        self._migrated = True
+        changed = migrations.run(self.settings, root)
+        if changed:
+            self.settings.save() if hasattr(self.settings, "save") else None
+            for who in ("patterns", "patches", "samples", "kits"):
+                self.mark_stale(who, why="a one-time move")
 
     def _kits_window(self):
         """The Kits section (1.14). It shares the Patches session, because the Syntakt is one MIDI port and only

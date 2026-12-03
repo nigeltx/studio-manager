@@ -10,6 +10,8 @@ import queue
 import sys
 import threading
 
+from sm.usb.sysex import Reassembler            # 1.19.1: one copy, not two
+
 CALLBACK_FUNCTION = 0x00030000
 MIM_OPEN, MIM_CLOSE, MIM_DATA, MIM_LONGDATA, MIM_ERROR, MIM_LONGERROR, MIM_MOREDATA = (
     0x3C1, 0x3C2, 0x3C3, 0x3C4, 0x3C5, 0x3C6, 0x3CC)
@@ -57,34 +59,6 @@ def input_names():
         else:
             names.append(f"MIDI input {i}")
     return names
-
-
-class Reassembler:
-    """Joins raw SysEx bytes (split across buffers in any way) into complete F0..F7 messages."""
-
-    def __init__(self):
-        self.pending = bytearray()
-
-    def feed(self, chunk):
-        out = []
-        start = 0
-        while True:
-            if not self.pending:
-                s = chunk.find(b"\xF0", start)
-                if s < 0:
-                    return out
-                start = s
-            e = chunk.find(b"\xF7", start)
-            if e < 0:
-                self.pending += chunk[start:]
-                return out
-            s2 = chunk.rfind(b"\xF0", start + (0 if self.pending else 1), e)
-            if s2 >= 0:                     # a new message started before this one ended: drop the broken one
-                self.pending = bytearray(); start = s2
-                continue
-            self.pending += chunk[start:e + 1]
-            out.append(bytes(self.pending)); self.pending = bytearray()
-            start = e + 1
 
 
 class WinMMIn:

@@ -1,0 +1,873 @@
+Studio Manager — every release, newest first.
+RELEASE_NOTES.txt holds only the current one, because the whole of it goes into the GitHub
+release body and 867 lines of history made every release page unreadable (1.19.1).
+
+====================================================================================================
+
+Studio Manager. Version 1.19.0 — one name, the kit list behaves, and new patterns show up.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Every library's own folder is now called _Studio Manager. Patterns, Patches, Samples and Kits each had a
+  folder named after the app that used to own it — _Pattern Manager, _Patch Manager, _Sample Manager,
+  _Kit Manager — and Songs already used _Studio Manager. The app renames them once, at start-up, before it
+  reads anything. Nothing is overwritten and nothing is deleted: if both names somehow exist, only the files
+  the new folder hasn't got are moved across and the rest are left where they are. The old names go on being
+  ignored by every scan for ever, so a leftover folder from another PC can never be mistaken for a library.
+- The words "Pattern Manager" are gone from what you see: the Request-patterns text now says Studio Manager,
+  and each section's window shows the app's real version instead of the old app's. Two things were left
+  deliberately: the format name written inside every .pmpat and .pmset file, which is the file's own name for
+  itself and would make the app reject your whole pattern library if it changed, and the one-time notice
+  about uninstalling the old apps, which has to name them.
+- Clicking a kit opens its page. It was the one list in the app that let you edit the cells, so a
+  double-click put a text box in the row instead of opening the kit; and clicking a kit that was already
+  highlighted — which is what you do when you come back from its page — did nothing at all. Six other lists
+  that show a report had the same fault quietly and are now read-only too; tick boxes still work.
+- Patterns you have just added now appear on the kit page. The page was reading a list of patterns that only
+  the Songs section ever refreshed, so anything written while the app was running was invisible until a
+  Rescan. It now checks the folder and re-reads when it has changed.
+
+Studio Manager. Version 1.18.7 — the freeze is fixed.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Found, with evidence rather than guesswork. 1.18.6's stack capture caught the app mid-freeze and named
+  every thread: one was sending to the Deluge while another was opening the SYNTAKT's MIDI input port at the
+  same moment. Windows runs its whole MIDI stack behind one driver and will not let a port be opened while
+  any other port is being used, so the two sat waiting for each other. And because the MIDI library's send
+  does not let go of Python's interpreter while it waits — a send is not supposed to block — the stalled send
+  stopped every thread in the app at once. That is why the window died completely and why the log had
+  nothing in it: nothing could run to write a line.
+- The app already made sure two parts of it never used the same instrument at once. That was not enough:
+  the Deluge and the Syntakt are different instruments, and Windows will not have them opened and written at
+  the same time either.
+- So every place that opens, closes, writes to or lists a MIDI port now waits its turn behind a single lock,
+  in all four sections. A message is a few bytes and opening a port is rare, so there is nothing to notice.
+  A test reads the source and fails if any new port is added outside it.
+
+frozen.txt stays armed, so if anything ever locks up again it will be named the same way.
+
+Studio Manager. Version 1.18.6 — a report that still works when the app is wedged solid.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Three frozen runs now, two watchdogs, and not one line in the log from either of them. That silence is
+  itself the clue: both watchdogs were written in Python, and Python cannot report this kind of freeze. If a
+  native call — a MIDI port, for instance — blocks while holding the interpreter's global lock, every Python
+  thread in the app stops dead, the watchdogs along with everything else, and nothing can be written anywhere.
+- So the app now also uses faulthandler, whose timer is a C thread and which can write every thread's Python
+  stack without that lock. The window pushes the timer back once a second; if the window stops for twelve
+  seconds the stacks are written to a new file, frozen.txt, beside sm.log. A hard crash goes there too.
+- This was proved before shipping, not assumed: with the lock deliberately held for three seconds, a Python
+  thread managed a single tick while faulthandler still wrote the full stacks. There is a test that keeps it
+  honest.
+
+If it freezes again, wait twenty seconds, then send frozen.txt from %LOCALAPPDATA%\StudioManager\logs.
+
+Studio Manager. Version 1.18.5 — find out what the frozen window is stuck on.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The window is freezing solid while the card scan is getting on with its work quite happily. 1.18.4's
+  watchdog watched the WORK, so it saw nothing wrong and said nothing: the scan was beating away while the
+  window was dead, and the only thing on screen was whichever file name had been painted last. That is why
+  the log came back empty again.
+- So this release watches the window instead, from outside it. A timer marks the time once a second on the
+  window's own thread; an ordinary thread checks that mark. If the window has not managed to answer for ten
+  seconds, every thread's stack goes into the log, including the window's own, naming the exact line it is
+  stuck on. It also notes when the window starts answering again. It is on all the time, costs one tick a
+  second, and says nothing unless something is wrong.
+
+This still does not fix the freeze — it finds it. If it freezes again, wait fifteen seconds and the log will
+have the answer: %LOCALAPPDATA%\StudioManager\logs\sm.log.
+
+Studio Manager. Version 1.18.4 — the app says where it is stuck.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The Samples scan has stopped dead on the same song three times, and each time the log said nothing at all:
+  no error, no crash, nothing slow. Reading the code to work out which lock or which loop it must be gave
+  two wrong answers, so this release stops guessing and asks the program. The scan now has a watchdog: if it
+  gets nowhere for thirty seconds, every thread's stack goes into the log, naming the exact line each one is
+  sitting on. That is the thing no amount of reading the source can tell you, and it will name the cause.
+- A big file now gets a log line when its read STARTS, with its size, not only when it finishes. 1.18.3
+  logged the finish, which told us nothing whatever about the one file that never finished.
+
+If the scan sticks again, the log will have the answer in it: %LOCALAPPDATA%\StudioManager\logs\sm.log.
+
+Studio Manager. Version 1.18.3 — big files read eight times faster.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- 1.18.2 put Samples back on the Deluge port that works, but one song still sat there apparently forever.
+  It turns out that song had never once been read to the end on this PC — every other file on the card has
+  a copy saved here, and that one never did. The app asked the Deluge for 512 bytes at a time, and every
+  512 bytes is a round trip over USB: the biggest song that did get read took over three hundred of them,
+  and a song three times that size takes thousands. It now asks for 4,096 bytes at a time, which is eight
+  times fewer round trips. If a Deluge objects to the bigger size the app notices on the first try and goes
+  back to 512 for the rest of the session, so nothing is risked by it.
+- The log now records how long each big file took to read and in what size blocks, so if anything is still
+  slow there is a number to look at rather than a guess.
+- Listing a folder can no longer loop for ever if the Deluge keeps handing back the same page of names.
+  That was the one place in the USB code that could hang outright instead of giving up with a message.
+
+Studio Manager. Version 1.18.2 — the Deluge is found on the right port.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Samples got stuck when scanning, sitting on one file name forever (Nigel saw it on SONGS/Ht01.XML). This was
+  1.18.1's fault. Your Deluge presents three pairs of MIDI ports and serves files on only one of them, and
+  1.18.1 chose the pair by the number in the port's name. That number is Windows' own count of the ports it
+  has named, not the Deluge's port: port 1 is "Deluge 3" in and "Deluge 4" out, two different numbers, while
+  port 2 is "MIDIIN2 (Deluge)" and "MIDIOUT2 (Deluge)", which match. So the one port that works sorted last
+  and the app settled on port 2, which answers a hello and nothing else. The port number is now read from the
+  MIDIIN2 / MIDIOUT2 part of the name only, and port 1 is always tried first.
+- Answering a hello is no longer taken as proof. Before the app keeps a port it asks the Deluge for the card's
+  root folder, so a port that can only say hello is passed over instead of being used and then hanging on the
+  first file. A port that echoes the app's own messages back can no longer be mistaken for an answer either.
+- The app also used to remember a port as the good one the moment it said hello, so every retry went straight
+  back to the bad port for the rest of the session. It now remembers a port only once that port has served a
+  file.
+- Scanning a big file shows the kilobytes arriving as it reads. A Deluge song is the biggest file on the card
+  and comes over USB in small blocks, so without this a slow read looked like no read at all.
+
+Studio Manager. Version 1.18.1 — a slow synth is given time, and the Deluge is found faster.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The Sub 37 was being given 1.5 seconds to answer when the app connected, and told you it wasn't responding if
+  it didn't. It is simply slow to answer its first message and immediate after that. Every synth is now asked
+  twice, waiting longer the second time, before the app concludes anything — the Take 5 and the Deluge had the
+  same 1.5 seconds and the same trap.
+- Finding the Deluge on USB used to try every combination of its MIDI ports in no particular order: with three
+  in and three out that is nine pairs, eighteen ports opened and nine waits before giving up. It now tries the
+  pair whose port numbers match first, which is nearly always the right one, and remembers which pair answered
+  so a Refresh costs one attempt instead of nine. That is what made the Samples screen sit on "Looking for the
+  Deluge on USB".
+- The Samples screen now says what it is doing while it looks, instead of showing one message and going quiet.
+
+Studio Manager. Version 1.18.0 — the Take 5 written from a recipe.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Request a patch now offers the Take 5 as well as the Sub 37. Ask Claude for a sound, and the recipe and the
+  program built from it land in Patches › Sources › AI › Claude together, as a patch like any other.
+- A Take 5 patch Claude wrote gets its own page: what the recipe set, under Sequential's own parameter names
+  and in the order the synth's panel reads, with Audition, Build from the recipe, Check it stored and Put it
+  back.
+- Build from the recipe writes to the user slot you pick in the app. The Take 5's own protocol addresses a slot
+  by number, so unlike the Sub 37 there is nothing to have selected on the synth, and the read-back afterwards
+  is of that slot rather than of whatever happens to be showing.
+- Nothing is written blind: the slot is read first, so what was there is always kept and Put it back is one
+  press. U16-16 holds Basic Program and is never written over.
+- Randomize now asks which synth. On the Take 5 it rolls a program into the edit buffer only — no slot is
+  touched, nothing to undo — and it never comes out silent. You can hold the oscillators, filter, envelopes,
+  LFOs, effects or modulation still and roll the rest.
+- Audition plays a recipe from the edit buffer, so a sound can be heard and sent back to Claude for another go
+  without any slot being used.
+
+How the byte map was found, and what it leaves out:
+
+- 126 of the 131 parameters Sequential publishes are mapped, measured by sweeping each one on the synth and
+  reading the program back. The map was then checked against all 384 programs in the editor's two factory
+  banks — 41,856 readings.
+- That check corrected the published ranges in 42 places: the 0-127 group really stores 0-255, Env2Amt stops at
+  127 where Env1Amt reaches 254, FXSelect is 1-12 where the manual lists 0-8, and GlideMode is 0-3.
+- Five arpeggiator parameters are deliberately left out — ArpOnOff, ClockDivision, Minus1Oct, KeySplitNote and
+  Minus2Oct. The bytes they appeared to move are contradicted by the factory programs, so the app will not
+  write them: a recipe naming one has it listed and named rather than guessed at. Same decision as the
+  Syntakt's CP Classic, HH Lab and SY Chip.
+- Sequential's manual gives two message lengths and calls the mismatch an inconsistency. It isn't one: the last
+  packed group is padded to seven rather than cut short, which makes 4,693 and 4,695 both come out exactly
+  right.
+
+Studio Manager. Version 1.17.2 — every Syntakt bank under its own genre.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Kits › TARGETS › SYNTAKT used to know only three banks — A is Psy, B is IDM, C is Techno — so the kits you
+  put in D and E fell into one "Other slots" heap. Every bank that has kits now gets its own line, named after
+  the genres of the kits actually in it: Electro D01–D16, and so on. A new bank names itself.
+- A bank holding kits of more than one genre says both.
+- A kit whose genre isn't in your genre list yet still shows what it is, rather than nothing.
+- Nothing is left over: the only line that isn't a bank now is for a kit whose slot isn't a Syntakt slot at all.
+
+Studio Manager. Version 1.17.1 — rename a kit.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- A kit's page now has a Name box beside its slot and genre. Type a new name, press Set, and the kit.json, the
+  folder on Drive and the kit's guide PDF are all renamed together, so they can never disagree. Until now the
+  only way was to edit the kit.json by hand and rename the folder to match.
+- A name that would collide with a folder already there is refused, by name, and the box goes back to what the
+  kit really is called.
+- The kit keeps its ID through a rename — PCSY001 stays PCSY001 — so anything pointing at it still does.
+- Also fixed, found while writing the tests for this: setting a slot or genre that was then refused had already
+  changed the kit in the window, even though nothing was written. Now nothing at all changes until every check
+  has passed.
+
+Studio Manager. Version 1.17.0 — make a pattern on the Syntakt and grab it as a kit.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Kits has a Grab from the Syntakt… button. Build a pattern on the Syntakt by hand, press it, and the app
+  reads whatever pattern is selected — it sends nothing first, so the one you are looking at is the one it
+  reads, and nothing on the Syntakt changes.
+- It works out the twelve tracks' machines and all their values, and tells you which slot it came from: the
+  reply says so itself, so you don't have to. You give it a name, a genre and whether it is one of yours or
+  one song's; everything else comes off the synth. The raw dumps are kept in the kit's Read folder too.
+- A grab onto a slot another kit already has goes to the first free slot instead, rather than two kits
+  claiming one.
+- Get from Syntakt on a kit's page now also notices when the kit on the synth is no longer what the kit says,
+  lists what changed, and offers to take it. Until now it kept the dump and left the kit stale.
+- Three machines can't be decoded — CP Classic, HH Lab and SY Chip, whose published knob lists didn't match
+  what the bench test found. A track using one keeps its machine, says "values not read" on the page, and the
+  grab tells you which tracks to set by hand. Nothing is guessed.
+- The reading was checked against your own Syntakt: decoding the A01 and A05 dumps you read on 30 November
+  gives back exactly the machines and values of the kits you built, and what comes back can be sent again
+  byte for byte.
+
+Studio Manager. Version 1.16.0 — tell the app which slot and genre a kit is, and see a song's genre on its card.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- A kit's page has a Slot and genre section: pick the Syntakt pattern slot it lives in and the genre it is for,
+  press Set slot and genre, and the app writes both into the kit's kit.json and renames its folder to match, so
+  the two can never disagree. Until now the only way was for me to write the file.
+- It tells you what the choice means: "Songs and patterns of Psy › Chill load this kit", or, when another kit
+  already has that genre, which one wins — the lowest slot does, and that was previously silent.
+- A slot another kit already occupies is refused, by name, rather than leaving two kits claiming one slot.
+- A song card now has a Genre line of its own, read only, with a Change Genre button beside it.
+- A song whose ID isn't one of your genres — EL01, from before genres existed — says so plainly instead of
+  guessing "Electro" from the first letter.
+- A kit with no genre yet no longer says "No this kit's genre drum patterns…" under Demo beat.
+
+Studio Manager. Version 1.15.0 — change a song's genre.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Songs › right-click a song › Change genre… A song's ID says its genre, so changing the genre changes the ID,
+  and the app now does the whole job in one go: the ID, the song's folder, its card, every file named after it
+  (the recording, the song sheet, the Deluge reads) and the song copies the other libraries keep under
+  Songs\<song>.
+- It shows you what it will do before it does anything — the new ID, the new folder name, how many files are
+  renamed and which libraries' copies move — and refuses, with the reason, if anything is in the way.
+- The old ID is never handed out again. EL01 becoming HT01 leaves EL01 used for ever, so nothing that still
+  refers to it can quietly come to mean a different song.
+- Also fixed: since 1.14 moved the kits to Studio\Kits, the song cards were still looking for them in the old
+  place, so a card's kit table could come up empty.
+
+Studio Manager. Version 1.14.1 — updating from inside the app works again.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Updating from inside the app could leave you on the old version with a half-replaced program folder, and
+  nothing would say so. Windows can't replace a program while it is running, and the app was starting the
+  installer and closing itself in the same breath — a race it sometimes lost.
+- The installer now waits a couple of seconds for the app to be gone before it starts, and writes its own log
+  beside the app's, so a failed update can be read afterwards.
+- The app remembers which version an update was meant to make it. If the next start is still the old one, it
+  says so plainly and offers to run the installer, instead of leaving you to notice.
+
+Studio Manager. Version 1.14.0 — Kits is a section of its own.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- KITS is on the rail between PATCHES and SAMPLES. A kit can be made of samples, of patches, or of both, so it
+  belongs beside them rather than inside either.
+- Your Syntakt kits have moved out of the patch library into Studio\Kits, which is laid out the same way
+  Patches is: Sources (Factory, Paid, Free, User, AI › Claude), Songs\<song> and Backups. The genre kits I
+  designed are in Sources › AI › Claude, marked as mine, and each folder moved whole — its kit.json, its guide
+  and everything read from the Syntakt. The move happens once, at start-up.
+- Every kit now has an ID: the sub-genre's code, then the instrument, then a number. Psy › Chill on the
+  Syntakt is PCSY001, IDM › Ambient is IASY001, and Deluge kits will be PCDL001 when they arrive. The ID is
+  written into the kit's own kit.json and kept in Kits\_Kit Manager\ids.json, so another PC sees the same one.
+  Numbers are never handed out twice.
+- The left pane is the one you know: LIBRARY by instrument and genre, SOURCES by where a kit came from,
+  TARGETS showing what is in each bank of the Kits project, and SMART LISTS — Claude's, Mine, In a song,
+  Problems. Everything on a kit's page is as it was: the guide, the twelve tracks, Send kit, Build from the
+  recipe, Send demo and Get from Syntakt.
+- RECIPES has gone, a day old. The kits are in Kits; the Sub 37 recipes are among the patches where they
+  already were, marked as mine — right-click one and choose Open the recipe to build it onto the synth.
+- A kit written by hand that doesn't name a track's voice or machine no longer stops its page from opening.
+
+Still to come: saving what you made on the synth as a User or a song's kit, with the app asking which; Deluge
+kits; and kits on the song card.
+
+Studio Manager. Version 1.13.2 — faster builds.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Nothing changes in the app. This release is about the wait: the tests now run in a job of their own,
+  alongside the build, instead of in front of it. A run goes from about seven minutes to about four.
+- Nothing is tested any less, and nothing is published unless the tests pass — the release step waits for
+  them as well as for the installer and the clean-PC check.
+
+Studio Manager. Version 1.13.1 — which section you are in, sections kept in step, and the last of the blue.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The section you are in is now drawn in reverse on the rail — its text and background swapped — so you can see
+  at a glance whether you are in Songs, Patterns, Patches or Samples.
+- Sections keep in step. Opening a section reads its folder again when something has changed there since that
+  section last looked. Anything the app itself wrote — a song copy, which goes into all three libraries — is
+  known at once; for anything from outside (Drive syncing from the other PC, a pack dropped in by hand) the
+  app takes a quick look at the folder in the background, and only rereads when it differs. Switching back and
+  forth with nothing changed costs nothing.
+- Coming back to Songs now reads the patterns again too, so a pattern or song copy made in Patterns shows on
+  the cards without a Rescan.
+- The last of the blue. The greys the app used were cool greys — more blue in them than red — which is what the
+  panel under "Select a patch" was. Every grey the app chooses is now a true grey, and a test walks the whole
+  source and fails on any colour with more blue in it than red, so none can creep back. The song sheet PDF
+  keeps its colours.
+
+Studio Manager. Version 1.13.0 — a RECIPES section in Patches.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches' left pane has a new section, RECIPES, straight after SOURCES. It holds the two kinds of sound the
+  app builds onto a synth from a recipe rather than sending as a file: Syntakt kits and Sub 37 recipes.
+- Both have moved out of the foot of LIBRARY, which is now patches by synth and type and nothing else.
+- A branch with nothing in it yet still shows, with one line saying how to fill it, so you can see the section
+  is there before you have asked Claude for anything.
+- Nothing else changes: a kit still opens its page, a recipe still opens the Sub 37 page, and Synths ▾ ›
+  Syntakt › Kits… still jumps to the first kit.
+
+Studio Manager. Version 1.12.1 — Request a patch works again.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Request a patch no longer fails with "'int' object is not subscriptable". The part that works out
+  the next free patch ID was reading the database wrongly.
+- While fixing it: the same code was also looking up the patch type in lower case, which never matched, so
+  every request would have said UN001 instead of BS001, LD001 and so on. Both are right now, and the ID in a
+  request is the one the patch will actually get.
+- Request a patch is now tested the way the app really wires it up, every type it offers, so this class of
+  slip cannot reach an installer again.
+
+Studio Manager. Version 1.12.0 — genres and sub-genres.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- A genre is now a genre and a sub-genre, and the two letters of a code are one of each: Psy › Chill is PC.
+  A sub-genre's letter only has to be unlike the others in its own genre, which is why Techno can have both
+  Melodic (M) and Minimal (N) without either being a fudge.
+- Eighteen of your twenty codes already worked this way and keep their letters exactly. Two did not, and
+  neither was in use: Psybient PB is now Psy › Ambient PA (Ambient is A in every genre), and Hard Techno TK
+  is Techno › Hard TR. Plain Trance could not be split at all, since T is Techno, and folds into Psy ›
+  Trance — which is what Psytrance already was, and which frees TR. Nothing on your Drive changes: PC, PT,
+  ED, IA, IB and TM all keep their codes.
+- Patterns live under their genre and then their sub-genre — AI\Claude\Psy\Chill\Bass — and the Deluge
+  path matches. The first time 1.12 runs it moves the folders you have, and leaves a folder of your own
+  where it is. Pattern IDs are the genre, the part and a number, so nothing is renumbered.
+- Every song has a genre and a sub-genre of its own on its card. A card written before the split still knows
+  both: "psychill" means Psy › Chill, and the card shows what the app calls it today.
+- The Syntakt kits record both. A kit keeps its own name — that is its folder and its guide PDF — and the
+  kit list groups by genre wherever a bank holds more than one.
+- Settings › Genres has a column for each, and New song picks a genre and then a sub-genre. Search takes
+  genre:psy and genre:chill, since a genre is two words now.
+
+Studio Manager. Version 1.11.2 — Request a patch opens.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Request a patch… failed with "setCurrentText called with wrong argument types: (bool)". A Qt toolbar
+  action hands its slot a bool — whether the action is ticked — and Request a patch took that bool as the
+  kind of patch to ask for. It is wired properly now, and the dialog also shrugs off a bad type, because
+  either of those two can be got wrong again.
+- Four more places around the app were wired the same way and only worked by luck: Randomize, Rebuild,
+  Request patterns and the Samples section's Health check and Rescan. All five are fixed.
+- A test now reads the source and fails if any slot that takes arguments is wired straight to a toolbar
+  action, so this cannot come back.
+
+Studio Manager. Version 1.11.1 — Randomize works on the installed app.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- 1.11.0's Randomize failed on the installed app with "No such file or directory: sub37_init.bin". The
+  installer lists its data files by name and the Sub 37's Init Preset — the sound a recipe is built on top
+  of — was never added to that list, so it was in the repo but not in the install. It is now.
+- The clean-PC self-test every release has to pass now opens every data file the app ships and builds a
+  Sub 37 preset from the Init Preset, rather than only checking the window draws. It would have caught this.
+- A test in CI also fails if a file is added to sm/data without being named in the packaging spec, so the
+  same mistake cannot reach a build again.
+
+Studio Manager. Version 1.11.0 — Randomize.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Randomize… on the Patches toolbar makes a Sub 37 patch on the spot and puts it straight into the synth's
+  edit buffer. Nothing is stored, so press it as often as you like — the preset you have selected is never
+  touched, and there is nothing to put back.
+- Pick a kind of sound (bass, lead, pad, pluck, drone, FX, or anything) and how wild, 1 to 5. At 1 it nudges
+  a playable patch; at 5 it takes nearly anything in range. At every setting the amp envelope and at least
+  one oscillator stay audible, because most of a synth's parameter space is silence and a dud is not a patch.
+- Keep this one writes the roll into Sources › AI › Claude as a recipe and the preset built from it, so it
+  joins the library with its own ID and Build from the recipe can put it on a preset later.
+- Every roll says how it was made — its kind, how wild, and its seed — so the same patch can be had again.
+
+Studio Manager. Version 1.10.0 — the Sub 37 from a recipe, and AI as a source.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Ask Claude for a Sub 37 sound and the app puts it on the synth. Request a patch… on the Patches toolbar
+  writes the request, with the next free ID filled in. Claude writes the recipe into the library, and Build
+  from the recipe stores the whole preset — 164 parameters — into the preset you have selected.
+- Nothing is written blind. The app reads the slot first and names the sound that is in it, so a wrong
+  preset is obvious before anything happens; what was there is kept, and Put it back is one press. Audition
+  plays a recipe from the edit buffer, storing nothing, while a sound is still being argued about.
+- There is nothing to save on the synth afterwards: a stored preset is stored, and survives changing preset
+  and coming back.
+- What an AI writes is now a source like Factory, Paid, Free and User, with a folder for each AI, in all
+  four libraries: Patches\<Synth>\Sources\AI\Claude, Samples\AI\Claude, Patterns\AI\Claude and
+  Songs\AI\Claude. An AI item carries an AI mark in the list and the details, and source:ai finds them.
+- Patterns' Claude folder moves into AI\Claude the first time 1.10 runs, with the plan shown first. Pattern
+  IDs are the genre, the part and a number, so nothing is renumbered and nothing is read again.
+
+The Sub 37's preset format was worked out on the bench on 1 December 2026 and checked against all 256
+presets of a real backup: the checksum reproduces every one, and 164 parameters x 256 presets is 41,984
+readings, every one inside its own range.
+
+Studio Manager. Version 1.9.1 — the last of the blue.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- 1.9.0 took the blue out of what the app paints; this takes it out of what Qt paints. The selected row, the
+  striped rows behind a list, a slider's groove in Select a patch and the focus ring were all drawn from the
+  window theme's own blue. They are grey now, in both the light and the dark Windows theme.
+- That is the one place the app sets its own palette. Everything else — the window colour, the text, the
+  buttons — still follows Windows as before.
+
+Studio Manager. Version 1.9.0 — no blue, no green.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Blue and green are gone from every screen. The Apply and Tidy buttons, the panel tints, the tag chips and the
+  table selection colours the app was forcing over Windows' own were all decoration, and they have simply gone.
+- Where a colour was carrying meaning it is now a neutral: the device pill is grey unless something wants
+  attention, the slot grids in Patches use greys against the amber, a pattern's notes and its iterance badges are
+  two shades of grey, and the "on the card" and "in your library" marks are grey rather than green.
+- Amber, rust, red and the rating gold stay. They mark something that wants looking at, which is the one job
+  colour was doing well.
+- The window's own selection highlight is Windows', not the app's, so it is left as your theme sets it. The song
+  sheet PDF is unchanged.
+
+Studio Manager. Version 1.8.0 — the recipe knows every machine now.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Build from the recipe can write 296 values across 40 of the Syntakt's 45 machines, up from about 60 across
+  nine. It came from a sweep that needed no knob turning: the Syntakt takes a control change for each of the
+  eight SYN-page knobs, so the bench test set each knob to 0, read the pattern, set it to 127, read again, and
+  the byte that differs between those two reads is that knob's. Five minutes, 43 machines.
+- Every byte the earlier fitting and the by-hand round had proved came back identical. Nothing was lost and
+  nothing disagreed, which is the strongest check the map has had.
+- Two things 1.7 got wrong are fixed. BD Modern does have a MENV, at byte 72, where PC Carbon and CY Alloy
+  keep the same knob; the by-hand reading for it had caught the filter type instead. RS Hard's NLEV is byte
+  72, not SD Hard's 74 — RS Hard has one more knob before TICK than the published list shows.
+- The filter type (FTYPE) is byte 82 on every machine, and the Melodic Techno kit (C01) now builds complete:
+  nothing left to set by hand but the two sample picks on tracks 5 and 6.
+- Left out on purpose: CP Classic, HH Lab and SY Chip. The published knob list for those three doesn't match
+  the knobs the sweep found, so rather than guess a name onto a byte they are not in the map at all.
+
+Studio Manager. Version 1.7.0 — the recipe can write the techno machines too.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Build from the recipe now places 17 values it used to leave at the machine's default, across six machines:
+  BD Modern's TUNE, SMOD, TMOD, SWEP and PNCH; BD Hard's TUNE and WAV; PC Carbon's PNCH and OVER; CY Alloy's
+  PNCH; RS Hard's TUNE, SDEP, TICK and STIM; SP Twinshot's MIX; and FTYPE, the filter type, on every machine.
+  They came from round E of the Syntakt Kit Bench Test: one parameter changed per track, and the byte that
+  moved is the byte. The Melodic Techno kit (C01) now builds complete bar one value.
+- The one left is RS Hard's NLEV. Its byte isn't SD Hard's — that byte already holds something else in the
+  RS Hard track of A05 — so it is left unset rather than guessed, and the kit page says so.
+- BD Modern has no MENV. The kit guide for C01 no longer asks for one.
+
+Studio Manager. Version 1.6.1 — Build from the recipe works.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- 1.6.0's Build from the recipe stopped with "name 'R' is not defined" the moment it was pressed: the button was
+  added but the line that imports the recipe writer never made it into the file. Fixed.
+- Two new tests so it can't happen again: one presses the button the way you do, and one checks every name the
+  whole app uses actually exists. The second one fails on 1.6.0.
+
+Studio Manager. Version 1.6.0 — a genre kit built from its recipe, with nothing set up by hand.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Syntakt kits › a kit › Build from the recipe: the twelve machines and every value in the kit's own
+  kit.json are written straight into its pattern on the Syntakt. Nothing needs to have been read first, so a kit
+  Claude has just written goes onto the Syntakt the same way as one you built yourself. The pattern's trigs stay
+  as they are, and it is named for its genre.
+- As with every send, the pattern in the slot is read and kept in the kit's Read folder first, and what lands is
+  read back and compared byte for byte. If a value isn't mapped yet the page says which, rather than writing
+  something wrong.
+- The four by-hand steps stay as a fallback, behind "Set the kit up by hand instead", and no longer open themselves.
+
+This came from the seven kits you read on 30 November. Each kit.json says what every value was meant to be and the
+dump says which byte holds it, so 84 tracks gave the whole map without a knob being turned: the raw byte is the
+number the Syntakt shows, a bipolar value like TUNE is centred at 64, and the SYN page is ten slots from byte 62 to
+80 whose order depends on the machine. The app's output now matches the A01 and A05 kits on your Syntakt byte for
+byte, which is what the new tests check.
+
+Studio Manager. Version 1.5.3 — one safe path to the Syntakt.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Send kit and Send demo were each carrying their own copy of the steps that make a write to the Syntakt safe.
+  They now share one: select the slot, read what is in it, build the message from that read, send, select again,
+  read back and compare. Nothing you do changes; a fix to those steps now reaches both.
+
+Studio Manager. Version 1.5.2 — a tidy-up after two sets of changes landed together.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Send demo now refuses a pattern dump that isn't the size it was mapped from, instead of writing trigs into it at
+  the wrong places. Nothing is sent when it refuses.
+- The wait cursor is restored once, not twice, when a send to the Syntakt fails.
+- "Set the kit up by hand instead" says which thing it sets up, now that Demo beat sits below it.
+
+Studio Manager. Version 1.5.1 — a send says whether the pattern's name took.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Send kit to the Syntakt names the pattern for its genre, but the Syntakt may keep the slot's own name. The send
+  now reads the name back along with the kit and says which it is, instead of reporting plain success: if the name
+  did not take it tells you what the slot is still called and to rename it there (SETTINGS › PATTERN › RENAME).
+
+Studio Manager. Version 1.5.0 — hear a drum pattern on its Syntakt kit.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Syntakt kits › a kit › Demo beat: pick one of the genre's drum patterns and Send demo to the Syntakt.
+  Its notes become the trigs of the kit's pattern — the kit itself isn't changed — so you select the pattern on
+  the Syntakt, press [PLAY] and hear it. A demo already there is replaced. As with every send, the pattern in the
+  slot is kept in the kit's Read folder first, and what lands is read back and compared, byte for byte.
+- Once, on the Syntakt: SETTINGS › MIDI CONFIG › SYNC › TRANSPORT RECEIVE off, so the Deluge never starts the demo
+  while it plays the kit.
+- What carries over: velocity, timing off the grid (micro timing), chance (the nearest Syntakt %), iterance (A:B),
+  fill / not fill, the toms' pitches, the tempo, and up to 4 bars (64 steps). A roll inside one 16th becomes a
+  retrig; the Syntakt has one trig per step per track, so the page says what it had to leave out.
+- Request patterns: drums for a genre with no Syntakt kit ask for its kit too.
+
+This came out of the Syntakt Kit Bench Test's tab 6 (30 Nov 2026), which named the bytes of a pattern's trigs and
+played a test beat the app wrote.
+
+Studio Manager. Version 1.4.0 — a genre kit goes onto the Syntakt in one message.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Syntakt kits › Send kit to the Syntakt: the kit the app has read is put back on the Syntakt in a single
+  message — all twelve machines, every value, the track relations and the FX track, and the pattern named for its
+  genre. Clearing the kit, picking twelve machines by hand, renaming the pattern: none of it is needed any more.
+- Two ways to send: "The kit only" leaves the slot's trigs alone and changes just the sound; "The whole pattern"
+  carries the sequence that was captured with it. The kit only is the usual one.
+- Before anything is sent, the pattern that is in the slot is read and kept in the kit's Read folder, so it can be
+  put back. Afterwards the slot is read again and compared with what was sent, byte for byte, and the page says
+  whether it arrived. If the Syntakt ignored it, the page says so and the slot is untouched.
+- A kit the app has never read still has the four steps on the Syntakt — they are behind "Set it up by hand instead"
+  now. Set the kit up once, press Get from Syntakt, and from then on the app can put it on any slot.
+- Save it on the Syntakt yourself afterwards: SETTINGS › PATTERN › SAVE TO PROJ.
+
+This came out of the Syntakt Kit Bench Test (30 Nov 2026), which found that the Syntakt accepts a whole pattern sent
+back as message id 0x50 — the id its own SYSEX SEND uses. It also found that CC 15 does not pick machines and that
+dump requests always answer with the pattern that is selected, so the app selects the slot and waits first.
+
+Studio Manager. Version 1.3.0 — Syntakt genre kits in the library, each with its guide.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › LIBRARY › Syntakt kits: one entry per genre kit, by bank of the Syntakt project "Kits" — Psy A01–A16,
+  IDM B01–B16, Techno C01–C16. Each kit is a folder in Studio\Patches\Syntakt\Kits with its guide (PDF), its
+  values (kit.json) and what was read from the Syntakt. The seven kits so far are added for you, with a guide each.
+- View guide opens the kit's PDF in the app. 1 Select pattern and 3 Send values are the old Send DRUMS-2 kits
+  window, now on the kit's page; the table shows every track's machine and the values sent.
+- Get from Syntakt reads the kit's twelve track sounds, and its pattern, as they are on the Syntakt now and keeps them
+  in the kit's Read folder with the date. The track names show in the table. Nothing on the Syntakt is changed. A kit
+  that was read is a record: the Syntakt doesn't accept sounds sent back this way.
+- IDM Ambient moves from A09 to B01 (program 16). On the Syntakt, copy pattern A09 to B01. Song cards that said A09
+  now say B01.
+- Settings › Genres has a Short name for each genre (PSYBIENT, TECMEL …): the name the genre's kit pattern has on
+  the Syntakt. It can be changed at any time; Get from Syntakt says whether the pattern carries it yet.
+- A song's Syntakt kit list now follows the kits in the library, so a new kit for a genre is picked up by New song.
+
+Studio Manager. Version 1.2.1 — a seventh Syntakt genre kit, A09 IDM Ambient.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches › Syntakt › Send DRUMS-2 kits now has A09 IDM Ambient (Boards of Canada style: a soft round kick, a dusty
+  snare, dull hats, a warm room). Select pattern goes to A09. The values are in Syntakt_DRUMS-2_Kits_v1.7.pdf.
+- IDM Ambient songs and patterns play on Syntakt pattern A09; a song card's Syntakt kit list includes it.
+- IDM Ambient (IA) is in the starting genre list for new installs. An existing list keeps what you set in
+  Settings › Genres.
+
+Studio Manager. Version 1.2.0 — one look and one set of habits in every section.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- One toolbar order everywhere: the section's actions, Rescan (F5), search with its ? help, Save as smart list, and
+  the device's state at the right. History and Help are on the rail only. Scan, Refresh and Library ▾ › Scan are all
+  called Rescan now; in Samples, ↻ beside the Card box re-reads the card.
+- The rail no longer moves when you change section, and has ← Back (Alt+Left): after jumping from a card to a patch,
+  pattern or sample — or from one of those to a song — Back returns to where you were.
+- One left pane: Patches now has LIBRARY (by synth, then type), SOURCES, TARGETS (TAKE 5, SUB 37, SYNTAKT, DELUGE),
+  CRATES and SMART LISTS, with no coloured lines, like the other sections. Every smart list shows its count.
+- One table style: the same rows and headers everywhere; Patches no longer cuts names short. Column widths, order and
+  sorting are remembered in Songs, Patches and Samples.
+- One inspector: the same titles and headings; stars for ratings in Songs and Patterns as in Patches; Space plays in
+  every section (in Patches, on the synth when it is connected; Enter still works).
+- The song card keeps its header in place — the song, To play, and the recording player — while the rest scrolls.
+  The inspector shows beside a card only, so song lists have the full width.
+- The app reopens on the section and song you last had open, at the size you left it.
+- Wording: "1 song" not "1 songs"; plain messages when no audio output or MIDI ports are found; grey text and status
+  colours now follow the Windows dark theme.
+
+Studio Manager. Version 1.1.5 — play a song's recordings on its card.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Each song card has a Recordings list: the audio files in the song's Recordings folder (WAV, AIFF, FLAC, MP3, OGG)
+  with their length, format and date. Double-click or ▶ Play to listen; Pause, Stop, and a position bar to jump
+  around. Long masters stream from Drive, so they start at once.
+- Set as master marks the finished mix: it is listed first with a ★, shown on the song sheet, and you are offered to
+  mark the song Finished. Right-click › Open in your player, and Open folder, for anything else.
+
+Studio Manager. Version 1.1.4 — SMART LISTS › No card.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Every song with no card is now in one place, SMART LISTS › No card: song folders on Drive with no card, and songs on
+  the Deluge with no card (as last read; marked "(Deluge)"). Pick one and press Make card. A song that has both a
+  folder and a Deluge file is listed once, and its card is filled in from the Deluge song.
+- The "Song folders with no card" group under LIBRARY is gone (it is part of No card now).
+
+Studio Manager. Version 1.1.3 — manage the genres in Settings.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Settings › Genres… lists the genres for songs and patterns, each a name and a two-letter abbreviation (TM). Add a
+  genre, remove one, or change the order of the lists. The list is kept on Drive in Songs\_Studio Manager\genres.json,
+  so every PC has the same genres.
+- A genre that song or pattern IDs already use is locked (the Used by column says what uses it): its abbreviation is in
+  those IDs and its name in the pattern folders, so it can't be renamed or removed.
+
+Studio Manager. Version 1.1.2 — eight techno genres.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- New genres for songs and patterns: Detroit Techno (TD), Minimal Techno (TN), Dub Techno (TB), Acid Techno (TC),
+  Hard Techno (TK), Melodic Techno (TM), Hypnotic Techno (TH) and Ambient Techno (TA). Hard Techno is TK because TH
+  is Hypnotic. Plain Techno is gone; TC is now Acid Techno.
+- The genre list is one table (sm/genres.py) shared by Songs, Patterns and Request patterns.
+
+Studio Manager. Version 1.1.1 — Patches no longer asks to initialize a synth it has already read.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patches said "The Take 5 has not been initialized" (and the same for the other synths) every time a synth connected,
+  although it was initialized on 22 Nov. Since 0.4, when reading the synths on connect became a setting (off by
+  default), an initialized synth with that setting off fell through to the banner. Now the banner shows only for a
+  synth that has never been read.
+
+Studio Manager. Version 1.1.0 — a pattern library, and song copies everywhere.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Patterns is now a library of single, reusable patterns: one part each (drums, bass, chords, lead, perc, arp, FX),
+  grouped by genre and part, for any song. Each has an ID from its genre and part — PCBS014 is psychill bass 14 — with
+  the same genre codes as songs. Request patterns… asks Claude for a genre, a part and how many, and names the IDs.
+- The pattern sets are retired: PC01 and PT01 move to Patterns › Claude › Archive › Sets on the first start. Their song
+  cards stay, without the set link. Sketches, Make song and Set changed are gone; every song starts with New song.
+- Song cards list their patterns (Add pattern…), say if a pattern's key or tempo doesn't fit the song, and have their
+  own arrangement line.
+- Song copies in every section, the same way: right-click › Make a song copy…, pick the song. Patterns: PG04 DR in
+  Patterns › Songs. Patches: PG04A in <Synth> › Songs — made in the app for the Take 5 and Syntakt (then Send to slot),
+  or saved on the synth as now and kept by Get from synth. Samples: PG04 KK in Samples › Songs, yours to tweak; Send
+  puts it in SAMPLES/SONGS/PG04 on the card. A song copy of a song copies all of them for the new song.
+- Imported and kept patterns get IDs from their genre and part (you're asked once); IM and US IDs are gone.
+- The name comes first: a hat named "Hat" in a "Closed Hats" folder is closed, however long it rings; a pattern
+  called "Velvet Bass" is bass.
+
+Studio Manager. Version 1.0.1 — tidier and more consistent.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- One name: titles, messages and hints say Studio Manager or the section (Patches, Patterns, Samples), not the old
+  apps. The old About items are gone from the sections' Help menus.
+- One Deluge setting: ⚙ Settings › Deluge (USB or a card reader) is used by every section. Samples' Card box starts
+  from it, and choosing another way in the Card box changes Settings too.
+- Quicker back to Songs: coming back from another section re-reads only the patch and sample lists (from the
+  databases), not the whole Studio folder on Drive. Rescan, start-up and Read Deluge still read everything.
+- SMART LISTS in every section, with counts, for the songs: Patches — In a song, In no song, Song sounds (moved from
+  the Songs group; its saved searches are here too, and Save as smart list… replaces Save as smart crate); Samples —
+  In a song, In no song (no ★ on the lists any more); Patterns — Sets with a song, Sketches.
+- One log file for the whole app (? Help › Open the log folder); each line says which section wrote it.
+- Leftovers removed: one copy of the Deluge USB code (it was in three places), one background-job helper, the old
+  apps' start-up code and welcome screens, and the old index-file reading in Songs (the databases are read directly
+  since 1.0).
+
+Studio Manager. Version 1.0.0 — one app for the whole studio.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- The old apps are retired. On its first start 1.0 offers to uninstall Patch Manager, Pattern Manager and Sample
+  Manager if they're still installed (their data stays on the PC; their installers stay in Drive), and moves the two
+  old index files into Archive — nothing reads them any more.
+- Settings, History and Help are at the foot of the left rail, so every section has them. Settings has a button for
+  Samples' own settings; History shows Songs' history with buttons for Patterns' and Samples' (with Undo).
+- Any PC: a PC that never had the old apps sets itself up from Drive — choose the Studio folder, then Patches,
+  Patterns and Samples each read their library once.
+- Sample IDs and the IDs of imported and kept patterns are now saved on Drive (ids.json beside each library), as
+  patch IDs already were, so every PC shows the same IDs.
+
+Studio Manager. Version 0.6.2 — a card's sample opens in Samples.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- Fixed: double-clicking a sample on a song card opened Samples with an empty list. It searched for the sample's ID,
+  and the search only looks inside what the left pane has selected (the card's files, say). Now the sample is listed
+  on its own and selected — its library copy, or its file on the open card when the library has none — and if it
+  can't be found you're told so.
+
+Studio Manager. Version 0.6.1 — Samples connects to the Deluge over USB.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- Fixed: Samples couldn't open the Deluge's card over USB ("The Deluge didn't answer 'session'"). The Deluge answers
+  that request in its own way; Patterns already knew it, Samples now does too. If it still gets no answer, Samples
+  carries on without a session, as Patterns does.
+
+Studio Manager. Version 0.6.0 — the Sample Manager moves in as Samples. All four sections are in.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- SAMPLES on the left now opens the Sample Manager inside Studio Manager: the same library, card, Syntakt, import,
+  edits, tags, search, History and Undo as Sample Manager 1.1.
+- First time you press SAMPLES: close the Sample Manager when asked. Its database, History (so Undo still works),
+  Syntakt record and backups are copied in once. Its caches fill again as needed, so the first read of the card over
+  USB is slow once more. Its library folder comes from Settings.
+- On a song card: double-click a sample (or Open in Samples on the right) to open it in Samples.
+- A sample shows the songs that use it (Used in), with a link to each card. New smart lists: In a song, In no song.
+- Songs reads sample IDs straight from Samples.
+- The Deluge and the Syntakt are used by one section at a time. Samples keeps them open while you use it and hands
+  them over when another section needs them — unless it has changes waiting to be applied — and opens them again
+  when you come back. Opening Patches takes the Syntakt back from Samples.
+- Keeping samples from the Deluge stays in Samples (Get from Deluge); the song card only lists them.
+
+Studio Manager. Version 0.5.0 — the Pattern Manager moves in as Patterns.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- PATTERNS on the left now opens the Pattern Manager inside Studio Manager: the same sets, grid, step view, Request a
+  set, Read Deluge, Send to Deluge, History and Undo as Pattern Manager 0.3.5.
+- First time you press PATTERNS: close the Pattern Manager when asked. Its ratings, tags, notes and Send history are
+  copied in once; from then on use Patterns here. Its library folder and Deluge setting come from Settings.
+- A set shows its song card as a link ("Song: PT01 Obsidian Current · In progress"); a set with no card shows Make
+  song.
+- On a song card: click a pattern in its grid to open it in Patterns; Open the set shows the whole set (and says
+  when a newer revision is there).
+- One Read Deluge: from Songs or Patterns, it reads the Deluge's songs and patterns together.
+- Request a set names the next free ID for the genre (e.g. "Use ID PC02.").
+- Sending patterns to the Deluge stays in Patterns; the song card writes nothing to the Deluge.
+- Only one section uses the Deluge at a time; the others wait.
+
+Studio Manager. Version 0.4.0 — the Patch Manager moves in as Patches.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- PATCHES on the left now opens the Patch Manager inside Studio Manager: the same library, list, details, audition,
+  Get from synth, Synths ▾ and Library ▾ as Patch Manager 0.13.1.
+- First start: close the Patch Manager when asked. Its library (ratings, crates, types …) is copied in once; from then
+  on use Patches here. The old Patch Manager stays installed as a fallback but no longer sees changes made here.
+- The quiet read of the Take 5 and Syntakt when they connect is now off. Turn it on in Settings › Synths.
+- A patch shows the songs that use it (Used in), with a link to each card. New in the Patches left pane: Songs ›
+  Song sounds, In a song, In no song.
+- On a card: Open in Patches shows the sound's patch. Add sound… has ▶ Play and Get from synth….
+- Cards follow a patch whose ID changes (Set type): the card is updated and History says so.
+- Read Deluge borrows the Deluge from Patches while it reads, so the two never clash.
+
+Studio Manager. Version 0.3.0 — simpler: you set up the synths, the card keeps track.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- Gone: Prepare song, Set programs in the Deluge song, the run sheet and slot planning. You save the song's sounds
+  on the synths yourself and set the programs on the Deluge's clips by hand.
+- How it works now: save the sound on the synth under the song's name (PT01, PT01A …), let the Patch Manager read
+  the synth, then Add sound… on the card — the song's own sounds are at the top of the list.
+- Each sound on the card shows its slot (where the Patch Manager last saw it) and the program a Deluge clip sends
+  to select it. "not seen on the synth" means the Patch Manager hasn't seen it in a slot yet.
+- New smart list: Not on a synth yet. Needs Prepare and Program check are gone.
+- Nothing on the Deluge or the synths is written by Studio Manager any more.
+
+Studio Manager. Version 0.2.0 — Prepare song.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- New button on the song card: "Prepare song…". It puts the song's sounds on the Take 5 and Sub 37, each named for
+  the song (PT01, or PT01A, PT01B …), in the slots the card planned.
+- It looks at the synths first and lists what it will write. It only writes over a blank sound (Basic Program, Init
+  Preset) or an older copy for the same song — never over a sound of yours.
+- Take 5: the old program is saved in the song's Backups folder, the copy is written and read back; if it doesn't
+  match, the old program is put back. Sub 37: the slot is selected and the copy sent; its screen shows the new name.
+- Afterwards it offers "Set programs in the Deluge song", so loading the song selects the copies.
+- The card's Sounds list shows ● on the synth for each copy that has been written.
+- Close the Patch Manager before preparing a song.
+
+Studio Manager. Version 0.1.3 — the Sub 37 too.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- The Sub 37's program numbers are known now (your test, 28 Nov 2026): its 256 presets count in two halves of 128 —
+  Sub 0 for 1-01 to 8-16, Sub 1 for 9-01 to 16-16 — so 16-16 is Bank NONE · Sub 1 · Pgm 127.
+- The card shows the Sub 37 program for each copy, and "Set programs in the Deluge song…" now sets the SUB 37 clip
+  as well as the TAKE 5 clip.
+
+Studio Manager. Version 0.1.2 — Set programs in the Deluge song.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- New button on the song card, under the run sheet: "Set programs in the Deluge song…". It writes the program the
+  TAKE 5 clip must send into the Deluge song, so loading the song selects the song's Take 5 copy — nothing to set
+  by hand on the Deluge.
+- It reads the song from the Deluge again first and shows exactly what will change before writing. Only that clip's
+  program changes; the rest of the song stays exactly as the Deluge saved it. The song as it was is kept in the
+  song's Deluge folder on Drive and in SM_TRASH on the Deluge's card.
+- If the song is loaded on the Deluge while you do this, load it again afterwards.
+- The Sub 37 clip comes once its program numbers are known (bench test 3). A song with two clips on the same synth
+  is left for you to set.
+
+Studio Manager. Version 0.1.1 — clearer program checks.
+
+Download the StudioManager-Setup .exe below and run it, or use Help ▾ › Check for updates.
+
+- Read Deluge now reads MIDI clips the way the Deluge really saves them (checked on your PT01). A clip with no program
+  set no longer reads as "no clip": the card says "The TAKE 5 clip (channel 16) sends no program change yet. To select
+  PT01A when the song opens, set its MIDI program to Bank NONE · Sub 15 · Pgm 13" — the numbers to set on the Deluge.
+- TARGETS › DELUGE › SONGS shows "no program" for such a clip.
+- The copy of the song kept in the song's Deluge folder is dated when it was read: over USB the Deluge gives no
+  date, which made the first copies say 1980.
+
+Studio Manager. Version 0.1.0 — the shell and Songs.
+
+Download the StudioManager-Setup .exe below and run it. Later versions arrive through Help ▾ › Check for updates.
+
+First install Patch Manager 0.13 and Sample Manager 1.1 (they update themselves) and let each scan once: Studio
+Manager reads the patch and sample IDs they now keep in the library.
+
+- Song cards. Every pattern set without a card is a sketch; Make song gives it a card with the set's ID, name, key,
+  tempo, arrangement and Syntakt kit. New song starts a card with no set, on the next free ID in its genre. Song
+  folders from before the app (TR01, PS01) get their card in place.
+- Sounds. Each line is a library patch (picked by ID from the Patch Manager's list), its role and the sections it
+  plays in. On the Sub 37 and Take 5 the song copy is named PG04, or PG04A, PG04B … when the song has more than one
+  sound on that synth. Each copy gets a song slot, planned from the top of the user banks down, and the card shows
+  the program the Deluge clip must send (Take 5: Bank NONE · Sub · Pgm). Sub 37 numbers come after bench test 3.
+- Run sheet: every program change, the bar it happens at and the clip that sends it, plus the Syntakt pattern to
+  pick by hand. A warning when two sounds on one synth play in the same section.
+- Read Deluge (USB or card): fills each card's samples (with their IDs) and Deluge sounds from the song file, keeps a
+  dated copy of the song in the song's Deluge folder, and checks the TAKE 5 and SUB 37 clips select the card's
+  copies. Songs with no card are listed under TARGETS › DELUGE › SONGS with Make card. Nothing is written to the Deluge.
+- Song sheet: the card as a PDF in the Kindle format, saved in the song's Sheets folder.
+- Copy as new song, search (uses:BS014, genre:, status:, bpm:, key:, rating:), smart lists, History.
+- The PATTERNS, PATCHES and SAMPLES buttons open those apps until they become sections of Studio Manager.
+- Prepare song (writing the copies to the synths) comes in 0.2 with the Patches section.

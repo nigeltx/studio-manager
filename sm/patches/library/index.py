@@ -1,11 +1,12 @@
-"""The library index for Studio Manager (0.13): _Patch Manager\\index.json, one line per patch with its ID.
+"""One line per patch with its ID, for the Songs section.
 
-Studio Manager's Songs section (spec 0.1, section 2.5) reads this file to offer patches by ID on a song card and to
-link back to them. It is written after IDs are handed out (db.assign_ids, so after every scan) and after a synth's
-slots are read or written (db.set_slots). It is only a copy: nothing in this app reads it.
+`build(db)` is read straight out of the database by Studio.read_libraries and the song cards. 1.0 stopped
+writing it to disk — the sections share one app now, so a file to pass it between them earns nothing — and
+1.19.1 removed the write() that no longer had a caller, along with the app version it stamped into the file.
+`path()` stays only so a test can go on proving no index file is written.
 
-Each line: id, name, synth, type, hash, factory, file (in Patches, if one was written), slots (where the sound was
-last seen on the synth: bank, slot, place, name).
+Each line: id, name, synth, type, hash, factory, file (in Patches, if one was written), slots (where the sound
+was last seen on the synth: bank, slot, place, name).
 """
 from __future__ import annotations
 
@@ -49,24 +50,3 @@ def build(db) -> list[dict]:
                     "file": files.get(r["hash"], ""), "slots": slots.get(r["hash"], []),
                     "song_copy": r["hash"] in copies})
     return out
-
-
-def write(db, root=None) -> bool:
-    """Write the index into the library; never raises (the index is a convenience for Studio Manager)."""
-    try:
-        root = root or db.setting("library_root")
-        if not root or not os.path.isdir(root):
-            return False
-        from sm.patches import __version__
-        data = {"format": "patch-manager-index", "schema": 1, "app": __version__,
-                "written": time.strftime("%Y-%m-%dT%H:%M:%S"), "patches": build(db)}
-        p = path(root)
-        os.makedirs(os.path.dirname(p), exist_ok=True)
-        tmp = p + ".tmp"
-        with open(tmp, "w", encoding="utf-8") as f:
-            json.dump(data, f, indent=0, ensure_ascii=False)
-        os.replace(tmp, p)
-        return True
-    except Exception:  # noqa: BLE001
-        log.exception("Could not write the library index")
-        return False

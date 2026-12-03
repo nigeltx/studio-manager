@@ -266,31 +266,14 @@ class MainWindow(SendMixin, QMainWindow):
     def _startup(self):
         root = self.settings["library_root"]
         if os.path.isdir(os.path.dirname(root.rstrip("\\/")) or root) or os.path.isdir(root):
-            try:                                   # 1.10 (spec 19.3): Claude becomes the AI source, before anything
-                moved = L.move_to_ai(root)         # is scanned, so the move is invisible to everything after it
-                if moved:
-                    log.info("Moved the Claude folder into the AI source: %s", moved)
-            except OSError as e:
-                QMessageBox.warning(self, APP_NAME, "Couldn't move the Claude folder into AI \u203a Claude in "
-                                                    f"{root}:\n{e}\n\nPatterns will still read it where it is.")
+            # The one-time moves (Claude into AI, genre folders split, sets retired) are not here any more:
+            # 1.19.1 put them in sm/migrations.py, run from Studio Manager before any section reads a folder.
             try:
                 made = L.make_folders(root)
                 if made:
                     log.info("Made library folders: %s", made)
             except OSError as e:
                 QMessageBox.warning(self, APP_NAME, f"Couldn't make the library folders in {root}:\n{e}")
-            try:                                   # 1.12 (spec 3.2): Psychill becomes Psy\\Chill
-                split = L.split_genre_folders(root)
-                if split:
-                    log.info("Split the genre folders: %s", split)
-            except OSError as e:
-                log.warning("Couldn't split the genre folders: %s", e)
-            try:                                   # 1.1 (spec 11.8): the pattern sets are retired
-                moved = L.retire_sets(root)
-                if moved:
-                    log.info("Retired the pattern sets: %s", moved)
-            except OSError as e:
-                log.warning("Couldn't retire the pattern sets: %s", e)
         self.dfiles, self.dinfo = self.db.load_deluge()
         self.scan(then=self._after_first_scan)
         self.watch = QTimer(self)

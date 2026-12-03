@@ -6,6 +6,7 @@ import logging
 import threading
 
 from sm.usb import driver
+from sm.usb.sysex import Reassembler            # 1.19.1: one copy, not two
 import time
 from dataclasses import dataclass
 
@@ -27,33 +28,6 @@ DEVICES = {
     "keylab": ("keylab 61 mk3 midi", "keylab 61 mk3", "keylab"),
 }
 NOT_IT = {"keylab": ("daw",), "deluge": ("midiin2", "midiin3", "midiout2", "midiout3")}
-
-
-class Reassembler:
-    """Joins SysEx that rtmidi hands over in 1,024-byte pieces back into complete F0…F7 messages."""
-
-    def __init__(self):
-        self.pending = bytearray()
-
-    def feed(self, chunk: bytes):
-        out, start = [], 0
-        while True:
-            if not self.pending:
-                s = chunk.find(b"\xF0", start)
-                if s < 0:
-                    return out
-                start = s
-            e = chunk.find(b"\xF7", start)
-            if e < 0:
-                self.pending += chunk[start:]
-                return out
-            s2 = chunk.rfind(b"\xF0", start + (0 if self.pending else 1), e)
-            if s2 >= 0:
-                self.pending = bytearray(); start = s2
-                continue
-            self.pending += chunk[start:e + 1]
-            out.append(bytes(self.pending)); self.pending = bytearray()
-            start = e + 1
 
 
 def match(name: str, device: str) -> bool:

@@ -5,6 +5,8 @@ import json
 import os
 import sys
 
+from sm.jsonsettings import JsonSettings
+
 
 def app_dir() -> str:
     base = os.environ.get("LOCALAPPDATA") or os.path.join(os.path.expanduser("~"), ".local", "share")
@@ -27,25 +29,11 @@ DEFAULTS = {
 }
 
 
-class Settings(dict):
-    path = None
+class Settings(JsonSettings):
+    """settings.json for this part of the app; everything but these four lines is shared
+    (sm/jsonsettings.py, 1.19.1)."""
 
-    @classmethod
-    def load(cls) -> "Settings":
-        s = cls(DEFAULTS)
-        s.path = os.path.join(app_dir(), "settings.json")
-        try:
-            with open(s.path, encoding="utf-8") as f:
-                s.update(json.load(f))
-        except (OSError, ValueError):
-            pass
-        if not s.get("studio_root"):
-            s["studio_root"] = default_studio_root()
-        return s
-
-    def save(self) -> None:
-        try:
-            with open(self.path, "w", encoding="utf-8") as f:
-                json.dump(dict(self), f, indent=2)
-        except OSError:
-            pass
+    DEFAULTS = DEFAULTS
+    ROOT_KEY = "studio_root"
+    folder = staticmethod(app_dir)
+    default_root = staticmethod(default_studio_root)
