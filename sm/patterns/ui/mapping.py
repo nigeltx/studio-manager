@@ -26,7 +26,10 @@ AMBER_BG, RUST_FG, MUTED_FG = "#fde8d0", "#7c2d12", "#737373"
 
 
 OWN = ""                      # the tick that means "each pattern's own standard"
-DEFAULT_SENDS = ["GM1"]       # 1.22, Nigel: the MPC is the drum machine, so GM1 is what a send writes by default
+# 1.22 made this GM1, on the belief that the MPC's pads answered General MIDI note numbers. They do not:
+# Akai's current default is chromatic C1 and its factory kits have their own pad order (1.24, s25.12), so a
+# GM1 pattern would play a stock kit in the wrong order. MPC Factory is the one that actually plays.
+DEFAULT_SENDS = ["MPC Factory"]
 
 
 def reach(std: dict) -> str:

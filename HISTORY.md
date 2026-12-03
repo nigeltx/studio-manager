@@ -300,3 +300,40 @@ Held back, at Nigel's choice: **one card abstraction shared by Patterns and Samp
 `sm/usb/link.py` and duplicate everything above it — two safe-write paths, two journals, two undo stacks, and
 two different experiences for writing the same SD card. It collapses a lot, and it wants a release with nothing
 else in it.
+
+## 1.24 — the MPC, and two facts that had to be looked up (3 December 2026)
+
+> *Apparently Akai is now defaulting to chromatic c1 mapping*
+
+That one line undid the advice given a few hours earlier. The morning's answer — set the send standard to GM1
+and a stock MPC kit will play — rested on the old Classic MPC pad map, whose note *numbers* are General MIDI's.
+Akai changed the default to **chromatic C1**: pad A01 is note 36 and the pads run chromatically up. GM notes
+still arrive, but they land on pads by position rather than by sound, so a GM1 pattern plays a stock kit in the
+wrong order.
+
+The useful half of that: **a pad and a note are now the same thing**, so the MPC is a `notes` standard, not a
+`pads` one — and a `notes` standard with a base note is already sendable. The thing the 1.23 review had called
+out as a gap (`pads` has no writer, so the card invites a column the app can't write to) turned out not to
+block the MPC at all.
+
+Then the condition that decided the shape of it:
+
+> *As long as this works with the built-in MPC kits. My goal is to produce a pattern in Studio Manager, load it
+> on the Deluge for sequencing, then just play it without having to touch the MPC*
+
+A first attempt had the standard in DRUMS-2's own order — kick A01, rumble A02, snare A03 — which is tidy, puts
+every voice on a pad, and **requires laying out the kit by hand**. That is the one thing he had just ruled out,
+and it was caught before it shipped only because he stopped the build to say so. The second lookup settled it:
+Akai's factory kits put kick, snare, closed hat and open hat on A01–A04, the clap usually A05 and a cymbal often
+A08, and agree on nothing else.
+
+So `MPC Factory` places six voices and leaves twelve unplaced with a reason. Offered three ways round that —
+ship both standards, ship the factory-safe one only, ship the full one only — he chose **factory-safe only**:
+the promise is that a stock kit plays, and a send names on its line exactly what the MPC will not play.
+
+`DEFAULT_SENDS` changed from GM1 to MPC Factory for the same reason the whole release exists. A default chosen
+from an assumption about hardware is worth as much as the assumption.
+
+The lesson, and it is the Syntakt's and the Take 5's lesson again in a third costume: **look up how the device
+actually behaves before building the thing that talks to it.** Both facts here took one search each. The first
+cost a wrong answer that stood for an afternoon; the second was caught only by Nigel interrupting a build.

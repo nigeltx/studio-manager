@@ -35,9 +35,18 @@ the Syntakt — and `genres.set_kits()` makes the song cards' kit tables follow 
 
 **Drum mapping standards** — `sm/patterns/standards.py` (1.20). A pattern's drum rows are named *voices*
 (kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
-bottom), `notes` (GM), `tracks` (the Syntakt), `pads` (an MPC). Built in: DRUMS-2 (what the library is written
-in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too) and Syntakt
-Kits. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
+bottom), `notes` (GM), `tracks` (the Syntakt), `pads`. Built in: DRUMS-2 (what the library is written
+in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too), **MPC Factory**
+and Syntakt Kits.
+
+**The MPC is a `notes` standard, not a `pads` one** (1.24). Akai's current default is *chromatic C1* — pad A01
+is note 36 and the pads run chromatically up — so on a modern MPC a pad and a note are the same thing, and the
+MPC needs no new write path. Akai's factory kits put kick, snare, closed hat and open hat on pads A01–A04, the
+clap usually A05 and a cymbal often A08, **and agree on nothing beyond that**: `MPC Factory` places those six
+and leaves the other twelve unplaced with a reason, so a stock kit plays a pattern written in them with nothing
+set up on the MPC (Nigel, 3 Dec 2026: *just play it without having to touch the MPC*). This holds for factory
+kits on an MPC One or newer; older Akai libraries (Vault, Vault 2) use the legacy map. `DEFAULT_SENDS` is
+`["MPC Factory"]` — it was GM1 in 1.22, on the wrong belief that MPC pads answered GM note numbers. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
 a built-in can be corrected without a release. `VOICES` is the union of every standard's voices, wider than any
 one layout, because an MPC drum program holds 128 pads. Three rules that are the point: a standard may be
 **unable to express** a voice and says why (`cant`); two voices may **share** one place (DRUMS-1's three Perc /
@@ -226,8 +235,8 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   above); `ui/mapping.py` is the card — **the one table in the app that is meant to be typed into**, and it says
   so with explicit `setEditTriggers`, double-click only. `mapsheet.py` prints the grid as a one-page PDF in
   Nigel's Kindle format (*printing the mappings is important*, 3 Dec 2026). The standard a send translates into
-  are `mapping.chosen_standards()` (setting `send_standards`, a list; **GM1 by default since 1.22**, because the
-  MPC is the drum machine), ticked on the card; "" in the list means each pattern's own, which is what every send
+  are `mapping.chosen_standards()` (setting `send_standards`, a list; **MPC Factory by default since 1.24**),
+  ticked on the card; "" in the list means each pattern's own, which is what every send
   did before 1.20. One send writes every ticked standard, one file each, and two ticks that name the same file
   are one job. `make_plan`'s parameter is `standards`, so inside it the registry module is `S`. **A pattern can be on the card in two standards at once** (1.21, for the MPC): a translation
   is named after its standard — `PCDR014 Drums GM1.XML` beside `PCDR014 Drums.XML`, while a pattern sent in its
@@ -244,7 +253,7 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   can actually do with a standard — send it to the Deluge, play it with Send demo, or only describe and print it
   — because `KINDS` has four entries and only one of them can be written. Also: `model.load_pattern` / `check_pattern` /
   `pattern_to_dict`, `library.scan`, Imported, User, Songs; Request patterns; `send.target_path` by genre or
-  song folder. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
+  song folder. `DEFAULT_SENDS` in `ui/mapping.py` is what a send writes when nothing is set. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
   gives the Deluge, the song line under the header, no Settings button when hooked. **Sending patterns stays in
   this section: the card never writes.**
 - **`sm/kits/`** — `library/layout.py` is `Studio\Kits` laid out like Patches

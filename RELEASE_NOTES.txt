@@ -1,32 +1,29 @@
-Studio Manager. Version 1.23 — the five things the design review found.
+Studio Manager. Version 1.24 — a stock MPC kit plays what you wrote, with nothing to set up.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-A review of the design on 3 December 2026 turned up five things worth fixing before anything new is built.
-Three of them were faults the previous three releases had introduced.
+The goal you set: produce a pattern here, load it on the Deluge to sequence, press play, and never touch the
+MPC. Two facts had to be looked up rather than assumed, and the second one changed the answer.
 
-- Finding the file that isn't there yet. "On the Deluge" used to be one answer per pattern, so a pattern
-  sitting on the card in DRUMS-2 but missing its GM1 file read as fully there. SMART LISTS now has
-  "Missing a standard on the Deluge", the search word is "missing", and "in:GM1" finds the patterns that are
-  on the card in a standard you name. This is how you see what the MPC is still waiting for.
+- Akai's current default is "chromatic C1": pad A01 is note 36 and the pads run chromatically up from there.
+  So on a modern MPC a pad and a note are the same thing, which means the MPC is a notes standard, and the app
+  can send to it with no new machinery at all.
 
-- What a pattern plays on. The inspector has a new "Plays on" line saying which standards every one of the
-  pattern's voices places in, and what each of the others would leave out: "GM1 would leave out kick 2
-  (rumble)." It is worked out from the standards as they stand, so correcting one on the card changes the
-  answer at once.
+- Akai's own factory kits put the kick, snare, closed hat and open hat on pads A01 to A04, the clap usually on
+  A05 and a cymbal often on A08 — and agree on nothing beyond that.
 
-- One name for the card's trash. Patterns removed files into PM_TRASH and Samples into DSM_TRASH — both the
-  app's, both named after apps retired in 1.0. New removals go to SM_TRASH. Nothing already on your card is
-  moved, both old folders are still read, and both stay skipped by every scan for ever.
+So there is a new built-in standard, MPC Factory: kick 36, snare 37, closed hat 38, open hat 39, clap 40,
+crash 43. A pattern that uses those six plays a stock Akai kit correctly with nothing set up on the MPC.
 
-- The card says what it can do with each standard. Under the tick boxes: which standards can be sent to the
-  Deluge, which is played by Send demo on the Syntakt, and which can only be described and printed. Add a
-  standard… says it before you add one, so a column for a machine the app cannot write to does not look like
-  one it can.
+The twelve voices factory kits do not agree on — the rumble, the toms, the ride, shaker, rim and perc — are
+left unplaced on purpose, each saying why. A send still goes, and names on its line exactly what the MPC will
+not play, so you know before you press Apply rather than after you press play. If you do lay a kit out
+yourself, type the pads into the card and your version wins over the built-in for good.
 
-- Two rules that read the source. A card file is never compared against a pattern's own hash, and only one
-  trash name is ever written. Both are the kind of rule a comment does not protect; the second one found a
-  stale line the moment it was written.
+GM1 is no longer ticked by default; MPC Factory is. 1.22 made GM1 the default on the belief that the MPC's
+pads answered General MIDI note numbers, and they do not — a GM1 pattern would play a stock kit in the wrong
+order. GM1 is still there for a General MIDI kit built on the Deluge.
 
-Nothing in your library changes, nothing on the Deluge's card is renamed or moved, and the file format is
-untouched.
+One thing to check at the gear, and the spec's bench list says so: this assumes the kits on your MPC One G2
+use chromatic C1, which is true of the factory kits on an MPC One or newer, but not of the older Akai
+libraries. Send a pattern, listen, and tell me if a voice lands wrong.

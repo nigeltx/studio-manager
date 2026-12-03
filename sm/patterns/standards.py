@@ -108,6 +108,38 @@ BUILT_IN: dict = {
                     56: "perc3", 57: "crash", 59: "ride", 69: "shaker", 70: "shaker", 75: "perc", 76: "perc",
                     77: "perc", 82: "shaker"},
     },
+    "MPC Factory": {
+        "kind": "notes", "device": "Akai MPC, factory kit", "positions": 16,
+        # Two facts, both from Akai and both worth knowing before changing anything here.
+        #   1. Modern MPCs default a drum program to "chromatic C1": pad A01 is note 36 and the pads run up
+        #      chromatically. So on an MPC a pad and a note are the same thing, which is why this is a notes
+        #      standard and not a pads one — and why it can be sent with no new write path.
+        #   2. Akai's own factory kits put the kick, snare, closed hat and open hat on the bottom row of pads,
+        #      A01 to A04, with the clap usually A05 and a cymbal often A08. That is the whole of what they
+        #      agree on, which is why only six voices are placed here and the rest say so.
+        # The point of this standard is that a pattern using these six plays a stock kit with nothing touched
+        # on the MPC (Nigel, 3 December 2026: *just play it without having to touch the MPC*).
+        "base": 36,
+        "about": "One bank of an Akai factory kit on a modern MPC, chromatic C1. Akai puts the kick, snare, "
+                 "closed hat and open hat on pads A01-A04, the clap on A05 and a cymbal on A08; a pattern "
+                 "using only those plays a stock kit with nothing to set up. Factory kits agree on nothing "
+                 "beyond them, so nothing else is placed - put a voice on a pad here if your own kit has one.",
+        "places": {"kick": 36, "snare": 37, "chat": 38, "ohat": 39, "clap": 40, "crash": 43},
+        # Said the same way on purpose: the reason really is the same one twelve times over, and a printed
+        # sheet reads better with a short phrase repeated than with twelve variations on it.
+        "cant": {"kick2": "no agreed pad; on the MPC a rumble is a bass part",
+                 "click": "no agreed pad",
+                 "rim": "no agreed pad",
+                 "shaker": "no agreed pad",
+                 "perc": "no agreed pad",
+                 "perc2": "no agreed pad",
+                 "perc3": "no agreed pad",
+                 "tomh": "no agreed pad",
+                 "tomm": "no agreed pad",
+                 "toml": "no agreed pad",
+                 "ride": "no agreed pad; A08 is taken as the crash",
+                 "trig": "TRIG is not a drum voice"},
+    },
     "Syntakt Kits": {
         "kind": "tracks", "device": "Elektron Syntakt", "positions": 12,
         "about": "The twelve tracks of the Kits project, as the genre kits are built. The toms share digital "
