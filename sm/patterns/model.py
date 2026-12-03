@@ -552,6 +552,25 @@ def translated_hash(p: Pattern, to: str = "") -> str:
     return content_hash(p.kind, p.width, notes, p.root)
 
 
+def fits(p: Pattern) -> tuple:
+    """1.23: ([standards this pattern's voices all place in], {standard: [voices it would lose]}) — worked out
+    from the registry as it stands, so it is always current. The `standards` field inside a .pmpat is Claude's
+    own claim, checked when the pattern was saved; this is the answer, and it is what the app shows."""
+    good, lost = [], {}
+    if p.kind not in ("kit", "drum"):
+        return [], {}
+    used = voices_of(p)
+    own = p.kit_layout
+    for name in standards.names(STANDARDS):
+        std = STANDARDS[name]
+        gone = standards.unplaced(used, std)
+        if gone:
+            lost[name] = list(gone)
+        else:
+            good.append(name)
+    return [n for n in good if n != own], lost
+
+
 def kit_standards() -> list:
     """1.21: the standards a kit pattern can be written to the Deluge in — the ones that address Deluge kit rows.
     A standard for another device (the Syntakt's tracks) is not one of them."""

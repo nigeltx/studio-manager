@@ -32,7 +32,7 @@ class EditBatch:
     title: str
     moves: list[tuple[str, str]] = field(default_factory=list)      # card files: old rel -> new rel
     relinks: list[tuple[str, str]] = field(default_factory=list)    # missing path as written -> existing card rel
-    trash: list[str] = field(default_factory=list)                  # unused card files to DSM_TRASH
+    trash: list[str] = field(default_factory=list)                  # unused card files to the card trash
     repoints: list[tuple[str, str]] = field(default_factory=list)   # duplicates: every use of a card file -> another
     kind: str = "edit"
     factory: bool = False                                           # the factory move: makes the factory record

@@ -8,6 +8,7 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from sm import trash as _trash
 from sm.samples.audio.inspect import AUDIO_EXTS, inspect
 from sm.samples.card.card import DELUGE_OWN_SAMPLE_DIRS, SOURCE_DIRS
 from sm.samples.index.index import CardIndex, basename_map, unused_samples
@@ -53,10 +54,11 @@ JUNK_NAMES = {"thumbs.db", "desktop.ini", ".ds_store", "ehthumbs.db"}
 
 def junk_files(card) -> list[str]:
     """Card files left by other programs (REAPER .reapeaks, Ableton .asd, Thumbs.db …), outside the card trash and
-    the app's DSM folder."""
+    the app's DSM folder. 1.23: every trash name, old and new — junk already moved out of the way is not junk to
+    find again, whichever release moved it."""
     out = []
     for low, rel in card.files.items():
-        if low.startswith(("dsm_trash/", "samples/dsm_trash/", "dsm/")):
+        if _trash.is_trash(low) or low.startswith("dsm/"):
             continue
         name = low.rsplit("/", 1)[-1]
         if name in JUNK_NAMES or os.path.splitext(name)[1] in JUNK_EXTS:
@@ -128,7 +130,7 @@ def check(idx: CardIndex, library_files: list[str] | None = None, progress=None)
     # layout (0.14): samples are sorted by type — SAMPLES/DRUMS/KICK, SAMPLES/BASS … — beside FACTORY and the
     # Deluge's own folders. Anything else directly under SAMPLES is the old layout or put there by hand.
     from sm.samples.importer.naming import TYPE_TOPS
-    known = {"FACTORY", "DSM_TRASH"} | set(DELUGE_OWN_SAMPLE_DIRS) | TYPE_TOPS
+    known = {"FACTORY"} | set(_trash.ALL) | set(DELUGE_OWN_SAMPLE_DIRS) | TYPE_TOPS
     tops = sorted({d.split("/")[1] for d in card.dirs if d.upper().startswith("SAMPLES/") and len(d.split("/")) >= 2})
     loose = [t for t in tops if t.upper() not in known]
     if loose:

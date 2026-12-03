@@ -568,3 +568,102 @@ def test_the_list_cell_names_the_standards_only_when_there_is_more_than_one():
     assert MainWindow._deluge_cell(win, p, "current") == "● up to date · DRUMS-2, GM1"
     assert MainWindow._deluge_cell(win, p, "old") == "● older · DRUMS-2, GM1"
     assert MainWindow._deluge_cell(win, p, None) == ""
+
+
+# ---------------------------------------------------------------- 1.23: finding and showing the second file
+#
+# From the design review of 3 December 2026: search still answered "on the Deluge" with one state per pattern,
+# so a pattern on the card in DRUMS-2 but missing its GM1 file read as fully there — and nothing showed which
+# standards a pattern's voices actually place in.
+def test_search_finds_a_pattern_missing_one_of_the_standards_you_send():
+    from sm.patterns import deluge as dl
+    from sm.patterns import search as srch
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+
+    class DB:
+        @staticmethod
+        def all_meta():
+            return {}
+
+    def run(card, sending, q):
+        return srch.run(lib, DB(), dl.states_by_pattern(card, lib), q, None, None,
+                        dl.standards_by_pattern(card, lib), sending)
+
+    d2 = [_file(send.target_path(p, lib, ""), m.translated_hash(p, ""))]
+    both = d2 + [_file(send.target_path(p, lib, "GM1"), m.translated_hash(p, "GM1"))]
+    assert run(d2, ["", "GM1"], "missing") == [p], "the GM1 file is not there yet"
+    assert run(both, ["", "GM1"], "missing") == [], "both files are there"
+    assert run(d2, [""], "missing") == [], "only its own standard is ticked, so nothing is missing"
+    assert run([], ["", "GM1"], "missing") == [], "not on the Deluge at all is 'not on the Deluge', not 'missing'"
+    assert run(d2, [""], "notondeluge") == []
+    assert run([], [""], "notondeluge") == [p]
+
+
+def test_search_can_ask_which_standard_a_pattern_is_on_the_card_in():
+    from sm.patterns import deluge as dl
+    from sm.patterns import search as srch
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+
+    class DB:
+        @staticmethod
+        def all_meta():
+            return {}
+
+    card = [_file(send.target_path(p, lib, "GM1"), m.translated_hash(p, "GM1"))]
+    got = srch.run(lib, DB(), dl.states_by_pattern(card, lib), "in:gm1", None, None,
+                   dl.standards_by_pattern(card, lib), ["", "GM1"])
+    assert got == [p]
+    none = srch.run(lib, DB(), dl.states_by_pattern(card, lib), "in:drums-1", None, None,
+                    dl.standards_by_pattern(card, lib), ["", "GM1"])
+    assert none == []
+
+
+def test_a_melodic_pattern_is_never_missing_a_standard():
+    from sm.patterns import search as srch
+    d = _pat(["kick"])
+    d.update(kind="melodic", part="bass", id="PCBS001", notes=[[0, 6, 60, 100, 100, None, None]])
+    d.pop("layout")
+    p = m.pattern_from_dict(d)
+    assert srch.wanted_standards(p, ["", "GM1", "DRUMS-1"]) == [p.kit_layout], "a standard maps drums, not notes"
+
+
+def test_which_standards_a_pattern_suits_is_worked_out_from_the_registry():
+    plain = _drum(voices=("kick", "snare", "chat"))
+    good, lost = m.fits(plain)
+    assert "GM1" in good and "DRUMS-1" in good and lost == {}
+    rumble = _drum(voices=("kick", "kick2", "chat"))
+    good, lost = m.fits(rumble)
+    assert "Syntakt Kits" in good, "the Syntakt has a track for the rumble"
+    assert lost["GM1"] == ["kick2"] and lost["DRUMS-1"] == ["kick2"]
+    assert "DRUMS-2" not in good, "its own standard is not listed among the others"
+
+
+def test_what_a_pattern_suits_follows_an_edited_standard():
+    """The stored `standards` field is Claude's claim, checked when the pattern was saved. This is derived, so
+    correcting a standard on the card changes the answer at once rather than at the next save."""
+    p = _drum(voices=("kick", "chat"))
+    assert "GM1" in m.fits(p)[0]
+    gm = m.STANDARDS["GM1"]
+    keep = dict(gm["places"])
+    try:
+        gm["places"] = {k: v for k, v in keep.items() if k != "chat"}
+        gm.setdefault("cant", {})["chat"] = "taken out by this test"
+        assert "GM1" not in m.fits(p)[0]
+        assert m.fits(p)[1]["GM1"] == ["chat"]
+    finally:
+        gm["places"] = keep
+        gm.get("cant", {}).pop("chat", None)
+
+
+def test_the_card_says_what_it_can_do_with_each_standard():
+    from sm.patterns.ui import mapping
+    assert mapping.reach(m.STANDARDS["DRUMS-2"]) == "deluge"
+    assert mapping.reach(m.STANDARDS["GM1"]) == "deluge", "notes with a base note are a Deluge kit in GM order"
+    assert mapping.reach(m.STANDARDS["Syntakt Kits"]) == "demo"
+    assert mapping.reach({"kind": "pads", "device": "Akai MPC", "positions": 128, "places": {}}) == "card"
+    assert mapping.reach({"kind": "notes", "device": "something", "positions": 10, "places": {}}) == "card", \
+        "a notes standard with no base note cannot be written as a kit"

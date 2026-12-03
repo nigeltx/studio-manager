@@ -12,6 +12,7 @@ edits.apply). They stay locked otherwise — factory.is_factory_card knows them 
 """
 from __future__ import annotations
 
+from sm import trash as _trash
 from sm.samples.edit.duplicates import deluge_own
 from sm.samples.edit.edits import EditBatch
 from sm.samples.edit.factory import is_factory_card
@@ -26,7 +27,7 @@ def sort_batch(card, card_types: dict, card_audio: dict, labels: dict,
     stays = already = dup = factory_n = 0
     for rel in sorted(card_types, key=str.lower):
         fac = is_factory_card(rel)
-        if (fac and not with_factory) or deluge_own(rel) or rel.upper().startswith("SAMPLES/DSM_TRASH/"):
+        if (fac and not with_factory) or deluge_own(rel) or _trash.is_trash(rel):
             stays += 1
             continue
         a = card_audio.get(rel.lower())

@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QPushButton, QVBoxLayout)
 
+from sm.samples.card.card import TRASH_DIR
 from sm.samples.importer import apply as ap
 
 
@@ -140,7 +141,7 @@ class HistoryDialog(QDialog):
             q = (f"Put back {len(j.moved)} moved and {len(j.trashed)} trashed files, and restore the "
                  f"{len(j.xml_backups)} preset and song files from the backup?")
         else:
-            q = (f"Move the {len(j.created_card)} files this change added into the card's DSM_TRASH folder, "
+            q = (f"Move the {len(j.created_card)} files this change added into the card's {TRASH_DIR} folder, "
                  "and the originals it copied into the library's _DSM/trash folder?")
         if QMessageBox.question(self, "Undo", q) != QMessageBox.Yes:
             return

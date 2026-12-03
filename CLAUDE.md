@@ -235,7 +235,14 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   `model.translated_hash(p, std)`, the hash of the **file being written**, never `p.hash`. `all_translated_hashes`
   is that table; `library.translated_index()` and `library._remember_old` put it behind `deluge.match()` and old
   revisions, and `Line.hash` carries it so Undo still recognises what it wrote. Comparing a card file against
-  `p.hash` is what made 1.20 call a GM1 send "up to date" and write nothing. Also: `model.load_pattern` / `check_pattern` /
+  `p.hash` is what made 1.20 call a GM1 send "up to date" and write nothing, and `tests/test_rules_1_23.py`
+  now reads the source for it. **What a pattern suits is derived, not stored**: `model.fits(p)` answers it from
+  the registry as it stands (the `standards` field in a `.pmpat` is Claude's claim, checked by `check_pattern`
+  when the pattern was saved), and the inspector's "Plays on" line shows it. **Search knows about the second
+  file**: `search.run` takes `deluge_standards` and `sending`, so `missing` finds a pattern that is on the card
+  but not in every ticked standard, and `in:GM1` finds the ones that are. `mapping.reach(std)` says what the app
+  can actually do with a standard — send it to the Deluge, play it with Send demo, or only describe and print it
+  — because `KINDS` has four entries and only one of them can be written. Also: `model.load_pattern` / `check_pattern` /
   `pattern_to_dict`, `library.scan`, Imported, User, Songs; Request patterns; `send.target_path` by genre or
   song folder. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
   gives the Deluge, the song line under the header, no Settings button when hooked. **Sending patterns stays in
@@ -265,6 +272,12 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
 
 ## Shared modules
 
+- **`sm/trash.py`** — one name for what the app removes from the Deluge's card: `trash.NAME` = `SM_TRASH`.
+  `trash.OLD` (`PM_TRASH` from Patterns, `DSM_TRASH` from Samples) **stays in every skip list for ever**, and
+  `trash.is_trash(rel)` is the only way to match one — the two sections put theirs in different places (the card
+  root, and under SAMPLES), so a hand-written prefix check misses one. **Nothing already on a card is moved**:
+  this is deliberately not a migration, because moving a card's trash is the one operation that could lose a file
+  Nigel still wanted. `tests/test_rules_1_23.py` reads the source and fails on a second name.
 - **`sm/marker.py`** — every library's own folder is `marker.NAME` = `_Studio Manager`. `marker.OLD` (the four
   old names) **stays in every skip list for ever**: a leftover folder from a PC that hasn't updated must never
   be read as a source — in Patches its index.json would come back as patches. `adopt()` never overwrites and

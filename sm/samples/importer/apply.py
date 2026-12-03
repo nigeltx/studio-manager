@@ -1,7 +1,7 @@
 """Write planned imports to the card: backup, atomic write, verify, journal, undo (spec 7.2–7.4).
 
 Nothing existing on the card is changed by an import — it only adds files. Undo moves
-the added files into DSM_TRASH at the card root (never deletes).
+the added files into SM_TRASH at the card root (never deletes; the old names are still read).
 """
 from __future__ import annotations
 

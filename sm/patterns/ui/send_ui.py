@@ -81,7 +81,7 @@ class PlanDialog(QDialog):
                "that is not the pattern's own goes in the file name, so the files sit side by side."
                if named else "")
         self.head.setText(f"<b>{self.summary or 'Nothing to send'}.</b> {n} change{'s' if n != 1 else ''} will be "
-                          f"made{eta}. Nothing is written until you press Apply; replaced files go to PM_TRASH on "
+                          f"made{eta}. Nothing is written until you press Apply; replaced files go to {sd.TRASH} on "
                           "the card, never deleted." + std)
         self.apply_btn.setEnabled(n > 0)
 
@@ -268,7 +268,7 @@ class SendMixin:
         steps = sd.undo_plan(rec)
         if not steps:
             return
-        lines = "\n".join(f"• {s['label']}: " + {"remove": "goes to PM_TRASH", "restore": "the older file comes back",
+        lines = "\n".join(f"• {s['label']}: " + {"remove": f"goes to {sd.TRASH}", "restore": "the older file comes back",
                                                    "rename back": f"back to {os.path.basename(s['dst'])}"}[s["action"]]
                           for s in steps[:15])
         if QMessageBox.question(self, "Undo this send", f"These {len(steps)} changes will be made on the Deluge:\n\n"

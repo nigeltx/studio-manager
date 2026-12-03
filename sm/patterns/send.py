@@ -2,7 +2,7 @@
 
 Every change is planned against what is on the Deluge now (read again first) and shown before anything is written.
 Each file is written to a temporary name, read back and compared byte for byte, then given its real name. Replaced
-files go to PM_TRASH at the top of the card (outside PATTERNS, so the Deluge's pattern browser never lists them);
+files go to SM_TRASH at the top of the card (outside PATTERNS, so the Deluge's pattern browser never lists them);
 nothing is ever deleted. A file the app didn't write is never overwritten.
 
 Two ways to reach the Deluge, with the same calls: CardTarget (the card in a reader) and UsbTarget (the Deluge's own
@@ -20,10 +20,11 @@ from dataclasses import asdict, dataclass, field
 
 from sm.patterns import deluge as dl
 from sm.patterns import model as m
+from sm import trash
 from sm.patterns import standards as S    # 1.22: 'standards' is make_plan's parameter, so the registry is S
 
 log = logging.getLogger("sm.patterns.send")
-TRASH = "PM_TRASH"
+TRASH = trash.NAME                 # 1.23: one name for both sections (sm/trash.py)
 KINDS = ("new", "replace", "rename", "uptodate", "blocked")
 SECONDS_PER_FILE_USB = 1.0
 

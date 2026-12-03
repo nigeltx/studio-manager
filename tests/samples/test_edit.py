@@ -2,6 +2,7 @@ import os
 
 import pytest
 
+from sm import trash
 from sm.samples.card.card import Card
 from sm.samples.edit import edits as ed
 from sm.samples.importer import apply as ap
@@ -26,7 +27,7 @@ def snapshot(card):
     for dp, _, fns in os.walk(card.root):
         for fn in fns:
             p = os.path.join(dp, fn)
-            if "DSM_TRASH" not in p:
+            if not trash.is_trash(p):
                 out[os.path.relpath(p, card.root)] = open(p, "rb").read()
     return out
 
@@ -123,7 +124,7 @@ def test_trash_unused(env):
     card, idx, m, bk = env
     b = ed.EditBatch("t", trash=["SAMPLES/OLDSTUFF/KICKS/kick_unused.wav"])
     j = ed.apply(ed.plan([b], idx), [b], card, m, bk, False)
-    assert os.path.exists(card.abs(f"DSM_TRASH/{j.id}/SAMPLES/OLDSTUFF/KICKS/kick_unused.wav"))
+    assert os.path.exists(card.abs(f"{trash.NAME}/{j.id}/SAMPLES/OLDSTUFF/KICKS/kick_unused.wav"))
     ed.undo(j, card, m)
     assert os.path.exists(card.abs("SAMPLES/OLDSTUFF/KICKS/kick_unused.wav"))
 
@@ -173,4 +174,4 @@ def test_junk_files_found_and_trashed(env):
     ed.apply(p, [b], card, m, bk, False)
     card.scan()
     assert junk_files(card) == [] and not card.exists("KITS/Thumbs.db")
-    assert any("reapeaks" in r for r in card.files if r.startswith("dsm_trash/"))
+    assert any("reapeaks" in r for r in card.files if trash.is_trash(r))

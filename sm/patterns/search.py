@@ -7,16 +7,18 @@
   song:PG01              patterns a song uses       rating:>=4         stars (also =3, <=2, >0)
   source:user            claude, imported, user, song
   tag:dark               a tag you gave
-  ondeluge notondeluge outofdate unrated imported insong innosong songcopy needsid   states
+  in:GM1                 on the Deluge in that standard (1.23)
+  ondeluge notondeluge missing outofdate unrated imported insong innosong songcopy needsid   states
 """
 from __future__ import annotations
 
 import re
 import time
 
-STATES = ("ondeluge", "notondeluge", "outofdate", "unrated", "imported", "recent", "insong", "innosong", "songcopy",
-          "needsid")
-BUILTIN = [("Unrated", "unrated"), ("Not on the Deluge", "notondeluge"), ("Out of date on the Deluge", "outofdate"),
+STATES = ("ondeluge", "notondeluge", "missing", "outofdate", "unrated", "imported", "recent", "insong", "innosong",
+          "songcopy", "needsid")
+BUILTIN = [("Unrated", "unrated"), ("Not on the Deluge", "notondeluge"),
+           ("Missing a standard on the Deluge", "missing"), ("Out of date on the Deluge", "outofdate"),
            ("Imported this week", "recent")]
 
 
@@ -88,11 +90,18 @@ def matches(p, ctx: dict, q: dict) -> bool:
             return False
         if k == "tag" and v not in tags:
             return False
+        if k == "in" and not any(v == n.lower() for n in ctx.get("standards", [])):
+            return False
     st = ctx.get("state")
     for w in q["states"]:
         if w == "ondeluge" and st != "current":
             return False
         if w == "notondeluge" and (st or p.source not in ("claude", "song")):
+            return False
+        # 1.23: a drum pattern can be on the card in several standards at once, so "on the Deluge" is no longer
+        # one answer. "missing" is the one that matters day to day: it is there, but not in every standard a
+        # send would write, so the machine that wants the other file has an old copy or none.
+        if w == "missing" and not ctx.get("missing"):
             return False
         if w == "outofdate" and st != "old":
             return False
@@ -113,14 +122,35 @@ def matches(p, ctx: dict, q: dict) -> bool:
     return True
 
 
-def run(lib, db, deluge_states: dict, query: str, mtimes: dict | None = None, songs_of=None) -> list:
-    """songs_of(pattern ID) -> set of song IDs that list it (Studio Manager's song cards), or None."""
+def wanted_standards(p, sending: list) -> list:
+    """1.23: the standards a send would write this pattern in, as names rather than "". A melodic pattern has one
+    file whatever is ticked, because a standard maps drums."""
+    own = p.kit_layout
+    if p.kind not in ("kit", "drum"):
+        return [own]
+    out = []
+    for s in sending or [""]:
+        n = s or own
+        if n not in out:
+            out.append(n)
+    return out
+
+
+def run(lib, db, deluge_states: dict, query: str, mtimes: dict | None = None, songs_of=None,
+        deluge_standards: dict | None = None, sending: list | None = None) -> list:
+    """songs_of(pattern ID) -> set of song IDs that list it (Studio Manager's song cards), or None.
+    deluge_standards: {pattern ID: [standard, …]} from deluge.standards_by_pattern; sending: the standards
+    ticked on the mapping card. Together they say whether a pattern is on the card in everything a send writes."""
     q = parse(query)
     meta = db.all_meta()
     out = []
     for p in lib.patterns():
+        there = (deluge_standards or {}).get(p.pid, [])
+        want = wanted_standards(p, sending or [])
         ctx = {"meta": meta.get(p.pid, {}), "state": deluge_states.get(p.pid), "mtime": (mtimes or {}).get(p.path, 0),
-               "songs": (songs_of(p.pid) if songs_of and p.pid else set())}
+               "songs": (songs_of(p.pid) if songs_of and p.pid else set()),
+               "standards": there,
+               "missing": bool(there) and any(n not in there for n in want)}
         if matches(p, ctx, q):
             out.append(p)
     return out

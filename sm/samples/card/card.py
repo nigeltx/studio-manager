@@ -12,7 +12,9 @@ from dataclasses import dataclass, field
 DELUGE_TOP = ("SAMPLES", "KITS", "SYNTHS", "SONGS")
 DELUGE_OWN_SAMPLE_DIRS = ("CLIPS", "RECORD", "RESAMPLE", "EXPORTS")
 SOURCE_DIRS = ("FREE", "FACTORY", "PAID")
-TRASH_DIR = "DSM_TRASH"
+from sm import trash as _trash
+
+TRASH_DIR = _trash.NAME        # 1.23: one name for both sections; the old ones are still read
 
 
 @dataclass

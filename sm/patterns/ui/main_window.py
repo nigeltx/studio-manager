@@ -19,6 +19,7 @@ from sm.patterns import deluge as dl
 from sm.patterns import library as L
 from sm.patterns import model as m
 from sm.patterns import search as srch
+from sm.patterns import standards as S
 from sm.patterns.db import DB
 from sm.logs import log_dir, open_folder
 from sm.patterns.settings import Settings
@@ -254,6 +255,9 @@ class MainWindow(SendMixin, QMainWindow):
         self.assign_btn.setToolTip("Give this pattern a genre and part, and so an ID like PCBS015")
         self.assign_btn.clicked.connect(lambda: self.assign(self._selected_list_patterns() or [self.current]))
         il.addWidget(self.assign_btn)
+        self.plays_on = QLabel(); self.plays_on.setWordWrap(True)
+        il.addWidget(style.heading("Plays on"))
+        il.addWidget(self.plays_on)
         self.on_deluge = QLabel(); self.on_deluge.setWordWrap(True)
         self.on_deluge.setTextInteractionFlags(Qt.TextSelectableByMouse)
         il.addWidget(style.heading("On the Deluge"))
@@ -463,7 +467,7 @@ class MainWindow(SendMixin, QMainWindow):
                 0, Qt.UserRole, ("smart", "Needs genre and part", "needsid", True))
         def n_of(q):                               # 1.2: every smart list shows its count
             try:
-                return len(srch.run(lib, self.db, self.dstates, q, self._mtimes(), self.songs_of))
+                return len(srch.run(lib, self.db, self.dstates, q, self._mtimes(), self.songs_of, self.dstds, self._sending()))
             except Exception:  # noqa: BLE001
                 return None
         for name, q in srch.BUILTIN:
@@ -546,7 +550,8 @@ class MainWindow(SendMixin, QMainWindow):
         elif kind == "deluge":
             self._list_deluge(d[1])
         elif kind == "smart":
-            self._list_patterns(srch.run(lib, self.db, self.dstates, d[2], self._mtimes(), self.songs_of), d[1],
+            self._list_patterns(srch.run(lib, self.db, self.dstates, d[2], self._mtimes(), self.songs_of, self.dstds,
+                                          self._sending()), d[1],
                                 f"Smart list: {d[2]}")
 
     def _mtimes(self):
@@ -611,6 +616,28 @@ class MainWindow(SendMixin, QMainWindow):
             if st:
                 self.table.item(r, 7).setForeground(GREEN() if st == "current" else AMBER())
         self._end_table()
+
+    def _show_plays_on(self, p):
+        """1.23: which standards this pattern's voices all place in, worked out from the registry as it stands —
+        so it is current even after you edit a standard on the card. The `standards` field in the file is
+        Claude's claim, checked when the pattern was saved; this is the answer."""
+        if p.kind not in ("kit", "drum"):
+            self.plays_on.setText("Melodic — a standard maps drums, so this plays anywhere.")
+            return
+        good, lost = m.fits(p)
+        own = p.kit_layout
+        parts = [f"<b>{own}</b>, its own"] + [f"<b>{n}</b>" for n in good]
+        out = "Every voice places in " + ", ".join(parts) + "."
+        for name, gone in lost.items():
+            words = ", ".join(S.VOICE_LABELS.get(v, v).lower() for v in gone)
+            out += f"<br><span style='color:{AMBER().name()}'>{name}</span> would leave out {words}."
+        self.plays_on.setText(out)
+
+    def _sending(self) -> list:
+        """1.23: the standards a send would write, as ticked on the mapping card. Search uses it to tell a
+        pattern that is fully on the card from one that is missing the file another machine plays."""
+        from sm.patterns.ui import mapping
+        return mapping.chosen_standards()
 
     def _deluge_cell(self, p, st) -> str:
         """1.22: "● up to date" for one file, "● up to date · DRUMS-2, GM1" when the pattern is on the card in
@@ -718,6 +745,7 @@ class MainWindow(SendMixin, QMainWindow):
         self.rating.setEnabled(False); self.tags.setEnabled(False); self.notes.setEnabled(False)
         self.tags.setText(""); self.notes.setText(""); self.rating.set(0)
         self.on_deluge.setText("")
+        self.plays_on.setText("")
         self.used_in.setText("")
         self.keep_btn.hide()
         self.open_btn.hide()
@@ -756,6 +784,7 @@ class MainWindow(SendMixin, QMainWindow):
         if p.style:
             bits.append(", ".join(p.style))
         self.i_sub.setText(" · ".join(bits))
+        self._show_plays_on(p)
         self._show_counts(p)
         mt = self.db.meta(p.pid) if p.pid else {"rating": 0, "tags": [], "notes": ""}
         on = bool(p.pid)
@@ -988,7 +1017,8 @@ class MainWindow(SendMixin, QMainWindow):
             return
         self.view = ("search", q)
         self.tree.blockSignals(True); self.tree.setCurrentItem(None); self.tree.blockSignals(False)
-        self._list_patterns(srch.run(self.lib, self.db, self.dstates, q, self._mtimes(), self.songs_of), "Search", q)
+        self._list_patterns(srch.run(self.lib, self.db, self.dstates, q, self._mtimes(), self.songs_of, self.dstds,
+                                      self._sending()), "Search", q)
 
     def _save_smart(self):
         q = self.search.text().strip()

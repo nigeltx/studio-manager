@@ -1,8 +1,11 @@
-"""Send to Deluge (spec 0.2, 11.7): plan, temp name, read-back, rename, PM_TRASH, undo — for single patterns."""
+"""Send to Deluge (spec 0.2, 11.7): plan, temp name, read-back, rename, the trash folder, undo — for single
+patterns. The folder's name comes from sm.trash, so renaming it again cannot leave this test asserting the old
+one (1.23)."""
 import json
 import os
 import shutil
 
+from sm import trash
 from sm.patterns import deluge as dl
 from sm.patterns import library as L
 from sm.patterns import model as m
@@ -44,7 +47,7 @@ def test_new_then_replace_then_undo(tmp_path, db):
     assert plan.counts() == {"new": 0, "replace": 1, "rename": 0, "uptodate": 4, "blocked": 0}
     sd.apply(plan, t, stamp="S2")
     rec = sd.record(plan)
-    assert os.path.exists(os.path.join(card, "PM_TRASH", "S2", "PATTERNS", "RHYTHMIC", "KIT", "Psy", "Chill",
+    assert os.path.exists(os.path.join(card, trash.NAME, "S2", "PATTERNS", "RHYTHMIC", "KIT", "Psy", "Chill",
                                        "PCDR001 Velvet Groove.XML"))
     files = t.read_all()
     assert dl.states_by_pattern(files, lib)["PCDR001"] == "current"

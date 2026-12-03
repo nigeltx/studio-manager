@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QInputDialog, QMenu
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from sm import __version__ as APP_VERSION           # 1.19: the app's version, not the folded-in app's
+from sm import trash as _trash
 from sm.samples import APP_NAME
 from sm.samples.audio import playback
 from sm.samples.audio.inspect import AUDIO_EXTS, inspect
@@ -540,7 +541,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         if self.card:
             folders = self.libdb.listed_folders()
             for rel in self.card.sample_files():
-                if rel.upper().startswith("SAMPLES/DSM_TRASH/"):
+                if _trash.is_trash(rel):
                     continue
                 a = self.card_audio.get(rel.lower())
                 self.card_types[rel] = folders.get(a) or layout.type_folder(stypes.guess(rel)[0])

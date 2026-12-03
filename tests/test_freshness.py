@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 
+from sm import trash
 from sm import freshness
 from sm.ui import style
 
@@ -28,7 +29,7 @@ def test_signature_ignores_the_folders_no_section_reads(tmp_path):
     (root / "Take 5" / "Paid").mkdir(parents=True)
     (root / "Take 5" / "Paid" / "bank.syx").write_bytes(b"x")
     base = freshness.signature(str(root))
-    for skip in ("Backups", "Archive", "_Patch Manager", "PM_TRASH"):
+    for skip in ("Backups", "Archive", "_Patch Manager", trash.OLD[0]):
         d = root / "Take 5" / skip
         d.mkdir(parents=True, exist_ok=True)
         (d / "junk.syx").write_bytes(b"z" * 99)

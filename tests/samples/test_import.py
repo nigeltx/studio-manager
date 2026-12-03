@@ -2,6 +2,7 @@ import os
 
 import pytest
 
+from sm import trash
 from sm.samples.audio.inspect import inspect
 from sm.samples.card.card import Card
 from sm.samples.importer import apply as ap
@@ -128,7 +129,7 @@ def test_plan_apply_undo(env):
     probs = ap.undo(j, card, lib, m2)
     assert probs == []
     card.scan()
-    assert set(card.files) - before == {k.lower() for k in card.files if k.startswith("dsm_trash/")}
+    assert set(card.files) - before == {k.lower() for k in card.files if trash.is_trash(k)}
     assert m2.for_card(i1.card_rel) is None
     assert ap.history()[0].undone
 

@@ -264,3 +264,39 @@ The lesson is the same shape as 1.21's and worth saying twice: when identity sto
 place that assumes one-to-one is now wrong, and the ones that *look* right are the ones that silently show the
 first match. Grep for the old identity, not for the new feature. Three call sites here — inspector, list column,
 TARGETS list — and only the first was broken; the other two were merely silent, which is its own kind of wrong.
+
+## 1.23 — a design review, and the five things it found (3 December 2026)
+
+> *review the specs for design consistency, ease of use, correctness, ease of maintenance, and ease of adding
+> features*
+
+The spec was brought up to 1.22 first, then read against this file and CLAUDE.md. The review found six things;
+Nigel took the first five and held the sixth.
+
+Three of the five were faults the previous three releases had introduced that same afternoon, which is the part
+worth remembering. Each came from the same shape of mistake: **when identity stops being one-to-one, every
+place that assumed one-to-one is now wrong, and the ones that look right are the ones that silently show the
+first match.** 1.21 gave a pattern more than one file on the card. The send was fixed, then the grid, then the
+inspector — and search was still answering "on the Deluge" with one state per pattern, so the question Nigel
+would actually ask every day (*what is the MPC still waiting for?*) had no answer at all.
+
+The five:
+
+1. **Search knows about the second file.** `missing` and `in:<standard>`, and a smart list. `search.run` takes
+   the standards each pattern is on the card in and the standards a send would write.
+2. **What a pattern suits is derived, not stored.** The review first said the `standards` field was never read;
+   that was wrong — `check_pattern` verifies it when a pattern is saved, which is a real guard on what Claude
+   writes. What was missing is that nobody could *see* it. `model.fits(p)` works it out from the registry as it
+   stands, and the inspector shows it. The stored claim stays as Claude's declaration.
+3. **One trash name.** `SM_TRASH`, with `PM_TRASH` and `DSM_TRASH` read for ever and skipped for ever.
+   Deliberately **not** a migration: moving a card's trash is the one operation that could lose a file.
+4. **The card says what it can do with each standard.** `KINDS` has four entries — rows, notes, tracks, pads —
+   and only a Deluge kit can be written. `tracks` has one writer (the Syntakt demo) and `pads` has none, so the
+   card was quietly inviting a column the app could never send to.
+5. **Two rules that read the source.** No card file compared against `p.hash`; one trash name written. The
+   second found a stale comment the moment it was written, which is exactly the point of it.
+
+Held back, at Nigel's choice: **one card abstraction shared by Patterns and Samples.** Both sit on the same
+`sm/usb/link.py` and duplicate everything above it — two safe-write paths, two journals, two undo stacks, and
+two different experiences for writing the same SD card. It collapses a lot, and it wants a release with nothing
+else in it.

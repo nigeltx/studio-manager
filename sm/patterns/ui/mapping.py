@@ -29,6 +29,21 @@ OWN = ""                      # the tick that means "each pattern's own standard
 DEFAULT_SENDS = ["GM1"]       # 1.22, Nigel: the MPC is the drum machine, so GM1 is what a send writes by default
 
 
+def reach(std: dict) -> str:
+    """1.23: what the app can actually DO with a standard, which is not the same as what it can describe.
+    "deluge" — a send can write it (a kit's rows, or notes with a base note, which is a kit in GM order).
+    "demo"   — Send demo writes it onto the Syntakt, but no pattern file is written in it.
+    "card"   — it can be described, edited and printed, and nothing can write to it yet.
+    The card says this per column, because KINDS has four entries and only one of them can be sent."""
+    if S.is_deluge_kit(std):
+        return "deluge"
+    return "demo" if std.get("kind") == "tracks" else "card"
+
+
+REACH_WORDS = {"deluge": "sent to the Deluge", "demo": "played by Send demo on the Syntakt",
+               "card": "described and printed only — nothing can write to it yet"}
+
+
 def chosen_standards() -> list:
     """1.22: every standard a send writes, as ticked on the card. One send can now write a pattern in several,
     so this is a list; "" in it means each pattern's own. Falls back to 1.20's single setting, then to GM1."""
@@ -108,6 +123,11 @@ class MappingCard(QDialog):
         self.naming = style.muted(QLabel(""))
         self.naming.setWordWrap(True)
         v.addWidget(self.naming)
+        # 1.23: a standard can be described here that the app cannot write to. Say which is which, so a column
+        # added for a machine is not mistaken for a machine the app can send to.
+        self.reach = style.muted(QLabel(""))
+        self.reach.setWordWrap(True)
+        v.addWidget(self.reach)
         self._sends_changed()
 
         self.note = style.muted(QLabel(""))
@@ -122,8 +142,16 @@ class MappingCard(QDialog):
         v.addWidget(bb)
         self._filling = False
         self._fill()
+        self._say_reach()
 
     # ------------------------------------------------------------------ what a send writes
+    def _say_reach(self):
+        groups: dict = {}
+        for n in self._names():
+            groups.setdefault(reach(self.std[n]), []).append(n)
+        bits = [f"<b>{', '.join(ns)}</b> — {REACH_WORDS[k]}" for k, ns in groups.items() if ns]
+        self.reach.setText("What the app can do with each: " + " · ".join(bits) + ".")
+
     def _sends_changed(self, *_):
         picked = [n for n, b in self.sends.items() if b.isChecked()]
         set_chosen_standards(picked)
@@ -262,6 +290,18 @@ class MappingCard(QDialog):
         f.addRow("Device", dev)
         pos = QSpinBox(); pos.setRange(1, 1024); pos.setValue(16)
         f.addRow("How many places", pos)
+        warn = style.muted(QLabel(""))
+        warn.setWordWrap(True)
+
+        def say(*_):
+            k = kind.currentData()
+            r = "deluge" if k == "rows" else ("demo" if k == "tracks" else "card")
+            extra = (" A notes standard becomes sendable once you give it a bottom note on the card, the way GM1 "
+                     "has one." if k == "notes" else "")
+            warn.setText(f"The app can have this {REACH_WORDS[r]}.{extra}")
+        kind.currentIndexChanged.connect(say)
+        say()
+        f.addRow("", warn)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(d.accept); bb.rejected.connect(d.reject)
         f.addRow(bb)

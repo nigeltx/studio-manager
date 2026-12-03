@@ -4,6 +4,41 @@ release body and 867 lines of history made every release page unreadable (1.19.1
 
 ====================================================================================================
 
+Studio Manager. Version 1.23 — the five things the design review found.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+A review of the design on 3 December 2026 turned up five things worth fixing before anything new is built.
+Three of them were faults the previous three releases had introduced.
+
+- Finding the file that isn't there yet. "On the Deluge" used to be one answer per pattern, so a pattern
+  sitting on the card in DRUMS-2 but missing its GM1 file read as fully there. SMART LISTS now has
+  "Missing a standard on the Deluge", the search word is "missing", and "in:GM1" finds the patterns that are
+  on the card in a standard you name. This is how you see what the MPC is still waiting for.
+
+- What a pattern plays on. The inspector has a new "Plays on" line saying which standards every one of the
+  pattern's voices places in, and what each of the others would leave out: "GM1 would leave out kick 2
+  (rumble)." It is worked out from the standards as they stand, so correcting one on the card changes the
+  answer at once.
+
+- One name for the card's trash. Patterns removed files into PM_TRASH and Samples into DSM_TRASH — both the
+  app's, both named after apps retired in 1.0. New removals go to SM_TRASH. Nothing already on your card is
+  moved, both old folders are still read, and both stay skipped by every scan for ever.
+
+- The card says what it can do with each standard. Under the tick boxes: which standards can be sent to the
+  Deluge, which is played by Send demo on the Syntakt, and which can only be described and printed. Add a
+  standard… says it before you add one, so a column for a machine the app cannot write to does not look like
+  one it can.
+
+- Two rules that read the source. A card file is never compared against a pattern's own hash, and only one
+  trash name is ever written. Both are the kind of rule a comment does not protect; the second one found a
+  stale line the moment it was written.
+
+Nothing in your library changes, nothing on the Deluge's card is renamed or moved, and the file format is
+untouched.
+
+====================================================================================================
+
 Studio Manager. Version 1.22.1 — seeing that a pattern is on the Deluge twice.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

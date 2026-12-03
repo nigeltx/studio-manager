@@ -18,6 +18,7 @@ from __future__ import annotations
 from collections import defaultdict
 from dataclasses import dataclass, field
 
+from sm import trash as _trash
 from sm.samples.card.card import DELUGE_OWN_SAMPLE_DIRS, TRASH_DIR, Card
 from sm.samples.edit.edits import EditBatch
 from sm.samples.edit.factory import is_factory_card
@@ -49,7 +50,7 @@ def locked(rel: str) -> bool:
 
 
 def card_groups(card: Card, idx=None, progress=None) -> list[CardGroup]:
-    files = [f for f in card.sample_files() if not f.upper().startswith(f"SAMPLES/{TRASH_DIR}/")]
+    files = [f for f in card.sample_files() if not _trash.is_trash(f)]
     by_key = defaultdict(list)
     for k, rel in enumerate(files):
         if progress and k % 50 == 0:
