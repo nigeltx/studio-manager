@@ -337,3 +337,31 @@ from an assumption about hardware is worth as much as the assumption.
 The lesson, and it is the Syntakt's and the Take 5's lesson again in a third costume: **look up how the device
 actually behaves before building the thing that talks to it.** Both facts here took one search each. The first
 cost a wrong answer that stood for an afternoon; the second was caught only by Nigel interrupting a build.
+
+## 1.24.1 — a message that sent him the wrong way (3 December 2026)
+
+A screenshot, and one line: the Deluge wouldn't read, and the dialog said *The Deluge needs Community
+Firmware 1.3 or later*. His Deluge had been serving files all week.
+
+The log told the story the dialog could not. The Deluge last answered at 13:35:45 and every attempt after it
+failed at `link.connect()` — including one at 14:59, before 1.24 was installed, so none of the day's releases
+had caused it. `frozen.txt` was a red herring: it is append-only and its two stack dumps were both from
+2 December, before the lock.
+
+The wording was the real fault, and the shape of it is worth keeping. `connect()` collected a `problems` list
+as it tried each port pair, and read an **empty** list as *no fault found, therefore the firmware must be too
+old*. But empty does not mean nothing was wrong; it means nothing **complained**. The ports were found, they
+opened, and no ping ever came back — a Deluge that is off, asleep, or on a charge-only cable. The one
+explanation the message gave was the one that could not be true for an instrument the app had read an hour
+earlier.
+
+Worse, a failed connect wrote nothing to the log at all, while a successful one wrote which pair it chose.
+That is backwards: success needs no evidence. It now logs the pairs tried and every MIDI port name the PC is
+showing, which is the single line that would have shortened the six-release hunt of 1.18.
+
+The general lesson, and it has now been paid for twice: **an error message is a diagnosis, and a diagnosis
+from an empty list is a guess.** When the app has nothing specific to say, it should say what it saw and what
+it tried, not pick the most technical-sounding cause.
+
+Shipped alongside: two places still described the printed mapping card as a one-page PDF, which stopped being
+true when the fifth standard arrived.

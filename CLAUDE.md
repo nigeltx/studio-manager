@@ -233,8 +233,8 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   first time PATCHES is pressed.
 - **`sm/patterns/`** — a library of single patterns. `standards.py` is the mapping registry (see the model
   above); `ui/mapping.py` is the card — **the one table in the app that is meant to be typed into**, and it says
-  so with explicit `setEditTriggers`, double-click only. `mapsheet.py` prints the grid as a one-page PDF in
-  Nigel's Kindle format (*printing the mappings is important*, 3 Dec 2026). The standard a send translates into
+  so with explicit `setEditTriggers`, double-click only. `mapsheet.py` prints the grid in Nigel's Kindle
+  format, the grid on a page of its own (the reasons a standard cannot express a voice run on past it) (*printing the mappings is important*, 3 Dec 2026). The standard a send translates into
   are `mapping.chosen_standards()` (setting `send_standards`, a list; **MPC Factory by default since 1.24**),
   ticked on the card; "" in the list means each pattern's own, which is what every send
   did before 1.20. One send writes every ticked standard, one file each, and two ticks that name the same file

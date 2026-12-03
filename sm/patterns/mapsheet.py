@@ -1,6 +1,7 @@
 """The printed mapping card (1.20) — Nigel, 3 December 2026: *printing the mappings is important*.
 
-The same grid as the mapping card, as a one-page PDF in his Kindle format, for the desk with the PC off: voices
+The same grid as the mapping card in his Kindle format, the grid on a page of its own, for the desk with
+the PC off: voices
 down the left, a column per standard, each cell in that standard's own terms, and the voices a standard cannot
 express shown as such with their reason listed under the grid rather than left blank and unexplained.
 """

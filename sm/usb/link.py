@@ -188,6 +188,24 @@ def _deluge_port(name: str) -> int:
     return int(m.group(1)) if m else 1
 
 
+def all_port_names() -> tuple:
+    """1.24.1: every MIDI port name this PC is showing, in and out. The failure path logs it, because when the
+    Deluge does not answer the single most useful fact is what the PC can see — and until now the log said
+    nothing at all on failure while saying plenty on success. The port bug of 1.18.1 took six releases to find
+    without it."""
+    try:
+        with driver.PORTS:
+            outs = _rtmidi_outs()
+            if sys.platform == "win32":
+                from sm.usb import winmm_in
+                ins = winmm_in.input_names()
+            else:
+                ins = _rtmidi_ins()
+        return list(ins), list(outs)
+    except Exception as e:  # noqa: BLE001
+        return [f"(could not list: {e})"], []
+
+
 def deluge_port_pairs():
     """Every (input, output) pair whose names mention the Deluge, best guess first.
 
@@ -456,6 +474,26 @@ def connect(patience: float = 2.5, quick: float = 0.7) -> DelugeLink:
             link.port_name = t.name
             return link
         t.close()
-    hint = (" Another program may have the Deluge's ports open — close any DAW or editor using it and try again."
-            if problems else " The Deluge needs Community Firmware 1.3 or later.")
-    raise UsbError("The Deluge didn't answer on USB." + hint + ("\n\n" + "\n".join(problems[:4]) if problems else ""))
+    # 1.24.1: say what actually happened and write down what was seen. The old message blamed Community
+    # Firmware whenever `problems` was empty — but empty means the ports were found and opened and simply never
+    # answered a ping, which is a Deluge that is off, asleep or on a charge-only cable far more often than it is
+    # a firmware version. Nigel spent a search on that wording (3 Dec 2026).
+    ins, outs = all_port_names()
+    log.warning("No Deluge answered on USB. Tried %d pair(s): %s", len(pairs),
+                "; ".join(f"{i} / {o}" for i, o in pairs) or "none")
+    log.warning("MIDI ports this PC is showing — in: %s", ", ".join(ins) or "none")
+    log.warning("MIDI ports this PC is showing — out: %s", ", ".join(outs) or "none")
+    for line in problems:
+        log.warning("  %s", line)
+    if problems:
+        hint = (" Another program may have the Deluge's ports open — close any DAW or editor using it and try "
+                "again.")
+    else:
+        hint = (" Its ports are there, and they opened, but nothing answered on any of them — so the Deluge is "
+                "most likely switched off, asleep, or on a cable that carries power and not data. Switch it off "
+                "and on again, then Rescan. (A Deluge this app has never read also needs Community Firmware 1.3 "
+                "or later.)")
+    seen = " · ".join(f"{i} / {o}" for i, o in pairs[:3])
+    raise UsbError("The Deluge didn't answer on USB." + hint
+                   + (f"\n\nPorts tried: {seen}" if seen else "")
+                   + ("\n\n" + "\n".join(problems[:4]) if problems else ""))

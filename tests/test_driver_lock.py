@@ -71,3 +71,52 @@ def test_the_input_worker_is_deliberately_not_behind_it():
 
     from sm.usb import winmm_in
     assert "driver.PORTS" not in inspect.getsource(winmm_in.WinMMIn._work)
+
+
+# ---------------------------------------------------------------- 1.24.1: what the app says when it can't connect
+#
+# Nigel, 3 December 2026, with a screenshot: *The Deluge didn't answer on USB. The Deluge needs Community
+# Firmware 1.3 or later.* His Deluge had been serving files all week, so the message sent him looking at the
+# one thing that was certainly fine. The old wording blamed firmware whenever `problems` was empty — and empty
+# means the ports were found, opened, and never answered, which is an instrument that is off or asleep far more
+# often than it is a firmware version. The log, meanwhile, said nothing at all on failure.
+def test_the_failure_message_does_not_lead_with_firmware():
+    import inspect
+
+    from sm.usb import link
+    src = inspect.getsource(link.connect)
+    i = src.index("hint = (")
+    tail = src[i:]
+    assert "switched off, asleep" in tail, "it should name the likely causes first"
+    j = tail.index("Community Firmware")
+    k = tail.index("switched off, asleep")
+    assert k < j, "firmware must come after the likely causes, not instead of them"
+    assert "never read also needs" in tail, "firmware belongs as the never-worked case"
+
+
+def test_the_failure_path_writes_down_what_it_saw():
+    """The port bug of 1.18.1 took six releases to find because a failed connect left no record. It logs the
+    pairs it tried and every MIDI port name the PC is showing."""
+    import inspect
+
+    from sm.usb import link
+    src = inspect.getsource(link.connect)
+    assert "all_port_names()" in src
+    assert src.count("log.warning") >= 3, "the pairs tried, the inputs seen, and the outputs seen"
+    assert "Tried %d pair(s)" in src
+
+
+def test_listing_the_ports_never_raises():
+    """It runs inside the failure path, so it must not turn a bad connection into a crash — including on a
+    machine with no MIDI system at all, which is what the build runs on."""
+    from sm.usb import link
+    ins, outs = link.all_port_names()
+    assert isinstance(ins, list) and isinstance(outs, list)
+
+
+def test_listing_the_ports_goes_through_the_lock():
+    """It enumerates, and enumerating is driver work like any other (1.18.7)."""
+    import inspect
+
+    from sm.usb import link
+    assert "driver.PORTS" in inspect.getsource(link.all_port_names)
