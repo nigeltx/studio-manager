@@ -701,8 +701,10 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self._saved_tree(hdr)
         hdr.setExpanded(True)
         self.tree.blockSignals(False)
-        if sel and sel[0] in ("samples", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot", "saved",
-                              "songcopies"):
+        # 1.19.2: "samplesroot" (LIBRARY, every sample) was missing, so the one list that shows a retyped sample
+        # before and after the change was the one list that never refilled itself.
+        if sel and sel[0] in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot",
+                              "saved", "songcopies"):
             it = self._find_tree_item(sel)
             if it:
                 self.tree.setCurrentItem(it)
@@ -721,8 +723,13 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self._save_types()
         self._rows_gen += 1
         self._data_gen += 1
+        # 1.19.2: a type change gives the sample a new ID (db.assign_ids, spec 12.1), so the labels this window holds
+        # are now out of date. Without this the list and the left pane went on showing the old ID until the next
+        # library scan or a restart.
+        self._refresh_devices()
         self.status_lbl.setText(f"Type updated for {len(audios):,} sample{'s' if len(audios) != 1 else ''}")
         self._loop_filter_changed()
+        self._offer_id_rename(audios)
 
     def _save_types(self):
         """Your types, by audio identity, in _Sample Manager\\types.json so they outlive the PC."""
@@ -1847,6 +1854,31 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
                "e.g.\n\n" + "\n".join(f"{o.rsplit('/', 1)[-1]} → {n.rsplit('/', 1)[-1]}" for o, n in batch.moves[:5])
                + ("\n…" if len(batch.moves) > 5 else "") + "\n\nEvery kit, synth and song that uses them is updated. "
                "The change goes to the pending tray; nothing happens until you press Apply." + (f"\n\n{skipped}" if skipped else ""))
+        if QMessageBox.question(self, APP_NAME, msg) == QMessageBox.Yes:
+            self._add_edit(batch)
+
+    def _offer_id_rename(self, audios):
+        """1.19.2: a type change gives a new ID, so the copies on the card are named after the old one. Offer to
+        rename just those, through the pending tray. The library original keeps the name it arrived with (your rule,
+        2 December 2026): a sample's ID is the app's label on top of it, not the file's name."""
+        from sm.samples.edit.idnames import rename_batch
+        if not (self.card and self.index and audios):
+            return
+        want = set(audios)
+        rels = [r for r, a in self.card_audio.items() if a in want and r in self.card.files]
+        rels = [self.card.files[r] for r in rels]        # the card's own spelling of each path
+        if not rels:
+            return
+        batch, _note = rename_batch(self.card, rels, self.card_audio, self.id_labels)
+        if not batch:
+            return
+        msg = (f"{len(batch.moves):,} cop{'ies' if len(batch.moves) != 1 else 'y'} on the Deluge's card "
+               f"{'are' if len(batch.moves) != 1 else 'is'} still named after the old ID:\n\n"
+               + "\n".join(f"{o.rsplit('/', 1)[-1]} → {n.rsplit('/', 1)[-1]}" for o, n in batch.moves[:5])
+               + ("\n…" if len(batch.moves) > 5 else "")
+               + "\n\nRename them? Every kit, synth and song that uses them is updated. The change goes to the "
+                 "pending tray; nothing is written to the card until you press Apply.\n\nThe library originals keep "
+                 "their own names.")
         if QMessageBox.question(self, APP_NAME, msg) == QMessageBox.Yes:
             self._add_edit(batch)
 

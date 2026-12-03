@@ -199,6 +199,7 @@ class Studio:
                 self.samples = sample_index.build(self.sample_db)
             except Exception as e:  # noqa: BLE001
                 self.problems.append(("Samples", f"Can't read the sample library: {e}"))
+        self.follow_sample_ids()
         return self
 
     # ---------------------------------------------------------------- lookups
@@ -242,6 +243,61 @@ class Studio:
 
     def sample(self, sid: str):
         return next((p for p in self.samples if p.get("id") == sid), None)
+
+    def sample_by_audio(self, a: str):
+        return next((s for s in self.samples if a and s.get("audio") == a), None) if a else None
+
+    @staticmethod
+    def _stem(path: str) -> str:
+        """A card or library file name reduced to something comparable: 'HO0046_FUN_HAT.WAV' and 'Fun Hat.wav' both
+        become 'FUN HAT'. The card's copy is named '<ID> <the library stem>' in capitals with underscores (0.11), so
+        dropping the ID leaves the library file's own name."""
+        base = path.replace("\\", "/").rsplit("/", 1)[-1]
+        base = re.sub(r"\.(wav|aiff?|flac|mp3|ogg)$", "", base, flags=re.I)
+        base = re.sub(r"[_\s]+", " ", base).strip().upper()
+        return re.sub(r"^[A-Z]{2}\d{4}\s*", "", base).strip()
+
+    def sample_by_path(self, path: str):
+        """The library sample a card path points at, by file name — the same rule Read Deluge falls back on, and
+        then without the ID the card's copy is named after, so a line still carrying a retired ID can be placed."""
+        stem = self._stem(path)
+        if not stem:
+            return None
+        return next((s for s in self.samples if self._stem(s.get("file") or "") == stem), None)
+
+    def follow_sample_ids(self) -> list:
+        """1.19.2: each sample line on a card keeps its sample's audio identity too, the way a sound line keeps its
+        patch's hash (follow_ids). A line whose sample ID is gone — Set type gave that sample a new one — is moved to
+        the ID its audio now has; a line with no identity yet gets one. Returns [(song ID, old ID, new ID)]."""
+        if not self.samples:
+            return []
+        changed = []
+        for song in self.songs:
+            dirty = False
+            for line in song.samples():
+                if (line.get("path") or "").upper().startswith("SAMPLES/SONGS/"):
+                    continue                     # a song copy: its ID is the copy's own name, not a library ID
+                sid = line.get("id")
+                s = self.sample(sid) if sid else None
+                if s:
+                    if line.get("audio") != s.get("audio"):
+                        line["audio"] = s.get("audio"); dirty = True
+                    continue
+                # the ID is gone, or the line is from before 1.19.2 and has no identity to follow by
+                q = self.sample_by_audio(line.get("audio", "")) or (self.sample_by_path(line.get("path", ""))
+                                                                    if not line.get("audio") else None)
+                if q and q.get("id") != sid:
+                    line["id"] = q["id"]
+                    line["audio"] = q.get("audio")
+                    dirty = True
+                    changed.append((song.sid, sid, q["id"]))
+                    self.journal("sample ID followed", song.sid, f"{sid} → {q['id']}")
+            if dirty:
+                try:
+                    song.save()
+                except OSError as e:
+                    self.problems.append((song.path, f"Can't save: {e}"))
+        return changed
 
     def label_for(self, ident: str) -> str:
         """'BS014 Rolling Sub' for a patch, 'HO0046 Fun Hat' for a sample, 'PCBS014 Velvet Roll' for a pattern,

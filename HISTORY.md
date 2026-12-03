@@ -119,3 +119,32 @@ code, but not splitting the big windows.
 - Three identical `Settings` classes became one base, and two identical SysEx `Reassembler` classes became
   one.
 - CLAUDE.md was reorganised into how the app works now, and this file took the story.
+
+## 1.19.2 — a renamed sample ID shows everywhere (2 December 2026)
+
+> *when i rename sample ids, the name is not refreshed on the list, nor is it changed in the song card*
+
+Two faults behind one symptom, and worth separating because only one of them was shallow.
+
+The **list** was shallow: setting a type gives the sample a new ID at once (`db.assign_ids`), but the Samples
+window keeps its own `id_labels` for the list and the left pane and never asked for them again. One listing
+was worse than the rest — `_build_library_root` restores the tree selection only for certain kinds, and
+`samplesroot` (LIBRARY, every sample) was not among them, so the one list a retyped sample stays in was the
+one list that never refilled itself. Both one-liners, and the offscreen check is what showed the second: the
+labels were right and the table still wasn't.
+
+The **song card** was not shallow. A sample line held `{"id", "path"}` and nothing to say which sound it is,
+so a changed ID could not be followed — the card simply went on naming a sample that no longer existed.
+Patches met this in 0.4 and answered it by keeping the patch's `hash` on the sound line; samples got the
+same, `Studio.follow_sample_ids` beside `follow_ids`, run from `read_libraries` so it happens on the way back
+into Songs. Lines written before this release have nothing to follow by, so they are matched on the file name
+with the old ID stripped off — the card's copy is named `<ID> <the library stem>`, which makes that exact.
+
+Nigel's instruction was that the files must follow too — *when a sample gets renamed, the samples on file,
+including the deluge, must be renamed* — with one limit, asked for directly: **the library original keeps its
+own name**. A sample's ID is the app's label on top of the file, not the file's name, and `Studio\Samples` is
+still never written except by new reads. So the card's copies are renamed, through the pending tray, which
+rewrites every kit, synth and song byte-exactly; the library is left alone.
+
+Also fixed while in there: `CHANGELOG.txt` had never received 1.19.1's entry, which went only into
+`RELEASE_NOTES.txt` and would have been lost when this release overwrote it.

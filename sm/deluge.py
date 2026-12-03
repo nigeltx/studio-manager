@@ -188,10 +188,16 @@ def apply(card, ds: DelugeSong, studio) -> list[str]:
     """Put what the Deluge song uses on the card; keep a dated copy. Returns what changed, in words."""
     said = []
     old = {s.get("path", "").lower(): s for s in card.samples()}
+    audio_of = {s.get("id"): s.get("audio") for s in studio.samples if s.get("id")}   # 1.19.2
     new = []
     for p in ds.samples:
         line = dict(old.get(p.lower(), {}))
-        line.update({"path": p, "id": sample_id_for(p, studio.samples)})
+        sid = sample_id_for(p, studio.samples)
+        line.update({"path": p, "id": sid})
+        # 1.19.2: keep the sample's audio identity on the line, so a line can follow its ID when Set type changes
+        # it (Studio.follow_sample_ids), the way a sound line follows its patch by hash
+        if audio_of.get(sid):
+            line["audio"] = audio_of[sid]
         new.append(line)
     new.sort(key=lambda x: not x.get("path", "").upper().startswith("SAMPLES/SONGS/"))     # song copies first
     if [s["path"] for s in new] != [s.get("path") for s in card.samples()]:

@@ -68,6 +68,13 @@ patch ID (`origin`) and keeps its sound `hash`, and its name and slot come from 
 (`studio.name_of` / `slot_of` — the first slot it was last seen in). `Studio.follow_ids` moves a line to the
 new ID when Set type changes it. Lines from 0.1–0.2 may still hold slot/hash/written; they are ignored.
 
+**A card's sample lines follow their IDs the same way** — a sample's ID changes when its type does, so each
+line keeps the sample's `audio` identity and `Studio.follow_sample_ids` (run from `read_libraries`, so it
+happens on the way back into Songs) moves it to the new ID. A line from before 1.19.2 has no identity, so it
+is placed by `Studio._stem`: the card's copy is named `<ID> <the library file's stem>`, so dropping the ID
+leaves the library name to match on. Song copies (`SAMPLES/SONGS/…`) are skipped — their ID is the copy's own
+name, and they are never in the library.
+
 **The program a Deluge clip sends to select a slot** (both proven on the hardware):
 
 - Take 5 — user bank U*n* = Sub *n*−1, slot *s* = Pgm *s*−1, Bank NONE.
@@ -214,7 +221,12 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   shares the Patches session, because the Syntakt is one port.
 - **`sm/samples/`** — the Sample Manager 1.1's package, moved in. Additions only: `hooks` (a
   `SampleHooks`), `release(dev)` / `take_back()` / `may_close()` / `shutdown()` / `show_sample()` /
-  `use_deluge()`, Used in, SMART LISTS In a song / In no song. **Keeping samples stays in Samples.**
+  `use_deluge()`, Used in, SMART LISTS In a song / In no song. **Keeping samples stays in Samples.** Set type
+  gives the sample a new ID, so `_set_type` calls `_refresh_devices()` (the window holds its own `id_labels`)
+  and `_offer_id_rename` offers to rename the copies on the card to it, through the pending tray.
+  **The library original is never renamed** (Nigel, 2 Dec 2026): a sample's ID is the app's label on top of
+  the file, not the file's name. `_build_library_root`'s selection restore must keep `samplesroot` in its
+  list — LIBRARY is the one listing a retyped sample stays in, so it is the one that has to refill.
 - **Device sharing** — the Deluge and the Syntakt are used by one section at a time: `MainWindow.holders`,
   `take_device(dev, who)` / `give_device(dev, who)`. Taking pauses the Patches session's port; Samples holds
   them while open and hands them over via `release()` unless changes are pending. Songs' Read Deluge reads

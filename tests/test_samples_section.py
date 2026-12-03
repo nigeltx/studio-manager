@@ -118,3 +118,40 @@ def test_devices_handed_between_sections(win, monkeypatch):
     assert sw.hooks.holder("deluge") == "another section"
     sw.hooks.give("deluge")
     assert w.deluge_user is None
+
+
+def test_set_type_refreshes_the_labels_the_window_holds(win):
+    """1.19.2, Nigel: *when i rename sample ids, the name is not refreshed on the list*. A type change gives the
+    sample a new ID (db.assign_ids), and the window keeps its own copy of the labels for the list and the left pane."""
+    w = win
+    w.show_section("samples")
+    sw = w.samples
+    assert _wait(lambda: not sw._lib_scanning and sw.libdb.id_labels())
+    audio, before = next(iter(sw.libdb.id_labels().items()))
+    assert sw.id_labels.get(audio) == before
+    sw.libdb.set_user_type([audio], ["Kick"], False)
+    after = sw.libdb.id_labels()[audio]
+    assert after != before and after.startswith("KK")      # the database renamed it
+    sw._refresh_devices()                                   # what _set_type now calls
+    assert sw.id_labels.get(audio) == after
+
+
+def test_the_list_itself_shows_the_new_id(win):
+    """The fault as Nigel saw it: the list went on showing the old ID. LIBRARY (every sample) was the one listing
+    the tree rebuild never reselected, so it never refilled — and it is the listing a retyped sample stays in."""
+    w = win
+    w.show_section("samples")
+    sw = w.samples
+    assert _wait(lambda: not sw._lib_scanning and sw.libdb.id_labels())
+    sw._build_library_root()
+    lib = next(sw.tree.topLevelItem(i) for i in range(sw.tree.topLevelItemCount())
+               if sw.tree.topLevelItem(i).text(0).startswith("LIBRARY"))
+    sw.tree.setCurrentItem(lib)
+    assert _wait(lambda: sw.table.rowCount() >= 1)
+    before = sw.table.item(0, 0).text()
+    audio = next(iter(sw.libdb.id_labels()))
+    sw.libdb.set_user_type([audio], ["Kick"], False)
+    sw._refresh_devices()
+    sw._loop_filter_changed()                     # exactly what _set_type does
+    assert _wait(lambda: sw.table.rowCount() >= 1 and sw.table.item(0, 0).text() != before)
+    assert sw.table.item(0, 0).text() == sw.libdb.id_labels()[audio]

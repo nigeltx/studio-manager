@@ -4,6 +4,62 @@ release body and 867 lines of history made every release page unreadable (1.19.1
 
 ====================================================================================================
 
+Studio Manager. Version 1.19.2 — a renamed sample ID now shows everywhere.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+Your report: *when i rename sample ids, the name is not refreshed on the list, nor is it changed in the song
+card*. Two separate faults, both fixed.
+
+- The list. Setting a sample's type gives it a new ID — change an open hat to a kick and HO0046 becomes
+  KK0103. The database did that immediately, but the Samples window kept its own copy of the names and never
+  asked for them again, so the list and the left pane went on showing the old ID until you rescanned the
+  library or restarted. They now refresh the moment the type changes. One listing was worse than the rest:
+  LIBRARY, every sample, was the one the window never reselected after rebuilding the left pane, so it was
+  the one list that never refilled itself — and it is exactly the list a retyped sample stays in.
+
+- The song card. A song's sample line only ever held the ID and the path, with nothing on it to say which
+  sound it is, so when the ID changed there was nothing to follow it by and the card went on naming a sample
+  that no longer existed. Patches hit this in 0.4 and it was solved by keeping the patch's sound on the sound
+  line; a sample line now keeps its sample's sound the same way, and a card whose sample ID has changed is
+  moved to the new one when you come back to Songs. History says so, the way it does for a patch. Lines
+  written before this release have no sound recorded yet: they are matched by the file name instead — the
+  copy on the card is named "<ID> <the library file's name>", so dropping the old ID still finds the sample —
+  and from then on they carry it.
+
+- And the files. After a type change, the app now offers to rename the copies on the Deluge's card to the new
+  ID, which also rewrites every kit, synth and song that points at them, byte for byte. It goes to the
+  pending tray like every other change to the card, so nothing is written until you press Apply.
+
+The library originals keep the names they arrived with, as you asked: a sample's ID is the app's label on top
+of your file, not the file's name. Nothing in Studio\Samples is renamed.
+
+====================================================================================================
+
+Studio Manager. Version 1.19.1 — a clean-up.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+Nothing here changes what the app does. It is the tidy-up after a lot of incremental work, and the one thing
+you may notice is that it starts a little quicker.
+
+- Five one-time jobs that bring an older Studio folder up to date had each been wired in wherever was
+  convenient, so every single launch walked your Drive five times over to find there was nothing to do. They
+  are now in one place, done once, and skipped completely from then on. Three of them also used to wait until
+  the Patterns section was opened for the first time, even though the Songs section reads that folder at
+  start-up — so on a PC that already had a Studio they could run later than they should have.
+- Code with no caller left is gone: the two index files the app stopped writing at 1.0 were still being
+  built, kept alive only by their own tests, along with the version numbers they stamped into them.
+- Three copies of the settings-file code became one, and two copies of the code that puts split-up MIDI
+  messages back together became one. Both were identical apart from a couple of lines, which is two or three
+  places to fix the next time one of them is wrong.
+- The notes for Claude were reorganised into how the app works now, with the story of how it got that way —
+  and what you asked for, when — moved into its own file beside it.
+- This file now holds only the current release. All of it used to go into the release page on GitHub, so
+  every release was published with 867 lines of history attached. The full list is in CHANGELOG.txt.
+
+====================================================================================================
+
 Studio Manager. Version 1.19.0 — one name, the kit list behaves, and new patterns show up.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
