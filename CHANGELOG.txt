@@ -4,6 +4,37 @@ release body and 867 lines of history made every release page unreadable (1.19.1
 
 ====================================================================================================
 
+Studio Manager. Version 1.21 — one pattern, two standards, two files.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+1.20 could translate a drum pattern into another standard on the way to the Deluge, but it had nowhere to
+put the result: both versions of a pattern wanted the same file, named after its ID. With the MPC back on
+the drums that matters, because the same pattern now wants to be on the card twice — in DRUMS-2 for the
+Syntakt and in GM1 for the MPC.
+
+- The standard goes in the file name. A pattern sent in a standard that is not its own is written as
+  "PCDR014 Drums GM1.XML", beside its own "PCDR014 Drums.XML". Both live on the card, both are recognised as
+  that pattern, and each send knows which file is its own. A pattern sent in its own standard keeps the name
+  it has always had, so nothing already on your card is renamed.
+
+- Three things that were wrong are right. Sending as GM1 when the DRUMS-2 file was there said "up to date"
+  and wrote nothing, so the GM1 file never reached the card. Sending the other way read the app's own file as
+  one of yours and refused it. And the grid called a translated file yours rather than naming its pattern.
+  All three were the same mistake: a pattern's identity was taken from its own rows instead of from the rows
+  of the file being written.
+
+- Undo works on a translated send. It compares what it is about to move against what was written, and that
+  comparison used the wrong hash, so undoing a GM1 send would have quietly skipped every line.
+
+- A file 1.20 left at the plain name is tidied up by the next send: sent in that standard it is renamed to
+  its proper name, sent in another it is replaced and the old one goes to PM_TRASH as usual. The plan says
+  "the same pattern in GM1, in place" rather than calling it an older revision, because it isn't one.
+
+Nothing in your library changes, and nothing is deleted. The file format is untouched.
+
+====================================================================================================
+
 Studio Manager. Version 1.20 — drum mapping standards, and a card that shows them.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

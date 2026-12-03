@@ -1,37 +1,28 @@
-Studio Manager. Version 1.20 — drum mapping standards, and a card that shows them.
+Studio Manager. Version 1.21 — one pattern, two standards, two files.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-Until now a drum pattern's rows were DRUMS-2's rows, and where each one played on the Syntakt was a table
-inside the app. From 1.20 that is a *standard* — a named map saying where each voice lives on a device — and
-a pattern says which standards it is good for.
+1.20 could translate a drum pattern into another standard on the way to the Deluge, but it had nowhere to
+put the result: both versions of a pattern wanted the same file, named after its ID. With the MPC back on
+the drums that matters, because the same pattern now wants to be on the card twice — in DRUMS-2 for the
+Syntakt and in GM1 for the MPC.
 
-- Four standards to start. DRUMS-2, the one the library is written in; DRUMS-1, which every pattern from
-  before 1.1 uses; GM1, General MIDI Level 1's drum map (47 sounds, notes 35 to 81); and Syntakt Kits, the
-  twelve tracks of your Kits project. Your own go in Patterns\_Studio Manager\standards.json and win over a
-  built-in of the same name, so a correction survives the next release.
+- The standard goes in the file name. A pattern sent in a standard that is not its own is written as
+  "PCDR014 Drums GM1.XML", beside its own "PCDR014 Drums.XML". Both live on the card, both are recognised as
+  that pattern, and each send knows which file is its own. A pattern sent in its own standard keeps the name
+  it has always had, so nothing already on your card is renamed.
 
-- The mapping card. Mappings… on the Patterns toolbar: voices down the left, a column per standard, each cell
-  in that device's own words — row 1, note 36, track 8 · note 55. Pick a pattern and the voices it uses are
-  marked, with the ones a standard would leave out in amber and a kick with nowhere to go in rust. Cells are
-  editable, so the Syntakt's arrangement is yours to change rather than ours to ship; Add a standard… starts a
-  new column for another machine.
+- Three things that were wrong are right. Sending as GM1 when the DRUMS-2 file was there said "up to date"
+  and wrote nothing, so the GM1 file never reached the card. Sending the other way read the app's own file as
+  one of yours and refused it. And the grid called a translated file yours rather than naming its pattern.
+  All three were the same mistake: a pattern's identity was taken from its own rows instead of from the rows
+  of the file being written.
 
-- Printed. Print… on the card writes the same grid as a PDF in your usual format, with what each standard is
-  and, under it, every voice a standard cannot express and why. For the desk with the PC off.
+- Undo works on a translated send. It compares what it is about to move against what was written, and that
+  comparison used the wrong hash, so undoing a GM1 send would have quietly skipped every line.
 
-- Translation on the way out. Set "Send drums to the Deluge as" on the card and a send translates each
-  pattern's rows into that standard. A voice the target has no place for is named on that line of the plan
-  before you agree to it, and a pattern that would lose its kick is blocked outright rather than sent with a
-  hole in it. Left alone, every send behaves exactly as it did.
+- A file 1.20 left at the plain name is tidied up by the next send: sent in that standard it is renamed to
+  its proper name, sent in another it is replaced and the old one goes to PM_TRASH as usual. The plan says
+  "the same pattern in GM1, in place" rather than calling it an older revision, because it isn't one.
 
-- GM1 is a real target, not just an import. If a kit on your gear is in GM order, patterns can be sent to it.
-  Two voices have no home there and say so: TRIG, which is not a drum, and Kick 2, which is the rumble — GM's
-  two bass drums are alternates of each other, not a kick and a sub, so on a GM machine a rumble belongs in a
-  bass part rather than a kit row. The row is relabelled Kick 2 (rumble) so that reads as a decision.
-
-Also: Request patterns… can ask for the standards each new pattern must suit, and the General MIDI notes the
-MIDI import understands now come from the same table a send writes, so the two can't drift apart.
-
-Nothing in your library changes. Every pattern already carries the standard it was written in, every row name
-from before 1.1 still reads, and the file format is untouched.
+Nothing in your library changes, and nothing is deleted. The file format is untouched.

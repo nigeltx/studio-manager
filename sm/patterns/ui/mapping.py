@@ -85,6 +85,12 @@ class MappingCard(QDialog):
             lambda *_: style.ui_set("send_standard", self.send_as.currentData() or ""))
         row.addWidget(self.send_as, 1)
         v.addLayout(row)
+        # 1.21: say where the file lands, because one pattern can now be on the card in two standards at once.
+        naming = style.muted(QLabel("A pattern sent in a standard that is not its own gets that standard on the end "
+                                    "of the file name — \"PCDR014 Drums GM1.XML\" beside \"PCDR014 Drums.XML\" — "
+                                    "so the Syntakt's file and the MPC's can sit on the card together."))
+        naming.setWordWrap(True)
+        v.addWidget(naming)
 
         self.note = style.muted(QLabel(""))
         self.note.setWordWrap(True)

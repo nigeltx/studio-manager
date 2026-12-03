@@ -529,6 +529,51 @@ def translated_rows(p: Pattern, to: str = "") -> tuple:
     return rows, left
 
 
+def translated_notes(p: Pattern, to: str = "") -> tuple:
+    """1.21: ([notes with the target's row indices], {voice: why it has no place}). The notes `deluge_xml` is
+    about to write, in the order the file will hold them."""
+    rows, left = translated_rows(p, to)
+    out = []
+    for r in sorted(rows):
+        for n in sorted(rows[r], key=lambda n: n[0]):
+            out.append((n[0], n[1], r, n[3], n[4], n[5], n[6]))
+    return out, left
+
+
+def translated_hash(p: Pattern, to: str = "") -> str:
+    """1.21: the identity of the file this pattern makes when translated into `to` — what `read_deluge` will
+    compute when the app reads that file back off the card. With no target, or the pattern's own standard, it is
+    the pattern's own hash. This is what lets one pattern live on the card in two standards at once: the two
+    files hold different rows, so they have different identities, and neither is mistaken for the other or for
+    a file of Nigel's own. tests/patterns/test_standards.py proves it against the real round trip."""
+    if p.kind not in ("kit", "drum") or not to or to == p.kit_layout:
+        return p.hash
+    notes, _left = translated_notes(p, to)
+    return content_hash(p.kind, p.width, notes, p.root)
+
+
+def kit_standards() -> list:
+    """1.21: the standards a kit pattern can be written to the Deluge in — the ones that address Deluge kit rows.
+    A standard for another device (the Syntakt's tracks) is not one of them."""
+    return [n for n, std in STANDARDS.items() if standards.is_deluge_kit(std)]
+
+
+def all_translated_hashes(p: Pattern) -> dict:
+    """1.21: {hash: standard} for every standard this pattern can be sent to the Deluge in, its own included.
+    What the app matches a file on the card against, so a pattern sent in two standards is recognised as itself
+    in both and neither file is taken for one of Nigel's own."""
+    out = {}
+    if p.kind not in ("kit", "drum"):
+        return {p.hash: p.kit_layout}
+    for name in kit_standards():
+        try:
+            out.setdefault(translated_hash(p, name), name)
+        except PatternFileError:
+            continue
+    out.setdefault(p.hash, p.kit_layout)
+    return out
+
+
 def deluge_xml(p: Pattern, to: str = "") -> str:
     """The file the Deluge's Save Pattern would write for this pattern (format checked on 23 Nov 2026). With
     `to`, the kit rows are translated into that standard (1.20); a voice it can't express is left out, and

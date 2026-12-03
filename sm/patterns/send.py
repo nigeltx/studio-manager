@@ -37,9 +37,19 @@ def safe(name: str) -> str:
     return re.sub(r'[<>:"/\\|?*]', "_", name).strip().rstrip(".")
 
 
-def target_path(p, lib) -> str:
+def translated_name(p, standard: str = "") -> bool:
+    """1.21: whether the file this send writes is a translation, and so carries the standard in its name. A pattern
+    written to its own standard keeps the name it has always had, so nothing already on the card is renamed."""
+    return bool(standard) and p.kind in ("kit", "drum") and standard != p.kit_layout
+
+
+def target_path(p, lib, standard: str = "") -> str:
     """Where Send puts a pattern (spec Table 11.7): a library pattern in its genre's folder, a song copy in its song's
-    folder, an imported or kept pattern in Imported or User; always named by its ID."""
+    folder, an imported or kept pattern in Imported or User; always named by its ID.
+
+    1.21: a pattern sent in a standard that is not its own gets that standard on the end of the name —
+    "PCDR014 Drums GM1.XML" beside "PCDR014 Drums.XML" — so the same pattern can sit on the card in DRUMS-2 for the
+    Syntakt and in GM1 for the MPC at the same time, and each send knows which file is its own."""
     if p.source == "song":
         folder = os.path.basename(lib.song_folders.get(p.song, "")) or p.song
     elif p.source == "claude":
@@ -49,7 +59,8 @@ def target_path(p, lib) -> str:
     top = "PATTERNS/MELODIC" if p.kind == "melodic" else \
         "PATTERNS/RHYTHMIC/DRUM" if p.kind == "drum" else "PATTERNS/RHYTHMIC/KIT"
     where = "/".join(safe(x) for x in str(folder).replace("\\", "/").split("/") if x)
-    return f"{top}/{where}/{safe(p.label)}.XML"
+    name = safe(p.label) + (f" {safe(standard)}" if translated_name(p, standard) else "")
+    return f"{top}/{where}/{name}.XML"
 
 
 @dataclass
@@ -86,17 +97,30 @@ class Plan:
 def make_plan(patterns: list, files: list[dict], lib, standard: str = "") -> Plan:
     """files: the Deluge as just read (deluge.read). Pairs each pattern with the file that already holds it, if any."""
     by_path = {f["path"].lower(): f for f in files}
-    ours_hashes = {p.hash for p in lib.patterns()} | set(lib.old_hashes)
+    ours_hashes = set(lib.old_hashes)
+    for q in lib.patterns():
+        ours_hashes |= set(m.all_translated_hashes(q))
     claimed: set = set()
     plan = Plan(standard=standard)
+    # 1.21: a pattern's identity here is the hash of the file THIS send writes, not of the pattern in its own
+    # standard. Before, sending as GM1 over the DRUMS-2 file compared the library hash against the file's and
+    # called it up to date, so the GM1 file never reached the card; the reverse read as a file of Nigel's own and
+    # was blocked. The same hash is what Undo compares against, so it has to be what was really written.
+    ids: dict = {}
+    for p in patterns:
+        try:
+            ids[p.pid] = m.translated_hash(p, standard)
+        except m.PatternFileError:
+            ids[p.pid] = p.hash                       # the translation itself is refused below, with its reason
     # targets first, so a pattern already in place under its ID is never taken as another cell's rename
-    targets = {p.pid: target_path(p, lib) for p in patterns}
+    targets = {p.pid: target_path(p, lib, standard) for p in patterns}
     for p in patterns:
         f = by_path.get(targets[p.pid].lower())
-        if f and f.get("hash") == p.hash:
+        if f and f.get("hash") == ids[p.pid]:
             claimed.add(f["path"].lower())
     for p in patterns:
         path = targets[p.pid]
+        ph = ids[p.pid]
         here = by_path.get(path.lower())
         # 1.20: the kit rows are translated into the target's standard. A voice it can't express is named in
         # the plan rather than quietly dropped, and a pattern that would lose its kick is blocked outright.
@@ -105,33 +129,37 @@ def make_plan(patterns: list, files: list[dict], lib, standard: str = "") -> Pla
             try:
                 _rows, left = m.translated_rows(p, standard)
             except m.PatternFileError as e:
-                plan.lines.append(Line("blocked", p.pid, p.label, path, tick=False, hash=p.hash, note=str(e)))
+                plan.lines.append(Line("blocked", p.pid, p.label, path, tick=False, hash=ph, note=str(e)))
                 continue
             stops = [v for v in standards.CRITICAL if v in left]
             if stops:
                 names = ", ".join(standards.VOICE_LABELS.get(v, v).lower() for v in stops)
-                plan.lines.append(Line("blocked", p.pid, p.label, path, tick=False, hash=p.hash,
+                plan.lines.append(Line("blocked", p.pid, p.label, path, tick=False, hash=ph,
                                        note=f"{standard} has no place for the {names}: {left[stops[0]]}"))
                 continue
         data = m.deluge_xml(p, standard).encode("utf-8")
         gone = ", ".join(standards.VOICE_LABELS.get(v, v).lower() for v in left) if left else ""
         if here is not None:
-            if here.get("hash") == p.hash:
-                plan.lines.append(Line("uptodate", p.pid, p.label, here["path"], hash=p.hash, tick=False))
+            if here.get("hash") == ph:
+                plan.lines.append(Line("uptodate", p.pid, p.label, here["path"], hash=ph, tick=False))
             elif here.get("hash") in ours_hashes:
+                # 1.21: it may not be an older revision at all — it may be this very pattern in another standard,
+                # left at this name by 1.20 or by a change of target. Say which, so the plan reads true.
+                was = m.all_translated_hashes(p).get(here.get("hash")) if p.kind in ("kit", "drum") else ""
+                why = f"the same pattern in {was}, in place" if was else "an older revision, in place"
                 plan.lines.append(Line("replace", p.pid, p.label, here["path"], old=here["path"], data=data,
-                                       hash=p.hash, note=_note("an older revision, in place", gone)))
+                                       hash=ph, note=_note(why, gone)))
             else:
-                plan.lines.append(Line("blocked", p.pid, p.label, path, tick=False, hash=p.hash,
+                plan.lines.append(Line("blocked", p.pid, p.label, path, tick=False, hash=ph,
                                        note=f"{here['path']} is a file of yours with that name; it is left alone"))
             continue
-        same = [f for f in files if f.get("hash") == p.hash and f["path"].lower() not in claimed
+        same = [f for f in files if f.get("hash") == ph and f["path"].lower() not in claimed
                 and _in_set_folder(f["path"], path)]
         same.sort(key=lambda f: not dl._same_cell(f["path"], p))
         if same:
             f = same[0]
             claimed.add(f["path"].lower())
-            plan.lines.append(Line("rename", p.pid, p.label, path, old=f["path"], hash=p.hash,
+            plan.lines.append(Line("rename", p.pid, p.label, path, old=f["path"], hash=ph,
                                    note=f"currently {os.path.basename(f['path'])}"))
             continue
         olds = [f for f in files if lib.old_hashes.get(f.get("hash")) == p.pid and f["path"].lower() not in claimed
@@ -139,10 +167,10 @@ def make_plan(patterns: list, files: list[dict], lib, standard: str = "") -> Pla
         if olds:
             f = olds[0]
             claimed.add(f["path"].lower())
-            plan.lines.append(Line("replace", p.pid, p.label, path, old=f["path"], data=data, hash=p.hash,
+            plan.lines.append(Line("replace", p.pid, p.label, path, old=f["path"], data=data, hash=ph,
                                    note=_note(f"older revision {os.path.basename(f['path'])}", gone)))
             continue
-        plan.lines.append(Line("new", p.pid, p.label, path, data=data, hash=p.hash, note=_note("", gone)))
+        plan.lines.append(Line("new", p.pid, p.label, path, data=data, hash=ph, note=_note("", gone)))
     return plan
 
 

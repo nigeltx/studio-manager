@@ -75,7 +75,8 @@ class PlanDialog(QDialog):
         n = len(self.plan.todo())
         eta = f" — about {max(1, round(n * sd.SECONDS_PER_FILE_USB))} s over USB" if self.usb and n else ""
         std = (f" Drum rows are translated into <b>{self.plan.standard}</b> — set on Mappings…, and a voice it "
-               "cannot express is named on its line." if self.plan.standard else "")
+               "cannot express is named on its line. A translated file carries the standard in its name, so it "
+               "sits beside the pattern's own file rather than replacing it." if self.plan.standard else "")
         self.head.setText(f"<b>{self.summary or 'Nothing to send'}.</b> {n} change{'s' if n != 1 else ''} will be "
                           f"made{eta}. Nothing is written until you press Apply; replaced files go to PM_TRASH on "
                           "the card, never deleted." + std)

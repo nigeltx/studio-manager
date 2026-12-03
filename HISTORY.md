@@ -188,3 +188,43 @@ out, for a reason rather than for difficulty.
 Hence the card, which is the feature rather than its documentation: voices against standards, each cell in the
 device's own words, the selected pattern's voices marked and its losses in amber — and the same grid as a PDF
 for the desk with the PC off.
+
+## 1.21 — the MPC comes back, and one pattern needs two files (3 December 2026)
+
+The MPC One G2 returned to the rig as the drum machine, wired so the Deluge sequences it and the Syntakt keeps
+its own duty. Nigel's reading of what that needed was the right one and shorter than mine:
+
+> *I don't think there is anything to do. I have already wired it up. All I need to do is use GM patterns from
+> the Deluge to play whatever kit I want on the MPC*
+
+That is exactly what 1.20's "Send drums to the Deluge as → GM1" is for, so the answer was indeed nothing to
+build — until the next question:
+
+> *How are the patterns sent to the deluge differentiated by configuration, such as the same pattern for both
+> DRUMS-2 and GM1*
+
+They were not. Running it rather than reading it showed three failures, all from one cause. `target_path` took
+no standard, so both versions of a pattern wanted the same file; and the hash the plan compared was the
+pattern's own, taken from its own rows, while the file on the card held the target's rows and hashed to
+something else. So sending as GM1 over the DRUMS-2 file reported **up to date** and wrote nothing — the silent
+one, and the worst. Sending the other way read the app's own file as one of Nigel's and **blocked** it. The
+grid called a translated file **yours**. Undo compared the same wrong hash and would have skipped every line of
+a translated send.
+
+The fix is one idea: a pattern's identity on the card is the hash of **the file being written**, not of the
+pattern in its own rows (`model.translated_hash`, with `all_translated_hashes` as the table behind `match()`,
+old revisions and `ours_hashes`). It needs no change to the file format, because the translation is
+deterministic — the hash can be worked out without writing anything, and a test proves it equals the real round
+trip for every standard in both directions.
+
+Where the second file goes was Nigel's call, given three options:
+
+> **Standard in the name** — `PCDR014 Drums GM1.XML` beside `PCDR014 Drums.XML`, same folder
+
+A pattern sent in its own standard keeps the name it has always had, so nothing already on his card is renamed,
+and a file 1.20 left at the plain name is renamed to its proper one by the next send rather than needing a
+clean-up.
+
+The lesson here is narrower than 1.20's and worth keeping: **the behaviour was wrong in a direction no test
+covered, because every test sent in one standard.** Three minutes of running the real call with two standards
+found what reading the code had not.

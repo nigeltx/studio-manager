@@ -115,8 +115,13 @@ def read(source: str, progress=None, cache=None) -> tuple[list[dict], str]:
 # ------------------------------------------------------------------ matching (spec Table 12.2)
 def match(files: list[dict], lib) -> dict:
     """-> {path: (state, pattern or None)}: 'current' (a library pattern or song copy), 'old' (an older revision of
-    one), 'kept' (an imported or kept pattern), 'retired' (from a pattern set retired in 1.1), 'yours' or 'problem'."""
+    one), 'kept' (an imported or kept pattern), 'retired' (from a pattern set retired in 1.1), 'yours' or 'problem'.
+
+    1.21: a file holding a pattern translated into another standard — the GM1 copy sent for the MPC — is that
+    pattern, so it matches as 'current' or 'kept' like the DRUMS-2 one. Before, its rows were in the target's order,
+    its hash matched nothing the library knew, and the grid called it a file of Nigel's own."""
     current = lib.by_hash()
+    trans = lib.translated_index() if hasattr(lib, "translated_index") else {}
     out = {}
     for f in files:
         h = f.get("hash")
@@ -128,6 +133,9 @@ def match(files: list[dict], lib) -> dict:
             out[f["path"]] = ("old", lib.find(lib.old_hashes[h]))
         elif h in current:                    # one of your own, already kept on the PC (or an import)
             out[f["path"]] = ("kept", current[h])
+        elif h in trans:                      # 1.21: the same pattern, written in another standard
+            p = trans[h][0]
+            out[f["path"]] = ("current" if p.source in ("claude", "song") else "kept", p)
         elif h in getattr(lib, "retired", ()):
             out[f["path"]] = ("retired", None)
         else:

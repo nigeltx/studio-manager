@@ -227,7 +227,13 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   so with explicit `setEditTriggers`, double-click only. `mapsheet.py` prints the grid as a one-page PDF in
   Nigel's Kindle format (*printing the mappings is important*, 3 Dec 2026). The standard a send translates into
   is `style.ui_get("send_standard")`, set on the card; "" means each pattern's own, which is what every send
-  did before 1.20. Also: `model.load_pattern` / `check_pattern` /
+  did before 1.20. **A pattern can be on the card in two standards at once** (1.21, for the MPC): a translation
+  is named after its standard — `PCDR014 Drums GM1.XML` beside `PCDR014 Drums.XML`, while a pattern sent in its
+  own standard keeps the name it has always had — and a pattern's identity on the card is
+  `model.translated_hash(p, std)`, the hash of the **file being written**, never `p.hash`. `all_translated_hashes`
+  is that table; `library.translated_index()` and `library._remember_old` put it behind `deluge.match()` and old
+  revisions, and `Line.hash` carries it so Undo still recognises what it wrote. Comparing a card file against
+  `p.hash` is what made 1.20 call a GM1 send "up to date" and write nothing. Also: `model.load_pattern` / `check_pattern` /
   `pattern_to_dict`, `library.scan`, Imported, User, Songs; Request patterns; `send.target_path` by genre or
   song folder. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
   gives the Deluge, the song line under the header, no Settings button when hooked. **Sending patterns stays in

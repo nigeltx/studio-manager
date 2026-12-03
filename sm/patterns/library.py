@@ -57,6 +57,7 @@ class Library:
     song_folders: dict = field(default_factory=dict)      # song ID → its folder under Songs
     scanned_at: float = 0.0
     sets: list = field(default_factory=list)              # always empty since 1.1 (kept for older callers)
+    _translated: dict = None                              # 1.21: lazy {hash: (pattern, standard)}
 
     def patterns(self) -> list:
         return self.claude + self.imports + self.copies
@@ -66,6 +67,18 @@ class Library:
         for p in self.patterns():
             out.setdefault(p.hash, p)
         return out
+
+    def translated_index(self) -> dict:
+        """1.21: {hash: (pattern, standard)} — every pattern by the hash of the file it makes in each standard it
+        can be sent to the Deluge in. What lets the grid name a GM1 file as its pattern instead of calling it one of
+        Nigel's own."""
+        if self._translated is None:
+            out: dict = {}
+            for p in self.patterns():
+                for h, std in m.all_translated_hashes(p).items():
+                    out.setdefault(h, (p, std))
+            self._translated = out
+        return self._translated
 
     def find(self, pid: str):
         for p in self.patterns():
@@ -103,6 +116,14 @@ class Library:
             if sp:
                 used[pid[:4]] = max(used.get(pid[:4], 0), sp[2])
         return used
+
+
+def _remember_old(lib, p) -> None:
+    """1.21: an older revision is remembered by the hash of every standard it could have been sent in, not just its
+    own. Without that, an older GM1 file on the card matches nothing the library knows and the plan calls it a file
+    of Nigel's own instead of a revision to replace."""
+    for h in m.all_translated_hashes(p):
+        lib.old_hashes.setdefault(h, p.pid)
 
 
 def split_genre_folders(root: str) -> list[str]:
@@ -262,7 +283,7 @@ def scan(root: str, db: DB, progress=None) -> Library:
             lib.problems.append(Problem(rel, str(e), "Claude"))
             continue
         if _archived(rel):
-            lib.old_hashes[p.hash] = p.pid
+            _remember_old(lib, p)
             continue
         sp = m.split_pattern_id(p.pid)
         if not sp:
@@ -278,7 +299,7 @@ def scan(root: str, db: DB, progress=None) -> Library:
         dup = by_id.get(p.pid)
         if dup is not None:
             keep, drop = (dup, p) if dup.revision >= p.revision else (p, dup)
-            lib.old_hashes[drop.hash] = drop.pid
+            _remember_old(lib, drop)
             if dup.revision == p.revision:
                 lib.problems.append(Problem(rel, f"a second {p.pid}; the one in {os.path.relpath(keep.path, root)} "
                                                  "is used", "Claude"))

@@ -280,3 +280,162 @@ def test_the_printed_card_is_a_pdf(tmp_path):
     path = mapsheet.write(m.STANDARDS, str(tmp_path))
     assert os.path.isfile(path) and open(path, "rb").read(5) == b"%PDF-"
     assert path.endswith(os.path.join("Patterns", "Drum mapping standards.pdf"))
+
+
+# ---------------------------------------------------------------- 1.21: one pattern, two standards, two files
+#
+# Nigel, 3 December 2026: *How are the patterns sent to the deluge differentiated by configuration, such as the
+# same pattern for both DRUMS-2 and GM1* — they were not. The standard was in neither the name nor the identity,
+# so both versions wanted one file, and the hash the plan compared was the pattern's own rather than the written
+# file's. He chose the standard in the file name.
+def _lib(patterns, old=None):
+    class Lib:
+        root = ""
+        old_hashes = dict(old or {})
+        song_folders: dict = {}
+        retired: tuple = ()
+
+        @staticmethod
+        def patterns():
+            return list(patterns)
+
+        @staticmethod
+        def by_hash():
+            return {q.hash: q for q in patterns}
+
+        @staticmethod
+        def translated_index():
+            out = {}
+            for q in patterns:
+                for h, std in m.all_translated_hashes(q).items():
+                    out.setdefault(h, (q, std))
+            return out
+
+        @staticmethod
+        def find(pid):
+            return next((q for q in patterns if q.pid == pid), None)
+    return Lib()
+
+
+def _drum(layout="DRUMS-2", voices=("kick", "snare", "chat")):
+    p = m.pattern_from_dict(_pat(list(voices), layout=layout))
+    p.source = "claude"
+    p.genre = "psychill"
+    return p
+
+
+def _file(path, h, data=b"<pattern/>"):
+    return {"path": path, "hash": h, "size": len(data), "mtime": 0.0, "data": data, "kind": "kit", "problem": ""}
+
+
+def test_translated_hash_is_what_the_written_file_really_hashes_to():
+    """The identity of a translated file is worked out without writing it, so it must agree with the round trip
+    exactly — otherwise the plan's matching quietly drifts from what is on the card."""
+    for layout, voices in (("DRUMS-2", ("kick", "snare", "chat", "ohat", "clap", "rim", "ride", "perc")),
+                           ("DRUMS-1", ("kick", "snare", "clap", "chat", "ohat", "tom", "ride", "shaker"))):
+        p = _drum(layout, voices)
+        for std in m.kit_standards():
+            want = m.read_deluge(m.deluge_xml(p, std).encode(), p.pid, "kit").hash
+            assert m.translated_hash(p, std) == want, f"{layout} -> {std}"
+
+
+def test_only_a_deluge_kit_standard_can_be_sent():
+    assert sorted(m.kit_standards()) == ["DRUMS-1", "DRUMS-2", "GM1"]
+    assert "Syntakt Kits" not in m.kit_standards(), "the Syntakt's tracks are not Deluge kit rows"
+
+
+def test_a_translation_carries_the_standard_in_its_name_and_the_original_does_not():
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    plain = send.target_path(p, lib, "DRUMS-2")
+    assert plain == send.target_path(p, lib), "a pattern in its own standard keeps the name it has always had"
+    assert plain.endswith(f"{p.label}.XML")
+    assert send.target_path(p, lib, "GM1").endswith(f"{p.label} GM1.XML")
+    assert send.target_path(p, lib, "DRUMS-1").endswith(f"{p.label} DRUMS-1.XML")
+
+
+def test_a_melodic_pattern_is_never_renamed_by_the_send_standard():
+    from sm.patterns import send
+    d = _pat(["kick"])
+    d.update(kind="melodic", part="bass", id="PCBS001", notes=[[0, 6, 60, 100, 100, None, None]])
+    d.pop("layout")
+    p = m.pattern_from_dict(d)
+    p.source = "claude"
+    lib = _lib([p])
+    assert send.target_path(p, lib, "GM1") == send.target_path(p, lib), "a standard maps drums, not notes"
+
+
+def test_sending_as_gm1_writes_its_own_file_instead_of_calling_the_drums_2_one_up_to_date():
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    d2, gm = send.target_path(p, lib, "DRUMS-2"), send.target_path(p, lib, "GM1")
+    card = [_file(d2, m.translated_hash(p, "DRUMS-2"))]
+    line = send.make_plan([p], card, lib, "GM1").lines[0]
+    assert line.kind == "new" and line.path == gm
+    assert send.make_plan([p], card, lib, "DRUMS-2").lines[0].kind == "uptodate"
+
+
+def test_both_files_live_on_the_card_at_once_and_each_is_recognised():
+    from sm.patterns import deluge as dl
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    card = [_file(send.target_path(p, lib, s), m.translated_hash(p, s)) for s in ("DRUMS-2", "GM1")]
+    for s in ("DRUMS-2", "GM1"):
+        assert send.make_plan([p], card, lib, s).lines[0].kind == "uptodate", s
+    states = dl.match(card, lib)
+    assert [v[0] for v in states.values()] == ["current", "current"]
+    assert all(v[1].pid == p.pid for v in states.values()), "both files are named as that pattern, not as yours"
+    assert dl.states_by_pattern(card, lib) == {p.pid: "current"}
+
+
+def test_a_translated_file_left_at_the_plain_name_by_1_20_is_moved_to_its_own_name():
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    stray = [_file(send.target_path(p, lib, "DRUMS-2"), m.translated_hash(p, "GM1"))]
+    line = send.make_plan([p], stray, lib, "GM1").lines[0]
+    assert line.kind == "rename" and line.path.endswith(f"{p.label} GM1.XML")
+    back = send.make_plan([p], stray, lib, "DRUMS-2").lines[0]
+    assert back.kind == "replace" and "the same pattern in GM1" in back.note, \
+        "it is not an older revision, and the plan says so"
+
+
+def test_the_plan_line_holds_the_written_files_hash_so_undo_still_matches():
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    line = send.make_plan([p], [], lib, "GM1").lines[0]
+    assert line.hash == m.translated_hash(p, "GM1") != p.hash
+    record = {"lines": [{"kind": "new", "path": line.path, "label": line.label, "hash": line.hash,
+                         "result": "done", "old": "", "trash": ""}]}
+    step = send.undo_plan(record)[0]
+    assert step["expect"] == line.hash
+    done = send.apply_undo(send.undo_plan(record), _Nowhere(), [_file(line.path, line.hash)])
+    assert done[0]["result"] == "done", "undo recognised the file it wrote"
+
+
+class _Nowhere:
+    """A send target that accepts a move and records nothing — enough for undo's bookkeeping."""
+
+    def move(self, a, b):
+        return None
+
+    def exists(self, rel):
+        return False
+
+
+def test_an_older_revision_is_remembered_in_every_standard():
+    from sm.patterns import library, send
+    p = _drum()
+    old = _drum(voices=("kick", "snare"))
+    lib_obj = library.Library(root="")
+    library._remember_old(lib_obj, old)
+    assert m.translated_hash(old, "GM1") in lib_obj.old_hashes
+    lib = _lib([p], old=lib_obj.old_hashes)
+    stale = [_file(send.target_path(p, lib, "GM1"), m.translated_hash(old, "GM1"))]
+    line = send.make_plan([p], stale, lib, "GM1").lines[0]
+    assert line.kind == "replace" and "older revision" in line.note, \
+        "an older GM1 file is a revision to replace, not a file of Nigel's own"
