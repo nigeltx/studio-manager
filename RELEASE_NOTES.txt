@@ -1,28 +1,22 @@
-Studio Manager. Version 1.21 — one pattern, two standards, two files.
+Studio Manager. Version 1.22 — tick every standard a send should write.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-1.20 could translate a drum pattern into another standard on the way to the Deluge, but it had nowhere to
-put the result: both versions of a pattern wanted the same file, named after its ID. With the MPC back on
-the drums that matters, because the same pattern now wants to be on the card twice — in DRUMS-2 for the
-Syntakt and in GM1 for the MPC.
+1.21 let a pattern live on the card in two standards, but a send still wrote one of them at a time, so
+keeping the Syntakt's file and the MPC's both current meant sending twice with the setting flipped between —
+and forgetting the second pass left one of them quietly on an old revision.
 
-- The standard goes in the file name. A pattern sent in a standard that is not its own is written as
-  "PCDR014 Drums GM1.XML", beside its own "PCDR014 Drums.XML". Both live on the card, both are recognised as
-  that pattern, and each send knows which file is its own. A pattern sent in its own standard keeps the name
-  it has always had, so nothing already on your card is renamed.
+- "Send drums to the Deluge as" is now a row of tick boxes, not a one-of list: each pattern's own, DRUMS-2,
+  DRUMS-1, GM1. Tick as many as you like and one send writes them all, each to its own file.
 
-- Three things that were wrong are right. Sending as GM1 when the DRUMS-2 file was there said "up to date"
-  and wrote nothing, so the GM1 file never reached the card. Sending the other way read the app's own file as
-  one of yours and refused it. And the grid called a translated file yours rather than naming its pattern.
-  All three were the same mistake: a pattern's identity was taken from its own rows instead of from the rows
-  of the file being written.
+- GM1 is ticked out of the box, because the MPC is the drum machine now. If you also want the DRUMS-2 files
+  kept current, tick "each pattern's own" beside it and every send keeps both.
 
-- Undo works on a translated send. It compares what it is about to move against what was written, and that
-  comparison used the wrong hash, so undoing a GM1 send would have quietly skipped every line.
+- Ticking both a pattern's own standard and the one it is written in is one file, not two, so a DRUMS-2
+  pattern is still planned once however you tick it.
 
-- A file 1.20 left at the plain name is tidied up by the next send: sent in that standard it is renamed to
-  its proper name, sent in another it is replaced and the old one goes to PM_TRASH as usual. The plan says
-  "the same pattern in GM1, in place" rather than calling it an older revision, because it isn't one.
+- The plan says which standards it is writing, and each line stands on its own: the DRUMS-2 file can read
+  "up to date" while the GM1 file on the same pattern reads "new". Under the line, the card tells you how
+  many files a send will write per pattern before you send anything.
 
-Nothing in your library changes, and nothing is deleted. The file format is untouched.
+Your 1.20 setting is carried over, so if you had chosen a single standard that is what stays ticked.

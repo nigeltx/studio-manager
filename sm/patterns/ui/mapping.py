@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QBrush, QColor
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout,
+                               QHBoxLayout, QHeaderView,
                                QInputDialog, QLabel, QMessageBox, QPushButton, QSpinBox, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -22,6 +23,24 @@ from sm.patterns import standards as S
 from sm.ui import style
 
 AMBER_BG, RUST_FG, MUTED_FG = "#fde8d0", "#7c2d12", "#737373"
+
+
+OWN = ""                      # the tick that means "each pattern's own standard"
+DEFAULT_SENDS = ["GM1"]       # 1.22, Nigel: the MPC is the drum machine, so GM1 is what a send writes by default
+
+
+def chosen_standards() -> list:
+    """1.22: every standard a send writes, as ticked on the card. One send can now write a pattern in several,
+    so this is a list; "" in it means each pattern's own. Falls back to 1.20's single setting, then to GM1."""
+    v = style.ui_get("send_standards")
+    if isinstance(v, list):
+        return [x for x in v if isinstance(x, str)]
+    old = style.ui_get("send_standard")
+    return [old] if old else list(DEFAULT_SENDS)
+
+
+def set_chosen_standards(names: list) -> None:
+    style.ui_set("send_standards", list(names))
 
 
 class MappingCard(QDialog):
@@ -70,27 +89,26 @@ class MappingCard(QDialog):
         self.table.itemChanged.connect(self._edited)
         v.addWidget(self.table, 1)
 
-        # Which standard a send translates into. "" keeps every send as it was: each pattern's own.
+        # Which standards a send writes. Several at once since 1.22, so one send can keep the Syntakt's file and
+        # the MPC's both current; "" is each pattern's own.
         row = QHBoxLayout()
         row.addWidget(QLabel("Send drums to the Deluge as"))
-        self.send_as = QComboBox()
-        self.send_as.addItem("each pattern's own standard", "")
-        for name in S.names(self.std):
-            if S.is_deluge_kit(self.std[name]):
-                self.send_as.addItem(name, name)
-        want = style.ui_get("send_standard", "") or ""
-        i = self.send_as.findData(want)
-        self.send_as.setCurrentIndex(i if i >= 0 else 0)
-        self.send_as.currentIndexChanged.connect(
-            lambda *_: style.ui_set("send_standard", self.send_as.currentData() or ""))
-        row.addWidget(self.send_as, 1)
+        want = chosen_standards()
+        self.sends: dict = {}
+        for name, label in [(OWN, "each pattern's own")] + [(n, n) for n in S.names(self.std)
+                                                            if S.is_deluge_kit(self.std[n])]:
+            box = QCheckBox(label)
+            box.setChecked(name in want)
+            box.toggled.connect(self._sends_changed)
+            self.sends[name] = box
+            row.addWidget(box)
+        row.addStretch(1)
         v.addLayout(row)
         # 1.21: say where the file lands, because one pattern can now be on the card in two standards at once.
-        naming = style.muted(QLabel("A pattern sent in a standard that is not its own gets that standard on the end "
-                                    "of the file name — \"PCDR014 Drums GM1.XML\" beside \"PCDR014 Drums.XML\" — "
-                                    "so the Syntakt's file and the MPC's can sit on the card together."))
-        naming.setWordWrap(True)
-        v.addWidget(naming)
+        self.naming = style.muted(QLabel(""))
+        self.naming.setWordWrap(True)
+        v.addWidget(self.naming)
+        self._sends_changed()
 
         self.note = style.muted(QLabel(""))
         self.note.setWordWrap(True)
@@ -104,6 +122,24 @@ class MappingCard(QDialog):
         v.addWidget(bb)
         self._filling = False
         self._fill()
+
+    # ------------------------------------------------------------------ what a send writes
+    def _sends_changed(self, *_):
+        picked = [n for n, b in self.sends.items() if b.isChecked()]
+        set_chosen_standards(picked)
+        if not picked:
+            self.naming.setText("<b>Nothing ticked</b> — a send would write no drum patterns. Tick at least one.")
+            return
+        # the example only makes sense for a standard the library is not already written in: a DRUMS-2 pattern
+        # sent as DRUMS-2 keeps its plain name, so naming that one would say the opposite of what happens.
+        extra = [n for n in picked if n and n != S.WRITTEN_IN]
+        words = ", ".join(n or "each pattern's own" for n in picked)
+        note = f"A send writes {style.plural(len(picked), 'file')} per drum pattern: {words}."
+        if extra:
+            note += (f' A standard that is not the pattern\'s own goes on the end of the file name — '
+                     f'"PCDR014 Drums {extra[0]}.XML" beside "PCDR014 Drums.XML" — so they sit on the card '
+                     "together rather than replacing each other.")
+        self.naming.setText(note)
 
     # ------------------------------------------------------------------ the grid
     def _names(self) -> list:

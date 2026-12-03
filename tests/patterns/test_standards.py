@@ -233,7 +233,7 @@ def test_the_send_plan_names_what_a_translation_leaves_out():
     p = m.pattern_from_dict(_pat(["kick", "kick2", "chat"]))
     p.genre = "psychill"
     plan = send.make_plan([p], [], Lib(), "GM1")
-    assert plan.standard == "GM1"
+    assert plan.standards == ["GM1"]
     assert len(plan.lines) == 1 and plan.lines[0].kind == "new"
     assert "no place in the target for: kick 2 (rumble)" in plan.lines[0].note
 
@@ -439,3 +439,84 @@ def test_an_older_revision_is_remembered_in_every_standard():
     line = send.make_plan([p], stale, lib, "GM1").lines[0]
     assert line.kind == "replace" and "older revision" in line.note, \
         "an older GM1 file is a revision to replace, not a file of Nigel's own"
+
+
+# ---------------------------------------------------------------- 1.22: several standards in one send
+#
+# Nigel, 3 December 2026: *make it multi-select and default to GM1*. One send keeps the Syntakt's file and the
+# MPC's both current, instead of two passes with the setting flipped between them.
+def test_one_send_writes_a_pattern_in_several_standards():
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    plan = send.make_plan([p], [], lib, ["", "GM1"])
+    assert plan.standards == ["", "GM1"]
+    assert [ln.kind for ln in plan.lines] == ["new", "new"]
+    assert sorted(os.path.basename(ln.path) for ln in plan.lines) == \
+        [f"{p.label} GM1.XML", f"{p.label}.XML"]
+    assert sorted(ln.standard for ln in plan.lines) == ["", "GM1"]
+    assert len({ln.hash for ln in plan.lines}) == 2, "each file has its own identity"
+
+
+def test_a_pattern_is_planned_once_when_two_ticks_mean_the_same_file():
+    from sm.patterns import send
+    p = _drum(layout="DRUMS-2")
+    lib = _lib([p])
+    plan = send.make_plan([p], [], lib, ["", "DRUMS-2", "GM1"])
+    assert len(plan.lines) == 2, "its own standard and DRUMS-2 are one file for a DRUMS-2 pattern"
+    assert sorted(os.path.basename(ln.path) for ln in plan.lines) == [f"{p.label} GM1.XML", f"{p.label}.XML"]
+
+
+def test_a_single_standard_is_still_accepted_as_a_string():
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    assert send.make_plan([p], [], lib, "GM1").standards == ["GM1"]
+    assert len(send.make_plan([p], [], lib, "GM1").lines) == 1
+
+
+def test_each_standards_files_are_judged_on_their_own():
+    """The DRUMS-2 file already there, the GM1 one not: one line says so, the other writes."""
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    card = [_file(send.target_path(p, lib, ""), m.translated_hash(p, ""))]
+    kinds = {ln.standard: ln.kind for ln in send.make_plan([p], card, lib, ["", "GM1"]).lines}
+    assert kinds == {"": "uptodate", "GM1": "new"}
+
+
+def test_the_default_is_gm1_and_the_1_20_setting_is_honoured(monkeypatch):
+    from sm.patterns.ui import mapping
+    from sm.ui import style
+    store: dict = {}
+    monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
+    assert mapping.chosen_standards() == ["GM1"], "nothing set yet: the MPC's standard"
+    store["send_standard"] = "DRUMS-1"                       # a 1.20 install
+    assert mapping.chosen_standards() == ["DRUMS-1"]
+    store["send_standards"] = ["", "GM1"]                    # 1.22 wins once it is set
+    assert mapping.chosen_standards() == ["", "GM1"]
+    mapping.set_chosen_standards(["GM1"])
+    assert store["send_standards"] == ["GM1"]
+
+
+def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_path):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from sm.patterns.ui import mapping
+    from sm.ui import style
+    store = {"send_standards": ["GM1"]}
+    monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
+    card = mapping.MappingCard(None, str(tmp_path), None, [_drum()])
+    assert set(card.sends) == {"", "DRUMS-2", "DRUMS-1", "GM1"}
+    assert [n for n, b in card.sends.items() if b.isChecked()] == ["GM1"]
+    assert "GM1.XML" in card.naming.text() and "writes 1 file" in card.naming.text()
+    card.sends["DRUMS-2"].setChecked(True)
+    assert sorted(store["send_standards"]) == ["DRUMS-2", "GM1"]
+    assert "writes 2 files" in card.naming.text()
+    assert "GM1.XML" in card.naming.text(), "the example names a standard the library is not written in"
+    assert "DRUMS-2.XML" not in card.naming.text(), "a DRUMS-2 pattern sent as DRUMS-2 keeps its plain name"
+    for b in card.sends.values():
+        b.setChecked(False)
+    assert "Nothing ticked" in card.naming.text()

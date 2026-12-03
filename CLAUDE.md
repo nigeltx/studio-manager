@@ -226,8 +226,10 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   above); `ui/mapping.py` is the card — **the one table in the app that is meant to be typed into**, and it says
   so with explicit `setEditTriggers`, double-click only. `mapsheet.py` prints the grid as a one-page PDF in
   Nigel's Kindle format (*printing the mappings is important*, 3 Dec 2026). The standard a send translates into
-  is `style.ui_get("send_standard")`, set on the card; "" means each pattern's own, which is what every send
-  did before 1.20. **A pattern can be on the card in two standards at once** (1.21, for the MPC): a translation
+  are `mapping.chosen_standards()` (setting `send_standards`, a list; **GM1 by default since 1.22**, because the
+  MPC is the drum machine), ticked on the card; "" in the list means each pattern's own, which is what every send
+  did before 1.20. One send writes every ticked standard, one file each, and two ticks that name the same file
+  are one job. `make_plan`'s parameter is `standards`, so inside it the registry module is `S`. **A pattern can be on the card in two standards at once** (1.21, for the MPC): a translation
   is named after its standard — `PCDR014 Drums GM1.XML` beside `PCDR014 Drums.XML`, while a pattern sent in its
   own standard keeps the name it has always had — and a pattern's identity on the card is
   `model.translated_hash(p, std)`, the hash of the **file being written**, never `p.hash`. `all_translated_hashes`

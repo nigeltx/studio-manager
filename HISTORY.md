@@ -228,3 +228,24 @@ clean-up.
 The lesson here is narrower than 1.20's and worth keeping: **the behaviour was wrong in a direction no test
 covered, because every test sent in one standard.** Three minutes of running the real call with two standards
 found what reading the code had not.
+
+## 1.22 — one send, every standard (3 December 2026)
+
+1.21 was an hour old when its shape showed a gap. Asked whether he would have to send twice, the answer was
+yes — and that the setting is sticky, so leaving it on GM1 would keep the MPC's files current while the
+Syntakt's quietly fell behind on anything he revised. Offered the fix rather than built on spec:
+
+> *yes, make it multi-select and default to GM1*
+
+So "Send drums to the Deluge as" is a row of tick boxes and `make_plan` takes a list. The structure that made
+it small was already there from 1.21: the plan loop was per pattern, and the only change needed was to make it
+per **(pattern, standard, file)** — because by then a file's identity was already worked out from the standard
+it is written in rather than from the pattern. Deduplication falls out of the same fact: two ticks that name
+the same file are one job, so ticking both "each pattern's own" and DRUMS-2 plans a DRUMS-2 pattern once.
+
+GM1 is the default because the MPC is now the drum machine. That is a change in what an untouched install does,
+and it is deliberate; a 1.20 setting is carried over, so a chosen standard stays chosen.
+
+One bug, caught by the tests in seconds and worth recording because it will recur: naming the parameter
+`standards` shadowed the `standards` registry module inside `make_plan`. The module is imported as `S` in that
+file now, with a comment saying why.
