@@ -4,6 +4,27 @@ release body and 867 lines of history made every release page unreadable (1.19.1
 
 ====================================================================================================
 
+Studio Manager. Version 1.22.1 — seeing that a pattern is on the Deluge twice.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+1.21 and 1.22 let the same pattern live on the card in two standards, but nothing in the window said so. Three
+places now do, and one of them was telling you something false.
+
+- The pattern list's Deluge column reads "● up to date · DRUMS-2, GM1" when a pattern is there in more than
+  one standard, and the plain "● up to date" when it is there once. Two files no longer look like one.
+
+- A pattern's details list every file it has on the Deluge, each with the standard it is written in.
+
+- TARGETS › DELUGE names the standard beside the pattern — "PCDR014 Drums in GM1" — so the MPC's copy is
+  obvious in the list of what is actually on the card.
+
+The false one: the details pane matched a file by the pattern's own rows alone, so a pattern you had sent only
+in GM1 said "Not on the Deluge. Send to Deluge copies it." It was on the Deluge, and the dot in the list said
+so. Now both agree.
+
+====================================================================================================
+
 Studio Manager. Version 1.22 — tick every standard a send should write.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

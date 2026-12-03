@@ -249,3 +249,18 @@ and it is deliberate; a 1.20 setting is carried over, so a chosen standard stays
 One bug, caught by the tests in seconds and worth recording because it will recur: naming the parameter
 `standards` shadowed the `standards` registry module inside `make_plan`. The module is imported as `S` in that
 file now, with a comment saying why.
+
+## 1.22.1 — the window hadn't caught up (3 December 2026)
+
+> *where does it show that i have two or more files on the deluge for the same pattern?*
+
+Nowhere, and that question found a bug I had shipped twice. `deluge_files_for` matched a card file by the
+pattern's own hash, which was right while a pattern had exactly one file and wrong the moment 1.21 gave it two:
+the GM1 file was invisible in the inspector, and a pattern sent **only** in GM1 read "Not on the Deluge. Send to
+Deluge copies it." — while the dot in the list, which goes through `match()` and was fixed in 1.21, said it was
+there. The two halves of the window disagreed and the wrong half was the one with a sentence in it.
+
+The lesson is the same shape as 1.21's and worth saying twice: when identity stops being one-to-one, every
+place that assumes one-to-one is now wrong, and the ones that *look* right are the ones that silently show the
+first match. Grep for the old identity, not for the new feature. Three call sites here — inspector, list column,
+TARGETS list — and only the first was broken; the other two were merely silent, which is its own kind of wrong.

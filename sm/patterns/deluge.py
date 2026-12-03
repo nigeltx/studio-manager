@@ -157,6 +157,32 @@ def states_by_pattern(files: list[dict], lib) -> dict:
     return res
 
 
+def standards_by_pattern(files: list[dict], lib) -> dict:
+    """1.22: {pattern id: [standard, …]} — which standards each pattern is on the Deluge in, so the list can say
+    that a pattern is there twice (DRUMS-2 for the Syntakt, GM1 for the MPC) instead of showing one dot for both.
+    A pattern's own standard is named by its layout, not by "". Sorted with its own first."""
+    trans = lib.translated_index() if hasattr(lib, "translated_index") else {}
+    out: dict = {}
+    for f in files:
+        hit = trans.get(f.get("hash"))
+        if hit is None:
+            continue
+        p, std = hit
+        own = p.kit_layout
+        name = std or own
+        seen = out.setdefault(p.pid, [])
+        if name not in seen:
+            seen.append(name)
+    for pid, names in out.items():
+        names.sort(key=lambda n: (n != _own_of(lib, pid), n))
+    return out
+
+
+def _own_of(lib, pid: str) -> str:
+    p = lib.find(pid)
+    return p.kit_layout if p is not None else ""
+
+
 def _same_cell(path: str, p) -> bool:
     """A file named by the pattern's ID (PCBS014 …, PG01 DR …)."""
     base = os.path.splitext(os.path.basename(path))[0]

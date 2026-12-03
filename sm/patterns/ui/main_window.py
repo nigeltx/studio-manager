@@ -38,6 +38,11 @@ def GREEN():
 
 def AMBER():
     return tone("#b45309", "#fbbf24")
+
+
+def MUTED():
+    """1.22: the grey the inspector names a file's standard in. True greys, like every other grey here."""
+    return tone("#737373", "#a0a0a0")
 STATE_TEXT = {"current": "On the Deluge, up to date", "old": "On the Deluge, older revision", "yours": "Yours",
               "kept": "Yours, kept on the PC", "problem": "Won't read", "retired": "From a retired set"}
 PART_NAMES = m.PART_TITLES
@@ -67,6 +72,7 @@ class MainWindow(SendMixin, QMainWindow):
         self.dinfo: dict = {}
         self.dmatch: dict = {}
         self.dstates: dict = {}
+        self.dstds: dict = {}
         self.current = None              # the Pattern shown
         self.current_file = None         # the Deluge file dict shown (TARGETS › DELUGE)
         self.view = None                 # what the middle shows: ("set", sid) | ("list", title, query) | ...
@@ -391,9 +397,16 @@ class MainWindow(SendMixin, QMainWindow):
             return
         self.dmatch = dl.match(self.dfiles, self.lib)
         self.dstates = dl.states_by_pattern(self.dfiles, self.lib)
+        self.dstds = dl.standards_by_pattern(self.dfiles, self.lib)   # 1.22: which standards each one is there in
 
-    def deluge_files_for(self, p) -> list[dict]:
-        return [f for f in self.dfiles if f.get("hash") == p.hash]
+    def deluge_files_for(self, p) -> list[tuple]:
+        """-> [(file, standard)] — every file on the Deluge holding this pattern, in each standard it has been
+        sent in. 1.22: a pattern can be on the card more than once (DRUMS-2 for the Syntakt, GM1 for the MPC),
+        and matching on p.hash alone found only the one written in the pattern's own rows — so the others were
+        invisible here, and a pattern sent only in GM1 read as "Not on the Deluge"."""
+        hashes = m.all_translated_hashes(p)
+        out = [(f, hashes[f["hash"]]) for f in self.dfiles if f.get("hash") in hashes]
+        return sorted(out, key=lambda fs: (bool(fs[1] and fs[1] != p.kit_layout), fs[0]["path"]))
 
     # ------------------------------------------------------------------ the left pane (spec 6.1)
     def _head(self, text):
@@ -592,12 +605,19 @@ class MainWindow(SendMixin, QMainWindow):
             st = self.dstates.get(p.pid)
             vals = [p.label if p.pid else f"{p.name}  (needs genre and part)",
                     PART_NAMES.get(p.part, p.kind.title()), p.genre_title, str(p.bars), p.key_text, p.bpm_text,
-                    ", ".join(p.style), {"current": "● up to date", "old": "● older"}.get(st, ""),
+                    ", ".join(p.style), self._deluge_cell(p, st),
                     stars(mt.get("rating", 0)) if mt.get("rating") else "", ", ".join(mt.get("tags", []))]
             r = self._add_row(vals, ("pattern", p))
             if st:
                 self.table.item(r, 7).setForeground(GREEN() if st == "current" else AMBER())
         self._end_table()
+
+    def _deluge_cell(self, p, st) -> str:
+        """1.22: "● up to date" for one file, "● up to date · DRUMS-2, GM1" when the pattern is on the card in
+        more than one standard — otherwise two files look exactly like one."""
+        text = {"current": "● up to date", "old": "● older"}.get(st, "")
+        names = self.dstds.get(p.pid, [])
+        return f"{text} · {', '.join(names)}" if text and len(names) > 1 else text
 
     def _list_deluge(self, sub):
         self.head.setText("DELUGE" + (f" › {sub.rstrip('/')}" if sub else ""))
@@ -610,12 +630,15 @@ class MainWindow(SendMixin, QMainWindow):
             if sub and not f["path"].upper().startswith(sub.upper()):
                 continue
             st, obj = self.dmatch.get(f["path"], ("problem", None))
+            # 1.22: name the standard when the file isn't in the pattern's own, so the MPC's copy is obvious here
+            std = (self.lib.translated_index().get(f.get("hash")) or (None, ""))[1] if obj is not None else ""
+            inz = f" in {std}" if obj is not None and std and std != obj.kit_layout else ""
             if st == "current":
-                what = obj.label
+                what = obj.label + inz
             elif st == "old" and obj is not None:
-                what = f"{obj.label} (older revision)"
+                what = f"{obj.label}{inz} (older revision)"
             elif st == "kept":
-                what = obj.label
+                what = obj.label + inz
             else:
                 what = f.get("problem") or "—"
             r = self._add_row([f["path"].split("PATTERNS/", 1)[-1], f.get("kind", "").title(), what,
@@ -755,8 +778,14 @@ class MainWindow(SendMixin, QMainWindow):
         files = self.deluge_files_for(p)
         st = self.dstates.get(p.pid)
         if files:
-            f = files[0]
-            self.on_deluge.setText(f"<span style='color:{GREEN().name()}'>{breakable(f['path'])}</span><br>matches"
+            # 1.22: one line per file, each saying which standard it is written in, because the same pattern can
+            # be on the card for more than one machine.
+            rows = []
+            for f, std in files:
+                where = std if std and std != p.kit_layout else f"{p.kit_layout}, its own"
+                rows.append(f"<span style='color:{GREEN().name()}'>{breakable(f['path'])}</span>"
+                            f"<br><span style='color:{MUTED().name()}'>in {where}</span>")
+            self.on_deluge.setText("<br>".join(rows) + "<br>matches"
                                    + (f" revision {p.revision}" if p.revision else " this pattern")
                                    + f"<br>read {dl.when_text(self.dinfo.get('when', 0))} over {self.dinfo.get('how', '')}")
         elif st == "old":

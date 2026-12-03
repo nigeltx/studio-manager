@@ -1,22 +1,18 @@
-Studio Manager. Version 1.22 — tick every standard a send should write.
+Studio Manager. Version 1.22.1 — seeing that a pattern is on the Deluge twice.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-1.21 let a pattern live on the card in two standards, but a send still wrote one of them at a time, so
-keeping the Syntakt's file and the MPC's both current meant sending twice with the setting flipped between —
-and forgetting the second pass left one of them quietly on an old revision.
+1.21 and 1.22 let the same pattern live on the card in two standards, but nothing in the window said so. Three
+places now do, and one of them was telling you something false.
 
-- "Send drums to the Deluge as" is now a row of tick boxes, not a one-of list: each pattern's own, DRUMS-2,
-  DRUMS-1, GM1. Tick as many as you like and one send writes them all, each to its own file.
+- The pattern list's Deluge column reads "● up to date · DRUMS-2, GM1" when a pattern is there in more than
+  one standard, and the plain "● up to date" when it is there once. Two files no longer look like one.
 
-- GM1 is ticked out of the box, because the MPC is the drum machine now. If you also want the DRUMS-2 files
-  kept current, tick "each pattern's own" beside it and every send keeps both.
+- A pattern's details list every file it has on the Deluge, each with the standard it is written in.
 
-- Ticking both a pattern's own standard and the one it is written in is one file, not two, so a DRUMS-2
-  pattern is still planned once however you tick it.
+- TARGETS › DELUGE names the standard beside the pattern — "PCDR014 Drums in GM1" — so the MPC's copy is
+  obvious in the list of what is actually on the card.
 
-- The plan says which standards it is writing, and each line stands on its own: the DRUMS-2 file can read
-  "up to date" while the GM1 file on the same pattern reads "new". Under the line, the card tells you how
-  many files a send will write per pattern before you send anything.
-
-Your 1.20 setting is carried over, so if you had chosen a single standard that is what stays ticked.
+The false one: the details pane matched a file by the pattern's own rows alone, so a pattern you had sent only
+in GM1 said "Not on the Deluge. Send to Deluge copies it." It was on the Deluge, and the dot in the list said
+so. Now both agree.

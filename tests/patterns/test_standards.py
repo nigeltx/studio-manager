@@ -520,3 +520,51 @@ def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_pa
     for b in card.sends.values():
         b.setChecked(False)
     assert "Nothing ticked" in card.naming.text()
+
+
+# ---------------------------------------------------------------- 1.22: seeing that a pattern is there twice
+#
+# Nigel, 3 December 2026: *where does it show that i have two or more files on the deluge for the same pattern?*
+# It didn't. The list showed one dot for both, and the inspector matched on the pattern's own hash alone — so the
+# GM1 file was invisible, and a pattern sent only in GM1 read as "Not on the Deluge".
+def test_the_standards_a_pattern_is_on_the_deluge_in_are_listed():
+    from sm.patterns import deluge as dl
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    both = [_file(send.target_path(p, lib, s), m.translated_hash(p, s)) for s in ("", "GM1")]
+    assert dl.standards_by_pattern(both, lib) == {p.pid: ["DRUMS-2", "GM1"]}, "its own standard first"
+    assert dl.standards_by_pattern(both[:1], lib) == {p.pid: ["DRUMS-2"]}
+    assert dl.standards_by_pattern(both[1:], lib) == {p.pid: ["GM1"]}
+    assert dl.standards_by_pattern([], lib) == {}
+
+
+def test_the_inspector_finds_every_file_of_a_pattern_not_just_its_own(tmp_path, monkeypatch):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from sm.patterns import send
+    from sm.patterns.ui.main_window import MainWindow
+    p = _drum()
+    lib = _lib([p])
+    both = [_file(send.target_path(p, lib, s), m.translated_hash(p, s)) for s in ("", "GM1")]
+    win = MainWindow.__new__(MainWindow)                 # the method under test needs only these two attributes
+    win.dfiles = both
+    found = MainWindow.deluge_files_for(win, p)
+    assert [std for _f, std in found] == ["DRUMS-2", "GM1"]
+    assert [os.path.basename(f["path"]) for f, _s in found] == [f"{p.label}.XML", f"{p.label} GM1.XML"]
+    win.dfiles = both[1:]
+    assert len(MainWindow.deluge_files_for(win, p)) == 1, "sent only in GM1 is still on the Deluge"
+
+
+def test_the_list_cell_names_the_standards_only_when_there_is_more_than_one():
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from sm.patterns.ui.main_window import MainWindow
+    p = _drum()
+    win = MainWindow.__new__(MainWindow)
+    win.dstds = {p.pid: ["DRUMS-2"]}
+    assert MainWindow._deluge_cell(win, p, "current") == "● up to date"
+    win.dstds = {p.pid: ["DRUMS-2", "GM1"]}
+    assert MainWindow._deluge_cell(win, p, "current") == "● up to date · DRUMS-2, GM1"
+    assert MainWindow._deluge_cell(win, p, "old") == "● older · DRUMS-2, GM1"
+    assert MainWindow._deluge_cell(win, p, None) == ""
