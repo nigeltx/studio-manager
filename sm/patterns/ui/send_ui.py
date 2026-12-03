@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHB
 from sm.patterns import APP_NAME
 from sm.patterns import deluge as dl
 from sm.patterns import send as sd
+from sm.ui import style
 from sm.ui.jobs import Job, run_job
 
 KIND_TEXT = {"new": "New", "replace": "Replace", "rename": "Rename", "uptodate": "Up to date", "blocked": "Blocked"}
@@ -73,9 +74,11 @@ class PlanDialog(QDialog):
                 ln.tick = it.checkState(0) == Qt.Checked
         n = len(self.plan.todo())
         eta = f" — about {max(1, round(n * sd.SECONDS_PER_FILE_USB))} s over USB" if self.usb and n else ""
+        std = (f" Drum rows are translated into <b>{self.plan.standard}</b> — set on Mappings…, and a voice it "
+               "cannot express is named on its line." if self.plan.standard else "")
         self.head.setText(f"<b>{self.summary or 'Nothing to send'}.</b> {n} change{'s' if n != 1 else ''} will be "
                           f"made{eta}. Nothing is written until you press Apply; replaced files go to PM_TRASH on "
-                          "the card, never deleted.")
+                          "the card, never deleted." + std)
         self.apply_btn.setEnabled(n > 0)
 
 
@@ -155,7 +158,9 @@ class SendMixin:
             t = sd.open_target(src)
             try:
                 files = t.read_all(progress, cache)
-                plan = sd.make_plan(patterns, files, self.lib)
+                # 1.20: the standard to translate drum rows into, set on the mapping card. "" is each
+                # pattern's own standard, which is what every send did before.
+                plan = sd.make_plan(patterns, files, self.lib, style.ui_get("send_standard", "") or "")
                 plan.how = t.how
                 return plan, files
             finally:

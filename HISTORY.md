@@ -148,3 +148,43 @@ rewrites every kit, synth and song byte-exactly; the library is left alone.
 
 Also fixed while in there: `CHANGELOG.txt` had never received 1.19.1's entry, which went only into
 `RELEASE_NOTES.txt` and would have been lost when this release overwrote it.
+
+## 1.20 — drum mapping standards (3 December 2026)
+
+> *How hard would it be to save a drum mapping for a given device, like the Syntakt or another drum machine, so
+> that kits on those machines don't need the exact drum2 layout*
+
+It took four messages to find out what was being asked, and each one made the job smaller.
+
+My first answer was about saving a map **on** each kit, and was corrected: *I was thinking of the software
+mapping of patterns to device drum kits, not actually on the device.* The second framed it as a per-kit voice
+grid, and was corrected again: *I was thinking like a standard like drum2 and GM, so each pattern would have a
+specific mapping that needs to be specified.* That is the one that mattered, because it was describing
+something the code already half had — `LAYOUTS` was a registry of named layouts, a pattern already declared
+which one it was in, and General MIDI was already present as a one-way import map buried in `midifile.py`. The
+work was to make that real rather than to build something new. Then: *a pattern may have multiple devices, so
+each pattern has one or more translation standards* — and when asked whether that meant voices split across
+devices at once or the same drums on whichever device you send to, the answer was the second, which removed
+per-voice device assignment, multi-device sends and any change to the step view.
+
+The lesson is the one from the freeze, in a happier register: asking which of two readings is meant costs one
+message, and building the wrong one costs a release. Three of my four estimates were wrong before the question
+was understood, and each was wrong in the direction of more work.
+
+Two details came from Nigel and are now rules. *Kick 2 would be the rumble slot* — so GM has no home for it,
+because GM's two bass drums are alternates rather than a kick and a sub, and the row is relabelled **Kick 2
+(rumble)** so that the gap reads as a decision instead of an omission. And *I may have gm kits on my gear*,
+which made GM1 a genuine send target rather than import-only, and meant it needed a `base` note so its map can
+also be a Deluge kit's row order.
+
+On finger drumming, asked in passing: there is no standard to adopt. The one established drum map is General
+MIDI; the 4×4 pad arrangement everything uses is GM underneath; and the layouts finger drummers actually play
+are personal, published under their authors' names, and deliberately break one-voice-one-position by putting a
+kick on two pads. It is also an *input* question, and nothing in this app records a played pattern. So it is
+out, for a reason rather than for difficulty.
+
+> *I would need a card to help make the mapping obvious and easy* … *printing the mappings is important*
+
+Hence the card, which is the feature rather than its documentation: voices against standards, each cell in the
+device's own words, the selected pattern's voices marked and its losses in amber — and the same grid as a PDF
+for the desk with the PC off.

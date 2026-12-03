@@ -33,6 +33,22 @@ that IDs use is locked. `genres.apply()` refreshes the tables built from it (`LI
 list. Each genre also has a short name (`SHORTS`, genres.json `"short"`) — that is the kit pattern's name on
 the Syntakt — and `genres.set_kits()` makes the song cards' kit tables follow the kit library.
 
+**Drum mapping standards** — `sm/patterns/standards.py` (1.20). A pattern's drum rows are named *voices*
+(kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
+bottom), `notes` (GM), `tracks` (the Syntakt), `pads` (an MPC). Built in: DRUMS-2 (what the library is written
+in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too) and Syntakt
+Kits. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
+a built-in can be corrected without a release. `VOICES` is the union of every standard's voices, wider than any
+one layout, because an MPC drum program holds 128 pads. Three rules that are the point: a standard may be
+**unable to express** a voice and says why (`cant`); two voices may **share** one place (DRUMS-1's three Perc /
+FX rows fold into DRUMS-2's one) and that is a place, not a gap; and **a pattern keeps voices, not positions** —
+the row index in a note is only an index into that pattern's own standard, so `standards` on a .pmpat is the
+list of others it is good for, checked when it was saved. `model.LAYOUTS`, `SYNTAKT` and `D1_TO_D2` are built
+from the registry (`rebuild_from_standards()` after an edit). The translation happens at exactly two seams:
+`model.deluge_xml(p, to)` / `translated_rows` for the Deluge, and `demo.track_of` for the Syntakt. A voice the
+target can't express is **named on the plan's line**, and one that is `standards.CRITICAL` (the kick) blocks
+the send. `sm/patterns/ui/mapping.py` is the card and `sm/patterns/mapsheet.py` prints it.
+
 **Pattern IDs** — genre + part code + three digits (`PCBS014`); parts are DR BS CH LD PR AR FX. Kept in
 `Patterns\_Studio Manager\ids.json`. Patterns live under `AI\Claude\<Genre>\<Sub-genre>\<Part>` and the Deluge
 path matches.
@@ -206,7 +222,12 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   `audition_hash()`; `Session.pause/resume`; SMART LISTS › In a song / In no song / Song sounds; Details' Used
   in; `recipe_for` / `show_recipe`. Database `%LOCALAPPDATA%\StudioManager\patches.db`. The window is built the
   first time PATCHES is pressed.
-- **`sm/patterns/`** — a library of single patterns: `model.load_pattern` / `check_pattern` /
+- **`sm/patterns/`** — a library of single patterns. `standards.py` is the mapping registry (see the model
+  above); `ui/mapping.py` is the card — **the one table in the app that is meant to be typed into**, and it says
+  so with explicit `setEditTriggers`, double-click only. `mapsheet.py` prints the grid as a one-page PDF in
+  Nigel's Kindle format (*printing the mappings is important*, 3 Dec 2026). The standard a send translates into
+  is `style.ui_get("send_standard")`, set on the card; "" means each pattern's own, which is what every send
+  did before 1.20. Also: `model.load_pattern` / `check_pattern` /
   `pattern_to_dict`, `library.scan`, Imported, User, Songs; Request patterns; `send.target_path` by genre or
   song folder. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
   gives the Deluge, the song line under the header, no Settings button when hooked. **Sending patterns stays in

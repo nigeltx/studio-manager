@@ -107,6 +107,62 @@ def test_step_view_labels_follow_the_layout():
     p2 = m.Pattern(pid="", name="b", kind="kit", bars=1, notes=[(0, 24, 14, 100, 100, 0, 0)], layout="DRUMS-2")
     r1, r2 = StepView._rows(p1), StepView._rows(p2)
     assert r1[0] == (8, "TRIG") and r1[-1] == (0, "Kick")
-    assert r2[0] == (14, "TRIG") and r2[-2] == (1, "Kick 2") and len(r2) == 15
+    assert r2[0] == (14, "TRIG") and r2[-2] == (1, "Kick 2 (rumble)")   # relabelled in 1.20, Nigel: "Kick 2 would be the rumble slot" and len(r2) == 15
     p3 = m.Pattern(pid="", name="c", kind="kit", bars=1, notes=[(0, 24, 0, 100, 100, 0, 0)])   # a Deluge file
     assert [lab for _, lab in StepView._rows(p3)][:2] == ["Shaker", "Open hat"]   # DRUMS-2 first screen
+
+
+def _card(pattern=None, patterns=()):
+    from PySide6.QtWidgets import QApplication
+    QApplication.instance() or QApplication([])
+    from sm.patterns.ui.mapping import MappingCard
+    return MappingCard(None, "", pattern, list(patterns))
+
+
+def test_the_mapping_card_shows_every_voice_against_every_standard():
+    """1.20, Nigel: *I would need a card to help make the mapping obvious and easy*."""
+    from sm.patterns import model as m
+    from sm.patterns import standards as S
+    c = _card()
+    assert c.table.rowCount() == len(S.VOICES)
+    assert c.table.columnCount() == len(m.STANDARDS) + 1
+    heads = [c.table.horizontalHeaderItem(i).text() for i in range(c.table.columnCount())]
+    assert heads[0] == "Voice" and "GM1" in heads
+    row = [v for v, _l in S.VOICES].index("chat")
+    col = heads.index("GM1")
+    assert c.table.item(row, col).text() == "note 42"
+
+
+def test_the_card_marks_what_a_translation_would_cost_this_pattern():
+    from sm.patterns import model as m
+    from sm.patterns import standards as S
+    d = {"format": "pattern-manager-pattern", "schema": 1, "id": "PCDR001", "name": "T", "part": "drums",
+         "kind": "kit", "bars": 1, "genre": "psychill", "layout": "DRUMS-2",
+         "notes": [[0, 6, "kick", 100, 100, None, None], [0, 96, "kick2", 90, 100, None, None]]}
+    p = m.pattern_from_dict(d)
+    c = _card(p, [p])
+    voices = [v for v, _l in S.VOICES]
+    heads = [c.table.horizontalHeaderItem(i).text() for i in range(c.table.columnCount())]
+    gm = next(i for i, h in enumerate(heads) if h.startswith("GM1"))
+    assert c.table.item(voices.index("kick2"), gm).text() == "—  left out"
+    assert c.table.item(voices.index("kick"), 0).font().bold(), "a voice the pattern uses is marked"
+    assert not c.table.item(voices.index("ride"), 0).font().bold()
+    assert "leaves out kick 2 (rumble)" in c.note.text()
+    assert "written in" in heads[1], "the standard it was written in says so"
+
+
+def test_editing_a_cell_changes_the_standard_and_the_tables():
+    from sm.patterns import model as m
+    from sm.patterns import standards as S
+    c = _card()
+    voices = [v for v, _l in S.VOICES]
+    heads = [c.table.horizontalHeaderItem(i).text() for i in range(c.table.columnCount())]
+    col = heads.index("Syntakt Kits")
+    try:
+        c.table.item(voices.index("kick"), col).setText("track 5 · note 60")
+        assert S.place(m.STANDARDS["Syntakt Kits"], "kick") == [5, 60]
+        assert m.SYNTAKT["kick"] == (5, 60), "the model's table follows an edit"
+        assert m.STANDARDS["Syntakt Kits"]["mine"] is True, "an edited built-in becomes his"
+    finally:
+        S.set_place(m.STANDARDS["Syntakt Kits"], "kick", [9, 60])
+        m.rebuild_from_standards()

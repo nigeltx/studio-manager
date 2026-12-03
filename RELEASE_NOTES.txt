@@ -1,29 +1,37 @@
-Studio Manager. Version 1.19.2 — a renamed sample ID now shows everywhere.
+Studio Manager. Version 1.20 — drum mapping standards, and a card that shows them.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-Your report: *when i rename sample ids, the name is not refreshed on the list, nor is it changed in the song
-card*. Two separate faults, both fixed.
+Until now a drum pattern's rows were DRUMS-2's rows, and where each one played on the Syntakt was a table
+inside the app. From 1.20 that is a *standard* — a named map saying where each voice lives on a device — and
+a pattern says which standards it is good for.
 
-- The list. Setting a sample's type gives it a new ID — change an open hat to a kick and HO0046 becomes
-  KK0103. The database did that immediately, but the Samples window kept its own copy of the names and never
-  asked for them again, so the list and the left pane went on showing the old ID until you rescanned the
-  library or restarted. They now refresh the moment the type changes. One listing was worse than the rest:
-  LIBRARY, every sample, was the one the window never reselected after rebuilding the left pane, so it was
-  the one list that never refilled itself — and it is exactly the list a retyped sample stays in.
+- Four standards to start. DRUMS-2, the one the library is written in; DRUMS-1, which every pattern from
+  before 1.1 uses; GM1, General MIDI Level 1's drum map (47 sounds, notes 35 to 81); and Syntakt Kits, the
+  twelve tracks of your Kits project. Your own go in Patterns\_Studio Manager\standards.json and win over a
+  built-in of the same name, so a correction survives the next release.
 
-- The song card. A song's sample line only ever held the ID and the path, with nothing on it to say which
-  sound it is, so when the ID changed there was nothing to follow it by and the card went on naming a sample
-  that no longer existed. Patches hit this in 0.4 and it was solved by keeping the patch's sound on the sound
-  line; a sample line now keeps its sample's sound the same way, and a card whose sample ID has changed is
-  moved to the new one when you come back to Songs. History says so, the way it does for a patch. Lines
-  written before this release have no sound recorded yet: they are matched by the file name instead — the
-  copy on the card is named "<ID> <the library file's name>", so dropping the old ID still finds the sample —
-  and from then on they carry it.
+- The mapping card. Mappings… on the Patterns toolbar: voices down the left, a column per standard, each cell
+  in that device's own words — row 1, note 36, track 8 · note 55. Pick a pattern and the voices it uses are
+  marked, with the ones a standard would leave out in amber and a kick with nowhere to go in rust. Cells are
+  editable, so the Syntakt's arrangement is yours to change rather than ours to ship; Add a standard… starts a
+  new column for another machine.
 
-- And the files. After a type change, the app now offers to rename the copies on the Deluge's card to the new
-  ID, which also rewrites every kit, synth and song that points at them, byte for byte. It goes to the
-  pending tray like every other change to the card, so nothing is written until you press Apply.
+- Printed. Print… on the card writes the same grid as a PDF in your usual format, with what each standard is
+  and, under it, every voice a standard cannot express and why. For the desk with the PC off.
 
-The library originals keep the names they arrived with, as you asked: a sample's ID is the app's label on top
-of your file, not the file's name. Nothing in Studio\Samples is renamed.
+- Translation on the way out. Set "Send drums to the Deluge as" on the card and a send translates each
+  pattern's rows into that standard. A voice the target has no place for is named on that line of the plan
+  before you agree to it, and a pattern that would lose its kick is blocked outright rather than sent with a
+  hole in it. Left alone, every send behaves exactly as it did.
+
+- GM1 is a real target, not just an import. If a kit on your gear is in GM order, patterns can be sent to it.
+  Two voices have no home there and say so: TRIG, which is not a drum, and Kick 2, which is the rumble — GM's
+  two bass drums are alternates of each other, not a kick and a sub, so on a GM machine a rumble belongs in a
+  bass part rather than a kit row. The row is relabelled Kick 2 (rumble) so that reads as a decision.
+
+Also: Request patterns… can ask for the standards each new pattern must suit, and the General MIDI notes the
+MIDI import understands now come from the same table a send writes, so the two can't drift apart.
+
+Nothing in your library changes. Every pattern already carries the standard it was written in, every row name
+from before 1.1 still reads, and the file format is untouched.

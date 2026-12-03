@@ -20,6 +20,7 @@ from dataclasses import asdict, dataclass, field
 
 from sm.patterns import deluge as dl
 from sm.patterns import model as m
+from sm.patterns import standards
 
 log = logging.getLogger("sm.patterns.send")
 TRASH = "PM_TRASH"
@@ -70,6 +71,7 @@ class Line:
 class Plan:
     lines: list = field(default_factory=list)
     how: str = ""
+    standard: str = ""           # 1.20: the standard the kit rows were translated into, "" = each pattern's own
 
     def counts(self) -> dict:
         c = {k: 0 for k in KINDS}
@@ -81,12 +83,12 @@ class Plan:
         return [ln for ln in self.lines if ln.tick and ln.kind in ("new", "replace", "rename")]
 
 
-def make_plan(patterns: list, files: list[dict], lib) -> Plan:
+def make_plan(patterns: list, files: list[dict], lib, standard: str = "") -> Plan:
     """files: the Deluge as just read (deluge.read). Pairs each pattern with the file that already holds it, if any."""
     by_path = {f["path"].lower(): f for f in files}
     ours_hashes = {p.hash for p in lib.patterns()} | set(lib.old_hashes)
     claimed: set = set()
-    plan = Plan()
+    plan = Plan(standard=standard)
     # targets first, so a pattern already in place under its ID is never taken as another cell's rename
     targets = {p.pid: target_path(p, lib) for p in patterns}
     for p in patterns:
@@ -96,13 +98,29 @@ def make_plan(patterns: list, files: list[dict], lib) -> Plan:
     for p in patterns:
         path = targets[p.pid]
         here = by_path.get(path.lower())
-        data = m.deluge_xml(p).encode("utf-8")
+        # 1.20: the kit rows are translated into the target's standard. A voice it can't express is named in
+        # the plan rather than quietly dropped, and a pattern that would lose its kick is blocked outright.
+        left: dict = {}
+        if standard and p.kind in ("kit", "drum"):
+            try:
+                _rows, left = m.translated_rows(p, standard)
+            except m.PatternFileError as e:
+                plan.lines.append(Line("blocked", p.pid, p.label, path, tick=False, hash=p.hash, note=str(e)))
+                continue
+            stops = [v for v in standards.CRITICAL if v in left]
+            if stops:
+                names = ", ".join(standards.VOICE_LABELS.get(v, v).lower() for v in stops)
+                plan.lines.append(Line("blocked", p.pid, p.label, path, tick=False, hash=p.hash,
+                                       note=f"{standard} has no place for the {names}: {left[stops[0]]}"))
+                continue
+        data = m.deluge_xml(p, standard).encode("utf-8")
+        gone = ", ".join(standards.VOICE_LABELS.get(v, v).lower() for v in left) if left else ""
         if here is not None:
             if here.get("hash") == p.hash:
                 plan.lines.append(Line("uptodate", p.pid, p.label, here["path"], hash=p.hash, tick=False))
             elif here.get("hash") in ours_hashes:
                 plan.lines.append(Line("replace", p.pid, p.label, here["path"], old=here["path"], data=data,
-                                       hash=p.hash, note="an older revision, in place"))
+                                       hash=p.hash, note=_note("an older revision, in place", gone)))
             else:
                 plan.lines.append(Line("blocked", p.pid, p.label, path, tick=False, hash=p.hash,
                                        note=f"{here['path']} is a file of yours with that name; it is left alone"))
@@ -122,10 +140,18 @@ def make_plan(patterns: list, files: list[dict], lib) -> Plan:
             f = olds[0]
             claimed.add(f["path"].lower())
             plan.lines.append(Line("replace", p.pid, p.label, path, old=f["path"], data=data, hash=p.hash,
-                                   note=f"older revision {os.path.basename(f['path'])}"))
+                                   note=_note(f"older revision {os.path.basename(f['path'])}", gone)))
             continue
-        plan.lines.append(Line("new", p.pid, p.label, path, data=data, hash=p.hash))
+        plan.lines.append(Line("new", p.pid, p.label, path, data=data, hash=p.hash, note=_note("", gone)))
     return plan
+
+
+def _note(note: str, gone: str) -> str:
+    """1.20: a translation that couldn't place a voice says so on the line, so the plan shows it before you agree."""
+    if not gone:
+        return note
+    left = f"no place in the target for: {gone}"
+    return f"{note} · {left}" if note else left
 
 
 def _in_set_folder(a: str, b: str) -> bool:

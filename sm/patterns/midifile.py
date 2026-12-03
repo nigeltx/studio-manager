@@ -6,10 +6,9 @@ import os
 
 from sm.patterns import model as m
 
-GM_ROWS = {35: "kick", 36: "kick", 38: "snare", 40: "snare", 37: "rim", 39: "clap", 42: "chat", 44: "chat",
-           46: "ohat", 41: "toml", 43: "toml", 45: "tomm", 47: "tomm", 48: "tomh", 50: "tomh", 51: "ride", 53: "ride",
-           59: "ride", 49: "crash", 57: "crash", 55: "crash", 52: "crash", 69: "shaker", 70: "shaker", 82: "shaker",
-           54: "perc", 56: "perc", 75: "perc", 76: "perc", 77: "perc"}
+# 1.20: General MIDI is a standard in the registry now, so the notes an import understands and the notes a send
+# writes are the same table rather than two that could drift apart.
+GM_ROWS: dict = dict(m.STANDARDS.get("GM1", {}).get("accepts") or {})
 MAX_BARS = 8
 
 
@@ -46,7 +45,13 @@ def read_midi(path: str) -> m.Pattern:
         if a >= width:
             continue
         b = min(width, max(a + 1, int(round(t1 * scale))))
-        key = m.rows("DRUMS-2").index(GM_ROWS[note]) if drums else note
+        if drums:
+            # the GM note's voice, then where that voice sits in the standard the library is written in
+            voice = GM_ROWS[note]
+            at = m.standards.place(m.STANDARDS[m.DEFAULT_LAYOUT], voice)
+            key = at if at is not None else m.rows(m.DEFAULT_LAYOUT).index("perc")
+        else:
+            key = note
         out.append((a, b - a, key, max(1, min(127, vel)), 100, 0, 0))
     root = 0 if drums else min(n[2] for n in out)
     name = os.path.splitext(os.path.basename(path))[0]

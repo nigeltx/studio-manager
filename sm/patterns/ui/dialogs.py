@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QSpinBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -55,6 +55,19 @@ class RequestDialog(QDialog):
         form.addRow("Style", self.style)
         self.revise = QLineEdit(); self.revise.setPlaceholderText("e.g. fewer ghost hats, more kick variation")
         form.addRow("What to change", self.revise)
+        # 1.20: which standards the new patterns must also suit, so they arrive declaring them
+        self.stds: list = []
+        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
+        for name in m.standards.names(m.STANDARDS):
+            if name == (m.DEFAULT_LAYOUT or ""):
+                continue
+            box = QCheckBox(name)
+            box.setToolTip((m.STANDARDS[name].get("about") or "")[:200])
+            box.stateChanged.connect(self._update)
+            h.addWidget(box)
+            self.stds.append(box)
+        h.addStretch(1)
+        form.addRow("Also suits", w)
         self.ids_lbl = QLabel()
         form.addRow("IDs to use", self.ids_lbl)
         v.addLayout(form)
@@ -88,12 +101,16 @@ class RequestDialog(QDialog):
                 "part": self.part.currentText(), "count": self.count.value(), "ids": ids,
                 "key": self.key.currentData() if self.key.currentIndex() == 0 else self.key.currentText(),
                 "scale": self.scale.currentData(), "bars": self.bars.currentText(), "bpm": self.bpm.text().strip(),
-                "style": self.style.text(), "extra": self.extra.toPlainText()}
+                "style": self.style.text(), "extra": self.extra.toPlainText(),
+                "standards": [b.text() for b in self.stds if b.isChecked()]}
 
     def _update(self, *_):
         new = not self.kind.currentData()
         for wdg in (self.genre, self.part, self.count, self.key, self.scale, self.bars, self.bpm, self.style):
             wdg.setEnabled(new)
+        drums = self.part.currentText() in ("Drums", "Perc")
+        for b in self.stds:
+            b.setEnabled(new and drums)
         self.revise.setEnabled(not new)
         f = self.fields()
         ids = f["ids"]

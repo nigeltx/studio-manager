@@ -133,6 +133,11 @@ class MainWindow(SendMixin, QMainWindow):
                                  "written.")
         self.send_act.triggered.connect(self._send_current)
         tb.addAction(self.send_act)
+        a = QAction("Mappings…", self)
+        a.setToolTip("The drum mapping standards: where each voice lands on each device, and what a translation "
+                     "would leave out. Printable.")
+        a.triggered.connect(self._mappings)
+        tb.addAction(a)
         a = QAction("Rescan", self); a.setShortcuts(["F5", "Ctrl+R"])
         a.setToolTip("Read the library folder again (F5)")
         a.triggered.connect(lambda: self.scan())
@@ -1042,6 +1047,13 @@ class MainWindow(SendMixin, QMainWindow):
             QMessageBox.information(self, APP_NAME, "Select the patterns to send.")
 
     # ------------------------------------------------------------------ dialogs
+    def _mappings(self):
+        """1.20: the mapping card, with the selected pattern's voices marked."""
+        from sm.patterns.ui.mapping import MappingCard
+        root = os.path.dirname(self.lib.root) if getattr(self.lib, "root", "") else ""
+        sel = self._selected_list_patterns()
+        MappingCard(self, root, sel[0] if sel else None, self.lib.patterns() if self.lib else []).exec()
+
     def _request(self, revise=None, genre="", part=""):
         pats = sorted([p for p in (self.lib.claude + self.lib.copies if self.lib else [])], key=lambda p: p.pid)
         cur = self.current

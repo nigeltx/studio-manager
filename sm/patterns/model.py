@@ -19,30 +19,63 @@ import re
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
+from sm.patterns import standards
+
 STEP, BAR = 24, 384
 # Kit row layouts (spec Table 7.2): row index 0 = the kit's bottom row. A set names its layout ("layout"); sets
 # without one are DRUMS-1. DRUMS-2 (agreed 28 Nov 2026) is the universal layout: the eight most-played voices fill
 # the Deluge's first screen, TRIG on row 15.
-LAYOUTS = {
-    "DRUMS-1": (["kick", "snare", "clap", "chat", "ohat", "tom", "ride", "shaker", "trig", "fx1", "fx2", "fx3",
-                 "click"],
-                ["Kick", "Snare", "Clap", "Closed hat", "Open hat", "Tom / zap", "Ride", "Shaker", "TRIG",
-                 "Perc / FX 1", "Perc / FX 2", "Perc / FX 3", "Kick click"]),
-    "DRUMS-2": (["kick", "kick2", "snare", "rim", "clap", "chat", "ohat", "shaker", "perc", "tomh", "tomm", "toml",
-                 "crash", "ride", "trig"],
-                ["Kick", "Kick 2", "Snare", "Rim", "Clap", "Closed hat", "Open hat", "Shaker", "Perc / FX",
-                 "High tom", "Mid tom", "Low tom", "Crash", "Ride", "TRIG"]),
-}
-DEFAULT_LAYOUT = "DRUMS-2"          # for patterns that don't come from a set: Deluge files, imports
-# Where each DRUMS-2 row plays on the Syntakt (channel = track). The rim is on analog track 11 (the RS machines are
-# analog-only); the toms share digital track 8 (PC CARBON) at three pitches.
-SYNTAKT = {"kick": (9, 60), "kick2": (1, 60), "snare": (10, 60), "rim": (11, 60), "clap": (2, 60), "chat": (12, 60),
-           "ohat": (4, 60), "shaker": (5, 60), "perc": (3, 60), "tomh": (8, 60), "tomm": (8, 55),
-           "toml": (8, 50), "crash": (7, 60), "ride": (6, 60), "trig": (None, None)}
+# The row layouts and the Syntakt's arrangement are standards now (1.20, sm/patterns/standards.py): a standard
+# says where each voice lives on a device, and a pattern declares which ones it is good for. These tables are
+# built from the registry so that every older code path — and every .pmpat already written — goes on working.
+STANDARDS: dict = standards.load()
+
+
+def _layouts() -> dict:
+    out = {}
+    for name, std in STANDARDS.items():
+        if std.get("kind") != "rows":
+            continue
+        out[name] = (standards.row_names(std), standards.row_labels(std))
+    return out
+
+
+LAYOUTS = _layouts()
+DEFAULT_LAYOUT = standards.WRITTEN_IN      # for patterns that don't come from a set: Deluge files, imports
+# Where each DRUMS-2 row plays on the Syntakt (channel = track), from the Syntakt Kits standard. The rim is on
+# analog track 11 (the RS machines are analog-only); the toms share digital track 8 (PC CARBON) at three pitches.
+SYNTAKT = {v: (tuple(p) if isinstance(p, list) else p)
+           for v, p in (STANDARDS["Syntakt Kits"].get("places") or {}).items()}
+SYNTAKT.update({v: (None, None) for v in STANDARDS["Syntakt Kits"].get("cant", {})})
 # DRUMS-1 rows moved to DRUMS-2 (used to bring an old set across; extra Perc / FX rows fold into one)
-D1_TO_D2 = {"kick": "kick", "snare": "snare", "clap": "clap", "chat": "chat", "ohat": "ohat", "tom": "tomm",
-            "ride": "ride", "shaker": "shaker", "trig": "trig", "fx1": "perc", "fx2": "perc", "fx3": "perc",
-            "click": "kick"}
+D1_TO_D2 = {n: (standards.row_names(STANDARDS["DRUMS-2"])[standards.place(STANDARDS["DRUMS-2"], v)]
+                if standards.place(STANDARDS["DRUMS-2"], v) is not None else "kick")
+            for n, v in ((n, standards.voice_of(STANDARDS["DRUMS-1"], n))
+                         for n in standards.row_names(STANDARDS["DRUMS-1"]))}
+
+
+def rebuild_from_standards() -> None:
+    """Build the tables older code reads — LAYOUTS, SYNTAKT, D1_TO_D2 — from STANDARDS as it stands now. Call
+    this after a standard is edited, before anything asks for a row order again (1.20)."""
+    global LAYOUTS, SYNTAKT, D1_TO_D2
+    LAYOUTS = _layouts()
+    SYNTAKT = {v: (tuple(p) if isinstance(p, list) else p)
+               for v, p in (STANDARDS.get("Syntakt Kits", {}).get("places") or {}).items()}
+    SYNTAKT.update({v: (None, None) for v in STANDARDS.get("Syntakt Kits", {}).get("cant", {})})
+    d2, d1 = STANDARDS.get("DRUMS-2"), STANDARDS.get("DRUMS-1")
+    if d2 and d1:
+        d2_rows = standards.row_names(d2)
+        D1_TO_D2 = {}
+        for n in standards.row_names(d1):
+            at = standards.place(d2, standards.voice_of(d1, n))
+            D1_TO_D2[n] = d2_rows[at] if at is not None else "kick"
+
+
+def reload_standards(root: str = "") -> None:
+    """Called when the Studio folder is known, or after the standards file is edited (1.20)."""
+    global STANDARDS
+    STANDARDS = standards.load(root)
+    rebuild_from_standards()
 ROWS, ROW_LABELS = LAYOUTS["DRUMS-1"]          # kept for old code paths and tests
 
 
@@ -185,7 +218,10 @@ class Pattern:
     comment: str = ""
     revision: int = 0
     width: int = 0               # ticks; bars * BAR unless a Deluge file says otherwise
-    layout: str = ""             # kit patterns: "DRUMS-1" or "DRUMS-2" ("" = DEFAULT_LAYOUT, for files and imports)
+    layout: str = ""             # kit patterns: the standard it was written in ("" = DEFAULT_LAYOUT)
+    # 1.20: the other standards this pattern is good for, checked when it was saved (Nigel, 3 Dec 2026: "each
+    # pattern has one or more translation standards"). The one it was written in is always good and is not listed.
+    suits: list = field(default_factory=list)
     # Studio Manager 1.1 (spec 11.2): a library of single patterns
     key_root: str = ""           # "D"; "" for kit patterns or any key
     scale: str = ""              # "phrygian"
@@ -448,11 +484,56 @@ def note_hex(n: tuple) -> str:
     return f"{t:08X}{ln:08X}{vel:02X}40{prob_code(prob):02X}{it:04X}{fill:02X}"
 
 
-def deluge_xml(p: Pattern) -> str:
-    """The file the Deluge's Save Pattern would write for this pattern (format checked on 23 Nov 2026)."""
-    rows: dict = {}
+def voices_of(p: Pattern) -> list:
+    """1.20: the voices a kit pattern actually uses, in its own standard's terms translated to the vocabulary.
+    This is what a translation works on — the row index in a note is only an index into the pattern's own
+    standard."""
+    if p.kind not in ("kit", "drum"):
+        return []
+    std = STANDARDS.get(p.kit_layout) or STANDARDS[standards.WRITTEN_IN]
+    names = standards.row_names(std)
+    out = []
     for n in p.notes:
-        rows.setdefault(n[2], []).append(n)
+        k = n[2]
+        if isinstance(k, int) and 0 <= k < len(names):
+            v = standards.voice_of(std, names[k])
+            if v not in out:
+                out.append(v)
+    return out
+
+
+def translated_rows(p: Pattern, to: str = "") -> tuple:
+    """1.20: ({row index in the target: [notes]}, {voice: why it has no place}). With no target, or a target a
+    pattern is already in, the rows are its own and nothing is left out."""
+    rows: dict = {}
+    if p.kind not in ("kit", "drum") or not to or to == p.kit_layout:
+        for n in p.notes:
+            rows.setdefault(n[2], []).append(n)
+        return rows, {}
+    own = STANDARDS.get(p.kit_layout) or STANDARDS[standards.WRITTEN_IN]
+    tgt = STANDARDS.get(to)
+    if tgt is None:
+        raise PatternFileError(f"unknown standard '{to}'")
+    if not standards.is_deluge_kit(tgt):
+        raise PatternFileError(f"{to} is not a Deluge kit — it addresses {tgt.get('device') or 'another device'}")
+    names = standards.row_names(own)
+    left: dict = {}
+    for n in p.notes:
+        k = n[2]
+        voice = standards.voice_of(own, names[k]) if isinstance(k, int) and 0 <= k < len(names) else ""
+        row = standards.row_for(tgt, voice) if voice else None
+        if row is None:
+            left.setdefault(voice or f"row {k}", standards.why_not(tgt, voice) if voice else "not a known voice")
+            continue
+        rows.setdefault(row, []).append(n)
+    return rows, left
+
+
+def deluge_xml(p: Pattern, to: str = "") -> str:
+    """The file the Deluge's Save Pattern would write for this pattern (format checked on 23 Nov 2026). With
+    `to`, the kit rows are translated into that standard (1.20); a voice it can't express is left out, and
+    `translated_rows` is the call to make when you need to know which."""
+    rows, _left = translated_rows(p, to)
     kit = p.kind in ("kit", "drum")
     out = ['<pattern>\n\t<attributes\n\t\tpatternVersion="0.0.1"\n',
            f'\t\tscreenWidth="{p.width}"\n\t\tscaleType="{2 if kit else 1}"\n',
@@ -611,7 +692,49 @@ def check_pattern(d: dict) -> tuple[list, list]:
          "patterns": [{"part": part, "section": "x", "bars": d.get("bars", 0), "notes": d.get("notes", [])}]}
     errs, warns = check(s)
     errs = [e.replace(f"{part}/x: ", "") for e in errs if e != "the set has no fill anywhere"]
-    return errs, [w.replace(f"{part}/x: ", "") for w in warns]
+    warns = [w.replace(f"{part}/x: ", "") for w in warns]
+    if not errs:
+        e2, w2 = check_standards(d)
+        errs += e2
+        warns += w2
+    return errs, warns
+
+
+def check_standards(d: dict) -> tuple[list, list]:
+    """1.20: the standards a kit pattern says it is good for. A standard that can't place its kick is an error —
+    the pattern is not good for it, whatever it claims — and anything else it can't place is a warning that names
+    the voices, so the loss is recorded when the pattern is saved rather than discovered at the Deluge."""
+    kind = d.get("kind") or ("kit" if (d.get("part") or "").lower() in ("drums", "perc") else "melodic")
+    if kind not in ("kit", "drum"):
+        return ([], ["a melodic pattern has no drum standards"]) if d.get("standards") else ([], [])
+    own_name = d.get("layout") or standards.WRITTEN_IN
+    own = STANDARDS.get(own_name)
+    if own is None:
+        return [f"unknown standard '{own_name}'"], []
+    names = standards.row_names(own)
+    voices, errs, warns = [], [], []
+    for n in d.get("notes") or []:
+        k = n[2] if len(n) > 2 else None
+        if isinstance(k, str):
+            v = standards.voice_of(own, k)
+            if v not in voices:
+                voices.append(v)
+    for name in d.get("standards") or []:
+        if name == own_name:
+            continue
+        tgt = STANDARDS.get(name)
+        if tgt is None:
+            errs.append(f"unknown standard '{name}' (this app knows {', '.join(standards.names(STANDARDS))})")
+            continue
+        left = standards.unplaced(voices, tgt)
+        stops = standards.blocked(voices, tgt)
+        if stops:
+            errs.append(f"{name} has no place for the "
+                        f"{', '.join(standards.VOICE_LABELS.get(v, v).lower() for v in stops)}: {left[stops[0]]}")
+        elif left:
+            warns.append(f"{name} leaves out "
+                         f"{', '.join(standards.VOICE_LABELS.get(v, v).lower() for v in left)}")
+    return errs, warns
 
 
 def pattern_from_dict(d: dict, path: str = "", source: str = "claude") -> Pattern:
@@ -635,6 +758,7 @@ def pattern_from_dict(d: dict, path: str = "", source: str = "claude") -> Patter
                    root=_root_row(d, notes) if kind == "melodic" else 0, source=source, part=part,
                    genre=normal_genre((d.get("genre") or "").lower()), path=path, comment=d.get("comment", ""),
                    revision=int(d.get("revision", 1) or 1), layout=layout, key_root=key.get("root", ""),
+                   suits=[x for x in (d.get("standards") or []) if x != layout],
                    scale=key.get("scale", ""), bpm=tuple(bpm), style=list(d.get("style") or []),
                    song=d.get("song", "") or "", origin=d.get("from") or "", data=d)
 
@@ -664,6 +788,8 @@ def pattern_to_dict(p: Pattern) -> dict:
          "genre": p.genre, "part": p.part, "kind": p.kind, "bars": p.bars, "notes": notes}
     if kit:
         d["layout"] = p.kit_layout
+        if p.suits:
+            d["standards"] = list(p.suits)
     else:
         d["root_midi"] = p.root
         if p.key_root:

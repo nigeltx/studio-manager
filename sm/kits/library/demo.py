@@ -27,6 +27,7 @@ from __future__ import annotations
 
 
 from sm.patterns import model as M
+from sm.patterns import standards
 
 from . import kits as K
 
@@ -41,9 +42,15 @@ FILL, NOT_FILL, NONE = 0x16, 0x17, 0xFF
 RATES = {24: 0x09, 16: 0x0B, 12: 0x0C, 8: 0x0E, 6: 0x0F}     # gap in ticks -> 1/16, 1/24, 1/32, 1/48, 1/64
 
 
-def track_of(row_name: str):
-    """A DRUMS-2 row -> (Syntakt track 1–12, its MIDI note) or (None, None) for TRIG."""
-    return M.SYNTAKT.get(M.D1_TO_D2.get(row_name, row_name) if row_name not in M.SYNTAKT else row_name, (None, None))
+def track_of(row_name: str, layout: str = ""):
+    """A row name in its own standard -> (Syntakt track 1–12, its MIDI note), or (None, None) when the Syntakt
+    has no place for that voice. 1.20: both halves come from the standards registry — the pattern's own standard
+    says which voice the row is, and Syntakt Kits says where that voice plays — so a kit whose tracks are arranged
+    differently is a change to the standard rather than to this code."""
+    own = M.STANDARDS.get(layout or M.DEFAULT_LAYOUT) or M.STANDARDS[standards.WRITTEN_IN]
+    syn = M.STANDARDS.get("Syntakt Kits") or {}
+    at = standards.place(syn, standards.voice_of(own, row_name))
+    return (tuple(at) if isinstance(at, (list, tuple)) else (None, None)) if at is not None else (None, None)
 
 
 def percent_code(p: int) -> int:
@@ -94,7 +101,7 @@ def plan(pattern) -> tuple[dict, list[str]]:
     groups: dict = {}
     for t, ln, key, vel, prob, it, fill in pattern.notes:
         name = names[key] if 0 <= key < len(names) else ""
-        track, note = track_of(name)
+        track, note = track_of(name, pattern.layout)
         if track is None:
             continue
         step = t // M.STEP

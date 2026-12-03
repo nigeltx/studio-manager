@@ -2,6 +2,7 @@
 Studio chat, so requests are consistent and nothing is forgotten. The app sends nothing anywhere."""
 from __future__ import annotations
 
+import json
 import os
 
 from sm import genres as _genres
@@ -58,6 +59,13 @@ def build(f: dict) -> str:
         elif part in ("Drums", "Perc"):
             lines.append(f"{g} has no Syntakt kit yet: also make its genre kit (kit.json and guide PDF) in the "
                          "genre's bank of the Syntakt project Kits, so the patterns can be heard there as a demo.")
+        # 1.20: say which standards each pattern has to suit, so they arrive declaring them (Nigel, 3 Dec 2026)
+        if part in ("Drums", "Perc"):
+            want = [x for x in (f.get("standards") or []) if x]
+            if want:
+                lines.append(f'Write them in DRUMS-2 rows and set "standards": {json.dumps(want)} in each file, '
+                             "so each one is checked against those too. Leave a standard out of that list for any "
+                             "pattern it can't take — the checker names the voices it would lose.")
     if f.get("extra"):
         lines.append(f["extra"].strip())
     g = f.get("genre") or "Psy Chill"

@@ -95,7 +95,10 @@ def test_drums2_rows():
     r = m.rows("DRUMS-2")
     assert r[:8] == ["kick", "kick2", "snare", "rim", "clap", "chat", "ohat", "shaker"]   # the first screen
     assert r.index("trig") == 14 and len(r) == 15
-    assert set(m.SYNTAKT) == set(r)
+    # 1.20: the voice vocabulary is wider than any one layout, so the Syntakt standard places
+    # voices DRUMS-2 has no row for (DRUMS-1's extra Perc / FX rows). Every DRUMS-2 row must have
+    # somewhere to play, which is what this was always checking.
+    assert set(r) <= set(m.SYNTAKT)
     assert m.SYNTAKT["tomh"] == (8, 60) and m.SYNTAKT["toml"] == (8, 50) and m.SYNTAKT["rim"] == (11, 60)
 
 
