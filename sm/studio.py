@@ -11,6 +11,7 @@ Nothing here writes anywhere but Studio\\Songs — except a song copy of a song,
 pattern copies into Studio\\Patterns\\Songs (spec 15.2).
 """
 from __future__ import annotations
+from sm import marker
 
 import glob
 import json
@@ -315,7 +316,7 @@ class Studio:
         for pid in self.patterns:
             if PM.PATTERN_ID.match(pid):
                 pats[pid[:2]] = pats.get(pid[:2], 0) + 1
-        for c in idfile.read(os.path.join(self.patterns_dir, "_Pattern Manager", "ids.json"))[1]:
+        for c in idfile.read(os.path.join(self.patterns_dir, marker.NAME, "ids.json"))[1]:
             if len(c) == 4 and c[2:] in PM.PART_OF_CODE:
                 pats.setdefault(c[:2], 0)
         out = {}

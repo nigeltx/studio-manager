@@ -182,6 +182,18 @@ the updater) at the foot of the section rail (1.0).
   Sources\AI\Claude, run from MainWindow.rescan before anything reads either folder, never writing over a kit
   that is already there. `ui/main_window.py` is the window (no database: a kit.json is small, so the library is
   read from Drive); it shares the Patches session, because the Syntakt is one port.
+  1.19 (Nigel, 2 Dec 2026: "When I click on a kit sometimes instead of opening the kit page it acts like a
+  spreadsheet", "Patterns that I just added are not appearing in the kit sheet"): the kit list was the one
+  table in the app that never set NoEditTriggers, so Qt's defaults turned a double-click into an inline cell
+  editor; and the page opened only from itemSelectionChanged, so clicking a row that was already selected —
+  which is what you do coming back from a kit's page — did nothing. It now refuses editing and also opens
+  from cellClicked. tests/kits/test_kit_list.py sweeps the source for any other table that allows editing,
+  which found six report tables doing the same (sub37_ui, take5_ui, duplicates_dialog, health_dialog,
+  send_ui, patterns dialogs); tick boxes are unaffected by NoEditTriggers and tests/test_tick_boxes.py holds
+  that. The kit page's pattern list comes from `MainWindow._kit_hooks().patterns_for`, which reads
+  studio.patterns — a cache only Songs refreshed, so patterns written while the app was running were missing.
+  It now calls `MainWindow.refresh_patterns_if_changed()`, which re-reads only when freshness.signature of
+  the Patterns folder has moved.
   1.16 (Nigel, 1 Dec 2026: "how do i indicate to the app which syntakt slots are assigned to which genre"):
   the kit page's Slot and genre section — `kits.retune(kit, root, slot, code, others)` writes both into kit.json
   and renames the folder to match (a slot another kit has is refused by name; `_same` compares by ID or folder,

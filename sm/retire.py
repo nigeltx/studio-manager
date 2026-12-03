@@ -12,6 +12,8 @@ import shutil
 import subprocess
 import time
 
+from sm import marker
+
 OLD_APPS = (("Patch Manager", "PatchManager.exe"), ("Pattern Manager", "PatternManager.exe"),
             ("Sample Manager", "SampleManager.exe"))
 
@@ -43,15 +45,19 @@ def uninstall(apps, run=subprocess.run) -> list[tuple[str, str]]:
     return done
 
 
-INDEX_FILES = (("Patches", "_Patch Manager"), ("Samples", "_Sample Manager"))
+# Which libraries wrote an index.json. 1.19: the folder it sits in may be called _Studio Manager now or
+# still have its old name, depending on whether marker.adopt() has run on this PC yet, so both are tried.
+INDEX_LIBS = ("Patches", "Samples")
 
 
 def archive_index_files(studio_root: str) -> list[str]:
     """Move the old index files into Archive beside them. -> the files moved."""
     moved = []
-    for lib, app in INDEX_FILES:
-        p = os.path.join(studio_root, lib, app, "index.json")
-        if os.path.isfile(p):
+    for lib in INDEX_LIBS:
+        for app in (marker.NAME, *marker.OLD):
+            p = os.path.join(studio_root, lib, app, "index.json")
+            if not os.path.isfile(p):
+                continue
             arch = os.path.join(studio_root, lib, app, "Archive")
             os.makedirs(arch, exist_ok=True)
             dest = os.path.join(arch, f"index {time.strftime('%Y-%m-%d')}.json")

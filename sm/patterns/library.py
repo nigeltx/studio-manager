@@ -12,6 +12,7 @@ Scanning reads and checks; the only writes are making missing folders, feedback.
 Keep on PC (a Deluge pattern copied into User), song copies, and moves into Archive.
 """
 from __future__ import annotations
+from sm import marker
 
 import glob
 import json
@@ -31,7 +32,7 @@ log = logging.getLogger("sm.patterns.library")
 AI, AI_WHO = "AI", "Claude"                 # 1.10: a source per AI, under one AI heading (spec 19.1)
 CLAUDE = os.path.join(AI, AI_WHO)           # what used to be the top-level "Claude" folder
 SOURCES = (CLAUDE, "Imported", "User", "Songs")
-OWN = "_Pattern Manager"
+OWN = marker.NAME                       # 1.19: was "_Pattern Manager"; see sm/marker.py
 SET_EXT = ".pmset"
 EXT = m.PATTERN_EXT
 MIDI_EXTS = (".mid", ".midi")

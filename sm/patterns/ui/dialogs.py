@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QSpinBox,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -123,6 +123,7 @@ class AssignDialog(QDialog):
         lb.setWordWrap(True)
         v.addWidget(lb)
         self.t = QTableWidget(len(patterns), 3)
+        self.t.setEditTriggers(QAbstractItemView.NoEditTriggers)   # a report, not a grid
         self.t.setHorizontalHeaderLabels(["Pattern", "Genre", "Part"])
         self.t.verticalHeader().hide()
         self.boxes = []

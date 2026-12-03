@@ -72,7 +72,14 @@ class MainWindow(QMainWindow):
         style.table(self.table)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
+        # 1.19 (Nigel, 2 Dec 2026: "instead of opening the kit page it acts like a spreadsheet"): this was the
+        # one table in the app without this line, so Qt's default triggers turned a double-click — or any
+        # typing — into an inline cell editor.
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.itemSelectionChanged.connect(self._row_chosen)
+        # And opening on selection alone meant a row that was ALREADY selected did nothing when clicked, which
+        # is every time you come back from a kit's page to the list and click the same kit again.
+        self.table.cellClicked.connect(self._row_clicked)
 
         self.view = KitView(session, patterns_fn=self._patterns_for,
                             kits_fn=lambda: self.kits, root_fn=lambda: self.root)
@@ -307,6 +314,11 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, APP, f"{kit.label} can't be read:\n\n{kit.problem}\n\n{kit.folder}")
             return
         self.show_kit(kit)
+
+    def _row_clicked(self, row: int, _col: int = 0):
+        kit = self.rows[row] if 0 <= row < len(self.rows) else None
+        if kit is not None:
+            self.show_kit(kit)
 
     def show_kit(self, kit):
         self.view.show_kit(kit)

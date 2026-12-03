@@ -13,7 +13,7 @@ import os
 import time
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit, QPushButton, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -194,6 +194,7 @@ class Sub37Page(QWidget):
         self.note.setWordWrap(True)
         v.addWidget(self.note)
         self.table = QTableWidget(0, 2)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)   # a report, not a grid
         self.table.setHorizontalHeaderLabels(["Parameter", "Value"])
         style.table(self.table)
         v.addWidget(self.table, 1)
@@ -393,6 +394,7 @@ class RandomDialog(QDialog):
         self.note.setWordWrap(True)
         v.addWidget(self.note)
         self.table = QTableWidget(0, 2)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)   # a report, not a grid
         self.table.setHorizontalHeaderLabels(["Parameter", "Value"])
         style.table(self.table)
         v.addWidget(self.table, 1)

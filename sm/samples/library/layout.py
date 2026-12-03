@@ -11,12 +11,13 @@ The sorting by type is a view in the app (db.py), not a folder. Version 0.9.0 ha
 of copies, and 0.8 had _DSM; reorganize.py moves either layout to this one.
 """
 from __future__ import annotations
+from sm import marker
 
 import os
 
 from sm.samples.library import types as stypes
 
-APP_FOLDER = "_Sample Manager"
+APP_FOLDER = marker.NAME                # 1.19: was "_Sample Manager"; see sm/marker.py
 OLD_APP_FOLDER = "_DSM"
 OLD_SOURCES, OLD_SAMPLES = "Sources", "Samples"     # 0.9.0's folders, taken away by Reorganize
 BACKUPS = "Backups"
@@ -25,7 +26,7 @@ SOURCE_TYPES = ["AI", "Factory", "Paid", "Free", "User"]
 DEVICES = ["Deluge", "Syntakt"]
 LOOPS = "Loops"
 ARCHIVE = "Archive"                   # Clean up Studio.cmd moves things here; never read
-SKIP_DIRS = {APP_FOLDER.lower(), OLD_APP_FOLDER.lower(), ARCHIVE.lower(), BACKUPS.lower()}
+SKIP_DIRS = {OLD_APP_FOLDER.lower(), ARCHIVE.lower(), BACKUPS.lower(), *marker.SKIP}
 
 # The type lists in the left pane, in order. "Hat" holds hats whose name and length don't say open or closed.
 DRUM_FOLDERS = ["Kick", "Snare", "Clap", "Closed hat", "Open hat", "Hat", "Cymbal", "Tom", "Percussion",

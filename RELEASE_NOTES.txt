@@ -1,3 +1,26 @@
+Studio Manager. Version 1.19.0 — one name, the kit list behaves, and new patterns show up.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+- Every library's own folder is now called _Studio Manager. Patterns, Patches, Samples and Kits each had a
+  folder named after the app that used to own it — _Pattern Manager, _Patch Manager, _Sample Manager,
+  _Kit Manager — and Songs already used _Studio Manager. The app renames them once, at start-up, before it
+  reads anything. Nothing is overwritten and nothing is deleted: if both names somehow exist, only the files
+  the new folder hasn't got are moved across and the rest are left where they are. The old names go on being
+  ignored by every scan for ever, so a leftover folder from another PC can never be mistaken for a library.
+- The words "Pattern Manager" are gone from what you see: the Request-patterns text now says Studio Manager,
+  and each section's window shows the app's real version instead of the old app's. Two things were left
+  deliberately: the format name written inside every .pmpat and .pmset file, which is the file's own name for
+  itself and would make the app reject your whole pattern library if it changed, and the one-time notice
+  about uninstalling the old apps, which has to name them.
+- Clicking a kit opens its page. It was the one list in the app that let you edit the cells, so a
+  double-click put a text box in the row instead of opening the kit; and clicking a kit that was already
+  highlighted — which is what you do when you come back from its page — did nothing at all. Six other lists
+  that show a report had the same fault quietly and are now read-only too; tick boxes still work.
+- Patterns you have just added now appear on the kit page. The page was reading a list of patterns that only
+  the Songs section ever refreshed, so anything written while the app was running was invisible until a
+  Rescan. It now checks the folder and re-reads when it has changed.
+
 Studio Manager. Version 1.18.7 — the freeze is fixed.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

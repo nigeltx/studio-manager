@@ -8,6 +8,7 @@ from sm.samples.library import layout, search as ls, tags as lt, tempokey as tk
 from sm.samples.library.db import LibraryDB
 from sm.samples.library.scanner import scan
 from tests.samples.fixture import write_wav
+from sm import marker
 
 
 def add_acid(path, tempo=128.0, root=66, flags=0x02):
@@ -77,7 +78,7 @@ def _lib(tmp_path):
     write_wav(str(lib / "Free" / "Co" / "Pads" / "Warm Pad.wav"), n=60000)
     write_wav(str(lib / "Free" / "Co" / "Loops" / "Groove Loop.wav"), n=9000)
     add_acid(str(lib / "Free" / "Co" / "Loops" / "Groove Loop.wav"), 122.0, 64)
-    os.makedirs(lib / "_Sample Manager", exist_ok=True)
+    os.makedirs(lib / marker.NAME, exist_ok=True)
     return lib
 
 
@@ -102,7 +103,7 @@ def test_db_tags_tempo_and_json_round_trip(tmp_path, monkeypatch):
     assert db2.tag_map()[kick] == {"yes": {"dark", "psychill"}, "no": {"punchy"}}
     assert db2.tempo_map()[kick]["key"] == "Am"
     assert db2.tempo_map()[groove]["acid_bpm"] == 122.0
-    p = str(lib / "_Sample Manager" / "tags.json")
+    p = str(lib / marker.NAME / "tags.json")
     assert lt.save(p, data) and lt.load(p)["tags"][kick]["yes"] == ["dark", "psychill"]
 
 
@@ -185,7 +186,7 @@ def test_window_tags_search_and_smart_lists(tmp_path, monkeypatch):
     kick = w.current["audio"]
     assert w.libdb.tag_map()[kick]["yes"] == {"dark", "psychill"}
     assert w.libdb.tempo_map()[kick]["key"] == "Am"
-    assert lt.load(str(lib / "_Sample Manager" / "tags.json"))["tags"][kick]["yes"] == ["dark", "psychill"]
+    assert lt.load(str(lib / marker.NAME / "tags.json"))["tags"][kick]["yes"] == ["dark", "psychill"]
 
     # searches over the whole library (LIBRARY selected)
     w.tree.setCurrentItem(w._find_tree_item(("samplesroot", None)))
@@ -205,7 +206,7 @@ def test_window_tags_search_and_smart_lists(tmp_path, monkeypatch):
     w.search.setText("tag:dark")
     monkeypatch.setattr(QInputDialog, "getText", lambda *a, **k: ("Dark ones", True))
     w._save_smart_list()
-    assert ls.load_lists(str(lib / "_Sample Manager" / "smart-lists.json")) == [{"name": "Dark ones", "query": "tag:dark"}]
+    assert ls.load_lists(str(lib / marker.NAME / "smart-lists.json")) == [{"name": "Dark ones", "query": "tag:dark"}]
     w._update_saved_counts()
     it = w._find_tree_item(("saved", "Dark ones"))
     assert it is not None and it.text(0).endswith("(1)")

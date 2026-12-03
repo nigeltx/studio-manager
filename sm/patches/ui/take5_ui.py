@@ -14,7 +14,7 @@ import logging
 import os
 
 from PySide6.QtCore import Signal
-from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
                                QLabel, QMessageBox, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget)
 
@@ -91,6 +91,7 @@ class Take5Page(QWidget):
         self.note.setWordWrap(True)
         v.addWidget(self.note)
         self.table = QTableWidget(0, 3)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)   # a report, not a grid
         self.table.setHorizontalHeaderLabels(["Group", "Parameter", "Value"])
         style.table(self.table)
         v.addWidget(self.table, 1)
@@ -301,6 +302,7 @@ class Take5RandomDialog(QDialog):
         self.note.setWordWrap(True)
         v.addWidget(self.note)
         self.table = QTableWidget(0, 2)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)   # a report, not a grid
         self.table.setHorizontalHeaderLabels(["Parameter", "Value"])
         style.table(self.table)
         v.addWidget(self.table, 1)

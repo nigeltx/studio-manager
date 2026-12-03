@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
                                QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget, QDialog, QDialogButtonBox)
 
-from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, search, sheet
+from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, marker, search, sheet
 from sm import song as S
 from sm.logs import log_dir, open_folder
 from sm.studio import is_studio, open_studio
@@ -328,6 +328,7 @@ class MainWindow(QMainWindow):
         if not root or not os.path.isdir(root):
             self.statusBar().showMessage("The Studio folder isn't there — check Settings.")
             return
+        self._adopt_marker_folders(root)
         self._move_kits(root)
         try:
             self._open_patch_db()
@@ -1110,6 +1111,45 @@ class MainWindow(QMainWindow):
             QTimer.singleShot(0, w.scan)               # anything new on Drive since the Patch Manager last scanned
         return w
 
+    def refresh_patterns_if_changed(self):
+        """1.19 (Nigel, 2 Dec 2026: "Patterns that I just added are not appearing in the kit sheet"): a kit's
+        page lists its genre's drum patterns out of studio.patterns, which is filled when Songs last read the
+        folder. Patterns written while the app was running — by Claude into AI\\Claude, or by the Patterns
+        section — were missing from the kit page until the next Rescan, because only Songs re-reads them.
+
+        So the kit page asks for them, and they are read again only when the folder has actually changed:
+        freshness.signature opens no files, and the .pmpat files are small."""
+        st = self.studio
+        if st is None:
+            return
+        try:
+            sig = freshness.signature(st.patterns_dir)
+        except OSError:
+            return
+        if sig == getattr(self, "_patterns_sig", None):
+            return
+        self._patterns_sig = sig
+        try:
+            st.read_patterns()
+        except OSError as e:
+            log.warning("Couldn't read the patterns again: %s", e)
+            return
+        log.info("Read the patterns again: %d", len(getattr(st, "patterns", {})))
+
+    def _adopt_marker_folders(self, root: str):
+        """1.19: every library's own folder is called _Studio Manager now, not _Pattern Manager and the rest
+        (Nigel, 2 Dec 2026). Done once at start-up, before anything reads a library, so each section finds its
+        ids.json wherever it is. Nothing is overwritten and nothing is deleted — see sm/marker.py."""
+        if getattr(self, "_marker_done", False):
+            return
+        self._marker_done = True
+        for lib in ("Patterns", "Patches", "Samples", "Kits", "Songs"):
+            try:
+                for line in marker.adopt(os.path.join(root, lib)):
+                    log.info("%s: %s", lib, line)
+            except OSError as e:
+                log.warning("Couldn't rename %s's own folder: %s", lib, e)
+
     def _move_kits(self, root: str):
         """1.14: the Syntakt kits used to live inside the patch library. Move them into the Kits library once, at
         start-up, before anything reads either folder — so they are in one place whether or not you open KITS."""
@@ -1159,6 +1199,7 @@ class MainWindow(QMainWindow):
                 st = self.win.studio
                 if st is None:
                     return []
+                self.win.refresh_patterns_if_changed()
                 pats = [p for p in getattr(st, "patterns", {}).values()
                         if (p.genre or "").lower() == (genre or "").lower()
                         and (p.part or "").lower() in ("drums", "perc")]

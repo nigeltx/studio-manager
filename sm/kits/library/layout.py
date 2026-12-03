@@ -23,6 +23,7 @@ own with its kit.json, its guide and what has been read from the synth, so copyi
 would only make a second copy to keep in step.
 """
 from __future__ import annotations
+from sm import marker
 
 import os
 
@@ -34,7 +35,7 @@ SYNTH_LABEL = {"syntakt": "Syntakt", "deluge": "Deluge"}
 SOURCES = "Sources"
 SONGS = "Songs"
 BACKUPS = "Backups"
-MINE = "_Kit Manager"
+MINE = marker.NAME                      # 1.19: was "_Kit Manager"; see sm/marker.py
 AI_WHO = "Claude"
 
 # a source's folder name, and whether the app itself ever adds to it
@@ -42,7 +43,7 @@ TYPES = {"factory": "Factory", "paid": "Paid", "free": "Free", "user": "User", "
 TYPE_LABEL = {"factory": "Factory", "paid": "Paid", "free": "Free", "user": "User", "ai": "AI",
               "songs": "Song kits"}
 ADDED_TO = ("user", "ai")                      # the only two the app writes into (spec 19)
-NEVER_SCANNED = {BACKUPS.lower(), "archive", MINE.lower(), "read"}
+NEVER_SCANNED = {BACKUPS.lower(), "archive", "read", *marker.SKIP}
 
 
 def kits_root(studio_root: str) -> str:

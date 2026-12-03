@@ -36,7 +36,7 @@ def make_lib(tmp_path, top=""):
         zf.writestr("Bonus.zip", inner.getvalue())
     (S / "Paid" / "Dark Mass.zip").write_bytes(z.getvalue())
     write_wav(str(lib / "Backups" / "Deluge" / "old.wav"))          # never read
-    write_wav(str(lib / "_Sample Manager" / "Removed" / "x.wav"))   # never read
+    write_wav(str(lib / marker.NAME / "Removed" / "x.wav"))   # never read
     write_wav(str(S / "Paid" / "Archive" / "gone.wav"))              # never read
     write_wav(str(lib / "loose at the top.wav"))                     # outside the four folders: never read
     return lib
@@ -68,7 +68,7 @@ def test_scan_reads_zips_and_skips_backups(tmp_path):
     assert not any("Backups" in x or "Removed" in x or "Archive" in x or "loose" in x for x in rels)
     assert len(db.source_files()) == 5                      # four files and one zip
     assert scan(db, str(lib))["read"] == 0                   # nothing changed: nothing read
-    assert os.path.exists(lib / "_Sample Manager" / "sources.json")
+    assert os.path.exists(lib / marker.NAME / "sources.json")
     data = src.read_bytes(str(lib), "Paid/Dark Mass.zip::Bonus.zip::Claps/Clap.wav")
     assert data[:4] == b"RIFF"
     p = src.materialize(str(lib), "Paid/Dark Mass.zip::Snares/Snare 1.wav", str(tmp_path / "cache"))
@@ -135,6 +135,7 @@ from sm.samples.importer.mapping import Link, Mapping  # noqa: E402
 from sm.samples.index.index import build_index  # noqa: E402
 from sm.samples.library import getdevice, reorganize  # noqa: E402
 from tests.samples.fixture import build_card  # noqa: E402
+from sm import marker
 
 
 @pytest.fixture()
@@ -198,7 +199,7 @@ def test_reorganize_from_08(card, tmp_path):
     assert (lib / "Factory" / "Deluge" / "LOOSE.WAV").exists()
     assert (lib / "Factory" / "Deluge" / "OLDSTUFF" / "KICKS" / "kick_unused.wav").exists()
     assert (lib / "Free" / "Co" / "Kick A.wav").exists() and not os.listdir(lib / "Sources")
-    assert (lib / "_Sample Manager" / "mapping.json").exists() and not os.listdir(lib / "_DSM")
+    assert (lib / marker.NAME / "mapping.json").exists() and not os.listdir(lib / "_DSM")
     assert Mapping(str(lib)).for_card("SAMPLES/FREE/CO/KICK A.WAV").library == "Free/Co/Kick A.wav"
     rec2 = factory.load(str(lib))
     assert all(e.library.startswith("Factory/Deluge/") and e.sha1 for e in rec2.entries)
@@ -215,7 +216,7 @@ def test_reorganize_from_090(card, tmp_path):
     """0.9.0's layout: Sources\\…, a Samples folder of copies (and one file dropped there by hand), its database."""
     lib = tmp_path / "Studio" / "Samples"
     make_lib(tmp_path / "Studio", top="Sources")
-    os.makedirs(lib / "_Sample Manager", exist_ok=True)
+    os.makedirs(lib / marker.NAME, exist_ok=True)
     shutil.copy(lib / "Sources" / "Paid" / "Mars" / "808" / "Kicks" / "BD 01.wav", tmp_path / "bd.wav")
     os.makedirs(lib / "Samples" / "Kick")
     shutil.copy(tmp_path / "bd.wav", lib / "Samples" / "Kick" / "BD 01.wav")

@@ -5,7 +5,7 @@ import os
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QGuiApplication
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSplitter,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSplitter,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from sm.samples.index.health import HealthReport
@@ -54,6 +54,7 @@ class HealthDialog(QDialog):
         lay.addWidget(QLabel(summary))
         split = QSplitter()
         self.tree = QTreeWidget()
+        self.tree.setEditTriggers(QAbstractItemView.NoEditTriggers)   # a report, not a grid
         self.tree.setHeaderLabels(["Finding"])
         self.detail = QPlainTextEdit()
         self.detail.setReadOnly(True)

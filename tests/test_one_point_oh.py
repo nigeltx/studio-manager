@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QApplication
 from sm import idfile, retire
 from tests.conftest import make_studio, old_index_files
 from tests.samples.fixture import write_wav
+from sm import marker
 
 
 def test_idfile_merges_and_never_lowers_last(tmp_path):
@@ -35,7 +36,7 @@ def test_sample_ids_come_from_drive_on_a_second_pc(tmp_path):
     a = LibraryDB(str(tmp_path / "a.db"))
     scanner.scan(a, root)
     first = a.id_labels()
-    path = os.path.join(root, "_Sample Manager", "ids.json")
+    path = os.path.join(root, marker.NAME, "ids.json")
     assert os.path.isfile(path) and set(idfile.read(path)[0]) == set(first)
     # PC A had handed out more numbers than this library shows (say on samples since removed)
     data = json.load(open(path)); data["last"] = {k: v + 10 for k, v in data["last"].items()}
@@ -51,8 +52,8 @@ def test_sample_ids_come_from_drive_on_a_second_pc(tmp_path):
 
 def test_pattern_ids_come_from_drive(tmp_path):
     from sm.patterns.db import DB
-    os.makedirs(tmp_path / "_Pattern Manager")
-    a = DB(str(tmp_path / "a.db")); a.ids_path = str(tmp_path / "_Pattern Manager" / "ids.json")
+    os.makedirs(tmp_path / marker.NAME)
+    a = DB(str(tmp_path / "a.db")); a.ids_path = str(tmp_path / marker.NAME / "ids.json")
     assert a.id_for("h1", "IM", "imported") == "IM0001" and a.id_for("h2", "US", "user") == "US0001"
     b = DB(str(tmp_path / "b.db")); b.ids_path = a.ids_path
     assert b.id_for("h2", "US", "user") == "US0001"                     # the ID PC A gave
@@ -76,12 +77,26 @@ def test_old_apps_found_and_uninstalled(tmp_path, monkeypatch):
 
 
 def test_index_files_archived(tmp_path):
+    """A PC that never ran 1.0's tidy: the index files are still in the old apps' own folders."""
     root = make_studio(str(tmp_path / "Studio"))
     old_index_files(root)
     assert os.path.isfile(os.path.join(root, "Patches", "_Patch Manager", "index.json"))
     moved = retire.archive_index_files(root)
     assert len(moved) == 2 and not any(os.path.exists(p) for p in moved)
     assert os.listdir(os.path.join(root, "Patches", "_Patch Manager", "Archive"))
+
+
+def test_index_files_archived_after_the_folder_was_renamed(tmp_path):
+    """1.19 renamed those folders to _Studio Manager, and marker.adopt() runs before this tidy, so the index
+    file can be under either name by the time we look for it."""
+    root = make_studio(str(tmp_path / "Studio"))
+    old_index_files(root)
+    for lib in ("Patches", "Samples"):
+        marker.adopt(os.path.join(root, lib))
+    assert os.path.isfile(os.path.join(root, "Patches", marker.NAME, "index.json"))
+    moved = retire.archive_index_files(root)
+    assert len(moved) == 2 and not any(os.path.exists(p) for p in moved)
+    assert os.listdir(os.path.join(root, "Patches", marker.NAME, "Archive"))
 
 
 @pytest.fixture
@@ -140,7 +155,7 @@ def test_retire_once(tmp_path, monkeypatch):
     bad = retire.run_once(settings, lambda names, n: n == 2, lambda *a: notes.append(a))
     assert done and bad == ["Sample Manager: its uninstaller returned 2"]
     assert ("old app uninstalled", "", "Patch Manager") in notes
-    assert not os.path.exists(os.path.join(root, "Patches", "_Patch Manager", "index.json"))
+    assert not os.path.exists(os.path.join(root, "Patches", marker.NAME, "index.json"))
     assert settings["one_oh_done"] and S.saved == 1
     done.clear()
     assert retire.run_once(settings, lambda *a: True, lambda *a: None) == [] and not done      # only once

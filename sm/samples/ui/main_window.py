@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QInputDialog, QMenu
                                QPushButton, QSlider, QSplitter, QTableWidget, QTableWidgetItem, QToolBar,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from sm.samples import APP_NAME, __version__
+from sm import __version__ as APP_VERSION           # 1.19: the app's version, not the folded-in app's
+from sm.samples import APP_NAME
 from sm.samples.audio import playback
 from sm.samples.audio.inspect import AUDIO_EXTS, inspect
 from sm.samples.card.card import DELUGE_OWN_SAMPLE_DIRS, Card, find_cards
@@ -100,7 +101,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self._syn_init()
         self._tags_init()
         self.setAcceptDrops(True)
-        self.setWindowTitle(f"{APP_NAME} {__version__}")
+        self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
         self.resize(1400, 860)
         self._build_toolbar()
         self._build_body()

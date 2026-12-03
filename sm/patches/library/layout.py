@@ -10,6 +10,7 @@ Reorganize moves the old layout (Free / Factory / Paid straight under each synth
 _Patch Manager\\Backups) into the new one, once; backups go to <Synth>\\Backups. It only moves folders and files; it never changes one.
 """
 from __future__ import annotations
+from sm import marker
 
 import json
 import os
@@ -18,7 +19,7 @@ from dataclasses import dataclass, field
 
 from .formats import AUDIO_EXT, PATCH_EXT, SYNTH_LABEL
 
-APP_FOLDER = "_Patch Manager"
+APP_FOLDER = marker.NAME                # 1.19: was "_Patch Manager"; see sm/marker.py
 SOURCES, PATCHES, BACKUPS, SAMPLES = "Sources", "Patches", "Backups", "Samples"
 AI = "AI"                                                     # 1.10: a source per AI, Sources\\AI\\<AI>\\… (spec 19)
 SOURCE_TYPES = ["AI", "Factory", "Paid", "Free", "User"]      # folder names, in name-priority order (spec 4.5)

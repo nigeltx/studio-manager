@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QMenu, QPushButton, QTreeWidget, QTreeWidgetItem,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QMenu, QPushButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout)
 
 from sm.samples.edit import duplicates as dup
@@ -41,6 +41,7 @@ class DuplicatesDialog(QDialog):
         intro.setWordWrap(True)
         lay.addWidget(intro)
         self.tree = QTreeWidget()
+        self.tree.setEditTriggers(QAbstractItemView.NoEditTriggers)   # a report, not a grid
         self.tree.setHeaderLabels(["Sound / copies", "Used by", "Size"])
         self.tree.setColumnWidth(0, 700)
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)

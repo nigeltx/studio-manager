@@ -43,7 +43,7 @@ def test_request_text():
     assert "Key: D phrygian." in t and "Tempo: 95-110 BPM." in t and "Plays on the SUB 37." in t
     assert "Studio › Patterns › AI › Claude › Psy › Chill › Bass" in t
     t = request.build({"revise": "PCBS001", "revise_what": "fewer notes"})
-    assert t.startswith("Pattern Manager — revise PCBS001.") and "fewer notes" in t and "Keep its ID" in t
+    assert t.startswith("Studio Manager — revise PCBS001.") and "fewer notes" in t and "Keep its ID" in t
     t = request.build({"genre": "Psy Goa", "part": "Drums", "count": 1, "ids": ["PGDR001"]})
     assert "Use ID PGDR001." in t and "Key:" not in t and "A05 Psy Goa" in t
 

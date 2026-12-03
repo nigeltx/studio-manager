@@ -9,6 +9,7 @@ from sm.patterns import library as L
 from sm.patterns import model as m
 from sm.patterns import search
 from tests.patterns.conftest import DATA
+from sm import marker
 
 PATTERNS = os.path.join(os.path.dirname(DATA), "..", "..", "sm", "data", "patterns")
 
@@ -40,7 +41,7 @@ def test_scan_ids_and_problems(tmp_path, db):
     assert (p.kind, p.bars, p.key_text, p.bpm_text, p.root) == ("melodic", 4, "D phrygian", "95–110", 38)
     assert db.next_ids("PCBS", 3) == ["PCBS002", "PCBS003", "PCBS004"]
     assert db.next_ids("PTDR") == ["PTDR001"]
-    assert json.load(open(os.path.join(root, "_Pattern Manager", "ids.json")))["last"]["PCDR"] == 2
+    assert json.load(open(os.path.join(root, marker.NAME, "ids.json")))["last"]["PCDR"] == 2
 
 
 def test_imported_patterns_get_an_id_from_their_genre_and_part(tmp_path, db):
@@ -56,7 +57,7 @@ def test_imported_patterns_get_an_id_from_their_genre_and_part(tmp_path, db):
     assert synth.pid == "PTLD001"
     again = L.scan(root, db)                                        # the ID is kept
     assert [p.pid for p in again.imports if p.pid] == ["PTLD001"] and len(again.unassigned()) == 3
-    assert "PTLD" in {k for k in json.load(open(os.path.join(root, "_Pattern Manager", "ids.json")))["last"]}
+    assert "PTLD" in {k for k in json.load(open(os.path.join(root, marker.NAME, "ids.json")))["last"]}
 
 
 def test_revisions_and_the_deluge(tmp_path, db):

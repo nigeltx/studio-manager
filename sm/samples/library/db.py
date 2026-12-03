@@ -19,6 +19,7 @@ Tables
                chunk says (acid_bpm, acid_root). Names are read on the fly (tempokey.py).
 """
 from __future__ import annotations
+from sm import marker
 
 import os
 import sqlite3
@@ -273,7 +274,7 @@ class LibraryDB:
         from sm.samples.library import ids
         from sm import idfile
         root = getattr(self, "library_root", None)       # set by the scanner and the window (Studio Manager 1.0)
-        path = os.path.join(root, "_Sample Manager", "ids.json") if root and os.path.isdir(root) else None
+        path = os.path.join(root, marker.NAME, "ids.json") if root and os.path.isdir(root) else None
         kept, kept_last = idfile.read(path)              # the IDs other PCs gave (spec 13.2)
         with self.lock:
             have = {r["audio"]: (r["code"], r["num"], r["name"]) for r in self.con.execute("SELECT * FROM sid")}

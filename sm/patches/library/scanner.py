@@ -6,6 +6,7 @@ the app and read by rebuild.py, not here. Zips are read in place. Every file in 
 SHA-1); a file that changes or disappears behind the app's back is flagged, not silently used (spec 4.4).
 """
 from __future__ import annotations
+from sm import marker
 
 import hashlib
 import io
@@ -85,7 +86,7 @@ def find_deluge_cards() -> list[str]:
 
 def classify(rel_parts: list[str]):
     """-> (synth, type, pack) from the path below the library root (the last part is the file name)."""
-    if rel_parts[:1] == [APP_FOLDER]:
+    if rel_parts[:1] and rel_parts[0].lower() in marker.SKIP:
         return None, "skip", None
     synth = SYNTH_FOLDERS.get(rel_parts[0].lower()) if rel_parts else None
     if synth is None:
@@ -157,7 +158,7 @@ class Scanner:
             dirnames[:] = sorted(d for d in dirnames if not d.startswith(".") and d != "System Volume Information"
                                  and not (kind == "library" and d.lower() == "archive"))   # Studio Cleanup's Archive
             if kind == "library" and not parts:
-                dirnames[:] = [d for d in dirnames if d != APP_FOLDER]          # the app's own files: never read
+                dirnames[:] = [d for d in dirnames if d.lower() not in marker.SKIP]   # our own files: never read
             if kind == "library" and len(parts) == 1 and SYNTH_FOLDERS.get(parts[0].lower()):
                 # Patches is written by rebuild.py; Backups are dumps of the synth, not sources; Samples are audio
                 # 1.3: Kits are the Syntakt's genre kits (library/kits.py): guides, kit.json and dumps kept as a record

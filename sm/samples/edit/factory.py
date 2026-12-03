@@ -7,6 +7,7 @@ library's Factory › Deluge folder. The record is saved in the library (_Sample
 Drive) and on the card (DSM/FACTORY_RECORD.JSON, outside SAMPLES so the Deluge's browser never shows it).
 """
 from __future__ import annotations
+from sm import marker
 
 import hashlib
 import json
@@ -14,7 +15,7 @@ import os
 import time
 from dataclasses import asdict, dataclass, field
 
-LIB_NAME = os.path.join("_Sample Manager", "factory-record.json")
+LIB_NAME = os.path.join(marker.NAME, "factory-record.json")
 OLD_LIB_NAME = os.path.join("_DSM", "factory-record.json")
 LIB_PREFIX = "Factory/Deluge/"                # where the untouched copies live in the library (spec v2.2 2.1)
 CARD_NAME = "DSM/FACTORY_RECORD.JSON"

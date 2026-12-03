@@ -13,7 +13,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QHeade
                                QStackedWidget, QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
-from sm.patterns import APP_NAME, __version__
+from sm import __version__ as APP_VERSION           # 1.19: the app's version, not the folded-in app's
+from sm.patterns import APP_NAME
 from sm.patterns import deluge as dl
 from sm.patterns import library as L
 from sm.patterns import model as m
@@ -76,7 +77,7 @@ class MainWindow(SendMixin, QMainWindow):
         self._save_timer = QTimer(self)
         self._save_timer.setSingleShot(True)
         self._save_timer.timeout.connect(self.flush_edits)
-        self.setWindowTitle(f"{APP_NAME} {__version__}")
+        self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
         self.resize(1400, 860)
         self._build_toolbar()
         self._build_body()

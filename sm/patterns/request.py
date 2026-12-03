@@ -26,7 +26,7 @@ def build(f: dict) -> str:
     """f: genre, part, count, key, scale, bars, bpm, style, ids (list), revise (pattern ID), revise_what, extra."""
     lines = []
     if f.get("revise"):
-        lines.append(f"Pattern Manager — revise {f['revise']}.")
+        lines.append(f"Studio Manager — revise {f['revise']}.")
         if f.get("revise_what"):
             lines.append(f"What to change: {f['revise_what'].strip()}")
         lines.append("Keep its ID; the older revision goes to the folder's Archive.")
@@ -34,7 +34,7 @@ def build(f: dict) -> str:
         g = f.get("genre") or "Psy Chill"
         part = f.get("part") or "Drums"
         n = int(f.get("count") or 1)
-        lines.append(f"Pattern Manager — {n} new {g.lower()} {part.lower()} pattern{'s' if n != 1 else ''}, each on "
+        lines.append(f"Studio Manager — {n} new {g.lower()} {part.lower()} pattern{'s' if n != 1 else ''}, each on "
                      "its own, for any song.")
         if f.get("ids"):
             ids = f["ids"]

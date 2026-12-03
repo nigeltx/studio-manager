@@ -1,6 +1,7 @@
 """The window side of Send to Deluge (spec section 13): the plan window, History with Undo, and the menus that
 start a send. A mixin of MainWindow, like the Sample Manager's syntakt_ui."""
 from __future__ import annotations
+from sm import marker
 
 import json
 import os
@@ -8,7 +9,7 @@ import time
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
 from sm.patterns import APP_NAME
@@ -34,6 +35,7 @@ class PlanDialog(QDialog):
         self.head.setWordWrap(True)
         v.addWidget(self.head)
         self.tree = QTreeWidget()
+        self.tree.setEditTriggers(QAbstractItemView.NoEditTriggers)   # a report, not a grid
         self.tree.setHeaderLabels(["", "Pattern", "On the Deluge", "Note"])
         self.tree.setRootIsDecorated(False)
         for ln in plan.lines:
@@ -89,6 +91,7 @@ class HistoryDialog(QDialog):
         self.list.currentRowChanged.connect(self._show)
         h.addWidget(self.list, 2)
         self.detail = QTreeWidget()
+        self.detail.setEditTriggers(QAbstractItemView.NoEditTriggers)   # a report, not a grid
         self.detail.setHeaderLabels(["", "Pattern", "Result"])
         self.detail.setRootIsDecorated(False)
         h.addWidget(self.detail, 3)
@@ -221,7 +224,7 @@ class SendMixin:
 
     # ---------------------------------------------------------------- history
     def _history_path(self):
-        d = os.path.join(self.settings["library_root"], "_Pattern Manager")
+        d = os.path.join(self.settings["library_root"], marker.NAME)
         os.makedirs(d, exist_ok=True)
         return os.path.join(d, "history.json")
 

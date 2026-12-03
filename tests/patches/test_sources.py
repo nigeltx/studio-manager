@@ -10,6 +10,7 @@ from sm.patches.library.db import DB
 from sm.patches.library.formats import read_file
 from sm.patches.library.scanner import Scanner
 from tests.patches.test_library import s37_preset, stsnd, t5_program
+from sm import marker
 
 
 def scan(db_path, root):
@@ -47,7 +48,7 @@ def old(tmp_path):
         z.writestr("SkinTakt/LEAD TWO.stsnd", stsnd("LEAD TWO", ["lead"]))
         z.writestr("SkinTakt/demo.wav", b"RIFF")
     (st / "Paid" / "SkinTakt.zip").write_bytes(zb.getvalue())
-    bk = root / "_Patch Manager" / "Backups" / "Take 5" / "2026-11-22 2122 Factory read"
+    bk = root / marker.NAME / "Backups" / "Take 5" / "2026-11-22 2122 Factory read"
     bk.mkdir(parents=True)
     (bk / "U01.syx").write_bytes(t5_program(0, 0, "Matterhorn Pad") + t5_program(0, 2, "My Own Lead"))
     cl = tmp_path / "Studio" / "Software" / "Studio Cleanup"
@@ -78,11 +79,11 @@ def test_reorganize_moves_once_and_lists_old_folders(old):
     assert sorted(p.name for p in fr.iterdir()) == ["U1-01 Matterhorn Pad.syx"]      # factory sounds only
     assert sorted(p.name for p in ur.iterdir()) == ["U1-03 My Own Lead.syx"]         # yours, in no other source
     assert (root / "Take 5" / "Backups" / "2026-11-22 2122 Factory read" / "U01.syx").is_file()  # the dump, moved
-    assert not (root / "_Patch Manager" / "Backups" / "Take 5" / "2026-11-22 2122 Factory read").exists()
+    assert not (root / marker.NAME / "Backups" / "Take 5" / "2026-11-22 2122 Factory read").exists()
     assert (root / "Sub 37" / "Sources" / "User").is_dir() and (root / "Take 5" / "Patches").is_dir()
     cl = (tmp / "Studio" / "Software" / "Studio Cleanup" / "Cleanup list.txt").read_text(encoding="utf-8")
     assert "Patches\\Take 5\\Factory" in cl.replace("/", "\\") and "Patches\\Take 5\\Free" in cl.replace("/", "\\")
-    assert "Patches\\_Patch Manager\\Backups" in cl.replace("/", "\\")
+    assert f"Patches\\{marker.NAME}\\Backups" in cl.replace("/", "\\")
     assert layout.reorganize_plan(str(root)).empty                       # a second run has nothing to do
 
 
@@ -96,7 +97,7 @@ def test_zip_read_in_place_and_fingerprints(old, tmp_path):
     assert names == {"KICK ONE", "LEAD TWO"}
     z = root / "Syntakt" / "Sources" / "Paid" / "SkinTakt.zip"
     assert db.one("SELECT sha1 FROM source_file WHERE path=?", (str(z),))
-    assert (root / "_Patch Manager" / "sources.json").is_file()
+    assert (root / marker.NAME / "sources.json").is_file()
     # a pack file changed behind the app's back: flagged, old sounds kept
     f = root / "Take 5" / "Sources" / "Paid" / "Mountains" / "Bank 1.syx"
     f.write_bytes(t5_program(0, 0, "Something Else"))
@@ -163,7 +164,7 @@ def test_rebuild_follows_type_choice_and_handles_hand_files(old, tmp_path):
     rebuild.apply(db, pl)
     assert (t5 / "Lead" / "Dimension 5.syx").is_file() and not (t5 / "Unknown" / "Dimension 5.syx").exists()
     assert (root / "Take 5" / "Sources" / "User" / "Added by hand" / "Hand Made.syx").is_file()
-    assert list((root / "_Patch Manager" / "Removed").rglob("notes.txt"))
+    assert list((root / marker.NAME / "Removed").rglob("notes.txt"))
     scan(db_path, root)                                   # the hand-made sound is now a user source …
     rebuild.apply(db, rebuild.plan(db, str(root)))        # … and comes back into Patches
     assert (t5 / "Pad" / "Hand Made Pad.syx").is_file()

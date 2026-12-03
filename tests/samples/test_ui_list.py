@@ -1,6 +1,7 @@
 """The sample list must stay quick when switching between big library lists (0.7.1 fix)."""
 import os
 import time
+from sm import marker
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 
@@ -40,5 +41,5 @@ def test_make_library(tmp_path):
     from sm.samples.library import layout
     new = tmp_path / "Studio" / "Samples"
     made = layout.make_library(str(new))
-    assert {os.path.basename(p) for p in made} >= {"Deluge", "Syntakt", "Paid", "Free", "User", "_Sample Manager"}
+    assert {os.path.basename(p) for p in made} >= {"Deluge", "Syntakt", "Paid", "Free", "User", marker.NAME}
     assert layout.make_library(str(new)) == []

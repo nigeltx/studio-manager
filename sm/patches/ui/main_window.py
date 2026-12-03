@@ -31,10 +31,10 @@ from .models import C_ID, TYPE_LABEL, PatchModel, SortProxy
 APP = "Studio Manager"                   # 1.0.1: message titles say Studio Manager
 import logging
 
-from sm.patches import __version__
+from sm import __version__ as APP_VERSION
 from sm import genres as _genres
 from sm.ui import style
-VERSION = f"{__version__} (Sources, Patches, Backups · duplicates · Take 5 user slots)"
+VERSION = f"{APP_VERSION} (Sources, Patches, Backups · duplicates · Take 5 user slots)"   # 1.19: the app's version
 SYNTH_ORDER = ["take5", "sub37", "deluge", "syntakt"]
 HELP = """<b>Search</b> — type words to match names, packs and notes, and add filters:<br>
 <code>synth:take5</code> &nbsp; <code>synth:sub37</code> &nbsp; <code>synth:deluge</code> &nbsp; <code>synth:syntakt</code><br>

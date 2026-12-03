@@ -317,8 +317,10 @@ def load_set(path: str) -> PatternSet:
 
 
 def set_from_dict(d: dict, path: str = "") -> PatternSet:
+    # The format name written inside every .pmset and .pmpat on Drive. It is the file's own name for
+    # itself, not the app's, so 1.19 left it alone: changing it would make the app reject the lot.
     if d.get("format") != "pattern-manager-set":
-        raise SetError("not a Pattern Manager set file")
+        raise SetError("not a Studio Manager set file")
     for k in ("id", "name", "genre", "bpm", "key", "parts", "sections", "patterns"):
         if k not in d:
             raise SetError(f"missing field '{k}'")
