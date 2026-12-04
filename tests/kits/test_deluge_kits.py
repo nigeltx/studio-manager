@@ -387,3 +387,69 @@ def test_an_empty_kits_folder_is_not_an_error(tmp_path):
     link = DelugeLink(FakeDeluge(str(tmp_path / "card")), timeout=2)
     link.start_session()
     assert dr.read_usb(link=link) == []
+
+
+# ---------------------------------------------------------------- the window, all the way through
+def test_read_from_deluge_files_the_kits_when_the_dialog_is_accepted(tmp_path, monkeypatch):
+    """The bug this is really for (1.26.1): the window asked the dialog INSTANCE for `Accepted`, which only
+    exists on QDialog the class. It raised AttributeError after the dialog had closed, so a read that had
+    worked was thrown away at the last step — and nothing covered this path, because every test stopped at
+    the dialog instead of going through it."""
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+    from sm.kits.library import layout as KL
+    from sm.kits.ui import main_window as kmw
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: None))
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: None))
+
+    root = str(tmp_path / "Kits")
+    KL.make_library(root)
+    card = card_with(tmp_path, [("We01", "PG04"), ("Mpc", "PG04B"), ("003 TR-909", "003 TR-909")])
+    monkeypatch.setattr(dr, "read", lambda src, progress=None: (dr.read_card(card), "over USB"))
+    monkeypatch.setattr(QDialog, "exec", lambda self: QDialog.Accepted)
+
+    class Hooks:
+        def songs(self):
+            return [("PG04", "PG04 Ember Gate")]
+
+    w = kmw.MainWindow(root, hooks=Hooks())
+    w.read_from_deluge()
+
+    kept = {k.name: k for k in K.scan(root)}
+    assert sorted(kept) == ["PG04", "PG04B"], "the song kits are filed and the factory kit is left alone"
+    assert all(k.kid.startswith("PGDL") for k in kept.values())
+    assert os.path.isfile(os.path.join(kept["PG04"].folder, "Read", "reads.json"))
+    assert "Kept 2 kits" in w.statusBar().currentMessage()
+
+
+def test_read_from_deluge_writes_nothing_when_the_dialog_is_closed(tmp_path, monkeypatch):
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+    from sm.kits.library import layout as KL
+    from sm.kits.ui import main_window as kmw
+    QApplication.instance() or QApplication([])
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: None))
+    root = str(tmp_path / "Kits")
+    KL.make_library(root)
+    card = card_with(tmp_path, [("We01", "PG04")])
+    monkeypatch.setattr(dr, "read", lambda src, progress=None: (dr.read_card(card), "over USB"))
+    monkeypatch.setattr(QDialog, "exec", lambda self: QDialog.Rejected)
+    kmw.MainWindow(root).read_from_deluge()
+    assert K.scan(root) == [], "nothing is written until the plan is accepted"
+
+
+def test_no_dialog_is_asked_for_accepted_on_the_instance():
+    """The whole class of the 1.26.1 bug, read out of the source: QDialog.Accepted is a class attribute, and
+    asking an instance for it raises at run time in whatever window reaches it first."""
+    import pathlib
+    import re
+    src = pathlib.Path(__file__).resolve().parents[2] / "sm"
+    bad = []
+    for f in src.rglob("*.py"):
+        for n, line in enumerate(f.read_text(encoding="utf-8").splitlines(), 1):
+            code = line.split("#", 1)[0]          # a comment may name the mistake; only code counts
+            if re.search(r"\b(?!QDialog|QMessageBox|QFileDialog)\w+\.(Accepted|Rejected)\b", code) \
+                    and "DialogCode" not in code:
+                bad.append(f"{f.name}:{n}: {line.strip()}")
+    assert not bad, bad

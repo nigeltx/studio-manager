@@ -15,7 +15,7 @@ import os
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
                                QSizePolicy, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QToolBar,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -173,7 +173,10 @@ class MainWindow(QMainWindow):
             return
         songs = self.hooks.songs() if (self.hooks and hasattr(self.hooks, "songs")) else []
         dlg = ReadKitsDialog(self, found, how, songs=songs)
-        if dlg.exec() != dlg.Accepted:
+        # QDialog.Accepted is on the CLASS, not on an instance: `dlg.Accepted` raises AttributeError in
+        # PySide6, and it does it after the dialog closes, so the whole read is thrown away at the last
+        # step. Every other dialog in the app spells it QDialog.Accepted; this one did not (1.26.1).
+        if dlg.exec() != QDialog.Accepted:
             return
         QApplication.setOverrideCursor(Qt.WaitCursor)
         try:

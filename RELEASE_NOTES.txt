@@ -1,42 +1,26 @@
-Studio Manager. Version 1.26 — the Syntakt kits are gone.
+Studio Manager. Version 1.26.1 — Read kits from the Deluge actually finishes now.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-Your words: "Remove the syntakt kits functionality and data from app completely. Because you can't hear, they
-are not turning out as expected."
+You sent the error: AttributeError: 'ReadKitsDialog' object has no attribute 'Accepted'.
 
-That is the right call and the reason is worth writing down rather than softening. A Syntakt kit was built by
-picking machines and parameter values out of a table swept at the bench. Nothing in that loop could judge the
-result as a sound. It was guesswork presented as a recipe, and thirteen genre kits is a lot of guessing.
+- The window asked the dialog for Accepted. In Qt that lives on QDialog the class, not on an instance, so
+  asking an instance raises — and it raises after the dialog has closed, at the moment the kits would have
+  been written. Every other dialog in the app spells it QDialog.Accepted. This one did not.
+- It has been wrong since 1.25, which means Read kits from the Deluge has never once completed. The read
+  itself was fine every time; the result was thrown away on the last line. Nothing was ever written to the
+  Deluge, so there is nothing to undo.
 
-What has gone
+Why no test caught it
 
-- The thirteen generated genre kits and their guide PDFs, and the machine and parameter tables behind them.
-- Grab from the Syntakt, Send kit, Send demo, Build from the recipe, and the Elektron SysEx plumbing.
-- The slot and bank scheme — A01 to H16, the Kits project, the genre-to-kit table.
-- The Syntakt Kits drum mapping standard. Its only writer was Send demo, so what was left would have been a
-  mapping you could print and nothing else. The other four standards are untouched.
-- The Syntakt kit folders on your Drive, including F01 HT House Tech, as you asked. They are in Drive's bin
-  and come back for thirty days if you change your mind.
+That is the part worth fixing properly. Every test stopped at the dialog rather than going through it, so
+the one line after it was never run. There are now three:
 
-What Kits is now
+- Read kits from the Deluge, accepted, files the song kits and leaves the factory kits alone.
+- Closed instead of accepted, it writes nothing.
+- And a rule read out of the source, like the no-blue and driver-lock rules: no dialog instance is ever
+  asked for Accepted or Rejected anywhere in the app.
 
-A Deluge-only section. You program a kit on the Deluge, Read kits from the Deluge files it under its song,
-keeps the file it came from, and says what DRUMS-2 makes of it. The app reads kits and does not design them,
-which is the point.
+Putting the bug back makes the first and third fail, which is the only way to know a guard works.
 
-Song cards
-
-- A card's kit now references a Deluge kit by its ID — PGDL001 — instead of a Syntakt pattern slot, and the
-  list it picks from is the kits read for that song.
-- The play line reads "open Deluge song PG04 · kit PGDL001".
-- The old `syntakt` block stays in each card's file, untouched and unread. Nothing you had is deleted by the
-  app, and a card never silently drops a field it no longer understands.
-
-Left alone on purpose
-
-Samples still sends samples to the Syntakt's +Drive, and TARGETS › SYNTAKT is still there. Those are samples,
-not kits, and the instrument is still in your studio.
-
-635 tests. About 130 went with the code they covered; the library, the song card's new kit field and the
-"a Syntakt kit.json left on Drive is listed rather than half-read" rule are covered by new ones.
+638 tests.
