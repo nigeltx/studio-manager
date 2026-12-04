@@ -24,7 +24,10 @@ from sm import idfile
 
 log = logging.getLogger("sm.kits")
 
+# 1.26: only DL is handed out now. SY stays in the table so an existing PCSY001 in ids.json still
+# reads as a kit ID and its number is never given to anything else.
 SYNTH_CODE = {"syntakt": "SY", "deluge": "DL"}
+GIVEN_OUT = ("deluge",)
 UNKNOWN = "UN"                                  # no genre yet
 ID_RX = re.compile(r"^([A-Z]{2})([A-Z]{2})(\d{3,})$")
 FILE = "ids.json"

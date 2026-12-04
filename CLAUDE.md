@@ -30,14 +30,15 @@ Minimal N). `sm/genres.py` holds `FAMILIES` (letter → genre), `SUBS` (code →
 (code → "Psy Chill"); `folder_parts()` gives `("Psy", "Chill")`, and `read()` splits a pre-1.12 genres.json on
 the way in. The list lives in `Songs\_Studio Manager\genres.json`, is edited in Settings › Genres…, and a code
 that IDs use is locked. `genres.apply()` refreshes the tables built from it (`LISTENERS`); `DEFAULT_GENRES` is only the start, not the
-list. Each genre also has a short name (`SHORTS`, genres.json `"short"`) — that is the kit pattern's name on
-the Syntakt — and `genres.set_kits()` makes the song cards' kit tables follow the kit library.
+list. Each genre also has a short name (`SHORTS`, genres.json `"short"`), which was the kit pattern's name on
+the Syntakt and is now just a short label.
 
 **Drum mapping standards** — `sm/patterns/standards.py` (1.20). A pattern's drum rows are named *voices*
 (kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
 bottom), `notes` (GM), `tracks` (the Syntakt), `pads`. Built in: DRUMS-2 (what the library is written
-in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too), **MPC Factory**
-and Syntakt Kits. **DRUMS-2 is sixteen rows since 1.25** (Nigel, 3 Dec 2026: *we simply standardize on
+in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too) and **MPC
+Factory**. **Syntakt Kits went in 1.26** with the rest of the Syntakt side: its only writer was Send demo.
+`model.SYNTAKT` is kept as an empty table so nothing that still looks one up has to guard the attribute. **DRUMS-2 is sixteen rows since 1.25** (Nigel, 3 Dec 2026: *we simply standardize on
 drums-2 for the app and the deluge, and i will make sure the kits align with that*; plus *add a vocal voice to
 DRUMS-2 on 14 and move trig to 16*): Vocal at index 14, TRIG at 15, rows 1–14 unmoved. Sixteen rows is exactly
 one MPC bank, so a row and a pad line up — A01 is the kick on note 36, A16 is TRIG on note 51.
@@ -57,8 +58,8 @@ one layout, because an MPC drum program holds 128 pads. Three rules that are the
 FX rows fold into DRUMS-2's one) and that is a place, not a gap; and **a pattern keeps voices, not positions** —
 the row index in a note is only an index into that pattern's own standard, so `standards` on a .pmpat is the
 list of others it is good for, checked when it was saved. `model.LAYOUTS`, `SYNTAKT` and `D1_TO_D2` are built
-from the registry (`rebuild_from_standards()` after an edit). The translation happens at exactly two seams:
-`model.deluge_xml(p, to)` / `translated_rows` for the Deluge, and `demo.track_of` for the Syntakt. A voice the
+from the registry (`rebuild_from_standards()` after an edit). The translation happens at exactly one seam since 1.26:
+`model.deluge_xml(p, to)` / `translated_rows` for the Deluge. (`demo.track_of` was the second, for the Syntakt.) A voice the
 target can't express is **named on the plan's line**, and one that is `standards.CRITICAL` (the kick) blocks
 the send. `sm/patterns/ui/mapping.py` is the card and `sm/patterns/mapsheet.py` prints it.
 
@@ -66,11 +67,15 @@ the send. `sm/patterns/ui/mapping.py` is the card and `sm/patterns/mapsheet.py` 
 `Patterns\_Studio Manager\ids.json`. Patterns live under `AI\Claude\<Genre>\<Sub-genre>\<Part>` and the Deluge
 path matches.
 
-**Kit IDs** — sub-genre code + synth code (SY, DL) + three digits (`PCSY001`), written into the kit's own
-kit.json the first time it is seen and merged into `Kits\_Studio Manager\ids.json` so another PC agrees.
+**Kit IDs** — sub-genre code + synth code + three digits (`PGDL001`), written into the kit's own kit.json the
+first time it is seen and merged into `Kits\_Studio Manager\ids.json` so another PC agrees. **DL is the only
+code handed out since 1.26**; SY stays in the table so an existing `PCSY001` still reads as an ID and its
+number is never given to anything else.
 
 **A song card** keeps its genre and sub-genre as its own fields (`Song.genre_family` / `.subgenre`), but **its
-ID is the truth**.
+ID is the truth**. **A card's kit is a Deluge kit's ID** since 1.26 (Nigel: *the kit will now reference a
+Deluge kit*), in its own `kit` field; `Song.kit` / `set_kit`, and the list it picks from is
+`kits.by_song(...)[sid]`. The old `syntakt` block is left in the file, untouched and unread.
 
 **Song copies** — one workflow in every section: right-click › Make a song copy… (`sm/ui/song_copy.py`). Each
 copy remembers where it came from in a `from` field.
@@ -170,37 +175,18 @@ The `format` strings inside every `.pmset` and `.pmpat` — `"pattern-manager-se
 Nigel owns. **Changing them would make the app reject his whole library.** They stay whatever the app is
 called.
 
-### The Syntakt — `sm/kits/`
+### The Syntakt — removed in 1.26
 
-- One project called "Kits". Program = position from 0, so B01 = 16. `kits.position_of` / `slot_of` take the
-  slot from byte 9 of a reply (A01=0, A05=4, H16=127, proven against Nigel's dumps).
-- Reading is classic Elektron SysEx after a program change: request `6A` (kit) and `68` (pattern). **The
-  position byte is ignored, so the reply is always the selected pattern.**
-- Sending: a whole pattern as id `0x50` — what the Syntakt's own SYSEX SEND uses — carrying machines, values,
-  track relations, FX track and the pattern name in one message. Sound dumps (`5B`) are ignored and CC 15 does
-  not pick machines.
-- The dumps nest: a 263-byte sound inside the 5,632-byte kit (at the first `BEEFBACE` marker less 46) inside
-  the 31,744-byte pattern, with the pattern's 16-byte name 369 before the kit. So `with_kit()` writes a kit
-  into the pattern already in a slot and leaves its trigs alone.
-- **Every send goes through `kits.send_pattern`** — the one safe path for both Send kit and Send demo: select
-  the slot, read what is in it, build the message from that read, send, select again, read back and compare.
-  The caller keeps the pattern that was there in the kit's `Read` folder.
-- `recipe.py` holds what the bench sweep proved: `MACHINES` (the 0–44 table), `PARAMS` (machine → value →
-  byte, centre) and `SHARED` (84 FREQ, 86 RESO, 88 ENV+64, 94 FDEC, 116 DEL, 118 REV, 122 LEVEL, 172 machine).
-  The raw byte is the number the Syntakt shows; a bipolar value is centred at 64; the SYN page is ten slots,
-  bytes 62–80, in the machine's own order. **CP Classic, HH Lab and SY Chip are left out** — their published
-  knob list doesn't match the knobs the sweep found — and a machine the table doesn't cover keeps its name,
-  gets no invented values and is flagged.
-- `recipe.read_tracks` is that table read backwards — the machine from `MACHINE_BYTE`, each parameter from its
-  byte less its centre — so a pattern grabbed off the Syntakt becomes a kit.json. `kits.read_selected` reads
-  what is selected without sending a program change, `first_free_slot` keeps a grab off a slot that is taken,
-  `recipe.differences` and `kitview._offer_update` refresh a kit that has drifted, and `kits.genre_clash` names
-  the kit that already holds a genre — the lowest slot is the one `genre_kits()` hands the song cards.
-- `kits.seed()` makes the built-in kits' folders from `syntaktkits.BASE`, with the guide PDFs shipped in
-  `sm/data/kits` (built by the project's `claude/syntakt-kit-guides`). **A folder that already exists is never
-  overwritten.**
-- `demo.py` writes trigs; its docstring holds the layout (step words 0x0381, velocity, micro timing in 1/384
-  bar, conditions, retrigs, NOTE locks, tempo × 120). Nigel turns the Syntakt's TRANSPORT RECEIVE off.
+Nigel, 3 Dec 2026: *Remove the syntakt kits functionality and data from app completely. Because you
+can't hear, they are not turning out as expected.* A Syntakt kit was built by choosing machines and
+parameter values from a table swept at the bench, and nothing in that loop could judge the result as a
+sound. Gone with it: `recipe.py`, `syntaktkits.py`, `demo.py`, `ui/grab.py`, `sm/data/kits`, the slot and
+bank scheme, every Elektron SysEx path, and the Syntakt Kits standard. **The bench facts behind it are
+not lost** — they are written up in the spec (section 18 of v1.25 and earlier) and in HISTORY.md, which
+is where to look before anyone considers doing this again.
+
+**Samples keeps its Syntakt support**: TARGETS › SYNTAKT and sending samples to the +Drive are samples,
+not kits, and the instrument is still in the studio.
 
 ### The Sub 37 — `sm/patches/library/sub37*.py`
 
@@ -260,7 +246,7 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   song folder. `DEFAULT_SENDS` in `ui/mapping.py` is what a send writes when nothing is set. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
   gives the Deluge, the song line under the header, no Settings button when hooked. **Sending patterns stays in
   this section: the card never writes.**
-- **`sm/kits/`** — 1.25 reads the **Deluge's** kits too: `library/delugekit.py` is the kit file format
+- **`sm/kits/`** — **Deluge only since 1.26.** `library/delugekit.py` is the kit file format
   (root `<kit>`; settings and a row's name and `fileName` live in an ATTRIBUTE or a CHILD ELEMENT depending on
   who wrote the file — Community Firmware 1.3 or the factory kits — so both are read; `<soundSources>` is one
   element per row, BOTTOM ROW FIRST, each `<sound>` or `<midiOutput channel note>` with channel counting from
@@ -270,16 +256,15 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   honest row as wrong. Row numbers in a kit.json are 1-based as the Deluge shows them; `Row.index` is 0-based.
   `library/delugeread.py` gets them off the card (USB file commands, or a reader) and files a kit **named after
   a song** into `Kits\Deluge\Songs\<song ID>\<name>\`, keeping the raw XML in `Read\` with a `reads.json`;
-  anything else is listed and left alone. `ui/readkits.py` is the plan dialog. Proven against the five kit
-  files off Nigel's card, which ship as `tests/data/kits`.
-  `library/layout.py` is `Studio\Kits` laid out like Patches
-  (`<Synth>\Sources\{Factory,Paid,Free,User,AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`); there is no
-  rebuilt view, because a kit is already a folder of its own. `ui/kitview.py` is a kit's page and the PDF
-  viewer; `ui/grab.py` asks the three things the Syntakt can't say and writes the kit. `kits.retune` sets slot,
-  genre and name, renames the folder and the guide PDF, and **works everything out and checks it before the kit
-  is touched**, so a refusal leaves object, file and folder exactly as they were. `kits.bank_label` names a bank
-  after the genres of the kits in it. No database: a kit.json is small, so the library is read from Drive. It
-  shares the Patches session, because the Syntakt is one port.
+  anything else is listed and left alone. `ui/readkits.py` is the plan dialog, `ui/kitview.py` a kit's page
+  (its rows and the verdict, read-only). Proven against the five kit files off Nigel's card, which ship as
+  `tests/data/kits`. `library/kits.py` is the library itself — `Kit` (a plain class: a field added to the
+  middle of the old dataclass silently moved `folder` into `rows` in 1.25), `scan`, `save`, `by_song`,
+  `give_ids`. **A Syntakt kit.json left on Drive is listed with its reason**, never half-read.
+  `library/layout.py` is `Studio\Kits` laid out like Patches (`<Synth>\Sources\{Factory,Paid,Free,User,
+  AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`) with `SYNTHS = ("deluge",)`; there is no rebuilt
+  view, because a kit is already a folder of its own. No database: a kit.json is small, so the library is
+  read from Drive.
 - **`sm/samples/`** — the Sample Manager 1.1's package, moved in. Additions only: `hooks` (a
   `SampleHooks`), `release(dev)` / `take_back()` / `may_close()` / `shutdown()` / `show_sample()` /
   `use_deluge()`, Used in, SMART LISTS In a song / In no song. **Keeping samples stays in Samples.** Set type
@@ -360,9 +345,9 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   Program Data Dump carries its own bank and slot, so the app writes where it was told and reads that slot back
   **by number** — there is nothing to have selected on the synth. It refuses a slot it could not read first, and
   refuses U16-16 (Basic Program) outright.
-- **A kit file's format string is the file's own name for itself**, like a pattern's: the Syntakt's is
-  `studio-manager-syntakt-kit` and the Deluge's is `studio-manager-deluge-kit`. A Deluge kit got its own
-  rather than a change to the Syntakt's, which is in every kit Nigel owns.
+- **A kit file's format string is the file's own name for itself**, like a pattern's. The Deluge's is
+  `studio-manager-deluge-kit`. `studio-manager-syntakt-kit` is still recognised in 1.26, only so a kit.json
+  left on Drive is listed with a reason rather than half-read; nothing writes one.
 - **Kits writes into `Songs\<song ID>`** as well as its sources, which is what Read kits from the Deluge does.
   `layout.ADDED_TO` names the *sources* the app adds to, and a song's own kits are not a source. Nothing in a
   Songs folder is ever overwritten: each read is stamped and kept, and a kit keeps the ID its kit.json holds.

@@ -42,7 +42,8 @@ def test_ids_never_clash(studio):
     make_song(studio, "PG03")
     assert studio.next_id("PG") == "PG04"
     s = studio.new_song("PG", "Ember Gate")
-    assert s.sid == "PG04" and s.kit == "A05" and s.genre == "Psy Goa"
+    # 1.26: a new card has no kit until a Deluge kit has been read for the song.
+    assert s.sid == "PG04" and s.kit == "" and s.genre == "Psy Goa"
     assert studio.next_id("PG") == "PG05"
     assert studio.next_id("PC") == "PC01"                            # 1.1: pattern IDs are a separate series
     assert studio.next_id("PS") == "PS02" and studio.next_id("TR") == "TR02"
@@ -80,7 +81,9 @@ def test_names_and_slots_come_from_the_patch_manager(studio):
     assert S.program_for("sub37", [9, 4]) == (None, 1, 3)
     assert S.program_for("sub37", [8, 16]) == (None, 0, 127) and S.program_for("sub37", [10, 1]) == (None, 1, 16)
     assert S.parse_slot("take5", "u9-1") == [9, 1] and S.parse_slot("sub37", "5-1") == [5, 1]
-    assert s.setup_line() == "open Deluge song PT01 · Syntakt pattern A06 Psy Trance by hand"
+    assert s.setup_line() == "open Deluge song PT01"
+    s.set_kit("PTDL001")
+    assert s.setup_line() == "open Deluge song PT01 · kit PTDL001"
 
 
 def test_song_copy_of_a_song(studio):
@@ -185,3 +188,20 @@ def test_genres_dialog(studio):
         assert genres.GENRES.get("TX") == "Techno Industrial" and "TA" not in genres.GENRES
     finally:
         genres.apply(genres.DEFAULT_GENRES)
+
+
+def test_a_cards_kit_is_a_deluge_kit_id(tmp_path):
+    """1.26 (Nigel: *the kit will now reference a Deluge kit*). The old Syntakt block stays in the file,
+    untouched and unread — a card never silently loses a field it no longer understands."""
+    import sm.song as S
+    s = S.new("PG04", "Ember Gate", "Psy Goa")
+    assert s.kit == "", "nothing until a kit has been read for the song"
+    s.set_kit("pgdl001")
+    assert s.kit == "PGDL001" and s.d["kit"] == {"id": "PGDL001"}
+    s.set_kit("")
+    assert s.kit == "" and s.d["kit"] == {}
+
+    old = S.Song({"format": S.FORMAT, "id": "PT01", "name": "Obsidian",
+                  "syntakt": {"kit": "A06", "played_by": "SYNTAKT"}})
+    assert old.kit == "", "a Syntakt slot is not a Deluge kit ID"
+    assert old.d["syntakt"] == {"kit": "A06", "played_by": "SYNTAKT"}, "and it is still in the file"

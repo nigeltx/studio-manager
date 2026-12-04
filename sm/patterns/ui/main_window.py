@@ -773,9 +773,6 @@ class MainWindow(SendMixin, QMainWindow):
             bits.insert(0, p.genre_title)
         if p.kind == "kit":
             bits.append(p.kit_layout)
-            kit = m.GENRE_KIT.get(p.genre, "")
-            if kit:
-                bits.append(m.kit_label(kit))
         elif p.kind == "melodic":
             bits.append(p.key_text or "any key")
             bits.append(f"bottom row {m.note_name(p.root)}")
@@ -828,10 +825,8 @@ class MainWindow(SendMixin, QMainWindow):
             self.statusBar().showMessage(f"{p.label}: load on the Deluge with LOAD + SCALE + press ◄►, with "
                                          f"{m.note_name(p.root)} on the bottom row.")
         else:
-            kit = m.GENRE_KIT.get(p.genre, "")
-            kit = f" On the Syntakt, select pattern {kit} ({m.SYNTAKT_KITS[kit][0]})." if kit else ""
-            self.statusBar().showMessage(f"{p.label}: load into the {p.kit_layout} SYNTAKT kit with AFFECT ENTIRE on, "
-                                         "LOAD + SCALE + press ◄►." + kit)
+            self.statusBar().showMessage(f"{p.label}: load into a {p.kit_layout} kit with AFFECT ENTIRE on, "
+                                         "LOAD + SCALE + press ◄►.")
         self.keep_btn.hide()
         self.copy_btn.setVisible(bool(p.pid) and self.hooks is not None)
         self.assign_btn.setVisible(p.source in ("imported", "user"))

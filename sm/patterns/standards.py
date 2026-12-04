@@ -1,16 +1,19 @@
 """Drum mapping standards (1.20).
 
 A pattern's drum rows are named voices — kick, chat, tomm — and a *standard* says where each of those voices
-lives on a device. DRUMS-2 is the one the library is written in; GM1 is General MIDI's drum map; Syntakt Kits is
-Nigel's twelve-track arrangement. A pattern declares the standard it was written in and the others it is good
+lives on a device. DRUMS-2 is the one the library is written in and what every kit is aligned to; GM1 is
+General MIDI's drum map; MPC Factory is one bank of an Akai factory kit.
+
+1.26 removed **Syntakt Kits**, the twelve-track arrangement, along with the rest of the Syntakt side: its only
+writer was Send demo, so what was left would have been a mapping that could be printed and nothing else. A pattern declares the standard it was written in and the others it is good
 for, and the send translates on the way out (Nigel, 3 December 2026: *each pattern has one or more translation
 standards*).
 
 Three things this module is careful about, because they are the whole point:
 
 * **A standard can be unable to express a voice**, and that is recorded with its reason rather than left to be
-  guessed at — GM has nothing for a rumble, the Syntakt's TRIG track takes no notes. The send names them and
-  refuses outright when the missing voice is the kick.
+  guessed at — GM has nothing for a rumble, and no pad of an MPC factory kit is a vocal. The send names them
+  and refuses outright when the missing voice is the kick.
 * **Two voices can share one place.** DRUMS-1 has three Perc / FX rows and DRUMS-2 has one, so they fold. That
   is a place, not a gap, and the notes merge.
 * **The vocabulary grows.** It is the union of every standard's voices, not DRUMS-2's sixteen: an MPC drum
@@ -144,18 +147,6 @@ BUILT_IN: dict = {
                  "ride": "no agreed pad; A08 is taken as the crash",
                  "vocal": "no agreed pad",
                  "trig": "TRIG is not a drum voice"},
-    },
-    "Syntakt Kits": {
-        "kind": "tracks", "device": "Elektron Syntakt", "positions": 12,
-        "about": "The twelve tracks of the Kits project, as the genre kits are built. The toms share digital "
-                 "track 8 at three pitches; the rim is on analog track 11, where the RS machines live.",
-        "places": {"kick": [9, 60], "kick2": [1, 60], "snare": [10, 60], "rim": [11, 60], "clap": [2, 60],
-                   "chat": [12, 60], "ohat": [4, 60], "shaker": [5, 60], "perc": [3, 60], "perc2": [3, 60],
-                   "perc3": [3, 60], "tomh": [8, 60], "tomm": [8, 55], "toml": [8, 50], "crash": [7, 60],
-                   "ride": [6, 60]},
-        "cant": {"trig": "the Syntakt's TRIG track takes no notes of its own",
-                 "vocal": "all twelve tracks are drum machines; none holds a vocal",
-                 "click": "no track is a kick click; it belongs in the kick machine"},
     },
 }
 WRITTEN_IN = "DRUMS-2"          # what a pattern is written in when it doesn't say

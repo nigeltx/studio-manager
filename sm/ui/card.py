@@ -161,7 +161,7 @@ class CardView(QWidget):
         for i, (lab, wid) in enumerate([("Name", self.name), ("Status", self.status), ("BPM", self.bpm),
                                         ("Key", self._pair(self.root, self.scale)),
                                         ("Genre", self._with_button(self.genre, self.genre_btn)),
-                                        ("Syntakt kit", self.kit),
+                                        ("Deluge kit", self.kit),
                                         ("Rating", self.rating), ("Tags", self.tags)]):
             grid.addWidget(QLabel(lab), i // 2, (i % 2) * 2)
             grid.addWidget(wid, i // 2, (i % 2) * 2 + 1)
@@ -331,14 +331,23 @@ class CardView(QWidget):
         self._loading = False
 
     def _fill_kits(self, current):
-        """The Syntakt kits in the library (1.3: they can change), with the card's own kit kept even if it isn't one."""
+        """The Deluge kits read for this song (1.26, Nigel: *the kit will now reference a Deluge kit*).
+
+        A song's kits are filed under it in Kits › Deluge › Songs, so the list is that song's own and usually
+        has one or two entries. A card's existing kit is kept in the list even when the library hasn't got it,
+        so opening a card on a PC that hasn't read the Deluge never quietly drops what it says."""
         self.kit.clear()
         self.kit.addItem("—", "")
-        for k in genres.SYNTAKT_KITS:
-            self.kit.addItem(genres.kit_label(k), k)
+        for kid, label in (self.kits_for(self.card.sid) if self.card else []):
+            self.kit.addItem(label, kid)
         if current and self.kit.findData(current) < 0:
-            self.kit.addItem(f"{current} (not in the library)", current)
+            self.kit.addItem(f"{current} (not read yet)", current)
         self.kit.setCurrentIndex(max(0, self.kit.findData(current)))
+
+    def kits_for(self, sid: str) -> list:
+        """[(kit ID, label)] for a song. Set by the window; empty until the Kits library has been read."""
+        fn = getattr(self, "_kits_fn", None)
+        return fn(sid) if fn else []
 
     # ---------------------------------------------------------------- recordings (1.1.5)
     def _fill_recordings(self):
@@ -566,7 +575,8 @@ class CardView(QWidget):
         arr, names = parse_arrangement(self.arr.text(), self.card.section_names())
         if arr or not self.arr.text().strip():
             d["arrangement"], d["section_names"] = arr, names
-        d.setdefault("syntakt", {})["kit"] = self.kit.currentData()
+        # 1.26: a Deluge kit ID in its own field. The old `syntakt` block is left in the file, unread.
+        d["kit"] = {"id": self.kit.currentData() or ""} if self.kit.currentData() else {}
         d["rating"] = self.rating.value
         d["tags"] = [x.strip() for x in self.tags.text().split(",") if x.strip()]
         d.setdefault("mix", {})["cq_scene"] = self.cq.text().strip()

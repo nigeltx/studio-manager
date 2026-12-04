@@ -346,18 +346,21 @@ def test_a_deluge_kit_json_carries_its_own_format_string(tmp_path, library):
     kit = dr.keep_all(found, library, genre_for=dr.genre_from_song)[0][0]
     d = json.load(open(os.path.join(kit.folder, "kit.json"), encoding="utf-8"))
     assert d["format"] == "studio-manager-deluge-kit" and d["schema"] == 1
-    assert K.FORMAT == "studio-manager-syntakt-kit", "unchanged"
     assert "slot" not in d and "tracks" not in d, "a Deluge kit has neither"
     assert d["rows"][0]["row"] == 1, "row numbers in a kit.json are 1-based, as the Deluge shows them"
 
 
-def test_a_syntakt_kit_still_reads_as_it_always_did(library):
-    """The shared Kit type grew a rows field in 1.25; the Syntakt side must not have noticed."""
-    kit = K.builtin()[0]
-    folder = K.save(kit, library, kind="ai", who="Claude")
-    back = K.from_dict(json.load(open(os.path.join(folder, "kit.json"), encoding="utf-8")), folder)
-    assert back.synth == "syntakt" and back.slot == kit.slot and len(back.tracks) == 12
-    assert back.rows == [] and back.label == kit.label
+def test_a_syntakt_kit_left_on_drive_is_listed_with_its_reason(tmp_path, library):
+    """1.26 removed the Syntakt side. A kit.json left behind by an older install must not be half-read or
+    silently skipped — it is listed with the reason, like any folder whose kit.json won't parse."""
+    folder = os.path.join(library, "Deluge", "Sources", "User", "F01 HT House Tech")
+    os.makedirs(folder, exist_ok=True)
+    with open(os.path.join(folder, "kit.json"), "w", encoding="utf-8") as f:
+        json.dump({"format": "studio-manager-syntakt-kit", "slot": "F01", "name": "HT House Tech",
+                   "tracks": []}, f)
+    kit = next(k for k in K.scan(library) if k.name == "F01 HT House Tech")
+    assert kit.problem and "no longer reads these" in kit.problem
+    assert kit.rows == []
 
 
 # ---------------------------------------------------------------- over USB

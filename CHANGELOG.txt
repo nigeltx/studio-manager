@@ -2,6 +2,49 @@ Studio Manager — every release, newest first.
 RELEASE_NOTES.txt holds only the current one, because the whole of it goes into the GitHub
 release body and 867 lines of history made every release page unreadable (1.19.1).
 
+Studio Manager. Version 1.26 — the Syntakt kits are gone.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+Your words: "Remove the syntakt kits functionality and data from app completely. Because you can't hear, they
+are not turning out as expected."
+
+That is the right call and the reason is worth writing down rather than softening. A Syntakt kit was built by
+picking machines and parameter values out of a table swept at the bench. Nothing in that loop could judge the
+result as a sound. It was guesswork presented as a recipe, and thirteen genre kits is a lot of guessing.
+
+What has gone
+
+- The thirteen generated genre kits and their guide PDFs, and the machine and parameter tables behind them.
+- Grab from the Syntakt, Send kit, Send demo, Build from the recipe, and the Elektron SysEx plumbing.
+- The slot and bank scheme — A01 to H16, the Kits project, the genre-to-kit table.
+- The Syntakt Kits drum mapping standard. Its only writer was Send demo, so what was left would have been a
+  mapping you could print and nothing else. The other four standards are untouched.
+- The Syntakt kit folders on your Drive, including F01 HT House Tech, as you asked. They are in Drive's bin
+  and come back for thirty days if you change your mind.
+
+What Kits is now
+
+A Deluge-only section. You program a kit on the Deluge, Read kits from the Deluge files it under its song,
+keeps the file it came from, and says what DRUMS-2 makes of it. The app reads kits and does not design them,
+which is the point.
+
+Song cards
+
+- A card's kit now references a Deluge kit by its ID — PGDL001 — instead of a Syntakt pattern slot, and the
+  list it picks from is the kits read for that song.
+- The play line reads "open Deluge song PG04 · kit PGDL001".
+- The old `syntakt` block stays in each card's file, untouched and unread. Nothing you had is deleted by the
+  app, and a card never silently drops a field it no longer understands.
+
+Left alone on purpose
+
+Samples still sends samples to the Syntakt's +Drive, and TARGETS › SYNTAKT is still there. Those are samples,
+not kits, and the instrument is still in your studio.
+
+635 tests. About 130 went with the code they covered; the library, the song card's new kit field and the
+"a Syntakt kit.json left on Drive is listed rather than half-read" rule are covered by new ones.
+
 Studio Manager. Version 1.25 — DRUMS-2 is the standard, and the Deluge's kits come into the library.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

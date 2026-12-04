@@ -3,7 +3,7 @@ either, because a kit can be made of samples, of patches, or of both (Nigel, 1 D
 
 The window follows the other sections: the left pane is LIBRARY (by instrument, then genre), SOURCES (where each
 kit came from) and SMART LISTS, with counts and no colour; the middle is the list of kits, every one with its ID;
-choosing one opens its page — the guide, the twelve tracks, and everything you do with the Syntakt (ui/kitview.py).
+choosing one opens its page — its rows, and what DRUMS-2 makes of them (ui/kitview.py).
 
 It has no database of its own. A kit is a folder with a kit.json in it, and that file is small, so the library is
 read from Drive each time rather than kept in a second place that could fall out of step.
@@ -27,19 +27,26 @@ from ..library import layout as L
 from .kitview import KitView
 
 log = logging.getLogger("sm.kits")
+
+
+def _verdict(kit):
+    """A kit's DRUMS-2 verdict, worked out once per call. Cheap: it is a walk over at most sixteen rows."""
+    from ..library import delugekit as dk
+    return dk.check(kit.rows)
 APP = "Kits"
-COLUMNS = ("ID", "Name", "Slot", "Genre", "Instrument", "Source")
+# 1.26: Slot and Instrument went with the Syntakt side — a Deluge kit has no slot, and there is only one
+# instrument left. Song is what a kit is actually filed by now.
+COLUMNS = ("ID", "Name", "Song", "Genre", "Source")
 
 
 class MainWindow(QMainWindow):
     def __init__(self, root: str, session=None, hooks=None):
         super().__init__()
         self.root = root or ""                 # Studio\Kits
-        self.session = session                 # the MIDI session, shared with Patches (the Syntakt is one port)
+        self.session = session                 # kept for the shared MIDI session; the Deluge read uses the hooks
         self.hooks = hooks                     # sm.patchlinks.KitHooks: songs, open_song, patterns_for
         self.kits: list = []
         self.scope: dict = {}
-        self._seeded = False
         self.setWindowTitle(APP)
 
         tb = QToolBar(); tb.setMovable(False); self.addToolBar(tb)
@@ -48,17 +55,12 @@ class MainWindow(QMainWindow):
         rescan.setToolTip("Read the Kits folder again (F5)")
         rescan.triggered.connect(lambda: self.scan())
         tb.addAction(rescan); self.addAction(rescan)
-        self.grab_act = QAction("Grab from the Syntakt…", self)      # 1.17
-        self.grab_act.setToolTip("Read whatever pattern is selected on the Syntakt and keep it as a kit. "
-                                 "Nothing on the Syntakt is changed.")
-        self.grab_act.triggered.connect(lambda: self.grab_from_syntakt())
-        tb.addAction(self.grab_act)
         self.read_act = QAction("Read kits from the Deluge\u2026", self)      # 1.25
         self.read_act.setToolTip("Read the kits you have saved on the Deluge's card and file the ones named "
                                  "after a song. Nothing on the Deluge is changed.")
         self.read_act.triggered.connect(lambda: self.read_from_deluge())
         tb.addAction(self.read_act)
-        self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, genre or instrument")
+        self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, song or genre")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
         self.search.setMinimumWidth(280)
@@ -104,67 +106,30 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("")
 
     # ------------------------------------------------------------------ the library
+    def _song_label(self, sid: str) -> str:
+        """'PG04 Ember Gate' when the Studio knows the song, else just its ID."""
+        if self.hooks and hasattr(self.hooks, "songs"):
+            for s_id, label in (self.hooks.songs() or []):
+                if s_id == sid:
+                    return label or sid
+        return sid
+
     def _patterns_for(self, genre: str) -> list:
         return self.hooks.patterns_for(genre) if self.hooks else []
 
     def scan(self, seed=True):
-        """Read the Kits folder. The built-in kits get their folders, with their guides, the first time."""
+        """Read the Kits folder. `seed` is accepted and ignored since 1.26: the app ships no kits of its own
+        any more, so there is nothing to lay down the first time."""
         if not self.root:
             self.kits = []
             self.fill_tree(); self.refresh()
             return
-        if seed and not self._seeded:
-            self._seeded = True
-            try:
-                from sm.selftest import data_file
-                added = K.seed(self.root, data_file("kits"))
-                if added:
-                    log.info("Kits added to the library: %s", ", ".join(added))
-            except OSError as e:
-                log.warning("Couldn't make the kit folders: %s", e)
         try:
             self.kits = K.scan(self.root)
         except OSError as e:
             log.warning("Couldn't read the Kits folder: %s", e)
             self.kits = []
-        _genres.set_kits(*K.genre_kits([k for k in self.kits if k.synth == "syntakt"]))
         self.fill_tree(); self.refresh()
-
-    def grab_from_syntakt(self):
-        """1.17 (Nigel: "make a pattern on the Syntakt and grab it as a kit"). Reads what is selected — the app
-        sends nothing first, so the pattern you are looking at is the one that is read.
-
-        Renamed from `grab` in 1.25: every QWidget already has a `grab()`, Qt's own "render me to a pixmap",
-        so this was silently overriding it. Anything that screenshotted this window — a Qt internal, a test,
-        the offscreen check this project's rules require before pushing — opened the Syntakt dialog and hung
-        instead."""
-        from PySide6.QtWidgets import QApplication
-        from .grab import grab as do_grab
-        drv = (self.session.drivers.get("syntakt") if self.session else None)
-        if not self.root:
-            QMessageBox.information(self, APP, "Set your Studio folder in Settings first.")
-            return
-        if not drv or not self.session.ready("syntakt") or drv.dev is None:
-            QMessageBox.information(self, APP, "The Syntakt isn't connected over USB.")
-            return
-        songs = self.hooks.songs() if (self.hooks and hasattr(self.hooks, "songs")) else []
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            kit = do_grab(drv.dev, self.root, parent=self, songs=songs)
-        except K.KitReadError as e:
-            QMessageBox.warning(self, APP, str(e))
-            return
-        except OSError as e:
-            QMessageBox.warning(self, APP, f"The kit couldn't be written: {e}")
-            return
-        finally:
-            QApplication.restoreOverrideCursor()
-        if kit is None:
-            return
-        self.scan()
-        if not self.show_kit_id(kit.kid):
-            self.refresh()
-        self.statusBar().showMessage(f"Grabbed {kit.label} ({kit.kid}) from the Syntakt")
 
     def read_from_deluge(self):
         """1.25 (Nigel: "read kits from the deluge and have them added to the kit library under a songs
@@ -274,33 +239,27 @@ class MainWindow(QMainWindow):
                 si.addChild(ti)
             si.setExpanded(True)
 
-        tg = head("TARGETS", "targets", "What is in each instrument's kit project now, by bank")
-        for synth in L.SYNTHS:
-            mine = [k for k in self.kits if k.synth == synth and k.slot]
-            ti = QTreeWidgetItem([f"{L.SYNTH_LABEL[synth].upper()}"
-                                  + (f"  ({len(mine)})" if mine else "  (no kits yet)")])
-            ti.setData(0, Qt.UserRole, {"synth": synth} if mine else {"header": "targets"})
-            tg.addChild(ti)
-            if not mine:
-                ti.setFlags(Qt.ItemIsEnabled)
-                continue
-            # 1.17.2: every bank that has kits, named after the genres of the kits in it — nothing is left
-            # over in an "Other slots" heap just because its letter wasn't in the original three.
-            for letter, label, here in K.banks_in_use(mine):
-                bi = QTreeWidgetItem([f"{label}  {letter}01–{letter}16  ({len(here)})"])
-                bi.setData(0, Qt.UserRole, {"synth": synth, "bank": letter})
-                ti.addChild(bi)
-            odd = [k for k in mine if k.slot[:1] not in K.LETTERS]
-            if odd:                                      # a slot that isn't A01–H16 at all
-                oi = QTreeWidgetItem([f"Not a Syntakt slot  ({len(odd)})"])
-                oi.setData(0, Qt.UserRole, {"synth": synth, "bank": "other"})
-                ti.addChild(oi)
-            ti.setExpanded(True)
+        # 1.26: TARGETS was the Syntakt's eight banks of sixteen slots. A Deluge kit has no slot and belongs
+        # to a song, so what hangs under DELUGE is the songs the kits were read for — which is how they are
+        # filed on Drive, and still answers the question TARGETS asks in every section: what is on the device.
+        by_song = K.by_song(self.kits)
+        tg = head("TARGETS", "targets", "The kits read from the Deluge, by the song they were built for")
+        ti = QTreeWidgetItem(["DELUGE" + (f"  ({sum(len(v) for v in by_song.values())})" if by_song
+                                          else "  (nothing read yet)")])
+        ti.setData(0, Qt.UserRole, {"synth": "deluge"} if by_song else {"header": "targets"})
+        tg.addChild(ti)
+        if not by_song:
+            ti.setFlags(Qt.ItemIsEnabled)
+        for sid in sorted(by_song):
+            it = QTreeWidgetItem([f"{self._song_label(sid)}  ({len(by_song[sid])})"])
+            it.setData(0, Qt.UserRole, {"song": sid})
+            ti.addChild(it)
+        ti.setExpanded(True)
 
         sh = head("SMART LISTS", "smart")
-        for label, key, tip in (("Claude's", "ai", "Kits Claude designed"),
-                                ("Mine", "user", "Kits you made on the synth and saved"),
-                                ("In a song", "insong", "Kits kept for one song"),
+        for label, key, tip in (("In a song", "insong", "Kits read from the Deluge for one song"),
+                                ("In no song", "nosong", "Kits that are not a song's"),
+                                ("Not in DRUMS-2", "offstandard", "Kits with rows that DRUMS-2 doesn't agree with"),
                                 ("Problems", "problem", "Folders whose kit.json wouldn't read")):
             n = len(self._filter({"smart": key}))
             it = QTreeWidgetItem([f"{label}  ({n:,})"]); it.setToolTip(0, tip)
@@ -336,26 +295,22 @@ class MainWindow(QMainWindow):
             out = [k for k in out if k.synth == s["synth"]]
         if s.get("family"):
             out = [k for k in out if (k.family or "No genre yet") == s["family"]]
-        if s.get("bank"):
-            if s["bank"] == "other":
-                out = [k for k in out if (k.slot or "")[:1] not in K.LETTERS]
-            else:
-                out = [k for k in out if (k.slot or "")[:1] == s["bank"]]
+        if s.get("song"):
+            out = [k for k in out if k.song == s["song"]]
         if s.get("kind"):
             out = [k for k in out if k.kind == s["kind"] and (k.who or "") == (s.get("who") or "")]
         smart = s.get("smart")
-        if smart == "ai":
-            out = [k for k in out if k.kind == "ai"]
-        elif smart == "user":
-            out = [k for k in out if k.kind == "user"]
-        elif smart == "insong":
+        if smart == "insong":
             out = [k for k in out if k.kind == "songs"]
+        elif smart == "nosong":
+            out = [k for k in out if k.kind != "songs"]
+        elif smart == "offstandard":
+            out = [k for k in out if not k.problem and not _verdict(k).ok]
         elif smart == "problem":
             out = [k for k in out if k.problem]
         q = self.search.text().strip().lower() if scope is None else ""
         if q:
-            out = [k for k in out
-                   if q in f"{k.kid} {k.name} {k.slot} {k.genre} {L.SYNTH_LABEL.get(k.synth, '')}".lower()]
+            out = [k for k in out if q in f"{k.kid} {k.name} {k.who} {k.genre}".lower()]
         return out
 
     def refresh(self):
@@ -363,9 +318,8 @@ class MainWindow(QMainWindow):
         self.rows = rows
         self.table.setRowCount(len(rows))
         for i, k in enumerate(rows):
-            cells = (k.kid or "—", k.name + ("  ⚠" if k.problem else ""), k.slot,
-                     _genres.label(k.code) if k.code else "", L.SYNTH_LABEL.get(k.synth, k.synth),
-                     k.source_label)
+            cells = (k.kid or "—", k.name + ("  ⚠" if k.problem else ""), k.song,
+                     _genres.label(k.code) if k.code else "", k.source_label)
             for c, text in enumerate(cells):
                 self.table.setItem(i, c, QTableWidgetItem(text))
         self.statusBar().showMessage(style.plural(len(rows), "kit") + " shown"

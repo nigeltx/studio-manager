@@ -1,148 +1,142 @@
-"""The Kits library (1.14): the folder layout, kit IDs, the one-time move, and scanning the tree."""
+"""The kit library, Deluge only (1.26).
+
+Nigel, 3 December 2026: *Remove the syntakt kits functionality and data from app completely. Because you can't
+hear, they are not turning out as expected.* These are the parts of the old library tests that still mean
+something once the Syntakt side is gone — scanning, IDs, where a kit is filed — plus the two things 1.26 added:
+a Syntakt kit.json left on Drive must be listed rather than half-read, and a song's kits are what its card
+picks from.
+"""
 from __future__ import annotations
 
 import json
 import os
 
+import pytest
+
 from sm.kits.library import ids as kids
 from sm.kits.library import kits as K
 from sm.kits.library import layout as L
-from sm.kits.library import move
+from sm.kits.library.delugekit import Row
 
 
-def _studio(tmp_path):
-    root = tmp_path / "Studio"
-    (root / "Patches" / "Syntakt" / "Kits").mkdir(parents=True)
-    return str(root)
-
-
-def _old_kit(studio, slot, name, genre="psy chill", pdf=True):
-    folder = os.path.join(move.old_dir(studio), f"{slot} {name}")
-    os.makedirs(os.path.join(folder, "Read"), exist_ok=True)
-    with open(os.path.join(folder, "kit.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": K.FORMAT, "schema": 1, "slot": slot, "name": name, "genre": genre,
-                   "tracks": [{"track": 1, "machine": "BD Hard", "values": {}}]}, f)
-    if pdf:
-        open(os.path.join(folder, f"{slot} {name}.pdf"), "wb").write(b"%PDF-1.4 ")
-    open(os.path.join(folder, "Read", "2026-11-30 kit.syx"), "wb").write(b"\xf0\x7f")
-    return folder
-
-
-# ---------------------------------------------------------------- layout
-def test_the_tree_is_the_patch_tree(tmp_path):
+@pytest.fixture()
+def library(tmp_path):
     root = str(tmp_path / "Kits")
     L.make_library(root)
-    assert L.is_library(root)
-    assert os.path.isdir(L.ai_dir(root, "syntakt")) and os.path.isdir(L.user_dir(root, "deluge"))
-    assert L.ai_dir(root, "syntakt").endswith(os.path.join("Syntakt", "Sources", "AI", "Claude"))
-    assert L.songs_dir(root, "syntakt", "PG04").endswith(os.path.join("Syntakt", "Songs", "PG04"))
-    L.make_library(root)                                      # calling it again changes nothing
+    return root
 
 
-def test_where_a_folder_sits_says_where_a_kit_came_from(tmp_path):
+def a_kit(name="PG04", genre="psy goa", rows=3) -> K.Kit:
+    return K.Kit(name, genre, rows=[Row(index=i, kind="sound", name=f"r{i}", voice="kick" if not i else "")
+                                    for i in range(rows)])
+
+
+# ---------------------------------------------------------------- the library is one instrument now
+def test_only_the_deluge_is_scanned():
+    assert L.SYNTHS == ("deluge",), "1.26: the Syntakt side went"
+    assert kids.SYNTH_CODE["deluge"] == "DL"
+    assert kids.SYNTH_CODE.get("syntakt") == "SY", \
+        "kept so an existing PCSY001 still reads as an ID and its number is never handed out again"
+
+
+def test_the_library_folders_are_made_for_the_deluge_alone(tmp_path):
     root = str(tmp_path / "Kits")
     L.make_library(root)
-    assert L.where(root, os.path.join(L.ai_dir(root, "syntakt"), "A02 Psybient")) == ("syntakt", "ai", "Claude")
-    assert L.where(root, os.path.join(L.user_dir(root, "syntakt"), "H01 Mine")) == ("syntakt", "user", "")
-    assert L.where(root, os.path.join(L.songs_dir(root, "syntakt", "PG04"), "A01 x")) == ("syntakt", "songs", "PG04")
-    assert L.where(root, os.path.join(L.source_dir(root, "deluge", "paid", "Goldbaby"), "k")) \
-        == ("deluge", "paid", "Goldbaby")
-    assert L.where(root, str(tmp_path / "elsewhere")) == ("", "", "")
+    assert os.path.isdir(os.path.join(root, "Deluge", "Sources", "User"))
+    assert not os.path.exists(os.path.join(root, "Syntakt")), "nothing lays a Syntakt folder down again"
 
 
-# ---------------------------------------------------------------- IDs
-def test_kit_ids_are_sub_genre_then_synth_then_number():
-    assert kids.code_for("PC", "syntakt") == "PCSY" and kids.code_for("IA", "deluge") == "IADL"
-    assert kids.code_for("", "syntakt") == "UNSY" and kids.code_for("ZZ", "syntakt") == "UNSY"
-    assert kids.fmt("PCSY", 1) == "PCSY001" and kids.fmt("PCSY", 1234) == "PCSY1234"
-    assert kids.split("PCSY001") == ("PC", "SY", 1)
-    assert kids.is_id("PCSY001") and not kids.is_id("PC001") and not kids.is_id("KK001")
-    assert kids.synth_of("PCSY001") == "syntakt" and kids.synth_of("IADL007") == "deluge"
+# ---------------------------------------------------------------- a kit, saved and read back
+def test_a_kit_is_saved_with_an_id_and_read_back(library):
+    kit = a_kit()
+    folder = K.save(kit, library, kind="songs", who="PG04")
+    assert kit.kid.startswith("PGDL") and kids.synth_of(kit.kid) == "deluge"
+    assert folder == os.path.join(library, "Deluge", "Songs", "PG04", "PG04")
+    back = K.scan(library)
+    assert [k.name for k in back] == ["PG04"]
+    assert back[0].kid == kit.kid and len(back[0].rows) == 3 and back[0].song == "PG04"
 
 
-def test_numbers_count_up_per_code_and_are_never_reused(tmp_path):
-    root = str(tmp_path / "Kits")
-    L.make_library(root)
-    reg = kids.Registry(root)
-    assert reg.take("PC", "syntakt") == "PCSY001"
-    assert reg.take("PC", "syntakt") == "PCSY002"
-    assert reg.take("IA", "syntakt") == "IASY001"             # its own series
-    assert reg.take("PC", "deluge") == "PCDL001"              # and so is each synth's
-    assert reg.save()
-    again = kids.Registry(root)                               # another run, or another PC on the same Drive
-    assert again.take("PC", "syntakt") == "PCSY003"           # never back to 001, even if 001 and 002 are gone
+def test_a_kit_keeps_its_id_when_it_is_saved_again(library):
+    kit = a_kit()
+    K.save(kit, library, kind="songs", who="PG04")
+    first = kit.kid
+    K.save(kit, library)
+    assert kit.kid == first, "an ID belongs to the kit, not to the writing of it"
 
 
-# ---------------------------------------------------------------- the move
-def test_the_old_kits_folder_moves_whole(tmp_path):
-    studio = _studio(tmp_path)
-    _old_kit(studio, "A02", "Psybient")
-    _old_kit(studio, "B01", "IDM Ambient", genre="idm ambient")
-    assert move.needed(studio)
-    assert move.run(studio) == ["A02 Psybient", "B01 IDM Ambient"]
-    root = L.kits_root(studio)
-    there = os.path.join(L.ai_dir(root, "syntakt"), "A02 Psybient")
-    assert os.path.isfile(os.path.join(there, "kit.json"))
-    assert os.path.isfile(os.path.join(there, "A02 Psybient.pdf"))        # the guide came with it
-    assert os.path.isfile(os.path.join(there, "Read", "2026-11-30 kit.syx"))   # and what was read from the synth
-    assert not os.path.isdir(move.old_dir(studio))                        # the empty old folder is taken away
-    assert not move.needed(studio) and move.run(studio) == []             # and it only ever runs once
+def test_a_kit_with_no_slot_is_labelled_by_its_name(library):
+    kit = a_kit("PG04B")
+    assert kit.label == "PG04B", "a Deluge kit has no slot to lead with"
+    assert kit.source_label == ""
+    kit.kind, kit.who = "songs", "PG04"
+    assert kit.source_label == "Song PG04" and kit.song == "PG04"
 
 
-def test_the_move_never_writes_over_a_kit_that_is_already_there(tmp_path):
-    studio = _studio(tmp_path)
-    _old_kit(studio, "A02", "Psybient")
-    root = L.kits_root(studio)
-    mine = os.path.join(L.ai_dir(root, "syntakt"), "A02 Psybient")
-    os.makedirs(mine)
-    open(os.path.join(mine, "kit.json"), "w").write("{}")
-    assert move.run(studio) == []
-    assert os.path.isfile(os.path.join(move.old_dir(studio), "A02 Psybient", "kit.json"))   # left where it was
+def test_a_kits_genre_splits_into_family_and_sub(library):
+    kit = a_kit(genre="psy goa")
+    assert (kit.code, kit.family, kit.sub) == ("PG", "Psy", "Goa")
+    assert kit.to_dict()["code"] == "PG"
 
 
-# ---------------------------------------------------------------- scanning
-def test_scan_finds_every_kit_and_says_where_it_came_from(tmp_path):
-    studio = _studio(tmp_path)
-    _old_kit(studio, "A02", "Psybient")
-    move.run(studio)
-    root = L.kits_root(studio)
-    mine = K.Kit("H01", "My Kit", "psy chill", tracks=[{"track": 1, "machine": "BD Hard", "values": {}}])
-    K.save(mine, root, kind="user")
-    song = K.Kit("H02", "PG04 Kit", "psy goa", tracks=[{"track": 1, "machine": "BD Hard", "values": {}}])
-    K.save(song, root, kind="songs", who="PG04")
-
-    found = K.scan(root)
-    by = {k.label: k for k in found}
-    assert set(by) == {"A02 Psybient", "H01 My Kit", "H02 PG04 Kit"}
-    assert by["A02 Psybient"].kind == "ai" and by["A02 Psybient"].who == "Claude" and by["A02 Psybient"].is_ai
-    assert by["A02 Psybient"].source_label == "AI › Claude"
-    assert by["H01 My Kit"].kind == "user" and by["H01 My Kit"].source_label == "User"
-    assert by["H02 PG04 Kit"].kind == "songs" and by["H02 PG04 Kit"].source_label == "Song PG04"
-    assert all(k.synth == "syntakt" for k in found)
-    assert not os.path.isdir(os.path.join(L.synth_dir(root, "syntakt"), "Backups", "x"))
+# ---------------------------------------------------------------- what the song card picks from
+def test_by_song_groups_a_songs_kits(library):
+    for name, song in (("PG04", "PG04"), ("PG04B", "PG04"), ("PT01", "PT01")):
+        K.save(a_kit(name), library, kind="songs", who=song)
+    found = K.by_song(K.scan(library))
+    assert sorted(found) == ["PG04", "PT01"]
+    assert [k.name for k in found["PG04"]] == ["PG04", "PG04B"], "in name order, for the card's list"
+    assert len(found["PT01"]) == 1
 
 
-def test_every_kit_gets_an_id_and_keeps_it(tmp_path):
-    studio = _studio(tmp_path)
-    _old_kit(studio, "A02", "Psybient")                       # a kit.json from before 1.14: no ID in it
-    move.run(studio)
-    root = L.kits_root(studio)
-    first = {k.label: k.kid for k in K.scan(root)}
-    assert first["A02 Psybient"] == "PCSY001"                 # Psy › Chill on the Syntakt
-    with open(os.path.join(L.ai_dir(root, "syntakt"), "A02 Psybient", "kit.json"), encoding="utf-8") as f:
-        assert json.load(f)["id"] == "PCSY001"                # written into the kit, so it travels with it
-    assert {k.label: k.kid for k in K.scan(root)} == first    # and scanning again does not change it
-
-    K.save(K.Kit("H01", "Mine", "psy chill", tracks=[]), root, kind="user")
-    assert {k.kid for k in K.scan(root)} == {"PCSY001", "PCSY002"}
+def test_by_song_leaves_out_a_kit_that_is_not_a_songs(library):
+    K.save(a_kit("Scratch"), library, kind="user")
+    assert K.by_song(K.scan(library)) == {}
 
 
-def test_a_kit_that_will_not_read_is_listed_with_its_problem(tmp_path):
-    studio = _studio(tmp_path)
-    root = L.kits_root(studio)
-    folder = os.path.join(L.user_dir(root, "syntakt"), "H03 Broken")
+def test_a_kit_is_found_by_its_id(library):
+    kit = a_kit()
+    K.save(kit, library, kind="songs", who="PG04")
+    all_kits = K.scan(library)
+    assert K.kit_by_id(all_kits, kit.kid).name == "PG04"
+    assert K.kit_by_id(all_kits, "NOPE001") is None
+
+
+# ---------------------------------------------------------------- what is left of the Syntakt
+def test_a_syntakt_kit_json_is_listed_with_its_reason_not_half_read(library):
+    """It must not be skipped silently either: a folder that won't read is listed with the problem, so nothing
+    on Drive goes quietly missing — the rule the library has always had."""
+    folder = os.path.join(library, "Deluge", "Sources", "User", "F01 HT House Tech")
     os.makedirs(folder)
-    open(os.path.join(folder, "kit.json"), "w").write("{not json")
-    found = K.scan(root)
-    assert len(found) == 1 and found[0].problem and found[0].name == "Broken" and found[0].slot == "H03"
-    assert not found[0].kid                                   # nothing broken is given an ID
+    with open(os.path.join(folder, "kit.json"), "w", encoding="utf-8") as f:
+        json.dump({"format": "studio-manager-syntakt-kit", "schema": 2, "slot": "F01",
+                   "name": "HT House Tech", "tracks": [{"track": 1, "machine": "BD MODERN"}]}, f)
+    found = K.scan(library)
+    assert len(found) == 1
+    assert found[0].problem and "no longer reads these" in found[0].problem
+    assert found[0].rows == [], "and nothing is invented from it"
+
+
+def test_a_file_that_is_not_a_kit_at_all_says_so(library):
+    folder = os.path.join(library, "Deluge", "Sources", "User", "Odd")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "kit.json"), "w", encoding="utf-8") as f:
+        json.dump({"format": "something-else"}, f)
+    assert "not a kit file" in K.scan(library)[0].problem
+
+
+def test_nothing_in_the_app_imports_the_removed_modules():
+    """The Syntakt modules are gone; an import left behind would only fail at run time, in whatever window
+    happened to reach it first."""
+    import pathlib
+    gone = ("recipe", "syntaktkits", "demo", "from .grab", "import grab")
+    src = pathlib.Path(__file__).resolve().parents[2] / "sm"
+    bad = []
+    for f in src.rglob("*.py"):
+        text = f.read_text(encoding="utf-8")
+        for name in gone:
+            for line in text.splitlines():
+                ls = line.strip()
+                if ls.startswith(("import ", "from ")) and name in ls:
+                    bad.append(f"{f.name}: {ls}")
+    assert not bad, bad

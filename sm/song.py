@@ -150,8 +150,13 @@ class Song:
 
     @property
     def kit(self) -> str:
-        k = (self.d.get("syntakt") or {}).get("kit", "")
-        return genres.MOVED_KITS.get(k, k)             # 1.3: IDM Ambient moved from A09 to B01
+        """The song's kit, as a Deluge kit ID — PGDL001 (1.26, Nigel: *the kit will now reference a Deluge
+        kit*). Before 1.26 this was a Syntakt pattern slot kept under a `syntakt` key; that key is left in the
+        file untouched and unread, the way every unknown field on a card is."""
+        return str((self.d.get("kit") or {}).get("id", "") or "").strip().upper()
+
+    def set_kit(self, kid: str):
+        self.d["kit"] = {"id": (kid or "").strip().upper()} if kid else {}
 
     def key_text(self) -> str:
         k = self.d.get("key") or {}
@@ -165,12 +170,12 @@ class Song:
         return {x for x in out if x}
 
     def setup_line(self) -> str:
-        """What to do before playing: the Deluge song and the Syntakt kit. The synths follow the Deluge song's
-        program changes, which you set on its MIDI clips from the numbers on the card."""
+        """What to do before playing: the Deluge song, and the Deluge kit it uses. The synths follow the Deluge
+        song's program changes, which you set on its MIDI clips from the numbers on the card."""
         dl = (self.d.get("deluge") or {}).get("file", "")
         parts = [f"open Deluge song {os.path.splitext(os.path.basename(dl))[0] if dl else self.sid}"]
         if self.kit:
-            parts.append(f"Syntakt pattern {genres.kit_label(self.kit)} by hand")
+            parts.append(f"kit {self.kit}")
         return " · ".join(parts)
 
     # ---------------------------------------------------------------- file
@@ -217,7 +222,7 @@ def new(sid: str, name: str, genre: str) -> Song:
     return Song({"format": FORMAT, "schema": 1, "id": sid, "name": name,
                  "genre": fam or genre, "subgenre": sub, "status": "in-progress",
                  "patterns": [], "bpm": None, "key": {}, "swing": None, "arrangement": [], "section_names": {},
-                 "syntakt": {"kit": genres.kit_for(genres.GENRES.get(code, genre)), "played_by": "SYNTAKT"},
+                 "kit": {},                    # 1.26: a Deluge kit's ID, once one has been read for this song
                  "sounds": [],
                  "deluge": {}, "samples": [], "mix": {"cq_scene": "", "notes": ""}, "recordings": [],
                  "from": None, "rating": 0, "tags": [], "notes": "", "started": time.strftime("%Y-%m-%d")})
@@ -237,8 +242,6 @@ def from_set(pset: dict, sid: str | None = None) -> Song:
     s.d["swing"] = pset.get("swing")
     s.d["arrangement"] = [list(a) for a in pset.get("arrangement") or []]
     s.d["section_names"] = {x["id"]: x.get("name", x["id"]) for x in pset.get("sections") or [] if "id" in x}
-    kit = pset.get("drum_kit") or genres.kit_for(pset.get("genre", ""))
-    s.d["syntakt"] = {"kit": kit, "played_by": "SYNTAKT"}
     return s
 
 

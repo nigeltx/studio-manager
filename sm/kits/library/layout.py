@@ -33,7 +33,9 @@ from sm import marker
 import os
 
 ROOT = "Kits"
-SYNTHS = ("syntakt", "deluge")
+# 1.26: the Syntakt side is gone (see kits.py for why). The names stay in SYNTH_DIR and SYNTH_LABEL so
+# an old path still resolves to a readable label, but nothing scans or writes a Syntakt folder.
+SYNTHS = ("deluge",)
 SYNTH_DIR = {"syntakt": "Syntakt", "deluge": "Deluge"}
 SYNTH_LABEL = {"syntakt": "Syntakt", "deluge": "Deluge"}
 

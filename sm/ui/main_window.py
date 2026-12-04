@@ -222,6 +222,8 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(sp)
         # page 2: a card
         self.card = CardView()
+        # 1.26: the card's kit list is the Deluge kits read for that song, which live in the Kits library.
+        self.card._kits_fn = self._kits_for_song
         self.card.changed.connect(self._card_changed)
         self.card.selected.connect(self._inspect)
         self.card.action.connect(self._card_action)
@@ -1496,6 +1498,20 @@ class MainWindow(QMainWindow):
         self.holders[dev] = None
         if self.patches is not None:
             self.patches.session.resume(dev)
+
+    def _kits_for_song(self, sid: str) -> list:
+        """[(kit ID, label)] — the Deluge kits read for this song (1.26). Read from Drive on demand: a kit.json
+        is small and there are rarely more than a couple per song, so there is no index to keep in step."""
+        if not self.studio or not sid:
+            return []
+        try:
+            from sm.kits.library import kits as K
+            from sm.kits.library import layout as KL
+            root = KL.kits_root(self.studio.root)
+            return [(k.kid, f"{k.kid}  {k.name}") for k in K.by_song(K.scan(root)).get(sid, []) if k.kid]
+        except OSError as e:
+            log.warning("Couldn't read the kits for %s: %s", sid, e)
+            return []
 
     def take_deluge(self, who) -> bool:
         return self.take_device("deluge", who)

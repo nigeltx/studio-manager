@@ -45,7 +45,10 @@ def test_request_text():
     t = request.build({"revise": "PCBS001", "revise_what": "fewer notes"})
     assert t.startswith("Studio Manager — revise PCBS001.") and "fewer notes" in t and "Keep its ID" in t
     t = request.build({"genre": "Psy Goa", "part": "Drums", "count": 1, "ids": ["PGDR001"]})
-    assert "Use ID PGDR001." in t and "Key:" not in t and "A05 Psy Goa" in t
+    # 1.26: the request named the Syntakt kit the drums would play on. There is no Syntakt side now, so it
+    # says the drums play on a Deluge kit built to DRUMS-2 instead.
+    assert "Use ID PGDR001." in t and "Key:" not in t
+    assert "Deluge kit built to DRUMS-2" in t and "Syntakt" not in t
 
 
 def test_usb_read_with_a_fake_deluge(tmp_path, pc01):

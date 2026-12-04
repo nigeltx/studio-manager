@@ -7,7 +7,7 @@ import os
 
 from sm import genres as _genres
 from sm.patterns import model as m
-from sm.patterns.model import GENRE_KIT, PART_TITLES, kit_label
+from sm.patterns.model import PART_TITLES
 
 GENRES = list(_genres.GENRES.values())        # in the list's order (Settings › Genres); remade when it changes
 
@@ -53,12 +53,10 @@ def build(f: dict) -> str:
         if f.get("style"):
             lines.append(f"Style: {f['style'].strip()}.")
         lines.append(f"Plays on {PLAYS_ON.get(part, part)}.")
-        kit = GENRE_KIT.get(g.lower(), "")
-        if part in ("Drums", "Perc") and kit:
-            lines.append(f"Drums play on the Deluge's SYNTAKT kit with {kit_label(kit)} selected on the Syntakt.")
-        elif part in ("Drums", "Perc"):
-            lines.append(f"{g} has no Syntakt kit yet: also make its genre kit (kit.json and guide PDF) in the "
-                         "genre's bank of the Syntakt project Kits, so the patterns can be heard there as a demo.")
+        if part in ("Drums", "Perc"):
+            # 1.26: drums played the Syntakt's genre kit, and the request asked for one to be designed with
+            # the pattern. The Syntakt side is gone, and kits are programmed on the Deluge by hand now.
+            lines.append("Drums play on a Deluge kit built to DRUMS-2.")
         # 1.20: say which standards each pattern has to suit, so they arrive declaring them (Nigel, 3 Dec 2026)
         if part in ("Drums", "Perc"):
             want = [x for x in (f.get("standards") or []) if x]

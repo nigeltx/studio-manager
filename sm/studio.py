@@ -91,12 +91,6 @@ class Studio:
         os.makedirs(self.own_dir, exist_ok=True)
         genres.apply(genres.read(self.genres_path) or genres.DEFAULT_GENRES,      # 1.1.3: Settings › Genres
                      {**genres.DEFAULT_SHORTS, **genres.read_shorts(self.genres_path)})
-        try:                        # 1.3: the Syntakt kits name each genre's kit; 1.14: they live in Studio\Kits
-            from sm.kits.library import kits as K
-            from sm.kits.library import layout as KL
-            genres.set_kits(*K.genre_kits(K.scan(KL.kits_root(self.root))))
-        except Exception:  # noqa: BLE001 — the built-in table stays
-            pass
         self.ai_songs = set()
         for where, by in self._song_folders():
             d = os.path.basename(where)

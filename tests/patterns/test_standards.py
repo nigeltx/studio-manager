@@ -27,7 +27,7 @@ def _pat(notes, layout="DRUMS-2", suits=()):
 # ---------------------------------------------------------------- the registry
 def test_the_built_in_standards_are_the_ones_we_said():
     a = S.load()
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory", "Syntakt Kits"}
+    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory"}, "Syntakt Kits went in 1.26"
     assert a["DRUMS-2"]["written_in"] is True
     assert S.names(a)[0] == "DRUMS-2"                     # what the library is written in comes first
 
@@ -62,12 +62,18 @@ def test_a_voice_can_be_shared_and_that_is_not_a_gap():
     assert S.unplaced(["perc2"], d2) == {}
 
 
+TRACKS = {"kind": "tracks", "device": "a machine with one voice per track", "positions": 12,
+          "about": "A tracks standard of the tests' own: 1.26 removed the only built-in that used this kind.",
+          "places": {"kick": [9, 60], "snare": [10, 60], "tomm": [8, 55], "rim": [11, 60], "chat": [12, 60]},
+          "cant": {"trig": "a track takes no notes of its own"}}
+
+
 def test_each_standard_says_where_a_voice_lands_in_its_own_terms():
     a = S.load()
     assert S.text(a["DRUMS-2"], "kick") == "row 1"          # the card counts rows from 1, as the Deluge does
     assert S.text(a["GM1"], "chat") == "note 42"
-    assert S.text(a["Syntakt Kits"], "tomm") == "track 8 · note 55"
-    assert S.text(a["Syntakt Kits"], "kick") == "track 9"   # note 60 is the default and goes unsaid
+    assert S.text(TRACKS, "tomm") == "track 8 · note 55"
+    assert S.text(TRACKS, "kick") == "track 9"             # note 60 is the default and goes unsaid
     assert S.text(a["GM1"], "kick2") == ""
 
 
@@ -89,7 +95,7 @@ def test_old_row_names_still_read():
 def test_a_notes_standard_can_be_a_deluge_kit_and_a_tracks_one_cannot():
     a = S.load()
     assert S.is_deluge_kit(a["DRUMS-2"]) and S.is_deluge_kit(a["GM1"])
-    assert not S.is_deluge_kit(a["Syntakt Kits"])
+    assert not S.is_deluge_kit(TRACKS)
     assert S.row_for(a["GM1"], "kick") == 1                 # base 35, so note 36 is the second row
     assert S.row_for(a["DRUMS-2"], "ride") == 13
 
@@ -102,7 +108,7 @@ def test_mine_is_kept_on_drive_and_wins(tmp_path):
     S.save(root, mine)
     a = S.load(root)
     assert "MPC Kit" in a and a["MPC Kit"]["mine"] is True
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory", "Syntakt Kits"} | {"MPC Kit"}
+    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory"} | {"MPC Kit"}
     # a built-in corrected here is the one that counts, so a fix survives the next release
     S.save(root, {"GM1": {"kind": "notes", "device": "a General MIDI kit", "base": 36,
                           "places": {"kick": 36}, "cant": {}}})
@@ -113,8 +119,8 @@ def test_parse_reads_a_cell_in_the_standards_own_words():
     a = S.load()
     assert S.parse(a["DRUMS-2"], "row 3") == 2
     assert S.parse(a["GM1"], "note 42") == 42
-    assert S.parse(a["Syntakt Kits"], "track 8 · note 55") == [8, 55]
-    assert S.parse(a["Syntakt Kits"], "11") == [11, 60]
+    assert S.parse(TRACKS, "track 8 · note 55") == [8, 55]
+    assert S.parse(TRACKS, "11") == [11, 60]
     assert S.parse(a["DRUMS-2"], "") is None
 
 
@@ -139,27 +145,29 @@ def test_the_models_tables_are_built_from_the_registry():
     assert m.D1_TO_D2 == {"kick": "kick", "snare": "snare", "clap": "clap", "chat": "chat", "ohat": "ohat",
                           "tom": "tomm", "ride": "ride", "shaker": "shaker", "trig": "trig", "fx1": "perc",
                           "fx2": "perc", "fx3": "perc", "click": "kick"}
-    assert m.SYNTAKT["kick"] == (9, 60) and m.SYNTAKT["tomm"] == (8, 55) and m.SYNTAKT["trig"] == (None, None)
+    assert m.SYNTAKT == {}, "1.26: the Syntakt table went with the standard that filled it"
 
 
 def test_editing_a_standard_rebuilds_them():
+    """1.26: this used to prove the Syntakt demo followed the standard rather than a table in the code. With
+    that gone, what is left to prove is the same thing for the layouts: an edit reaches the built tables."""
+    assert m.D1_TO_D2["tom"] == "tomm", "DRUMS-1's one tom row lands on DRUMS-2's mid tom"
     try:
-        S.set_place(m.STANDARDS["Syntakt Kits"], "kick", [5, 60])
+        S.set_place(m.STANDARDS["DRUMS-2"], "tomm", 11)     # where the low tom is
         m.rebuild_from_standards()
-        assert m.SYNTAKT["kick"] == (5, 60)
-        from sm.kits.library import demo
-        assert demo.track_of("kick") == (5, 60), "the demo beat follows the standard, not a table in the code"
+        assert m.D1_TO_D2["tom"] == "toml", "the built table followed the edit, not a table in the code"
     finally:
-        S.set_place(m.STANDARDS["Syntakt Kits"], "kick", [9, 60])
+        S.set_place(m.STANDARDS["DRUMS-2"], "tomm", 10)
         m.rebuild_from_standards()
+    assert m.D1_TO_D2["tom"] == "tomm"
 
 
 # ---------------------------------------------------------------- what a pattern declares
 def test_a_pattern_keeps_the_standards_it_suits():
-    p = m.pattern_from_dict(_pat(["kick", "chat"], suits=["GM1", "Syntakt Kits"]))
-    assert p.kit_layout == "DRUMS-2" and p.suits == ["GM1", "Syntakt Kits"]
+    p = m.pattern_from_dict(_pat(["kick", "chat"], suits=["GM1", "MPC Factory"]))
+    assert p.kit_layout == "DRUMS-2" and p.suits == ["GM1", "MPC Factory"]
     d = m.pattern_to_dict(m.Pattern(**{**p.__dict__, "data": {}, "_hash": ""}))
-    assert d["standards"] == ["GM1", "Syntakt Kits"] and d["layout"] == "DRUMS-2"
+    assert d["standards"] == ["GM1", "MPC Factory"] and d["layout"] == "DRUMS-2"
 
 
 def test_the_checker_warns_about_a_voice_a_declared_standard_would_lose():
@@ -212,10 +220,16 @@ def test_a_voice_with_no_place_is_left_out_and_named():
 
 
 def test_a_standard_that_is_not_a_deluge_kit_is_refused():
+    """1.26 left no built-in of the `tracks` kind, so the test registers one: the refusal is a rule about the
+    kind, not about any particular device."""
     p = m.pattern_from_dict(_pat(["kick"]))
-    with pytest.raises(m.PatternFileError) as e:
-        m.translated_rows(p, "Syntakt Kits")
-    assert "not a Deluge kit" in str(e.value)
+    m.STANDARDS["Test Tracks"] = dict(TRACKS)
+    try:
+        with pytest.raises(m.PatternFileError) as e:
+            m.translated_rows(p, "Test Tracks")
+        assert "not a Deluge kit" in str(e.value)
+    finally:
+        m.STANDARDS.pop("Test Tracks", None)
     with pytest.raises(m.PatternFileError):
         m.translated_rows(p, "nonsense")
 
@@ -269,7 +283,7 @@ def test_the_printed_card_holds_the_grid_and_the_reasons(tmp_path):
     assert "Drum mapping standards" in html
     for name in m.STANDARDS:
         assert name in html
-    assert "row 1" in html and "note 36" in html and "track 9" in html
+    assert "row 1" in html and "note 36" in html
     assert "sustained sub" in html, "the reason a standard cannot express a voice is printed, not left blank"
     assert "left out" in html, "the selected pattern's losses are marked"
 
@@ -639,7 +653,8 @@ def test_which_standards_a_pattern_suits_is_worked_out_from_the_registry():
     assert "GM1" in good and "DRUMS-1" in good and lost == {}
     rumble = _drum(voices=("kick", "kick2", "chat"))
     good, lost = m.fits(rumble)
-    assert "Syntakt Kits" in good, "the Syntakt has a track for the rumble"
+    assert "DRUMS-1" not in good, "DRUMS-1 has no rumble row"
+    assert "GM1" in lost and lost["GM1"] == ["kick2"], "and GM has nothing for it either"
     assert lost["GM1"] == ["kick2"] and lost["DRUMS-1"] == ["kick2"]
     assert "DRUMS-2" not in good, "its own standard is not listed among the others"
 
@@ -665,7 +680,7 @@ def test_the_card_says_what_it_can_do_with_each_standard():
     from sm.patterns.ui import mapping
     assert mapping.reach(m.STANDARDS["DRUMS-2"]) == "deluge"
     assert mapping.reach(m.STANDARDS["GM1"]) == "deluge", "notes with a base note are a Deluge kit in GM order"
-    assert mapping.reach(m.STANDARDS["Syntakt Kits"]) == "demo"
+    assert mapping.reach(TRACKS) == "demo", "no built-in has this reach since 1.26"
     assert mapping.reach({"kind": "pads", "device": "Akai MPC", "positions": 128, "places": {}}) == "card"
     assert mapping.reach({"kind": "notes", "device": "something", "positions": 10, "places": {}}) == "card", \
         "a notes standard with no base note cannot be written as a kit"

@@ -98,8 +98,8 @@ def test_drums2_rows():
     # 1.20: the voice vocabulary is wider than any one layout, so the Syntakt standard places
     # voices DRUMS-2 has no row for (DRUMS-1's extra Perc / FX rows). Every DRUMS-2 row must have
     # somewhere to play, which is what this was always checking.
-    assert set(r) <= set(m.SYNTAKT)
-    assert m.SYNTAKT["tomh"] == (8, 60) and m.SYNTAKT["toml"] == (8, 50) and m.SYNTAKT["rim"] == (11, 60)
+    # 1.26: SYNTAKT held where each row played on the Syntakt; it went with the Syntakt side and is empty.
+    assert m.SYNTAKT == {}
 
 
 def test_old_sets_stay_drums1():
@@ -132,17 +132,18 @@ def test_checker_knows_the_layout():
     assert m.check(d)[0] == ["unknown kit layout 'DRUMS-9'"]
 
 
-def test_drum_kit_from_genre_or_field():
+def test_drum_kit_is_carried_but_no_longer_checked():
+    """1.26: drum_kit named the Syntakt pattern a set's drums played on. The Syntakt side is gone, so the
+    field is read and carried and means nothing — and is not checked against a list of kits that no longer
+    exists, which would reject every archived set that still carries one."""
     d = _pc01()
-    assert m.set_from_dict(d).drum_kit == "A03"                      # psychill → A03
-    assert m.set_from_dict(d).kit_label == "Syntakt pattern A03 Psy Chill"
     d["drum_kit"] = "A06"
-    assert m.set_from_dict(d).drum_kit == "A06"
+    assert m.set_from_dict(d).drum_kit == "A06", "carried through"
+    assert m.check(d)[0] == [], "and never a reason to refuse the file"   # errors; warnings are separate
     d["drum_kit"] = "H16"
-    assert "unknown drum kit" in m.check(d)[0][0]
+    assert m.check(d)[0] == [], "any value reads, because nothing validates it now"
     d.pop("drum_kit"); d["genre"] = "techno"
-    s = m.set_from_dict(d)
-    assert s.drum_kit == "" and s.kit_label == ""
+    assert m.set_from_dict(d).drum_kit == "", "and no genre lookup fills it in"
 
 
 def test_pattern_files_and_ids():

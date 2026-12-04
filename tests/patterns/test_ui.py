@@ -159,12 +159,15 @@ def test_editing_a_cell_changes_the_standard_and_the_tables():
     c = _card()
     voices = [v for v, _l in S.VOICES]
     heads = [c.table.horizontalHeaderItem(i).text() for i in range(c.table.columnCount())]
-    col = heads.index("Syntakt Kits")
+    # 1.26: this used to type into the Syntakt Kits column. GM1 is a built-in of another kind and makes the
+    # same point — an edit reaches the registry, rebuilds the model's tables, and marks the standard as his.
+    col = heads.index("GM1")
     try:
-        c.table.item(voices.index("kick"), col).setText("track 5 · note 60")
-        assert S.place(m.STANDARDS["Syntakt Kits"], "kick") == [5, 60]
-        assert m.SYNTAKT["kick"] == (5, 60), "the model's table follows an edit"
-        assert m.STANDARDS["Syntakt Kits"]["mine"] is True, "an edited built-in becomes his"
+        c.table.item(voices.index("kick"), col).setText("note 41")
+        assert S.place(m.STANDARDS["GM1"], "kick") == 41
+        assert S.row_for(m.STANDARDS["GM1"], "kick") == 41 - 35, "the derived row follows the edit"
+        assert m.STANDARDS["GM1"]["mine"] is True, "an edited built-in becomes his"
     finally:
-        S.set_place(m.STANDARDS["Syntakt Kits"], "kick", [9, 60])
+        S.set_place(m.STANDARDS["GM1"], "kick", 36)
+        m.STANDARDS["GM1"].pop("mine", None)
         m.rebuild_from_standards()

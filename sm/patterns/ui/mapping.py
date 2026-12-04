@@ -39,15 +39,17 @@ DEFAULT_SENDS = ["DRUMS-2"]
 def reach(std: dict) -> str:
     """1.23: what the app can actually DO with a standard, which is not the same as what it can describe.
     "deluge" — a send can write it (a kit's rows, or notes with a base note, which is a kit in GM order).
-    "demo"   — Send demo writes it onto the Syntakt, but no pattern file is written in it.
+    "demo"   — kept for a standard that can be played but not written. Nothing has this reach since 1.26,
+               when Send demo went with the Syntakt side; the branch stays so adding such a device again
+               needs no new vocabulary.
     "card"   — it can be described, edited and printed, and nothing can write to it yet.
     The card says this per column, because KINDS has four entries and only one of them can be sent."""
     if S.is_deluge_kit(std):
         return "deluge"
-    return "demo" if std.get("kind") == "tracks" else "card"
+    return "demo" if std.get("kind") == "tracks" else "card"      # no built-in is "tracks" since 1.26
 
 
-REACH_WORDS = {"deluge": "sent to the Deluge", "demo": "played by Send demo on the Syntakt",
+REACH_WORDS = {"deluge": "sent to the Deluge", "demo": "played on the instrument it maps",
                "card": "described and printed only — nothing can write to it yet"}
 
 
@@ -288,7 +290,7 @@ class MappingCard(QDialog):
         kind = QComboBox()
         for k, text in (("rows", "rows — a Deluge kit, counted from the bottom row"),
                         ("notes", "notes — MIDI note numbers, like General MIDI"),
-                        ("tracks", "tracks — one voice per track, like the Syntakt"),
+                        ("tracks", "tracks — one voice per track, for a machine built that way"),
                         ("pads", "pads — a pad number, like an MPC drum program")):
             kind.addItem(text, k)
         f.addRow("Addressed by", kind)

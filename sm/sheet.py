@@ -23,7 +23,7 @@ def build_html(card, studio) -> str:
     facts = " · ".join(x for x in [genres.genre_for(S.split_id(card.sid)[0]) or card.genre,
                                     f"{d.get('bpm')} BPM" if d.get("bpm") else "", key,
                                     f"swing {d.get('swing')}" if d.get("swing") not in (None, 50) else "",
-                                    f"Syntakt {genres.kit_label(card.kit)}" if card.kit else "",
+                                    f"Kit {card.kit}" if card.kit else "",
                                     S.STATUS_LABELS.get(card.status, card.status)] if x)
     h = [f"<h1>{_e(card.sid)} {_e(card.name)}</h1><p class='facts'>{_e(facts)}</p>",
          f"<p class='setup'><b>To play:</b> {_e(card.setup_line())}</p>"]

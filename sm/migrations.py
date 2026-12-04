@@ -36,8 +36,10 @@ def _marker(root: str) -> list[str]:
 
 
 def _kits(root: str) -> list[str]:
-    from sm.kits.library import move as kmove
-    return [f"moved {k}" for k in (kmove.run(root) or [])]
+    """1.14 moved the Syntakt kits out of the patch library and into Studio\\Kits. 1.26 removed the Syntakt
+    side altogether, so moving any left behind would put back exactly what was taken out. The step stays in
+    the list and does nothing, because dropping it would renumber the migrations that follow it."""
+    return []
 
 
 def _patterns_to_ai(root: str) -> list[str]:

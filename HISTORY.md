@@ -27,6 +27,33 @@ not here. This file is the narrative.
   manager"*. Patterns became a library of single patterns, the sets were retired, and song copies arrived in
   every section.
 
+## The Syntakt kits, and why they were removed
+
+- **1.3 – 1.19** The Syntakt side grew into the largest thing in the app. A bench sweep in November 2026
+  established 296 parameter values across 40 of the 45 machines; `recipe.py` held the table; thirteen genre
+  kits were designed from it with a guide PDF each; Send kit wrote one to the synth, Send demo wrote a drum
+  pattern into its pattern as trigs, and Grab from the Syntakt read one back as a recipe.
+- **1.26** (3 Dec 2026) Nigel: *"Remove the syntakt kits functionality and data from app completely. Because
+  you can't hear, they are not turning out as expected."*
+
+  He is right, and the reason deserves recording plainly rather than softened. Designing a kit meant choosing
+  machines and parameter values out of a table. Claude cannot hear, so nothing in that loop could judge the
+  result as a sound — only as a plausible set of numbers. Everything downstream was built carefully on top of
+  a step that was guesswork, and thirteen kits is a lot of guessing. The bench work was real and the SysEx
+  findings were correct; what was wrong was the belief that correct parameters add up to a good kit.
+
+  Removed: the thirteen genre kits and their guides, `recipe.py`, `syntaktkits.py`, `demo.py`, `ui/grab.py`,
+  `sm/data/kits`, the A01–H16 slot and bank scheme, every Elektron SysEx path, the genre-to-kit table, and the
+  Syntakt Kits drum standard (its only writer was Send demo). The Syntakt kit folders on Drive went to the
+  bin at the same time, his own `F01 HT House Tech` included, at his request.
+
+  Kept: Samples still sends samples to the Syntakt's +Drive — those are samples, not kits. And the bench
+  facts are still written down in spec v1.25 section 18, which is where to look before anyone does this
+  again.
+
+  What replaced it: nothing, deliberately. Kits is a Deluge-only section where Nigel programs a kit on the
+  instrument and the app reads it (1.25). **The app does not design kits any more, and that is the point.**
+
 ## The model
 
 - **1.1.3** Genres moved into `genres.json`, editable in Settings › Genres…, with a code that IDs use locked.

@@ -42,11 +42,10 @@ def _layouts() -> dict:
 
 LAYOUTS = _layouts()
 DEFAULT_LAYOUT = standards.WRITTEN_IN      # for patterns that don't come from a set: Deluge files, imports
-# Where each DRUMS-2 row plays on the Syntakt (channel = track), from the Syntakt Kits standard. The rim is on
-# analog track 11 (the RS machines are analog-only); the toms share digital track 8 (PC CARBON) at three pitches.
-SYNTAKT = {v: (tuple(p) if isinstance(p, list) else p)
-           for v, p in (STANDARDS["Syntakt Kits"].get("places") or {}).items()}
-SYNTAKT.update({v: (None, None) for v in STANDARDS["Syntakt Kits"].get("cant", {})})
+# 1.26: SYNTAKT held where each DRUMS-2 row played on the Syntakt, read from the Syntakt Kits standard. Both
+# went with the Syntakt side. The name is kept as an empty table so anything that still asks gets "no place"
+# rather than a KeyError, and so a saved standards.json naming Syntakt Kits reads without blowing up.
+SYNTAKT: dict = {}
 # DRUMS-1 rows moved to DRUMS-2 (used to bring an old set across; extra Perc / FX rows fold into one)
 D1_TO_D2 = {n: (standards.row_names(STANDARDS["DRUMS-2"])[standards.place(STANDARDS["DRUMS-2"], v)]
                 if standards.place(STANDARDS["DRUMS-2"], v) is not None else "kick")
@@ -57,11 +56,8 @@ D1_TO_D2 = {n: (standards.row_names(STANDARDS["DRUMS-2"])[standards.place(STANDA
 def rebuild_from_standards() -> None:
     """Build the tables older code reads — LAYOUTS, SYNTAKT, D1_TO_D2 — from STANDARDS as it stands now. Call
     this after a standard is edited, before anything asks for a row order again (1.20)."""
-    global LAYOUTS, SYNTAKT, D1_TO_D2
+    global LAYOUTS, D1_TO_D2
     LAYOUTS = _layouts()
-    SYNTAKT = {v: (tuple(p) if isinstance(p, list) else p)
-               for v, p in (STANDARDS.get("Syntakt Kits", {}).get("places") or {}).items()}
-    SYNTAKT.update({v: (None, None) for v in STANDARDS.get("Syntakt Kits", {}).get("cant", {})})
     d2, d1 = STANDARDS.get("DRUMS-2"), STANDARDS.get("DRUMS-1")
     if d2 and d1:
         d2_rows = standards.row_names(d2)
@@ -103,8 +99,10 @@ from sm import genres as _genres                                           # noq
 GENRE_OF_CODE: dict = {}
 CODE_OF_GENRE: dict = {}
 # 1.3: both tables follow sm.genres (the kits found in Studio\Patches\Syntakt\Kits); see _refresh_genres below.
-SYNTAKT_KITS: dict = {}                # slot -> (name, program)
-GENRE_KIT: dict = {}                   # genre -> slot; the older names (progressive psy, goa trance, full-on) still map
+# 1.26: SYNTAKT_KITS and GENRE_KIT named each genre's kit pattern on the Syntakt. Both went with the Syntakt
+# side; they are kept as empty tables so nothing that still looks one up has to guard the attribute.
+SYNTAKT_KITS: dict = {}
+GENRE_KIT: dict = {}
 GENRES: dict = {}
 
 
@@ -116,31 +114,20 @@ def _refresh_genres():
     CODE_OF_GENRE.update({v: k for k, v in GENRE_OF_CODE.items()})
     GENRES.clear()
     GENRES.update(_genres.GENRES)
-    SYNTAKT_KITS.clear()
-    SYNTAKT_KITS.update({k: (n, (ord(k[0]) - 65) * 16 + int(k[1:]) - 1) for k, n in _genres.SYNTAKT_KITS.items()})
-    GENRE_KIT.clear()
-    GENRE_KIT.update(_genres.GENRE_KIT)
 
 
 _refresh_genres()
 _genres.LISTENERS.append(_refresh_genres)
 PATTERN_ID = re.compile(r"^([A-Z]{2})(DR|BS|CH|LD|PR|AR|FX)(\d{3,})$")
 COPY_ID = re.compile(r"^([A-Z]{2}\d{2}) (DR|BS|CH|LD|PR|AR|FX)(\d*)$")
-# The Syntakt's genre kits (Syntakt_DRUMS-2_Kits): pattern -> (name, its position counted from 0). The genre is picked by
-# selecting the pattern on the Syntakt (no program changes, 28 Nov 2026). A set names its kit in "drum_kit"; without
-# one, the kit follows the set's genre.
+# 1.26: a .pmset's "drum_kit" named the Syntakt pattern its drums played on. The Syntakt side is gone, so the
+# field is read and carried but means nothing to the app — the archived sets still hold it and nothing should
+# silently drop a field it does not understand.
 
 
 def kit_for(d: dict) -> str:
-    """The Syntakt kit pattern a set plays on: its drum_kit field, else the one for its genre, else ''."""
-    return d.get("drum_kit") or _genres.kit_for(str(d.get("genre", "")))
-
-
-def kit_label(slot: str) -> str:
-    if slot not in SYNTAKT_KITS:
-        return ""
-    name, pgm = SYNTAKT_KITS[slot]
-    return f"Syntakt pattern {slot} {name}"
+    """Whatever a set's drum_kit field says, or ''. No genre lookup since 1.26."""
+    return str(d.get("drum_kit") or "")
 FILL_WORDS = {None: 0, "": 0, "notfill": 1, "fill": 2}
 
 
@@ -310,11 +297,7 @@ class PatternSet:
     parts: list = field(default_factory=list)          # part dicts
     warnings: list = field(default_factory=list)
     layout: str = "DRUMS-1"
-    drum_kit: str = ""                                  # Syntakt kit pattern, e.g. "A06"; see kit_for()
-
-    @property
-    def kit_label(self) -> str:
-        return kit_label(self.drum_kit)
+    drum_kit: str = ""                                  # carried from an archived .pmset; unused since 1.26
 
     @property
     def label(self) -> str:
@@ -406,8 +389,8 @@ def check(s: dict):
     if layout not in LAYOUTS:
         return [f"unknown kit layout '{layout}'"], []
     kit_rows = rows(layout)
-    if s.get("drum_kit") and s["drum_kit"] not in SYNTAKT_KITS:
-        return [f"unknown drum kit '{s['drum_kit']}' (the Syntakt kits are {', '.join(SYNTAKT_KITS)})"], []
+    # 1.26: drum_kit used to be checked against the Syntakt's kit patterns. There are none to check against
+    # now, and refusing a field the app no longer uses would reject the archived sets that still carry it.
     parts = {p["id"]: p for p in s["parts"]}
     sections = {x["id"] for x in s["sections"]}
     any_fill = False

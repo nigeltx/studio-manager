@@ -162,7 +162,7 @@ def test_a_new_song_card_keeps_the_genre_and_the_sub_genre():
     s = S.new("PC04", "Night Tide", "Psy Chill")
     assert s.d["genre"] == "Psy" and s.d["subgenre"] == "Chill"
     assert s.genre == "Psy Chill" and s.genre_family == "Psy" and s.subgenre == "Chill"
-    assert s.d["syntakt"]["kit"] == "A03"
+    assert s.d["kit"] == {}, "1.26: a card has no kit until one is read for the song"
 
 
 def test_a_card_written_before_the_split_still_says_both():
@@ -194,11 +194,11 @@ def test_an_older_series_keeps_its_own_name():
     assert s.genre == "Psy Trance"
 
 
-# ---------------------------------------------------------------- the Syntakt kits (Nigel: "need both")
+# ---------------------------------------------------------------- the kits (Nigel: "need both")
 
 def test_a_kit_records_its_genre_and_its_sub_genre():
     from sm.kits.library import kits as K
-    k = K.Kit("A03", "Psychill", "psy chill")
+    k = K.Kit("PG04", "psy chill")
     assert (k.code, k.family, k.sub) == ("PC", "Psy", "Chill")
     d = k.to_dict()
     assert d["genre"] == "psy chill" and d["family"] == "Psy" and d["sub"] == "Chill" and d["code"] == "PC"
@@ -206,20 +206,5 @@ def test_a_kit_records_its_genre_and_its_sub_genre():
 
 def test_a_kit_written_before_the_split_still_knows_both():
     from sm.kits.library import kits as K
-    k = K.from_dict({"format": K.FORMAT, "schema": 1, "slot": "A03", "name": "Psychill",
-                     "genre": "psychill", "tracks": []})
+    k = K.from_dict({"format": K.FORMAT, "schema": 1, "name": "PG04", "genre": "psychill", "rows": []})
     assert k.genre == "psy chill" and k.family == "Psy" and k.sub == "Chill"
-
-
-def test_a_kit_keeps_its_own_name():
-    """The name is the folder on Drive and the guide PDF beside it, so the split must not rename it."""
-    from sm.kits.library import kits as K
-    names = {k.slot: k.name for k in K.builtin()}
-    assert names["A02"] == "Psybient" and names["A03"] == "Psychill"
-    assert {k.slot: k.genre for k in K.builtin()}["A02"] == "psy ambient"
-
-
-def test_the_built_in_kits_all_know_their_genre():
-    from sm.kits.library import kits as K
-    for k in K.builtin():
-        assert k.code and k.family and k.sub, k.slot

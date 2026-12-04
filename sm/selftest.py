@@ -171,15 +171,13 @@ def run(where: str) -> int:
         and nobody added it. The self-test passed, because nothing in it touched the Sub 37. This step is
         here so that cannot happen quietly again: it opens each file rather than checking a path."""
         from sm.patches.library import sub37 as S37
-        from sm.kits.library import syntaktkits as SK
         init = S37.init_data()
         assert len(init) == S37.DATA_LEN, f"the Sub 37 Init Preset is {len(init)} bytes"
         rec = S37.Recipe({"name": "Self Test", "synth": "sub37", "values": {"Filter Cutoff": 4200}})
         msg, left = rec.preset()
         assert len(msg) == 756 and S37.checksum_ok(msg) and not left, "a built Sub 37 preset is not valid"
-        guides = [n for n in os.listdir(data_file("kits")) if n.lower().endswith(".pdf")]
-        assert len(guides) >= len(SK.BASE), f"only {len(guides)} kit guides shipped"
-        return f"Sub 37 Init Preset, a built preset, {len(guides)} kit guides"
+        # 1.26: the thirteen Syntakt kit guides were checked here too. The app ships no kit data now.
+        return "Sub 37 Init Preset, a built preset"
     step("open every data file the app ships", shipped_data)
     lines.append("PASS" if not failed else "FAIL")
     with open(os.path.join(where, "selftest.txt"), "w", encoding="utf-8") as f:
