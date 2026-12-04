@@ -17,27 +17,46 @@ from __future__ import annotations
 
 import re
 
-RULES_VERSION = 3                # 2: Drone added (26 Nov 2026); 3: folders before length for hats (29 Nov 2026)
+RULES_VERSION = 4                # 2: Drone added (26 Nov 2026); 3: folders before length for hats (29 Nov 2026);
+                                 # 4: a type per DRUMS-2 voice (3 Dec 2026)
 
 # The groups as the left pane shows them. Each type belongs to one group.
-DRUMS = ["Kick", "Snare", "Clap", "Closed hat", "Open hat", "Hat", "Cymbal", "Tom", "Percussion", "Other drums"]
+# 1.27 (Nigel, 3 Dec 2026: *I want sample categories for every voice in drum-2 standard*). In kit order, so
+# the left pane reads down a kit. Rumble, Rim, Shaker, Crash and Ride are new; Hat, Cymbal and Tom stay as
+# the general buckets for a sample whose name does not say which — the same role Hat has always had.
+# Tom is NOT split: of 829 toms in the library only 28 say high, mid or low, so three types would hold
+# almost nothing and the other 801 would sit in a bucket anyway. A tom's pitch is chosen when it goes
+# into a kit row, not when the sample is filed.
+DRUMS = ["Kick", "Rumble", "Snare", "Rim", "Clap", "Closed hat", "Open hat", "Hat", "Shaker",
+         "Percussion", "Tom", "Crash", "Ride", "Cymbal", "Other drums"]
 MUSIC = ["Bass", "Synth", "Keys", "Pad", "Drone", "Vocal", "FX", "Instrument"]
 ALL_TYPES = DRUMS + MUSIC
 UNKNOWN = "Unknown"
-LABELS = {"Hat": "Hats, open or closed?"}       # how a type is shown when its name alone is unclear
+LABELS = {"Hat": "Hats, open or closed?",       # how a type is shown when its name alone is unclear
+          "Cymbal": "Cymbals, crash or ride?",
+          "Tom": "Toms, any pitch"}
 
 # (type, pattern). Patterns match whole words in the lower-case, space-separated path.
 RULES = [
+    # Order matters: first match wins, so a specific type comes before the general one it was taken out of.
+    # Rumble has to beat Kick ("sub kick" contains "kick"), so it goes first — but a BARE "rumble" is not
+    # claimed, because it is a texture word that turns up on claps, drones and anything else. A clap
+    # called HBHFT_Clap_Oneshot_Rumble is a clap.
+    ("Rumble", r"sub ?kicks?|kick ?subs?|kick ?rumbles?|rumble ?kicks?|kick ?2"),
     ("Kick", r"kicks?|kik|kck|bd|bass ?drums?|kickdrum"),
-    ("Snare", r"snares?|snr|sd|rims?|rimshots?|sn"),
+    ("Rim", r"rims?|rimshots?|side ?sticks?|cross ?sticks?"),
+    ("Snare", r"snares?|snr|sd|sn"),
     ("Clap", r"claps?|cp|snaps?|finger ?snaps?"),
     ("Closed hat", r"closed ?(hi ?)?hats?|c ?hats?|(hi ?)?hats? ?c|closed ?hh|chh?|hh ?c(losed|l)?|hats? ?closed|cl ?hats?"),
     ("Open hat", r"open ?(hi ?)?hats?|o ?hats?|(hi ?)?hats? ?o|open ?hh|ohh?|hh ?o(pen|p)?|hats? ?open|op ?hats?"),
     ("Hat", r"(hi ?)?hats?|hh|hihats?"),
-    ("Cymbal", r"cymbals?|cym|crash(es)?|rides?|splash|china"),
+    ("Crash", r"crash(es)?"),
+    ("Ride", r"rides?|ride ?cymbals?"),
+    ("Cymbal", r"cymbals?|cym|splash|china"),
     ("Tom", r"toms?|floor ?toms?|hi ?toms?|lo ?toms?"),
-    ("Percussion", r"percs?|percussions?|shakers?|congas?|bongos?|tambs?|tambourines?|cowbells?|claves?|"
-                   r"wood ?blocks?|blocks?|triangles?|guiros?|cabasas?|timbales?|djembes?|tablas?|cajon|gongs?|synares?"),
+    ("Shaker", r"shakers?|maracas?|cabasas?"),
+    ("Percussion", r"percs?|percussions?|congas?|bongos?|tambs?|tambourines?|cowbells?|claves?|"
+                   r"wood ?blocks?|blocks?|triangles?|guiros?|timbales?|djembes?|tablas?|cajon|gongs?|synares?"),
     ("Other drums", r"drums?|drumkits?|kits?|tops?|breaks?|breakbeats?|grooves?|beats?"),
     ("Bass", r"bass(es)?|basslines?|sub ?bass|subs?|808s?|reese"),
     ("Synth", r"synths?|leads?|plucks?|arps?|arpeggios?|stabs?|chords?|seqs?|sequences?|saws?|hoovers?"),

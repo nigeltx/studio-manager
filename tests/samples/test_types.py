@@ -63,3 +63,79 @@ def test_drone_type():
     assert g("Paid/V/P/Dark Pad 01.wav") == (["Pad"], False)
     assert "Drone" in st.MUSIC
     assert classify(["Following_Drone.wav"]) == ("DRONES", "")
+
+
+# ---------------------------------------------------------------- a type per DRUMS-2 voice (1.27)
+# Nigel, 3 Dec 2026: "I want sample categories for every voice in drum-2 standard."
+
+def test_every_drums_2_voice_a_sample_can_be_has_a_type():
+    """Every voice that names a kind of sample has a type of its own. TRIG does not: it is the row that fires
+    something else, not a drum sound. The three toms share one type on purpose — see test below."""
+    from sm.patterns import standards as S
+    from sm.samples.library import types as T
+    want = {"kick": "Kick", "kick2": "Rumble", "snare": "Snare", "rim": "Rim", "clap": "Clap",
+            "chat": "Closed hat", "ohat": "Open hat", "shaker": "Shaker", "perc": "Percussion",
+            "tomh": "Tom", "tomm": "Tom", "toml": "Tom", "crash": "Crash", "ride": "Ride", "vocal": "Vocal"}
+    d2 = S.load()["DRUMS-2"]
+    for voice in S.row_names(d2):
+        if voice == "trig":
+            continue
+        assert voice in want, f"{voice} has no sample type"
+        assert want[voice] in T.ALL_TYPES, f"{want[voice]} is not a type"
+
+
+def test_the_general_buckets_are_kept():
+    """Hat, Cymbal and Tom stay as the home for a sample whose name doesn't say which — the role Hat has
+    always had. Without them a coarse name would be forced into a specific type it may not belong to."""
+    from sm.samples.library import types as T
+    for general in ("Hat", "Cymbal", "Tom"):
+        assert general in T.ALL_TYPES
+        assert general in T.LABELS, "and each says so in the list"
+
+
+def test_every_type_has_an_id_code_and_a_card_folder():
+    from sm.samples.importer import naming
+    from sm.samples.library import ids, types as T
+    for t in T.ALL_TYPES:
+        assert t in ids.CODES, f"{t} has no ID code"
+        assert t in naming.TYPE_DIRS, f"{t} has nowhere to go on the card"
+    codes = [ids.CODES[t] for t in T.ALL_TYPES]
+    assert len(codes) == len(set(codes)), "two types sharing a code would share a numbering run"
+    dirs = [naming.TYPE_DIRS[t] for t in T.ALL_TYPES]
+    assert len(dirs) == len(set(dirs)), "two types sharing a folder would mix on the card"
+
+
+def test_the_new_types_are_guessed_from_a_name():
+    from sm.samples.library import types as T
+
+    def kind(rel):
+        return (T.guess(rel)[0] or ["Unknown"])[0]
+
+    assert kind("Cymbals/CY0756_HBTH_RIDE_ONESHOT_01.wav") == "Ride"
+    assert kind("Cymbals/CY0011_909_CRASH.wav") == "Crash"
+    assert kind("Perc/PC9121_SHAKER_ONESHOT_01.wav") == "Shaker"
+    assert kind("Snares/SN3415_RIM_ONESHOT_01.wav") == "Rim"
+    assert kind("Kicks/Sub Kick 02.wav") == "Rumble"
+    assert kind("Cymbals/Splash 3.wav") == "Cymbal", "neither crash nor ride stays in the general one"
+    assert kind("Toms/TM0047_TOM_ONESHOT_03.wav") == "Tom", "a tom is a tom whatever its pitch"
+
+
+def test_a_bare_rumble_does_not_hijack_another_drum():
+    """Found against the real library: a clap called HBHFT_Clap_Oneshot_Rumble was being typed Rumble, and a
+    drone called BriefRumble_Dark_Drone likewise. "Rumble" is a texture word, so only a kick-shaped phrase
+    claims the type."""
+    from sm.samples.library import types as T
+
+    def kind(rel):
+        return (T.guess(rel)[0] or ["Unknown"])[0]
+
+    assert kind("Claps/HBHFT_Clap_Oneshot_Rumble.wav") == "Clap"
+    assert kind("Dark Drones/BriefRumble_Dark_Drone.wav") == "Drone"
+    assert kind("Kicks/Kick Rumble 1.wav") == "Rumble", "but a rumbling kick is one"
+
+
+def test_the_rules_version_was_bumped():
+    """Every guess is worked out again when this changes, which is what re-types the library. Leaving it
+    behind would mean the new types existed and nothing ever moved into them."""
+    from sm.samples.library import types as T
+    assert T.RULES_VERSION >= 4

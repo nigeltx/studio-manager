@@ -14,8 +14,10 @@ SOURCES = ("FREE", "FACTORY", "PAID")
 MAX_NAME = 40
 
 # The card folder of each type list (layout.TYPE_FOLDERS), below SAMPLES. Drums are grouped as in the left pane.
-TYPE_DIRS = {"Kick": "DRUMS/KICK", "Snare": "DRUMS/SNARE", "Clap": "DRUMS/CLAP", "Closed hat": "DRUMS/CLOSED HAT",
-             "Open hat": "DRUMS/OPEN HAT", "Hat": "DRUMS/HATS", "Cymbal": "DRUMS/CYMBAL", "Tom": "DRUMS/TOM",
+TYPE_DIRS = {"Kick": "DRUMS/KICK", "Rumble": "DRUMS/RUMBLE", "Snare": "DRUMS/SNARE", "Rim": "DRUMS/RIM",
+             "Clap": "DRUMS/CLAP", "Closed hat": "DRUMS/CLOSED HAT",
+             "Open hat": "DRUMS/OPEN HAT", "Hat": "DRUMS/HATS", "Shaker": "DRUMS/SHAKER",
+             "Crash": "DRUMS/CRASH", "Ride": "DRUMS/RIDE", "Cymbal": "DRUMS/CYMBAL", "Tom": "DRUMS/TOM",
              "Percussion": "DRUMS/PERCUSSION", "Other drums": "DRUMS/OTHER", "Bass": "BASS", "Synth": "SYNTH",
              "Keys": "KEYS", "Pad": "PAD", "Drone": "DRONE", "Vocal": "VOCAL", "FX": "FX", "Instrument": "INSTRUMENT",
              "Unknown": "UNKNOWN"}
@@ -30,6 +32,8 @@ def type_dir(type_folder: str | None) -> str:
 CATEGORY_RULES = [
     ("DRUMS", "KICK", ["kick", "kicks", "bd", "bassdrum", "kik"]),
     ("DRUMS", "SNARE-CLAP-RIM", ["snare", "snares", "sd", "clap", "claps", "clp", "rim", "rimshot", "snr"]),
+    # 1.27: the import's own folder rules are coarser than the type rules on purpose — they sort a pack into
+    # bins on the way in, and sm/samples/library/types.py decides the sample's type afterwards.
     ("DRUMS", "HAT-OPEN", ["ohh", "openhat", "open", "oh"]),
     ("DRUMS", "HAT-CLOSED", ["chh", "closedhat", "closed", "hat", "hats", "hihat", "hh", "ch"]),
     ("DRUMS", "TOMS", ["tom", "toms"]),

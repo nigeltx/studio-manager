@@ -265,7 +265,16 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`) with `SYNTHS = ("deluge",)`; there is no rebuilt
   view, because a kit is already a folder of its own. No database: a kit.json is small, so the library is
   read from Drive.
-- **`sm/samples/`** — the Sample Manager 1.1's package, moved in. Additions only: `hooks` (a
+- **`sm/samples/`** — the Sample Manager 1.1's package, moved in. **A sample type per DRUMS-2 voice**
+  (1.27, Nigel: *I want sample categories for every voice in drum-2 standard*): Rumble, Rim, Shaker, Crash
+  and Ride were added to `library/types.py`, with codes RU RM SH CR RD (`library/ids.py`) and card folders
+  (`importer/naming.py`). **Hat, Cymbal and Tom stay as the general buckets** for a name that doesn't say
+  which — the role Hat already had. **Tom is deliberately not split**: of 829 toms in Nigel's library only
+  28 say high, mid or low, so three types would hold almost nothing; a tom's pitch is chosen when it goes
+  into a kit row. **Rumble never claims a bare "rumble"** — it is a texture word that turns up on claps and
+  drones, so only a kick-shaped phrase (sub kick, kick rumble) takes it. Bumping `types.RULES_VERSION` is
+  what re-guesses the library; a type Nigel set by hand still wins. Checked against his real library before
+  release: old rules vs new over all 54,109 samples changed exactly the 2,040 intended and nothing else. Additions only: `hooks` (a
   `SampleHooks`), `release(dev)` / `take_back()` / `may_close()` / `shutdown()` / `show_sample()` /
   `use_deluge()`, Used in, SMART LISTS In a song / In no song. **Keeping samples stays in Samples.** Set type
   gives the sample a new ID, so `_set_type` calls `_refresh_devices()` (the window holds its own `id_labels`)

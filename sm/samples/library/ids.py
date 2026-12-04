@@ -12,7 +12,8 @@ import re
 from sm.samples.library import types as stypes
 
 CODES = {
-    "Kick": "KK", "Snare": "SN", "Clap": "CP", "Closed hat": "HC", "Open hat": "HO", "Hat": "HH", "Cymbal": "CY",
+    "Kick": "KK", "Rumble": "RU", "Snare": "SN", "Rim": "RM", "Clap": "CP", "Closed hat": "HC", "Open hat": "HO",
+    "Hat": "HH", "Shaker": "SH", "Crash": "CR", "Ride": "RD", "Cymbal": "CY",
     "Tom": "TM", "Percussion": "PC", "Other drums": "DR",
     "Bass": "BS", "Synth": "SY", "Keys": "KY", "Pad": "PD", "Drone": "DN", "Vocal": "VX", "FX": "FX",
     "Instrument": "IN", stypes.UNKNOWN: "UN",
