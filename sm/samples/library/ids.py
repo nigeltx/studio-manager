@@ -10,14 +10,21 @@ from __future__ import annotations
 import re
 
 from sm.samples.library import types as stypes
+from sm.samples.library import typereg
 
-CODES = {
-    "Kick": "KK", "Rumble": "RU", "Snare": "SN", "Rim": "RM", "Clap": "CP", "Closed hat": "HC", "Open hat": "HO",
-    "Hat": "HH", "Shaker": "SH", "Crash": "CR", "Ride": "RD", "Cymbal": "CY",
-    "Tom": "TM", "Percussion": "PC", "Other drums": "DR",
-    "Bass": "BS", "Synth": "SY", "Keys": "KY", "Pad": "PD", "Drone": "DN", "Vocal": "VX", "FX": "FX",
-    "Instrument": "IN", stypes.UNKNOWN: "UN",
-}
+# 1.28: the two letters come from the type registry, which is Nigel's to edit (Settings > Sample types...).
+# Updated in place, because a code that has been handed out is never reused and callers hold this dict.
+CODES: dict = {}
+
+
+def _refresh_codes():
+    CODES.clear()
+    CODES.update(typereg.codes())
+
+
+typereg.LISTENERS.append(_refresh_codes)
+_refresh_codes()
+
 _OLD_ID = re.compile(r"^[A-Z]{2}\d{4,}[ _-]+")
 
 

@@ -265,7 +265,31 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`) with `SYNTHS = ("deluge",)`; there is no rebuilt
   view, because a kit is already a folder of its own. No database: a kit.json is small, so the library is
   read from Drive.
-- **`sm/samples/`** — the Sample Manager 1.1's package, moved in. **A sample type per DRUMS-2 voice**
+- **`sm/samples/`** — the Sample Manager 1.1's package, moved in. **The list of sample types is Nigel's,
+  not the code's** (1.28, Nigel: *It would be ideal if I could manage this list instead of constantly
+  changing the app*). `library/typereg.py` is the registry, same arrangement as genres.json and
+  standards.json: `DEFAULT_TYPES` is only the start, and once
+  `Samples\_Studio Manager\sample-types.json` exists **it** is the list. A type is a name, a two-letter
+  `code`, a `group`, plain `words`, `short` forms, `no` words that rule it out, and the DRUMS-2 `voice` it
+  fills when it fills one. **Its order is the matching order** — first match wins — so a narrow type must
+  sit above the broad one it came out of (Rumble above Kick, Double bass above Bass); `shadowed()` finds an
+  inversion and the dialog warns, which is how that very mistake was caught while 1.28 was written. **A
+  spelled-out word beats a `short` form in the same name**: that is what makes `HHC_Synth_Stab_…` a stab
+  (HHC is the pack's prefix) while `CHH_01` is still a closed hat — 310 samples in his library. `words` are
+  plain, compiled by `phrase_rx` ("sub kick" → `sub ?kick(?:e?s)?`); **the plural has to cover -es** or
+  "bass" misses a folder called Basses. `types.py` keeps only the *procedure* (name, then folders, then the
+  hat refinements) and `types.version()` is the built-in version plus a print of the list, so **editing the
+  list re-types the library by itself** — there is no RULES_VERSION to remember to bump. `ids.CODES`,
+  `layout.DRUM_FOLDERS`/`TYPE_FOLDERS` and `naming.TYPE_DIRS` are all filled from the registry in place.
+  **A code a sample ID has used is locked** (`db.codes_in_use`): numbers are never reused.
+  `tests/samples/test_typereg.py` freezes every built-in code, because a code that changed hands would
+  repoint IDs already written into card file names. `ui/typereg_dialog.py` is Settings › Sample types…
+  (also on Library ▾), with a Preview that runs the edited list over the whole library before anything is
+  kept. **The loop test is name-based and stays that way**: a WAV header's loop points mark a sampler's
+  sustain loop, not a bar — all 54 files in his library that carry them are drum-machine one-shots, one of
+  them looping 11 ms inside a 3.3-second file — and length is no better (2,031 one-shots are over 2 s and
+  are pads and risers). The sample list has a sortable **Kind** column (1.28) and the Show filter moved to
+  the toolbar; search takes `is:loop` / `is:oneshot`. **A sample type per DRUMS-2 voice**
   (1.27, Nigel: *I want sample categories for every voice in drum-2 standard*): Rumble, Rim, Shaker, Crash
   and Ride were added to `library/types.py`, with codes RU RM SH CR RD (`library/ids.py`) and card folders
   (`importer/naming.py`). **Hat, Cymbal and Tom stay as the general buckets** for a name that doesn't say
@@ -365,6 +389,9 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   `Studio Manager X.Y.Z - source.zip`) in Google Drive at Studio → Software → Studio Manager, and move the
   previous pair into its Archive subfolder.
 - **Test the UI offscreen (`QT_QPA_PLATFORM=offscreen`) and look at the screenshots before pushing.**
+- **No class may define the same method twice** — Python keeps the last one and says nothing, so a second
+  `def _startup` silently replaces the first. `tests/test_no_duplicate_methods.py` reads the whole source for
+  it (1.28, after doing exactly that to Samples' start-up with every test still passing).
 - `python -m pytest -q` must pass. `tests/patches`, `tests/patterns`, `tests/kits` and `tests/samples` are each
   section's own; `tests/test_*_section.py` are the joins. `conftest.make_studio` builds a small Studio and
   `seed_libraries` fills the test databases.

@@ -22,7 +22,7 @@ FLAGS = ["loop", "dupe", "wontplay", "untagged"]
 HELP = [  # (filter, example, matches) — the table shown by the ? button
     ("text", "roll kick   kk0212", "ID, name, pack and tags; all words"),
     ("type", "type:kick   type:hat   type:drums", "the type; hat covers open, closed and unsure, drums every drum type"),
-    ("loop", "loop   -loop", "loops, or one-shots"),
+    ("loop", "loop   -loop   is:loop   is:oneshot", "loops, or one-shots — the Kind column.\nA bare “oneshot” is still searched as text, because so many file names hold the word"),
     ("tag", "tag:psychill tag:dark", "every tag listed (confirmed ones)"),
     ("bpm", "bpm:145   bpm:140-150", "a tempo or a range"),
     ("key", "key:F#m   key:Gbm", "a key, spelled any way"),
@@ -98,6 +98,14 @@ def parse(text: str) -> tuple[list[Term], list[str]]:
             k = k.lower()
             if k in ("source",):
                 k = "src"
+            if k == "is":                      # 1.28: is:loop / is:oneshot read better than loop / -loop
+                low2 = v.lower()
+                if low2 in ("loop", "loops"):
+                    terms.append(Term("loop", True, neg, w))
+                    continue
+                if low2.replace("-", "").replace(" ", "") in ("oneshot", "oneshots"):
+                    terms.append(Term("loop", True, not neg, w))
+                    continue
             if k == "length":
                 k = "len"
             val = None

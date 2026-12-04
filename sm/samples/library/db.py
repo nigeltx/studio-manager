@@ -268,6 +268,29 @@ class LibraryDB:
         self.assign_ids()
         return len(rows)
 
+    def codes_in_use(self) -> dict:
+        """{two-letter code: what uses it} for every code a sample ID has been given (1.28).
+
+        Settings › Sample types… locks these: a number is never handed out twice, so a code that has been
+        used has to stay with the type that used it, or two different sounds would answer to one ID."""
+        with self.lock:
+            out = {}
+            for r in self.con.execute("SELECT code, COUNT(*) n FROM sid GROUP BY code"):
+                out[r["code"]] = f"{r['n']:,} sample{'s' if r['n'] != 1 else ''}"
+            for r in self.con.execute("SELECT code, last FROM sid_last"):
+                if r["code"] not in out and (r["last"] or 0) > 0:
+                    out[r["code"]] = f"numbers up to {r['last']:,}, now none"
+        return out
+
+    def paths_for_preview(self, limit: int = 200000) -> list:
+        """[(rel, seconds)] for every sample in the listed view — what Sample types…' Preview counts over."""
+        with self.lock:
+            rows = self.con.execute(
+                "SELECT l.rel, s.frames, s.rate FROM listed l JOIN sample s ON s.rel = l.rel "
+                "LIMIT ?", (limit,)).fetchall()
+        return [(r["rel"].replace("::", "/"),
+                 (r["frames"] / r["rate"]) if r["frames"] and r["rate"] else None) for r in rows]
+
     def assign_ids(self) -> int:
         """Give every sample in the listed view an ID (ids.py), and a new one when its type code changed.
         Numbers are handed out in a fixed order (type, then path) and never reused. Returns how many were new."""
@@ -360,15 +383,16 @@ class LibraryDB:
     # ------------------------------------------------------------------ sample types
     def refresh_types(self, progress=None) -> int:
         """Work out the type guess for every Sources sample that has none yet (or an out-of-date one)."""
-        with self.lock:
+        ver = stypes.version()          # 1.28: the built-in version plus a print of the list in use, so
+        with self.lock:                 # editing Settings › Sample types… re-types the library by itself
             todo = self.con.execute(
                 "SELECT s.rel, s.frames, s.rate FROM sample s LEFT JOIN stype g ON g.rel = s.rel "
-                "WHERE (g.rel IS NULL OR g.ver IS NOT ?)", (stypes.RULES_VERSION,)).fetchall()
+                "WHERE (g.rel IS NULL OR g.ver IS NOT ?)", (ver,)).fetchall()
         out = []
         for k, r in enumerate(todo):
             secs = r["frames"] / r["rate"] if r["frames"] and r["rate"] else None
             ty, lp, why = stypes.guess(r["rel"].replace("::", "/"), secs)
-            out.append((r["rel"], stypes.pack(ty), int(lp), why, stypes.RULES_VERSION))
+            out.append((r["rel"], stypes.pack(ty), int(lp), why, ver))
             if progress and k % 2000 == 0:
                 progress(k, len(todo), "Working out sample types…")
         with self.lock:

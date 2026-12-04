@@ -34,9 +34,22 @@ SKIP_DIRS = {OLD_APP_FOLDER.lower(), ARCHIVE.lower(), BACKUPS.lower(), *marker.S
 # 1.27.1: these were written out by hand and were not updated when 1.27 added Rumble, Rim, Shaker, Crash and
 # Ride, so the five new types had no list in the left pane and Sort the card by type could not place them —
 # the types existed and the samples had nowhere to go. They are derived from the type registry now, in the
-# order it gives, so the two cannot drift apart again (tests/samples/test_types.py checks it).
-DRUM_FOLDERS = list(stypes.DRUMS)
-TYPE_FOLDERS = list(stypes.ALL_TYPES) + [stypes.UNKNOWN]
+# order it gives, so the two cannot drift apart again (tests/samples/test_types.py checks it). 1.28: the list
+# is Nigel's to edit, so they are filled in again whenever it changes — in place, because other modules hold
+# a reference to these very lists.
+DRUM_FOLDERS: list[str] = []
+TYPE_FOLDERS: list[str] = []
+
+
+def _refresh_folders():
+    DRUM_FOLDERS[:] = stypes.DRUMS
+    TYPE_FOLDERS[:] = stypes.ALL_TYPES + [stypes.UNKNOWN]
+
+
+from sm.samples.library import typereg as _typereg      # noqa: E402  (after stypes, which registers first)
+
+_typereg.LISTENERS.append(_refresh_folders)
+_refresh_folders()
 
 
 def type_folder(types: list[str]) -> str:

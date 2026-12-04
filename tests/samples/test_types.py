@@ -136,9 +136,29 @@ def test_a_bare_rumble_does_not_hijack_another_drum():
 
 def test_the_rules_version_was_bumped():
     """Every guess is worked out again when this changes, which is what re-types the library. Leaving it
-    behind would mean the new types existed and nothing ever moved into them."""
-    from sm.samples.library import types as T
-    assert T.RULES_VERSION >= 4
+    behind would mean the new types existed and nothing ever moved into them.
+
+    1.28: the version is no longer a number to remember to bump — it is the built-in version plus a print
+    of the list in use, so editing the list in Settings › Sample types… re-types the library by itself."""
+    from sm.samples.library import types as T, typereg
+
+    assert typereg.RULES_VERSION >= 5
+    before = T.version()
+    assert before.startswith(f"{typereg.RULES_VERSION}:")
+
+    was = [typereg.copy_of(t) for t in typereg.TYPES]
+    try:
+        edited = [typereg.copy_of(t) for t in was]
+        edited.append(typereg._t("Whistle", "WT", typereg.SOUNDS_GROUP, ["whistle"]))
+        typereg.apply(edited)
+        assert T.version() != before, "adding a type must re-type the library"
+        assert "Whistle" in T.MUSIC and "Whistle" in T.ALL_TYPES
+        edited[-1]["words"] = ["whistle", "tin whistle"]
+        typereg.apply(edited)
+        assert T.version() != before, "changing a type's words must re-type the library too"
+    finally:
+        typereg.apply(was)
+    assert T.version() == before, "and putting the list back must put the version back"
 
 
 def test_the_left_pane_and_card_lists_follow_the_type_registry():

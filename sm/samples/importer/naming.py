@@ -10,18 +10,28 @@ from __future__ import annotations
 import os
 import re
 
+from sm.samples.library import typereg
+
 SOURCES = ("FREE", "FACTORY", "PAID")
 MAX_NAME = 40
 
-# The card folder of each type list (layout.TYPE_FOLDERS), below SAMPLES. Drums are grouped as in the left pane.
-TYPE_DIRS = {"Kick": "DRUMS/KICK", "Rumble": "DRUMS/RUMBLE", "Snare": "DRUMS/SNARE", "Rim": "DRUMS/RIM",
-             "Clap": "DRUMS/CLAP", "Closed hat": "DRUMS/CLOSED HAT",
-             "Open hat": "DRUMS/OPEN HAT", "Hat": "DRUMS/HATS", "Shaker": "DRUMS/SHAKER",
-             "Crash": "DRUMS/CRASH", "Ride": "DRUMS/RIDE", "Cymbal": "DRUMS/CYMBAL", "Tom": "DRUMS/TOM",
-             "Percussion": "DRUMS/PERCUSSION", "Other drums": "DRUMS/OTHER", "Bass": "BASS", "Synth": "SYNTH",
-             "Keys": "KEYS", "Pad": "PAD", "Drone": "DRONE", "Vocal": "VOCAL", "FX": "FX", "Instrument": "INSTRUMENT",
-             "Unknown": "UNKNOWN"}
-TYPE_TOPS = {v.split("/")[0] for v in TYPE_DIRS.values()}        # DRUMS, BASS, SYNTH … directly under SAMPLES
+# The card folder of each type list (layout.TYPE_FOLDERS), below SAMPLES. Drums are grouped as in the left
+# pane. 1.28: filled in from the type registry rather than written out here, so a type Nigel adds in
+# Settings > Sample types... gets a card folder without a release. Updated in place: TYPE_TOPS and the
+# importer hold a reference to these very objects.
+TYPE_DIRS: dict = {}
+TYPE_TOPS: set = set()
+
+
+def _refresh_dirs():
+    TYPE_DIRS.clear()
+    TYPE_DIRS.update(typereg.folders())
+    TYPE_TOPS.clear()
+    TYPE_TOPS.update(v.split("/")[0] for v in TYPE_DIRS.values())      # DRUMS, BASS, SYNTH ... under SAMPLES
+
+
+typereg.LISTENERS.append(_refresh_dirs)
+_refresh_dirs()
 
 
 def type_dir(type_folder: str | None) -> str:

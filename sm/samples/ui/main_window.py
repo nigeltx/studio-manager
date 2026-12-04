@@ -29,6 +29,7 @@ from sm.samples.library import getdevice, layout, reorganize, songcopies
 from sm.samples.library import ids as lids
 from sm.samples.library import sources as lsrc
 from sm.samples.library import types as stypes
+from sm.samples.library import typereg
 from sm.samples.library.db import LibraryDB
 from sm.samples.library.scanner import info_from_row, scan as scan_library
 from sm.samples.importer.mapping import Mapping
@@ -42,6 +43,7 @@ from sm.samples.ui.library_dialogs import AlertsDialog, GetDialog, ReorganizeDia
 from sm.samples.ui.syntakt_ui import SyntaktMixin
 from sm.samples.ui.tags_ui import TagsMixin
 from sm.samples.ui.type_dialog import TypeDialog
+from sm.samples.ui.typereg_dialog import SampleTypesDialog
 from sm.samples.ui.widgets import Waveform
 from sm.ui import style
 from sm.ui.jobs import Job, run_job
@@ -126,6 +128,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         lm.addSeparator()
         lm.addAction("Read tempos from loop files…", self._read_acid_all)
         lm.addAction("Tag words…", self._vocab_dialog)
+        lm.addAction("Sample types…", self._edit_type_list)
         lm.addSeparator()
         lm.addAction("Open the library folder", lambda: open_folder(self.settings["library_root"]))
         lb.setMenu(lm)
@@ -182,6 +185,15 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         sv.setToolTip("Keep this search under SMART LISTS")
         sv.clicked.connect(self._save_smart_list)
         tb.addWidget(sv)
+        # 1.28: this was at the bottom right of the list, where Nigel never found it. The Kind column shows
+        # which a sample is; this is how you see one kind only.
+        tb.addWidget(QLabel("  Show "))
+        self.loop_filter = QComboBox()
+        self.loop_filter.addItems(["One-shots and loops", "One-shots only", "Loops only"])
+        self.loop_filter.setToolTip("One-shot or loop is guessed from the name; right-click a sample → "
+                                    "Set type… to fix it. The Kind column says which, and sorts.")
+        self.loop_filter.currentIndexChanged.connect(self._loop_filter_changed)
+        tb.addWidget(self.loop_filter)
         tb.addWidget(style.spacer())
         tb.addWidget(QLabel("Card: "))
         self.card_box = QComboBox()
@@ -235,9 +247,12 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.warn.setStyleSheet("background:#fbe6d6;color:#7c2d12;padding:6px;border-left:3px solid #9a3412;")
         self.warn.hide()
         ml.addWidget(self.warn)
-        self.table = QTableWidget(0, 13)
+        self.table = QTableWidget(0, 14)
+        # 1.28 (Nigel, 4 Dec 2026: "there should be a separation of one-shots and loops with a visual
+        # and sortable indicator"): Kind is that column. One-shot or loop was only a word tacked on
+        # the end of Type before, which could not be sorted on and was easy to miss.
         self.table.setHorizontalHeaderLabels(["Name", "Pack", "Source", "Deluge", "Length", "kHz/bit", "Used", "Plays",
-                                              "Type", "Syntakt", "BPM", "Key", "Tags"])
+                                              "Type", "Syntakt", "BPM", "Key", "Tags", "Kind"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -254,10 +269,12 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
         hh.setSectionResizeMode(12, QHeaderView.Interactive)
         self.table.setColumnWidth(12, 150)
+        hh.setSectionResizeMode(13, QHeaderView.ResizeToContents)
         hh.moveSection(8, 1)                    # Type shows next to Name
         hh.moveSection(9, 5)                    # Syntakt after Deluge
         for k, col in enumerate((10, 11, 12)):  # BPM, Key, Tags after Syntakt (0.13)
             hh.moveSection(hh.visualIndex(col), 6 + k)
+        hh.moveSection(hh.visualIndex(13), 2)   # 1.28: Kind right after Type
         style.remember_columns(self.table, "samples.list")     # 1.2: your widths, order and sort are kept
         self.table.currentCellChanged.connect(lambda r, *_: self._row_select(r))
         self.table.installEventFilter(self)
@@ -265,12 +282,6 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.list_label = style.muted(QLabel())
         lr = QHBoxLayout()
         lr.addWidget(self.list_label, 1)
-        lr.addWidget(QLabel("Show"))
-        self.loop_filter = QComboBox()
-        self.loop_filter.addItems(["One-shots and loops", "One-shots only", "Loops only"])
-        self.loop_filter.setToolTip("One-shot or loop is guessed from the names; right-click a sample → Set type… to fix it")
-        self.loop_filter.currentIndexChanged.connect(self._loop_filter_changed)
-        lr.addWidget(self.loop_filter)
         ml.addLayout(lr)
         split.addWidget(mid)
         # inspector
@@ -354,8 +365,13 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
 
     # ------------------------------------------------------------------ cards
     def _startup(self):
-        """In Studio Manager the library folder comes from its Settings; the usual start follows."""
+        """In Studio Manager the library folder comes from its Settings; the usual start follows.
+
+        1.28: the library's own list of sample types is read here too, not only at a scan — the window
+        guesses a type on the spot for card files, and it has to guess with Nigel's list, not the
+        built-in one."""
         self.settings["first_run_done"] = True
+        self._load_type_list()
         self._startup_devices()
 
     def _startup_devices(self):
@@ -748,12 +764,42 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
     def _load_types(self):
         import json
         root = self.settings["library_root"]
+        self._load_type_list()
         p = os.path.join(layout.app_dir(root), "types.json") if root else ""
         try:
             with open(p, encoding="utf-8") as f:
                 self.libdb.load_user_types(json.load(f))
         except (OSError, ValueError):
             pass
+
+    def _load_type_list(self):
+        """1.28: the library's own list of sample types, which is Nigel's to edit. Read before anything
+        works out a type, and written with the built-in list the first time a library is seen."""
+        root = self.settings["library_root"]
+        if root and os.path.isdir(root):
+            typereg.load(root)
+
+    def _edit_type_list(self):
+        """Settings › Sample types… and Library ▾ › Sample types… — the same dialog from either door."""
+        root = self.settings["library_root"]
+        if not root or not os.path.isdir(root):
+            QMessageBox.information(self, APP_NAME, "Choose the library folder first (Settings).")
+            return
+        self._load_type_list()
+        dlg = SampleTypesDialog(self, self.libdb, root)
+        if not dlg.exec():
+            return
+        if not dlg.retype:
+            self._build_library_root()
+            return
+        if QMessageBox.question(
+                self, APP_NAME,
+                "The list is saved.\n\nEvery sample's type has to be worked out again for it to take "
+                "effect, which is a rescan. Your own choices from Set type… are kept.\n\nRescan now?"
+        ) == QMessageBox.Yes:
+            self._scan_library()
+        else:
+            self._build_library_root()
 
     def _scan_library(self, quiet=False, then=None):
         if self._lib_scanning:
@@ -1130,7 +1176,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             self.table.setItem(i, 6, u)
             for c in (4, 5, 7):
                 self.table.setItem(i, c, QTableWidgetItem("…"))
-            ty = QTableWidgetItem(", ".join(stypes.label(t) for t in row["types"]) + (" · loop" if row["is_loop"] else ""))
+            ty = QTableWidgetItem(", ".join(stypes.label(t) for t in row["types"]))
             ty.setToolTip(("Set by you" if row["type_by_user"] else f"Guessed from the {row['type_why']}")
                           + " · right-click → Set type… to change it")
             if not row["type_by_user"]:
@@ -1144,6 +1190,18 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             si.setForeground(GREEN)
             si.setTextAlignment(Qt.AlignCenter)
             self.table.setItem(i, 9, si)
+            kd = QTableWidgetItem("Loop" if row["is_loop"] else "One-shot")
+            if row["is_loop"]:
+                kd.setForeground(AMBER)
+                f = kd.font()
+                f.setBold(True)
+                kd.setFont(f)
+            else:
+                kd.setForeground(GREY)
+            kd.setToolTip(("A loop" if row["is_loop"] else "A one-shot")
+                          + " — guessed from the name; right-click → Set type… to change it."
+                          "\nSort on this column, or use the Show box, or search is:loop / is:oneshot.")
+            self.table.setItem(i, 13, kd)
             self._fill_tag_cells(i, row)
         self.table.setSortingEnabled(True)
         self._table_frozen(False)

@@ -1628,7 +1628,12 @@ class MainWindow(QMainWindow):
             w = self._samples_window()
             if w is not None:
                 w._settings_dialog()
-        extras = [("Samples — backups, conversion, audition…", samples_settings)]
+        def sample_types():
+            w = self._samples_window()
+            if w is not None:
+                w._edit_type_list()
+        extras = [("Samples — backups, conversion, audition…", samples_settings),
+                  ("Samples — sample types…", sample_types)]      # 1.28: the list is Nigel's to manage
         if SettingsDialog(self, self.settings, extras=extras, genres_fn=self.edit_genres).exec() == QDialog.Accepted:
             self._pill()
             if self.settings["studio_root"] != old:
