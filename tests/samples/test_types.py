@@ -139,3 +139,29 @@ def test_the_rules_version_was_bumped():
     behind would mean the new types existed and nothing ever moved into them."""
     from sm.samples.library import types as T
     assert T.RULES_VERSION >= 4
+
+
+def test_the_left_pane_and_card_lists_follow_the_type_registry():
+    """1.27.1: DRUM_FOLDERS and TYPE_FOLDERS were written out by hand and were not updated when 1.27 added
+    five types, so those types existed with no list in the left pane and no folder for Sort the card by type
+    to put them in. Deriving them from the registry is what stops that happening again."""
+    from sm.samples.library import layout, types as T
+    assert layout.DRUM_FOLDERS == list(T.DRUMS)
+    assert [t for t in T.ALL_TYPES if t not in layout.TYPE_FOLDERS] == []
+    assert T.UNKNOWN in layout.TYPE_FOLDERS, "a sample that is none of them still has somewhere to go"
+    for t in T.ALL_TYPES:
+        assert layout.type_folder([t]) == t, f"{t} would be filed as Unknown"
+
+
+def test_a_new_type_reaches_the_card_and_the_pane_together():
+    """The whole chain for one of the new types, end to end: it is a type, it has a list, a card folder, an
+    ID code, and a name routes to it."""
+    from sm.samples.importer import naming
+    from sm.samples.library import ids, layout, types as T
+    for t, folder, code in (("Crash", "SAMPLES/DRUMS/CRASH", "CR"), ("Ride", "SAMPLES/DRUMS/RIDE", "RD"),
+                            ("Shaker", "SAMPLES/DRUMS/SHAKER", "SH"), ("Rim", "SAMPLES/DRUMS/RIM", "RM"),
+                            ("Rumble", "SAMPLES/DRUMS/RUMBLE", "RU")):
+        assert t in T.ALL_TYPES and t in layout.DRUM_FOLDERS
+        assert naming.type_dir(t) == folder
+        assert ids.CODES[t] == code
+        assert layout.type_folder([t]) == t

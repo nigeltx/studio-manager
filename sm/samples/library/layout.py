@@ -28,11 +28,15 @@ LOOPS = "Loops"
 ARCHIVE = "Archive"                   # Clean up Studio.cmd moves things here; never read
 SKIP_DIRS = {OLD_APP_FOLDER.lower(), ARCHIVE.lower(), BACKUPS.lower(), *marker.SKIP}
 
-# The type lists in the left pane, in order. "Hat" holds hats whose name and length don't say open or closed.
-DRUM_FOLDERS = ["Kick", "Snare", "Clap", "Closed hat", "Open hat", "Hat", "Cymbal", "Tom", "Percussion",
-                "Other drums"]
-TYPE_FOLDERS = ["Kick", "Snare", "Clap", "Closed hat", "Open hat", "Hat", "Cymbal", "Tom", "Percussion", "Other drums",
-                "Bass", "Synth", "Keys", "Pad", "Drone", "Vocal", "FX", "Instrument", stypes.UNKNOWN]
+# The type lists in the left pane, in order. "Hat" holds hats whose name and length don't say open or closed,
+# and "Cymbal" and "Tom" do the same for their families.
+#
+# 1.27.1: these were written out by hand and were not updated when 1.27 added Rumble, Rim, Shaker, Crash and
+# Ride, so the five new types had no list in the left pane and Sort the card by type could not place them —
+# the types existed and the samples had nowhere to go. They are derived from the type registry now, in the
+# order it gives, so the two cannot drift apart again (tests/samples/test_types.py checks it).
+DRUM_FOLDERS = list(stypes.DRUMS)
+TYPE_FOLDERS = list(stypes.ALL_TYPES) + [stypes.UNKNOWN]
 
 
 def type_folder(types: list[str]) -> str:

@@ -1,38 +1,18 @@
-Studio Manager. Version 1.27 — a sample type for every DRUMS-2 voice.
+Studio Manager. Version 1.27.1 — the five new types reach the left pane and the card.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-Your words: "I want sample categories for every voice in drum-2 standard."
+Install this before you rescan. 1.27 added Rumble, Rim, Shaker, Crash and Ride as sample types, but two
+lists that decide where a type appears were written out by hand and were not updated with it:
 
-Five new types: Rumble, Rim, Shaker, Crash and Ride. With the seven that already matched, every DRUMS-2
-voice that names a kind of sample now has a type of its own. TRIG does not get one — it is the row that
-fires something else, not a drum sound.
+- the left pane's drum lists, so the five new types had nowhere to show
+- the card's type folders, so Sort the card by type could not place a crash or a ride
 
-What it does to your library
+The types existed and the samples had nowhere to go. Both lists are now derived from the type registry
+itself, so they cannot drift apart from it again, and a test checks that every type has a list, a card
+folder and an ID code.
 
-Nothing until you rescan, and then about 2,040 samples change type:
+Nothing else changed. If you already updated to 1.27 and rescanned, rescanning again after this costs
+nothing — the types are already worked out; this only gives them somewhere to appear.
 
-- 1,041 rides and 640 crashes come out of Cymbal
-- 302 shakers come out of Percussion
-- 44 rims come out of Snare
-- 12 sub kicks come out of Kick
-
-A type change gives a sample a new ID, so those get one, and the app will offer to move and rename their
-copies on your card. Anything you typed by hand yourself still wins over the guess, as always.
-
-Two decisions worth knowing
-
-- Tom is NOT split into high, mid and low. Of 829 toms in your library only 28 say which they are, so three
-  types would hold almost nothing and 801 would sit in a bucket anyway. A tom's pitch is chosen when it goes
-  into a kit row, not when the sample is filed.
-- Hat, Cymbal and Tom stay as general buckets for a sample whose name doesn't say which. Nineteen of your
-  cymbals are splashes, chinas and bells — neither crash nor ride — and they keep a home.
-
-Checked against your actual library before release
-
-The rules were run over all 54,109 of your samples, old against new, everything else held identical. They
-change exactly the 2,040 intended and nothing else. That check caught two mistakes on the way: a clap called
-HBHFT_Clap_Oneshot_Rumble and a drone called BriefRumble_Dark_Drone were both being typed Rumble, because
-"rumble" is a texture word. Only a kick-shaped phrase claims that type now.
-
-644 tests.
+646 tests.
