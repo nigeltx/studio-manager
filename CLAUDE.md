@@ -261,6 +261,16 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   `tests/data/kits`. `library/kits.py` is the library itself — `Kit` (a plain class: a field added to the
   middle of the old dataclass silently moved `folder` into `rows` in 1.25), `scan`, `save`, `by_song`,
   `give_ids`. **A Syntakt kit.json left on Drive is listed with its reason**, never half-read.
+  **Read kits from the Deluge runs on `sm/ui/jobs.py`** (1.28.1, after Nigel reported it "crashed"): it ran
+  the whole transfer on the UI thread behind a wait cursor, so the window stopped answering Windows for the
+  length of the read — 22 kit files at ~0.7 s each on his card — and Windows painted "Not Responding" over a
+  read that was working. His `frozen.txt` held six watchdog dumps of it. Kits was the only section that never
+  used the shared job helper. **It also only transfers a kit it could keep**: `delugeread.wanted()` answers
+  from the NAME (`song_of`, plus the Studio's song list via `song_ids`), so the 20 factory kits that were
+  being read in full and then listed and left alone are now listed without being read. A `Found` built with
+  `fetched=False` parses nothing and leaves `problem` empty, so a file deliberately not read never looks like
+  one that couldn't be read. **Kits honours `settings["deluge"]`** through the `deluge_source` hook; it
+  hardcoded `"usb"`, so a card in a reader was still read down the cable.
   `library/layout.py` is `Studio\Kits` laid out like Patches (`<Synth>\Sources\{Factory,Paid,Free,User,
   AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`) with `SYNTHS = ("deluge",)`; there is no rebuilt
   view, because a kit is already a folder of its own. No database: a kit.json is small, so the library is

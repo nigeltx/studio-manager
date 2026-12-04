@@ -16,8 +16,8 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
-                               QSizePolicy, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QToolBar,
-                               QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QProgressDialog, QSizePolicy, QSplitter, QStackedWidget, QTableWidget,
+                               QTableWidgetItem, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from sm import genres as _genres
 from sm.ui import style
@@ -134,44 +134,79 @@ class MainWindow(QMainWindow):
     def read_from_deluge(self):
         """1.25 (Nigel: "read kits from the deluge and have them added to the kit library under a songs
         category"). Read-only on the Deluge's side: the card's KITS folder is listed and read, the plan is
-        shown, and only then is anything written to Drive."""
-        from PySide6.QtWidgets import QApplication
+        shown, and only then is anything written to Drive.
+
+        **The read runs on a background job** (1.28.1). It used to run on the UI thread behind a wait
+        cursor, so the window stopped answering Windows for as long as the whole transfer took — about
+        twenty seconds on Nigel's card — and Windows painted "Not Responding" over a read that was working
+        perfectly. His logs/frozen.txt has six watchdog dumps of exactly that, each one a kit read in
+        progress. Kits was the only section that never used the shared job helper; now it does, with the
+        progress dialog Songs' Read Deluge has always had."""
         from ..library import delugeread as dr
         from .readkits import ReadKitsDialog
+        from sm.ui.jobs import Job, run_job
         if not self.root:
             QMessageBox.information(self, APP, "Set your Studio folder in Settings first.")
             return
         if self.hooks and hasattr(self.hooks, "deluge_busy") and self.hooks.deluge_busy(APP):
             QMessageBox.information(self, APP, "Another section is using the Deluge. Finish there first.")
             return
+        songs = self.hooks.songs() if (self.hooks and hasattr(self.hooks, "songs")) else []
+        # The configured source, not a hardcoded "usb" (1.28.1): Songs has always read settings["deluge"],
+        # and Kits ignored it, so a card sitting in a reader was still read the slow way down the cable.
+        src = "usb"
+        if self.hooks and hasattr(self.hooks, "deluge_source"):
+            src = self.hooks.deluge_source() or "usb"
         took = bool(self.hooks and hasattr(self.hooks, "take_deluge") and self.hooks.take_deluge(APP))
-        QApplication.setOverrideCursor(Qt.WaitCursor)
-        try:
-            found, how = dr.read("usb")
-        except (OSError, ValueError, RuntimeError) as e:
-            QApplication.restoreOverrideCursor()
-            cards = __import__("sm.patterns.deluge", fromlist=["x"]).find_cards()
-            if not cards:
-                QMessageBox.warning(self, APP, f"The Deluge didn't answer, and there is no card in a reader "
-                                               f"either.\n\n{e}")
-                return
-            QApplication.setOverrideCursor(Qt.WaitCursor)
-            try:
-                found, how = dr.read(cards[0])
-            except OSError as e2:
-                QMessageBox.warning(self, APP, f"The card couldn't be read: {e2}")
-                return
-            finally:
-                QApplication.restoreOverrideCursor()
-        else:
-            QApplication.restoreOverrideCursor()
-        finally:
-            if took and hasattr(self.hooks, "give_deluge"):
+
+        prog = QProgressDialog("Looking at the Deluge's kits…", None, 0, 0, self)
+        prog.setWindowTitle("Read kits from the Deluge")
+        prog.setMinimumDuration(300)
+        prog.setWindowModality(Qt.WindowModal)
+
+        def progress(i, n, name):
+            prog.setMaximum(n)
+            prog.setValue(i)
+            prog.setLabelText(f"Reading {name}…")
+
+        def release():
+            if took and self.hooks and hasattr(self.hooks, "give_deluge"):
                 self.hooks.give_deluge(APP)
+
+        def work(progress=None):
+            """Over USB, and if the Deluge doesn't answer, a card in a reader — the fallback this has always
+            had, now off the UI thread with it."""
+            try:
+                return dr.read(src, progress, songs=songs)
+            except (OSError, ValueError, RuntimeError) as e:
+                if src != "usb":
+                    raise
+                cards = __import__("sm.patterns.deluge", fromlist=["x"]).find_cards()
+                if not cards:
+                    raise RuntimeError(f"The Deluge didn't answer, and there is no card in a reader "
+                                       f"either.\n\n{e}") from e
+                return dr.read(cards[0], progress, songs=songs)
+
+        def failed(msg):
+            prog.close()
+            release()
+            QMessageBox.warning(self, APP, f"The kits couldn't be read.\n\n{msg}")
+
+        def done(res):
+            prog.close()
+            release()
+            self._kits_were_read(res, songs)
+
+        run_job(Job(work, wants_progress=True), done=done, failed=failed, progress=progress)
+
+    def _kits_were_read(self, res, songs):
+        """Back on the UI thread with what the read found: show the plan, then file what was ticked."""
+        from PySide6.QtWidgets import QApplication
+        from .readkits import ReadKitsDialog
+        found, how = res
         if not found:
             QMessageBox.information(self, APP, "The Deluge has no saved kits: its KITS folder is empty.")
             return
-        songs = self.hooks.songs() if (self.hooks and hasattr(self.hooks, "songs")) else []
         dlg = ReadKitsDialog(self, found, how, songs=songs)
         # QDialog.Accepted is on the CLASS, not on an instance: `dlg.Accepted` raises AttributeError in
         # PySide6, and it does it after the dialog closes, so the whole read is thrown away at the last

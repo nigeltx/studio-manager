@@ -1197,6 +1197,11 @@ class MainWindow(QMainWindow):
             def give_deluge(self, who):
                 self.win.give_deluge(who)
 
+            def deluge_source(self):
+                """'usb', or the card's drive when Settings points at one (1.28.1). Kits used to hardcode
+                "usb", so a card in a reader was still read down the cable at about a second a file."""
+                return self.win.settings.get("deluge", "usb")
+
             def patterns_for(self, genre):
                 st = self.win.studio
                 if st is None:

@@ -1,57 +1,31 @@
-Studio Manager. Version 1.28 — the list of sample types is yours to manage.
+Studio Manager. Version 1.28.1 — Read kits from the Deluge no longer freezes the window.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-**Settings › Sample types…** (also on Samples' Library ▾ menu). Add a type, rename one, reorder them, give
-one its two-letter code, and set the plain words that put a sample in it. No patterns to write: "sub kick"
-matches subkick, Sub_Kick and sub-kicks. The list is saved beside your library in
-Samples\_Studio Manager\sample-types.json, and from then on it — not the app — is the list.
+Nigel, 4 Dec 2026: *The app read the songs fine from the deluge, but crashed when i tried to read the kits.*
 
-Three things make it safe to edit:
+It wasn't crashing. It was reading every kit file on the card over MIDI, on the UI thread, with nothing on
+screen. Your card holds 22 kit files at about 0.7 seconds each, so the window stopped answering Windows for
+roughly twenty seconds, Windows painted "Not Responding" over a read that was working perfectly, and the
+watchdog wrote logs/frozen.txt. There are six of those dumps in your log, each one a kit read in progress.
 
-- **Preview** runs your edited list over the whole library and says what would land in each type and what
-  would move where, before anything is kept. Nothing is saved until you press OK.
-- **A code that sample IDs have already used is locked.** Numbers are never handed out twice, so if HO0046
-  exists then HO stays with that type for good.
-- **The order is what decides a type**, and the dialog says so. A narrow type has to sit above the broad one
-  it came out of — Rumble above Kick, because every sub kick is also a kick. If you get that the wrong way
-  round the dialog tells you, and names the type that would swallow it.
+Three fixes.
 
-Editing the list re-types the library by itself: the app offers a rescan when you close the dialog. Your own
-choices from Set type… always win and are never touched.
+**It only reads what it could keep.** Whether a kit can be filed is decided by its name — it has to be named
+after a song — so the answer is known before a byte moves. Of your 22 kit files, 2 are named after songs. The
+other 20 were being transferred in full and then listed and left alone. They are still listed, with the same
+reason on the same line; they are simply never read. That is about fifteen seconds of your twenty.
 
-**The types you asked for are already in it.** Stab, Chord and Pluck come out of Synth; the one Instrument
-bucket becomes Guitar, Flute, Sax, Trumpet, Trombone, Tuba, Brass, Clarinet, Violin, Cello, Double bass,
-Strings, Accordion and Sitar, with Instrument kept for the long tail. Over your library that moves 1,553
-samples, every one of them on purpose:
+**The read runs on a background job**, with the progress dialog that Songs' Read Deluge has always had, so you
+can see which kit it is on. Kits was the only section in the app that never used the shared job helper. Now a
+slow card or a dropped block can't freeze the window at all — it just takes longer, and you can watch it.
 
-      310  a Hy2rogen pack of synth chord stabs that were filed as closed hats (below)
-      948  out of Instrument and into the instrument that it actually is
-      271  out of Synth and into Stab, Chord or Pluck
-       57  tubas that were sitting in Unknown, because nothing caught the word
-       21  double basses that were filed as Bass
+**Kits honours your Deluge setting.** It hardcoded USB and ignored Settings, so a card sitting in a reader was
+still read down the cable a second at a time. Songs has always read that setting; now Kits does too.
 
-**Two misreads fixed.** 310 samples named HHC_Synth_Stab_Oneshot_012_D.wav were filed as closed hats,
-because HHC is the pack's own prefix while the name says "Synth Stab" in plain words right beside it. A
-short form now loses to a spelled-out word, so those are stabs — and CHH_01.wav, where the short form is all
-there is, is still a closed hat. The same fix makes HTH_Vocal_Oneshot_Ohh_F#.wav a vocal instead of an
-open hat.
+Also in this release, from the same morning's work on WE01: a test that a sample whose type changed is pulled
+to its new card folder under its new ID when you run Sort the card by type. 1.28 moved 1,553 of your samples
+to a different type, and the card staying put while the library moves on is the one thing that must not
+happen quietly.
 
-**One-shots and loops, visible and sortable.** A new **Kind** column in the sample list, next to Type, says
-One-shot or Loop and sorts on it; loops are picked out in rust. The **Show** box that filters to one or the
-other has moved from the bottom corner of the list up to the toolbar, where it can be found, and searches
-can now say **is:loop** and **is:oneshot** as well as loop and -loop.
-
-A note on what did not change: I looked at reading the loop points out of each WAV's own header as a second
-signal for this, and threw the idea out. Every one of the 54 files in your library that carries them is a
-drum-machine one-shot — 808 Cowbell.wav, 0.39 seconds, with a loop region — because those points mark a
-sampler's sustain loop, not "this file is a bar of music". Two of them loop eleven milliseconds inside a
-3.3-second file. Length alone is no better: 2,031 of your one-shots are over two seconds and they are pads,
-drones and risers. The name is still the only honest signal, and Set type… is how a wrong one gets fixed.
-
-Also: a new rule test reads the whole source and fails if any class defines the same method twice. Python
-keeps the last one and says nothing, so a second `def _startup` quietly replaces the first — which is exactly
-what I did to Samples' start-up while writing this, and the tests still passed because the lost method only
-ran at start-up. It can't happen again.
-
-670 tests.
+677 tests.

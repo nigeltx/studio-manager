@@ -29,8 +29,7 @@ class ReadKitsDialog(QDialog):
 
     def __init__(self, parent, found: list, how: str, songs=()):
         super().__init__(parent)
-        self.found = dr.plan(found, songs=[s[0] if isinstance(s, (tuple, list)) else s for s in songs]
-                             if songs else None)
+        self.found = dr.plan(found, songs=songs or None)   # plan normalises (id, label) pairs itself
         self.kept: list = []
         self.failed: list = []
         self.setWindowTitle("Read kits from the Deluge")

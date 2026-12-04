@@ -390,6 +390,18 @@ def test_an_empty_kits_folder_is_not_an_error(tmp_path):
 
 
 # ---------------------------------------------------------------- the window, all the way through
+
+def finish_jobs(app, seconds: float = 10.0):
+    """Let the background read finish and its signals arrive (1.28.1).
+
+    read_from_deluge runs on the shared job helper now, so it returns before the read is done — a test that
+    asserted straight after it would see an empty library and a window that had done nothing wrong."""
+    from PySide6.QtCore import QThreadPool
+    QThreadPool.globalInstance().waitForDone(int(seconds * 1000))
+    for _ in range(50):
+        app.processEvents()
+
+
 def test_read_from_deluge_files_the_kits_when_the_dialog_is_accepted(tmp_path, monkeypatch):
     """The bug this is really for (1.26.1): the window asked the dialog INSTANCE for `Accepted`, which only
     exists on QDialog the class. It raised AttributeError after the dialog had closed, so a read that had
@@ -406,15 +418,18 @@ def test_read_from_deluge_files_the_kits_when_the_dialog_is_accepted(tmp_path, m
     root = str(tmp_path / "Kits")
     KL.make_library(root)
     card = card_with(tmp_path, [("We01", "PG04"), ("Mpc", "PG04B"), ("003 TR-909", "003 TR-909")])
-    monkeypatch.setattr(dr, "read", lambda src, progress=None: (dr.read_card(card), "over USB"))
+    monkeypatch.setattr(dr, "read",
+                        lambda src, progress=None, songs=None: (dr.read_card(card, songs=songs), "over USB"))
     monkeypatch.setattr(QDialog, "exec", lambda self: QDialog.Accepted)
 
     class Hooks:
         def songs(self):
             return [("PG04", "PG04 Ember Gate")]
 
+    app = QApplication.instance()
     w = kmw.MainWindow(root, hooks=Hooks())
     w.read_from_deluge()
+    finish_jobs(app)
 
     kept = {k.name: k for k in K.scan(root)}
     assert sorted(kept) == ["PG04", "PG04B"], "the song kits are filed and the factory kit is left alone"
@@ -433,9 +448,12 @@ def test_read_from_deluge_writes_nothing_when_the_dialog_is_closed(tmp_path, mon
     root = str(tmp_path / "Kits")
     KL.make_library(root)
     card = card_with(tmp_path, [("We01", "PG04")])
-    monkeypatch.setattr(dr, "read", lambda src, progress=None: (dr.read_card(card), "over USB"))
+    monkeypatch.setattr(dr, "read",
+                        lambda src, progress=None, songs=None: (dr.read_card(card, songs=songs), "over USB"))
     monkeypatch.setattr(QDialog, "exec", lambda self: QDialog.Rejected)
+    app = QApplication.instance()
     kmw.MainWindow(root).read_from_deluge()
+    finish_jobs(app)
     assert K.scan(root) == [], "nothing is written until the plan is accepted"
 
 
@@ -453,3 +471,117 @@ def test_no_dialog_is_asked_for_accepted_on_the_instance():
                     and "DialogCode" not in code:
                 bad.append(f"{f.name}:{n}: {line.strip()}")
     assert not bad, bad
+
+
+# ---------------------------------------------------------------- 1.28.1: the freeze, and what caused it
+def test_a_kit_it_could_never_keep_is_never_transferred(tmp_path):
+    """Nigel, 4 Dec 2026: the app "crashed when i tried to read the kits". It hadn't — it was reading all 22
+    kit files on his card over MIDI, ~0.7 s each, and only 2 were named after songs. The other 20 were
+    transferred in full and then listed and left alone.
+
+    Whether a kit can be filed is decided by its name, so the answer is known before a byte moves."""
+    from sm.usb.link import DelugeLink
+    from tests.patterns.fake_deluge import FakeDeluge
+    card = tmp_path / "card" / "KITS"
+    card.mkdir(parents=True)
+    (card / "PG04.XML").write_bytes(open(kit_file("We01"), "rb").read())
+    (card / "000 TR-808.XML").write_bytes(open(kit_file("Mpc"), "rb").read())
+    (card / "015 Andrew Stirton Frugal.XML").write_bytes(open(kit_file("Mpc"), "rb").read())
+    link = DelugeLink(FakeDeluge(str(tmp_path / "card")), timeout=2)
+    link.start_session()
+
+    reads = []
+    real = link.read
+    link.read = lambda path, progress=None: (reads.append(path), real(path, progress))[1]
+
+    found = dr.read_usb(link=link, songs=["PG04"])
+    assert reads == ["/KITS/PG04.XML"], f"only the song kit should come down the cable, got {reads}"
+    assert [f.name for f in found] == ["000 TR-808", "015 Andrew Stirton Frugal", "PG04"], \
+        "and all three are still listed, in order"
+
+    by = {f.name: f for f in found}
+    assert by["PG04"].fetched and by["PG04"].kit_rows == 16
+    for name in ("000 TR-808", "015 Andrew Stirton Frugal"):
+        f = by[name]
+        assert not f.fetched
+        assert f.size > 0 and f.data == b""
+        assert f.problem == "", "a file deliberately not read must not look like one that couldn't be read"
+        assert f.state == "skipped" and "not named after a song" in f.why
+        assert f.kit_rows == 0
+
+
+def test_a_kit_for_a_song_this_studio_hasnt_got_is_not_transferred_either(tmp_path):
+    from sm.usb.link import DelugeLink
+    from tests.patterns.fake_deluge import FakeDeluge
+    card = tmp_path / "card" / "KITS"
+    card.mkdir(parents=True)
+    (card / "PG04.XML").write_bytes(open(kit_file("We01"), "rb").read())
+    (card / "ZZ99.XML").write_bytes(open(kit_file("We01"), "rb").read())
+    link = DelugeLink(FakeDeluge(str(tmp_path / "card")), timeout=2)
+    link.start_session()
+    reads = []
+    real = link.read
+    link.read = lambda path, progress=None: (reads.append(path), real(path, progress))[1]
+    found = dr.read_usb(link=link, songs=[("PG04", "PG04 Ember Gate")])
+    assert reads == ["/KITS/PG04.XML"]
+    zz = next(f for f in found if f.name == "ZZ99")
+    assert not zz.fetched and "song ZZ99, which this Studio hasn't got" in zz.why
+
+
+def test_without_a_song_list_every_song_named_kit_is_still_read(tmp_path):
+    """songs=None means the Studio's list is unknown, so the name test is all there is — a song-shaped name
+    is read, anything else is not."""
+    from sm.usb.link import DelugeLink
+    from tests.patterns.fake_deluge import FakeDeluge
+    card = tmp_path / "card" / "KITS"
+    card.mkdir(parents=True)
+    (card / "ZZ99.XML").write_bytes(open(kit_file("We01"), "rb").read())
+    (card / "Template.XML").write_bytes(open(kit_file("We01"), "rb").read())
+    link = DelugeLink(FakeDeluge(str(tmp_path / "card")), timeout=2)
+    link.start_session()
+    found = {f.name: f for f in dr.read_usb(link=link)}
+    assert found["ZZ99"].fetched, "song-shaped, so it is read"
+    assert not found["Template"].fetched, "not a song ID, whatever else it is"
+
+
+def test_the_same_saving_applies_to_a_card_in_a_reader(tmp_path):
+    card = card_with(tmp_path, [("We01", "PG04"), ("Mpc", "000 TR-808")])
+    found = {f.name: f for f in dr.read_card(card, songs=["PG04"])}
+    assert found["PG04"].fetched and found["PG04"].kit_rows == 16
+    assert not found["000 TR-808"].fetched and found["000 TR-808"].size > 0
+
+
+def test_song_ids_takes_the_list_in_either_shape():
+    assert dr.song_ids(None) is None
+    assert dr.song_ids(["pg04", " PT01 "]) == {"PG04", "PT01"}
+    assert dr.song_ids([("PG04", "Ember Gate"), ("PT01", "Obsidian")]) == {"PG04", "PT01"}
+
+
+def test_the_kit_read_does_not_run_on_the_ui_thread():
+    """What made a working read look like a crash: the whole transfer ran on the UI thread behind a wait
+    cursor, so Windows painted "Not Responding" over it and the watchdog dumped frozen.txt six times.
+
+    Read out of the source, because the symptom only shows on a card slow enough to notice."""
+    import pathlib
+    import re
+    src = pathlib.Path(__file__).resolve().parents[2] / "sm" / "kits" / "ui" / "main_window.py"
+    body = src.read_text(encoding="utf-8")
+    fn = body[body.index("def read_from_deluge"):body.index("def _kits_were_read")]
+    code = "\n".join(line.split("#", 1)[0] for line in fn.splitlines())
+    assert "run_job(" in code, "the read has to go through the shared job helper"
+    assert not re.search(r"^\s*(found|res)\s*,\s*how\s*=\s*dr\.read\(", code, re.M), \
+        "dr.read must not be called straight from the UI thread"
+    assert "setOverrideCursor" not in code, \
+        "a wait cursor is not how a twenty-second read is shown; the progress dialog is"
+    assert "QProgressDialog" in body
+
+
+def test_kits_honours_the_deluge_setting():
+    """Songs has always read settings["deluge"]; Kits hardcoded "usb", so a card in a reader was still read
+    down the cable at about a second a file."""
+    import pathlib
+    src = pathlib.Path(__file__).resolve().parents[2] / "sm"
+    kits_win = (src / "kits" / "ui" / "main_window.py").read_text(encoding="utf-8")
+    assert 'dr.read("usb")' not in kits_win
+    assert "deluge_source" in kits_win
+    assert "def deluge_source(self)" in (src / "ui" / "main_window.py").read_text(encoding="utf-8")

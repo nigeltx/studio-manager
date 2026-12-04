@@ -1,3 +1,36 @@
+Studio Manager. Version 1.28.1 — Read kits from the Deluge no longer freezes the window.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+Nigel, 4 Dec 2026: *The app read the songs fine from the deluge, but crashed when i tried to read the kits.*
+
+It wasn't crashing. It was reading every kit file on the card over MIDI, on the UI thread, with nothing on
+screen. Your card holds 22 kit files at about 0.7 seconds each, so the window stopped answering Windows for
+roughly twenty seconds, Windows painted "Not Responding" over a read that was working perfectly, and the
+watchdog wrote logs/frozen.txt. There are six of those dumps in your log, each one a kit read in progress.
+
+Three fixes.
+
+**It only reads what it could keep.** Whether a kit can be filed is decided by its name — it has to be named
+after a song — so the answer is known before a byte moves. Of your 22 kit files, 2 are named after songs. The
+other 20 were being transferred in full and then listed and left alone. They are still listed, with the same
+reason on the same line; they are simply never read. That is about fifteen seconds of your twenty.
+
+**The read runs on a background job**, with the progress dialog that Songs' Read Deluge has always had, so you
+can see which kit it is on. Kits was the only section in the app that never used the shared job helper. Now a
+slow card or a dropped block can't freeze the window at all — it just takes longer, and you can watch it.
+
+**Kits honours your Deluge setting.** It hardcoded USB and ignored Settings, so a card sitting in a reader was
+still read down the cable a second at a time. Songs has always read that setting; now Kits does too.
+
+Also in this release, from the same morning's work on WE01: a test that a sample whose type changed is pulled
+to its new card folder under its new ID when you run Sort the card by type. 1.28 moved 1,553 of your samples
+to a different type, and the card staying put while the library moves on is the one thing that must not
+happen quietly.
+
+677 tests.
+
+
 Studio Manager. Version 1.28 — the list of sample types is yours to manage.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

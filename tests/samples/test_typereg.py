@@ -261,3 +261,80 @@ def test_the_types_that_existed_before_1_28_kept_their_codes():
     for n in before_1_28:
         assert n in now, f"{n} went missing from the built-in list"
         assert now[n] == FROZEN_CODES[n], n
+
+
+# ---------------------------------------------------------- the card follows a type change (Nigel: "really important")
+def test_a_retyped_sample_is_pulled_to_its_new_card_folder_and_id():
+    """Nigel, 4 Dec 2026, about Sort the card by type and Rename samples to their IDs: *Number 4 is really
+    important.*
+
+    1.28 moved 1,553 of his samples to a different type, which gives each of them a new ID and a new folder
+    on the card. Nothing re-sorts the card by itself, so until he runs it the card is out of step — and the
+    one thing that must never happen is the card staying put while the library moves on. This is the whole
+    journey in one test: the library says a sample's type has changed, and the card's copy goes to the new
+    folder under the new ID.
+
+    A stub card, because sort_batch only needs the set of paths — the card edits themselves are covered in
+    tests/samples/test_edit.py."""
+    from sm.samples.edit.idnames import rename_batch
+    from sm.samples.edit.sortcard import sort_batch
+    from sm.samples.importer import naming
+    from sm.samples.library import ids as lids
+    from sm.samples.library import layout as LY
+
+    # as 1.27.1 left the card: each sample in the folder its OLD type gave it, under its OLD ID
+    on_card = {
+        "SAMPLES/DRUMS/CLOSED HAT/HC0101_HHC_SYNTH_STAB_ONESHOT_012_D.WAV": "HHC_Synth_Stab_Oneshot_012_D.wav",
+        "SAMPLES/INSTRUMENT/IN0007_HMM_G_TRUMPET_ONESHOT_01_SLOW.WAV": "HMM_G_Trumpet_Oneshot_01_SLOW.wav",
+        "SAMPLES/INSTRUMENT/IN0012_SMILE_86_AM_FLUTETAIL.WAV": "Smile_86_Am_FluteTail.wav",
+        "SAMPLES/SYNTH/SY0440_GUITAR_PLUCK1.WAV": "Guitar_Pluck1.wav",
+        "SAMPLES/BASS/BS0033_36_A.WAV": "Double bass/Hi/36 a.wav",
+        "SAMPLES/UNKNOWN/UN0004_HTHD_G_TUBA_ONESHOT_BALKAN.WAV": "HTHD_G_Tuba_Oneshot_Balkan.wav",
+        "SAMPLES/DRUMS/KICK/KK0012_BD_01.WAV": "BD_01.wav",
+    }
+
+    class StubCard:
+        files = {k.lower(): None for k in on_card}
+
+    card_types, card_audio, labels = {}, {}, {}
+    nums = {}
+    for rel, libname in on_card.items():
+        types = T.guess("Paid/Vendor/Pack/" + libname)[0]
+        card_types[rel] = LY.type_folder(types)
+        audio = "audio-" + libname
+        card_audio[rel.lower()] = audio
+        code = lids.code_for(types)
+        nums[code] = nums.get(code, 0) + 1
+        labels[audio] = lids.label(code, nums[code], lids.tidy_name(libname))
+
+    batch, _note = sort_batch(StubCard(), card_types, card_audio, labels)
+    assert batch is not None, "the card is out of step, so there is work to do"
+    moves = dict(batch.moves)
+
+    want = {
+        "SAMPLES/DRUMS/CLOSED HAT/HC0101_HHC_SYNTH_STAB_ONESHOT_012_D.WAV": ("STAB", "ST"),
+        "SAMPLES/INSTRUMENT/IN0007_HMM_G_TRUMPET_ONESHOT_01_SLOW.WAV": ("TRUMPET", "TP"),
+        "SAMPLES/INSTRUMENT/IN0012_SMILE_86_AM_FLUTETAIL.WAV": ("FLUTE", "FL"),
+        "SAMPLES/SYNTH/SY0440_GUITAR_PLUCK1.WAV": ("PLUCK", "PL"),
+        "SAMPLES/BASS/BS0033_36_A.WAV": ("DOUBLE BASS", "DB"),
+        "SAMPLES/UNKNOWN/UN0004_HTHD_G_TUBA_ONESHOT_BALKAN.WAV": ("TUBA", "TU"),
+    }
+    for old, (folder, code) in want.items():
+        new = moves.get(old)
+        assert new, f"{old} should have moved: its type changed in 1.28"
+        assert new.startswith(f"SAMPLES/{folder}/"), f"{old} → {new}, wanted SAMPLES/{folder}/"
+        assert new.rsplit("/", 1)[-1].startswith(code), f"{new} should be named after its new {code} ID"
+
+    kick = "SAMPLES/DRUMS/KICK/KK0012_BD_01.WAV"
+    assert kick not in moves or moves[kick].startswith("SAMPLES/DRUMS/KICK/"), \
+        "a sample whose type did not change must not leave its folder"
+
+    # Sort does both jobs, so Rename finds the same new names rather than a second round of work
+    renamed, _ = rename_batch(StubCard(), list(card_types), card_audio, labels)
+    for old, new in (renamed.moves if renamed else []):
+        assert new.rsplit("/", 1)[0] == old.rsplit("/", 1)[0], "Rename only ever renames in place"
+
+    # and every new type really does have somewhere on the card to go
+    for rel, folder in card_types.items():
+        assert naming.type_dir(folder).startswith("SAMPLES/"), f"{folder} has no card folder"
+        assert "UNKNOWN" not in naming.type_dir(folder) or folder == T.UNKNOWN

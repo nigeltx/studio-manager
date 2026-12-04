@@ -45,11 +45,21 @@ def song_of(name: str) -> str:
     return m.group(1) if m else ""
 
 
+def song_ids(songs):
+    """The Studio's song list, however it arrives — ['PG04'] or [('PG04', 'Joy')] — as a set of IDs, or None.
+
+    One place does this now: the hooks hand over (id, label) pairs and three callers wanted the ids, which
+    is the sort of thing that works until one of them forgets and compares a name against "('PG04', …)"."""
+    if songs is None:
+        return None
+    return {str(s[0] if isinstance(s, (tuple, list)) else s).strip().upper() for s in songs}
+
+
 # ---------------------------------------------------------------- what a read found
 class Found:
     """One kit file on the card, read."""
 
-    def __init__(self, path: str, size: int = 0, mtime: float = 0.0, data: bytes = b""):
+    def __init__(self, path: str, size: int = 0, mtime: float = 0.0, data: bytes = b"", fetched: bool = True):
         self.path = path                      # "KITS/PG04.XML", as the card spells it
         self.size, self.mtime, self.data = size, mtime, data
         self.name = dk.name_of(path)
@@ -58,6 +68,12 @@ class Found:
         self.problem = ""
         self.song = song_of(self.name)
         self.skip = ""                        # why it is not being filed, when it isn't
+        # fetched=False: listed but deliberately never transferred, because its name isn't a song's and it was
+        # never going to be filed (1.28.1). It must not look like a file that couldn't be read, so nothing is
+        # parsed and `problem` stays empty — plan() gives it its reason from the name alone.
+        self.fetched = fetched
+        if not fetched:
+            return
         try:
             self.rows = dk.read_xml(data)
             self.verdict = dk.check(self.rows)
@@ -92,7 +108,7 @@ def plan(found: list, songs=None) -> list:
     name points at a song that doesn't exist is skipped rather than quietly making a folder for it.
 
     Nothing is written here — the plan is shown first, the way every other write in this app is."""
-    known = {str(s).strip().upper() for s in songs} if songs is not None else None
+    known = song_ids(songs)
     for f in found:
         if f.problem:
             continue
@@ -106,7 +122,24 @@ def plan(found: list, songs=None) -> list:
 
 
 # ---------------------------------------------------------------- getting them off the Deluge
-def read_card(root: str, progress=None) -> list:
+def wanted(name: str, songs=None) -> str:
+    """"" when this file is worth transferring, else the reason it isn't (1.28.1).
+
+    Whether a kit can be filed is decided by its NAME — plan() does it with song_of and the Studio's song
+    list — so the answer is known before a byte moves. Nigel's card holds 22 kit files and 2 of them are
+    named after songs; reading the other 20 over SysEx took about fifteen seconds and ended with them
+    listed and left alone. The reasons here are the ones plan() would have given, so a line reads the same
+    whether the file was fetched or not."""
+    song = song_of(dk.name_of(name))
+    if not song:
+        return "not named after a song, so it stays on the Deluge"
+    known = song_ids(songs)
+    if known is not None and song not in known:
+        return f"its name says song {song}, which this Studio hasn't got"
+    return ""
+
+
+def read_card(root: str, progress=None, songs=None) -> list:
     """Every saved kit on a card in a reader."""
     base = os.path.join(root, TOP)
     if not os.path.isdir(base):
@@ -119,6 +152,12 @@ def read_card(root: str, progress=None) -> list:
             progress(i, len(names), n)
         try:
             st = os.stat(full)
+            why = wanted(n, songs)
+            if why:
+                f_ = Found(f"{TOP}/{n}", st.st_size, st.st_mtime, fetched=False)
+                f_.skip = why
+                out.append(f_)
+                continue
             with open(full, "rb") as f:
                 out.append(Found(f"{TOP}/{n}", st.st_size, st.st_mtime, f.read()))
         except OSError as e:
@@ -128,7 +167,7 @@ def read_card(root: str, progress=None) -> list:
     return out
 
 
-def read_usb(progress=None, link=None) -> list:
+def read_usb(progress=None, link=None, songs=None) -> list:
     """Every saved kit over USB, through the Community Firmware's file commands — the same route the patterns
     section reads PATTERNS by (sm/usb/link.py). The link is left open when one was passed in."""
     from sm.usb.link import connect, fat_time
@@ -148,9 +187,21 @@ def read_usb(progress=None, link=None) -> list:
                 files.append((name, int(it.get("size", 0)),
                               fat_time(it.get("date", 0), it.get("time", 0))))
         out = []
-        for i, (name, size, mtime) in enumerate(sorted(files)):
+        todo = [(n, s, m) for n, s, m in sorted(files) if not wanted(n, songs)]
+        skipped = 0
+        for n, s, m in sorted(files):
+            why = wanted(n, songs)
+            if why:
+                f_ = Found(f"{TOP}/{n}", s, m, fetched=False)
+                f_.skip = why
+                out.append(f_)
+                skipped += 1
+        if skipped:
+            log.info("%d of %d kit files are not named after a song; listing them without reading them",
+                     skipped, len(files))
+        for i, (name, size, mtime) in enumerate(todo):
             if progress:
-                progress(i, len(files), name)
+                progress(i, len(todo), name)
             try:
                 data = link.read(f"/{TOP}/{name}")
             except (OSError, ValueError) as e:
@@ -159,17 +210,21 @@ def read_usb(progress=None, link=None) -> list:
                 out.append(f_)
                 continue
             out.append(Found(f"{TOP}/{name}", size, mtime, data))
+        out.sort(key=lambda f: f.path.lower())
         return out
     finally:
         if own:
             link.close_link()
 
 
-def read(source: str, progress=None) -> tuple:
-    """source 'usb' or a card's drive / folder. -> (found, how it was read)."""
+def read(source: str, progress=None, songs=None) -> tuple:
+    """source 'usb' or a card's drive / folder. -> (found, how it was read).
+
+    songs: the song IDs this Studio knows. Given, a kit that could never be filed is listed from its name
+    and never transferred (see wanted)."""
     if source == "usb":
-        return read_usb(progress), "over USB"
-    return read_card(source, progress), f"from the card in {source}"
+        return read_usb(progress, songs=songs), "over USB"
+    return read_card(source, progress, songs=songs), f"from the card in {source}"
 
 
 # ---------------------------------------------------------------- filing one into the library
