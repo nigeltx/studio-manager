@@ -104,10 +104,12 @@ def test_step_view_labels_follow_the_layout():
     from sm.patterns.ui.step_view import StepView
     QApplication.instance() or QApplication([])
     p1 = m.Pattern(pid="", name="a", kind="kit", bars=1, notes=[(0, 24, 8, 100, 100, 0, 0)], layout="DRUMS-1")
-    p2 = m.Pattern(pid="", name="b", kind="kit", bars=1, notes=[(0, 24, 14, 100, 100, 0, 0)], layout="DRUMS-2")
+    p2 = m.Pattern(pid="", name="b", kind="kit", bars=1, notes=[(0, 24, 15, 100, 100, 0, 0)], layout="DRUMS-2")
     r1, r2 = StepView._rows(p1), StepView._rows(p2)
     assert r1[0] == (8, "TRIG") and r1[-1] == (0, "Kick")
-    assert r2[0] == (14, "TRIG") and r2[-2] == (1, "Kick 2 (rumble)")   # relabelled in 1.20, Nigel: "Kick 2 would be the rumble slot" and len(r2) == 15
+    assert r2[0] == (15, "TRIG") and r2[-2] == (1, "Kick 2 (rumble)")   # relabelled in 1.20, Nigel: "Kick 2 would be the rumble slot"
+    # 1.25: the view runs from the top row in use down to the kick, so TRIG on 16 brings Vocal with it
+    assert r2[1] == (14, "Vocal") and len(r2) == 16
     p3 = m.Pattern(pid="", name="c", kind="kit", bars=1, notes=[(0, 24, 0, 100, 100, 0, 0)])   # a Deluge file
     assert [lab for _, lab in StepView._rows(p3)][:2] == ["Shaker", "Open hat"]   # DRUMS-2 first screen
 

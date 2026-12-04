@@ -48,9 +48,10 @@ def test_gm_has_no_home_for_the_rumble_or_trig():
     assert S.place(gm, "kick2") is None
     assert "sustained sub" in S.why_not(gm, "kick2")
     assert S.place(gm, "trig") is None and "not a drum" in S.why_not(gm, "trig")
-    # of DRUMS-2's fifteen voices, thirteen place: all but the rumble and TRIG
+    # of DRUMS-2's sixteen voices, thirteen place: all but the rumble, the vocal and TRIG
     d2 = [S.voice_of(S.load()["DRUMS-2"], n) for n in S.row_names(S.load()["DRUMS-2"])]
-    assert [v for v in d2 if S.place(gm, v) is None] == ["kick2", "trig"]
+    assert [v for v in d2 if S.place(gm, v) is None] == ["kick2", "vocal", "trig"]
+    assert "all percussion" in S.why_not(gm, "vocal")
     assert len([v for v in d2 if S.place(gm, v) is not None]) == 13
 
 
@@ -491,7 +492,8 @@ def test_the_default_is_gm1_and_the_1_20_setting_is_honoured(monkeypatch):
     store: dict = {}
     monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
-    assert mapping.chosen_standards() == ["MPC Factory"], "nothing set yet: the one a stock MPC kit plays"
+    assert mapping.chosen_standards() == ["DRUMS-2"], \
+        "nothing set yet: 1.25 standardised on DRUMS-2 and the kits are aligned to it"
     store["send_standard"] = "DRUMS-1"                       # a 1.20 install
     assert mapping.chosen_standards() == ["DRUMS-1"]
     store["send_standards"] = ["", "GM1"]                    # 1.22 wins once it is set

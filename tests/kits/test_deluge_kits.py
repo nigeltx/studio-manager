@@ -1,0 +1,386 @@
+"""Reading Deluge kits (1.25).
+
+Every test here runs against the five kit files off Nigel's own card (tests/data/kits), because the format was
+learned from them and a made-up fixture would only prove the parser agrees with itself:
+
+    Mpc.XML          8 MIDI rows, notes 36-43, the kit he built for the MPC — and row 1 on a different channel
+    Syntakt.XML     14 MIDI rows, the kit that plays the Syntakt's twelve tracks
+    We01.XML        16 rows, 12 samples and 4 MIDI, his working template
+    Template.XML    the same kit saved under its template name
+    003 TR-909.XML  a factory kit: 11 sample rows, and the OLD file shape with its settings in child elements
+"""
+from __future__ import annotations
+
+import json
+import os
+
+import pytest
+
+from sm.kits.library import delugekit as dk
+from sm.kits.library import delugeread as dr
+from sm.kits.library import ids as kids
+from sm.kits.library import kits as K
+from sm.kits.library import layout as L
+from sm.patterns import standards as S
+
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DATA = os.path.join(HERE, "data", "kits")
+
+
+def kit_file(name: str) -> str:
+    return os.path.join(DATA, name + ".XML")
+
+
+def rows(name: str) -> list:
+    return dk.read_file(kit_file(name))
+
+
+# ---------------------------------------------------------------- the file format
+def test_the_five_real_kits_are_all_readable():
+    """If this breaks, the parser has stopped agreeing with the hardware, not with a fixture."""
+    for name, n in [("Mpc", 8), ("Syntakt", 14), ("We01", 16), ("Template", 16), ("003 TR-909", 11)]:
+        assert len(rows(name)) == n, f"{name} should have {n} rows"
+
+
+def test_settings_are_read_from_attributes_or_child_elements():
+    """The shape differs by who wrote the file: Community Firmware 1.3 writes attributes, the factory kits
+    write child elements. Reading only one of the two is what made a factory kit come back nameless."""
+    import xml.etree.ElementTree as ET
+    new = ET.parse(kit_file("We01")).getroot()
+    old = ET.parse(kit_file("003 TR-909")).getroot()
+    assert new.get("modFXType") == "flanger" and new.find("modFXType") is None, "the new shape: an attribute"
+    assert old.get("modFXType") is None and old.find("modFXType") is not None, "the old shape: a child element"
+    assert dk.setting(new, "modFXType") == dk.setting(old, "modFXType") == "flanger", "read the same either way"
+    assert dk.setting(old, "lpfMode") == "24dB", "and one the new shape doesn't carry at all"
+    assert dk.setting(new, "nosuchsetting") == ""
+
+
+def test_a_factory_kits_rows_have_names_and_samples():
+    """The regression this is really for: <name> and <fileName> as child elements, not attributes."""
+    r = rows("003 TR-909")
+    assert [x.name for x in r][:4] == ["KICK", "SNAR", "HATC", "HATO"]
+    assert r[0].sample == "SAMPLES/DRUMS/KICK/KK0042_909_KICK.WAV"
+    assert all(x.sample for x in r), "every row of a sample kit has a sample"
+
+
+def test_rows_are_bottom_first_and_numbered_from_one():
+    r = rows("We01")
+    assert r[0].index == 0 and r[0].row == 1, "the file's first row is the bottom row"
+    assert r[0].voice == "kick", "and on a DRUMS-2 kit the bottom row is the kick"
+    assert r[-1].row == 16
+
+
+def test_a_midi_row_carries_a_channel_counting_from_zero():
+    r = rows("Mpc")
+    assert r[0].kind == dk.MIDI
+    assert r[0].channel == 10, "channel 9 in the file is MIDI channel 10"
+    assert r[1].channel == 1, "and channel 0 is channel 1"
+    assert [x.note for x in r] == list(range(36, 44))
+
+
+def test_a_sample_row_carries_no_note():
+    """Which is the whole reason a Deluge kit is a rows standard and not a notes one."""
+    for r in rows("We01"):
+        if r.kind == dk.SOUND:
+            assert r.note == -1 and r.channel == -1
+
+
+def test_what_isnt_a_kit_file_is_refused_with_a_reason():
+    song = os.path.join(HERE, "data", "real_pt01.XML")
+    with pytest.raises(ValueError, match="<song>"):
+        dk.read_xml(open(song, "rb").read())
+    with pytest.raises(ValueError, match="not XML"):
+        dk.read_xml(b"<kit")
+    with pytest.raises(ValueError, match="soundSources"):
+        dk.read_xml(b"<kit></kit>")
+
+
+def test_the_name_comes_from_the_file_name():
+    """A standalone kit file holds no name of its own: presetName only exists on the copy inside a song."""
+    assert dk.name_of("KITS/PG04B.XML") == "PG04B"
+    assert dk.name_of("/KITS/003 TR-909.XML") == "003 TR-909"
+
+
+# ---------------------------------------------------------------- guessing what a row plays
+def test_a_name_beats_the_folder_it_sits_in():
+    """DRUMS/CYMBAL holds both cymbals and DRUMS/SNARE holds the rim, so the file's own name is better
+    evidence than the folder. Getting this backwards reported every honest row as wrong."""
+    by = {r.name: (r.voice, r.sure) for r in rows("003 TR-909")}
+    assert by["RIDE"] == ("ride", True), "in DRUMS/CYMBAL, but it says ride"
+    assert by["CRAS"] == ("crash", True)
+    assert by["RIM"] == ("rim", True), "in DRUMS/SNARE, but it says rim"
+    assert by["TOML"][0] == "toml" and by["TOMH"][0] == "tomh"
+
+
+def test_a_vague_word_is_never_treated_as_certain():
+    hat = next(r for r in rows("We01") if "HC0270" in r.name)
+    assert hat.voice == "chat" and hat.sure is False, "'HAT' doesn't say which hat"
+    tom = next(r for r in rows("We01") if "TM0047" in r.name)
+    assert tom.voice == "tomm" and tom.sure is False, "'TOM' doesn't say which tom"
+
+
+def test_the_sample_folder_is_the_fallback():
+    assert dk.type_folder("SAMPLES/DRUMS/KICK/x.WAV") == "DRUMS/KICK"
+    assert dk.type_folder("SAMPLES/VOCAL/x.WAV") == "VOCAL"
+    assert dk.type_folder("KITS/x.XML") == "", "not in the library's layout"
+    assert dk.guess_voice("", "SAMPLES/VOCAL/anything.WAV") == ("vocal", True)
+    assert dk.guess_voice("", "") == ("", False), "an unassigned MIDI row"
+
+
+def test_a_vocal_row_is_recognised():
+    """1.25 put Vocal on row 15, so the reader has to know one when it sees one."""
+    assert dk.guess_voice("VOX 1", "")[0] == "vocal"
+    assert dk.guess_voice("", "SAMPLES/VOCAL/VO0001_AAH.WAV") == ("vocal", True)
+
+
+# ---------------------------------------------------------------- the DRUMS-2 verdict
+def test_a_kit_built_to_drums_2_passes():
+    built = [dk.Row(index=i, kind=dk.SOUND, name=v, voice=v, sure=True)
+             for i, v in enumerate(S.row_names(S.load()["DRUMS-2"]))]
+    v = dk.check(built)
+    assert v.ok, f"a kit in DRUMS-2 order should pass, got {v.notes + v.extra}"
+    assert v.placed == 16 and v.positions == 16
+
+
+def test_a_midi_row_is_never_matched_against_a_voice():
+    """A MIDI row's sound is on the other machine, so it cannot say what it plays. Comparing one against a
+    voice produced a complaint on every row of the MPC and Syntakt kits, which is noise, not findings."""
+    v = dk.check(rows("Mpc"))
+    assert not v.notes, f"no per-row complaints about MIDI rows, got {v.notes}"
+    assert v.extra, "but the kit as a whole still has things to say"
+
+
+def test_the_mpc_kits_channel_split_is_found():
+    """Row 1 on channel 10 and the rest on channel 1: his kick would not play with the others."""
+    v = dk.check(rows("Mpc"))
+    split = [x for x in v.extra if "channel" in x]
+    assert split and "row 1 on channel 10" in split[0] and "channel 1" in split[0]
+
+
+def test_a_chromatic_run_is_confirmed_not_complained_about():
+    v = dk.check(rows("Mpc"))
+    assert any("36 to 43" in g and "chromatic" in g for g in v.good)
+    assert not any("chromatic" in x for x in v.extra + v.notes)
+
+
+def test_two_rows_sending_the_same_note_are_named():
+    """On the card, Syntakt.XML row 2 sends note 1, the same as row 5 — so two rows play one track and the
+    one below it goes unused. The copy inside his PT01 song has note 0 there."""
+    v = dk.check(rows("Syntakt"))
+    assert any("rows 2 and 5 both send note 1" in x for x in v.extra)
+    assert any("rows 10, 11 and 12 all send note 7" in x for x in v.extra)
+
+
+def test_an_unassigned_midi_row_is_called_out_as_not_silent():
+    v = dk.check(rows("Template"))
+    spare = [x for x in v.extra if "defaults" in x]
+    assert spare and "not silent" in spare[0] and "2, 7, 9, 13" in spare[0]
+
+
+def test_a_short_kit_says_which_voices_have_no_row():
+    v = dk.check(rows("Syntakt"))
+    assert any("no row for Vocal / TRIG" in x for x in v.extra), v.extra
+
+
+def test_a_row_past_the_end_is_reported_per_row():
+    extra = [dk.Row(index=i, kind=dk.SOUND, name="x", voice="kick", sure=True) for i in range(17)]
+    v = dk.check(extra)
+    assert any("row 17 is past the end of DRUMS-2" in n for n in v.notes)
+
+
+def test_the_congas_where_the_vocal_and_trig_belong_are_found():
+    """What his template actually gets wrong against the new DRUMS-2."""
+    v = dk.check(rows("Template"))
+    assert any(n.startswith("row 15 wants Vocal") for n in v.notes)
+    assert any(n.startswith("row 16 wants TRIG") for n in v.notes)
+
+
+def test_a_tom_where_a_tom_belongs_is_given_the_benefit_of_the_doubt():
+    """Three rows of DRUMS/TOM samples named only _01 _02 _03 cannot be told apart, and the standard wants
+    high, mid and low. Reporting those three would be noise about a kit that is almost certainly right."""
+    v = dk.check(rows("Template"))
+    assert not any("tom" in n.lower() for n in v.notes), v.notes
+
+
+def test_a_verdict_against_a_standard_the_library_hasnt_got():
+    v = dk.check(rows("Mpc"), standard="DRUMS-9")
+    assert not v.ok and "isn't a standard" in v.extra[0]
+
+
+# ---------------------------------------------------------------- which song a kit belongs to
+@pytest.mark.parametrize("name,song", [
+    ("PG04", "PG04"), ("PG04B", "PG04"), ("PT01", "PT01"), ("PC012", "PC012"),
+    ("Mpc", ""), ("Template", ""), ("003 TR-909", ""), ("", ""), ("PG04 Kit", ""),
+])
+def test_a_kit_named_after_a_song_is_recognised(name, song):
+    assert dr.song_of(name) == song
+
+
+def test_the_plan_files_song_kits_and_leaves_the_rest_alone(tmp_path):
+    card = tmp_path / "card" / "KITS"
+    card.mkdir(parents=True)
+    for src, as_ in [("We01", "PG04"), ("Mpc", "PG04B"), ("003 TR-909", "003 TR-909"), ("We01", "ZZ99")]:
+        (card / (as_ + ".XML")).write_bytes(open(kit_file(src), "rb").read())
+    found, how = dr.read(str(tmp_path / "card"))
+    assert "card" in how
+    dr.plan(found, songs=["PG04", "PT01"])
+    by = {f.name: f for f in found}
+    assert by["PG04"].state == "ready" and by["PG04B"].state == "ready"
+    assert by["003 TR-909"].state == "skipped" and "not named after a song" in by["003 TR-909"].skip
+    assert by["ZZ99"].state == "skipped" and "hasn't got" in by["ZZ99"].skip
+
+
+def test_without_a_song_list_any_song_shaped_name_is_filed(tmp_path):
+    card = tmp_path / "card" / "KITS"
+    card.mkdir(parents=True)
+    (card / "ZZ99.XML").write_bytes(open(kit_file("We01"), "rb").read())
+    found, _ = dr.read(str(tmp_path / "card"))
+    dr.plan(found)
+    assert found[0].state == "ready"
+
+
+# ---------------------------------------------------------------- filing one into the library
+@pytest.fixture()
+def library(tmp_path):
+    root = str(tmp_path / "Kits")
+    L.make_library(root)
+    return root
+
+
+def card_with(tmp_path, pairs) -> str:
+    card = tmp_path / "card" / "KITS"
+    card.mkdir(parents=True, exist_ok=True)
+    for src, as_ in pairs:
+        (card / (as_ + ".XML")).write_bytes(open(kit_file(src), "rb").read())
+    return str(tmp_path / "card")
+
+
+def test_a_kit_is_filed_under_its_song_with_a_deluge_id(tmp_path, library):
+    card = card_with(tmp_path, [("We01", "PG04")])
+    found, _ = dr.read(card)
+    dr.plan(found, songs=["PG04"])
+    kept, failed = dr.keep_all(found, library, genre_for=dr.genre_from_song)
+    assert not failed and len(kept) == 1
+    kit = kept[0]
+    assert kit.kid.startswith("PGDL"), "the genre from the song ID, then DL for the Deluge"
+    assert kids.synth_of(kit.kid) == "deluge"
+    assert kit.kind == "songs" and kit.who == "PG04"
+    assert kit.label == "PG04", "a Deluge kit has no slot, so its label is just its name"
+    assert os.path.isfile(os.path.join(library, "Deluge", "Songs", "PG04", "PG04", "kit.json"))
+
+
+def test_the_raw_file_is_always_kept_with_a_log(tmp_path, library):
+    card = card_with(tmp_path, [("Template", "PG04")])
+    found, _ = dr.read(card)
+    dr.plan(found, songs=["PG04"])
+    kit = dr.keep_all(found, library, genre_for=dr.genre_from_song)[0][0]
+    read_dir = os.path.join(kit.folder, "Read")
+    raw = [n for n in os.listdir(read_dir) if n.endswith(".XML")]
+    assert len(raw) == 1
+    assert open(os.path.join(read_dir, raw[0]), "rb").read() == open(kit_file("Template"), "rb").read(), \
+        "byte for byte, so a bad parse can be fixed without going back to the Deluge"
+    log = json.load(open(os.path.join(read_dir, "reads.json"), encoding="utf-8"))
+    assert len(log) == 1 and log[0]["rows"] == 16 and log[0]["standard"] == "DRUMS-2"
+    assert log[0]["matches"] is False and log[0]["file"] == "KITS/PG04.XML"
+
+
+def test_reading_the_same_kit_twice_keeps_both_and_overwrites_nothing(tmp_path, library):
+    card = card_with(tmp_path, [("Template", "PG04")])
+    for when in (1_700_000_000, 1_700_000_061):
+        found, _ = dr.read(card)
+        dr.plan(found, songs=["PG04"])
+        dr.keep_all(found, library, genre_for=dr.genre_from_song, when=when)
+    folder = os.path.join(library, "Deluge", "Songs", "PG04", "PG04", "Read")
+    assert len([n for n in os.listdir(folder) if n.endswith(".XML")]) == 2
+    assert len(json.load(open(os.path.join(folder, "reads.json"), encoding="utf-8"))) == 2
+
+
+def test_a_second_read_keeps_the_kits_first_id(tmp_path, library):
+    card = card_with(tmp_path, [("We01", "PG04")])
+    ids = []
+    for when in (1_700_000_000, 1_700_000_061):
+        found, _ = dr.read(card)
+        dr.plan(found, songs=["PG04"])
+        ids.append(dr.keep_all(found, library, genre_for=dr.genre_from_song, when=when)[0][0].kid)
+    assert ids[0] == ids[1], "an ID belongs to the kit, not to the reading of it"
+
+
+def test_nothing_is_filed_for_a_skipped_or_broken_file(tmp_path, library):
+    card = card_with(tmp_path, [("003 TR-909", "003 TR-909")])
+    found, _ = dr.read(card)
+    dr.plan(found, songs=["PG04"])
+    kept, failed = dr.keep_all(found, library, genre_for=dr.genre_from_song)
+    assert not kept and not failed
+    assert not os.listdir(L.songs_dir(library, "deluge"))
+    with pytest.raises(ValueError):
+        dr.keep(found[0], library)
+
+
+def test_the_genre_comes_from_the_song_id():
+    assert dr.genre_from_song("PG04") == "psy goa"
+    assert dr.genre_from_song("ZZ99") == "", "a code the genre list hasn't got"
+
+
+# ---------------------------------------------------------------- the library reads them back
+def test_a_filed_kit_round_trips_through_the_library(tmp_path, library):
+    card = card_with(tmp_path, [("We01", "PG04"), ("Mpc", "PG04B")])
+    found, _ = dr.read(card)
+    dr.plan(found, songs=["PG04"])
+    dr.keep_all(found, library, genre_for=dr.genre_from_song)
+    back = {k.name: k for k in K.scan(library)}
+    assert set(back) == {"PG04", "PG04B"}
+    pg = back["PG04"]
+    assert pg.synth == "deluge" and not pg.problem and len(pg.rows) == 16
+    assert pg.rows[0].row == 1 and pg.rows[0].voice == "kick"
+    assert pg.rows[14].name == "CONM", "row 15, where DRUMS-2 now wants the vocal"
+    assert [n for n in dk.check(pg.rows).notes if n.startswith("row 15")], \
+        "and the verdict reads the same off the stored rows as off the file"
+
+
+def test_a_deluge_kit_json_carries_its_own_format_string(tmp_path, library):
+    """The Syntakt's format string is in every kit Nigel owns and is never renamed, so the Deluge gets one of
+    its own rather than a change to that one (CLAUDE.md, Pattern files)."""
+    card = card_with(tmp_path, [("We01", "PG04")])
+    found, _ = dr.read(card)
+    dr.plan(found, songs=["PG04"])
+    kit = dr.keep_all(found, library, genre_for=dr.genre_from_song)[0][0]
+    d = json.load(open(os.path.join(kit.folder, "kit.json"), encoding="utf-8"))
+    assert d["format"] == "studio-manager-deluge-kit" and d["schema"] == 1
+    assert K.FORMAT == "studio-manager-syntakt-kit", "unchanged"
+    assert "slot" not in d and "tracks" not in d, "a Deluge kit has neither"
+    assert d["rows"][0]["row"] == 1, "row numbers in a kit.json are 1-based, as the Deluge shows them"
+
+
+def test_a_syntakt_kit_still_reads_as_it_always_did(library):
+    """The shared Kit type grew a rows field in 1.25; the Syntakt side must not have noticed."""
+    kit = K.builtin()[0]
+    folder = K.save(kit, library, kind="ai", who="Claude")
+    back = K.from_dict(json.load(open(os.path.join(folder, "kit.json"), encoding="utf-8")), folder)
+    assert back.synth == "syntakt" and back.slot == kit.slot and len(back.tracks) == 12
+    assert back.rows == [] and back.label == kit.label
+
+
+# ---------------------------------------------------------------- over USB
+def test_reading_the_kits_folder_over_usb(tmp_path):
+    """Against a pretend Deluge answering the Community Firmware's file commands from a folder."""
+    from sm.usb.link import DelugeLink
+    from tests.patterns.fake_deluge import FakeDeluge
+    card = tmp_path / "card" / "KITS"
+    card.mkdir(parents=True)
+    (card / "PG04.XML").write_bytes(open(kit_file("We01"), "rb").read())
+    (card / "Mpc.XML").write_bytes(open(kit_file("Mpc"), "rb").read())
+    (card / "notes.txt").write_text("not a kit")
+    link = DelugeLink(FakeDeluge(str(tmp_path / "card")), timeout=2)
+    link.start_session()
+    found = dr.read_usb(link=link)
+    assert [f.name for f in found] == ["Mpc", "PG04"], "only the XML files, in order"
+    assert found[1].kit_rows == 16 and found[1].song == "PG04"
+
+
+def test_an_empty_kits_folder_is_not_an_error(tmp_path):
+    from sm.usb.link import DelugeLink
+    from tests.patterns.fake_deluge import FakeDeluge
+    (tmp_path / "card").mkdir()
+    link = DelugeLink(FakeDeluge(str(tmp_path / "card")), timeout=2)
+    link.start_session()
+    assert dr.read_usb(link=link) == []

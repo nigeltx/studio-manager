@@ -13,7 +13,7 @@ Three things this module is careful about, because they are the whole point:
   refuses outright when the missing voice is the kick.
 * **Two voices can share one place.** DRUMS-1 has three Perc / FX rows and DRUMS-2 has one, so they fold. That
   is a place, not a gap, and the notes merge.
-* **The vocabulary grows.** It is the union of every standard's voices, not DRUMS-2's fifteen: an MPC drum
+* **The vocabulary grows.** It is the union of every standard's voices, not DRUMS-2's sixteen: an MPC drum
   program holds 128 pads, so a standard may want voices no layout of Nigel's two machines has a row for.
 
 Nothing here imports the model: the model builds its own tables from this.
@@ -45,6 +45,7 @@ VOICES: list = [
     ("toml", "Low tom"),
     ("crash", "Crash"),
     ("ride", "Ride"),
+    ("vocal", "Vocal"),
     ("trig", "TRIG"),
 ]
 VOICE_LABELS: dict = dict(VOICES)
@@ -60,15 +61,16 @@ KINDS = ("rows", "notes", "tracks", "pads")
 
 BUILT_IN: dict = {
     "DRUMS-2": {
-        "kind": "rows", "device": "Deluge kit", "positions": 15, "written_in": True,
-        "about": "The library's own layout (28 Nov 2026): the eight most-played voices on the Deluge's first "
-                 "screen, TRIG on row 15.",
+        "kind": "rows", "device": "Deluge kit", "positions": 16, "written_in": True,
+        "about": "The library's own layout (28 Nov 2026, widened to sixteen rows 3 Dec 2026): the eight "
+                 "most-played voices on the Deluge's first screen, a vocal row at 15 and TRIG on 16. "
+                 "Sixteen rows is also exactly one MPC bank, so a pad and a row line up.",
         # the names this standard's own files use for its rows, bottom row first
         "row_names": ["kick", "kick2", "snare", "rim", "clap", "chat", "ohat", "shaker", "perc", "tomh", "tomm",
-                      "toml", "crash", "ride", "trig"],
+                      "toml", "crash", "ride", "vocal", "trig"],
         "places": {"kick": 0, "kick2": 1, "snare": 2, "rim": 3, "clap": 4, "chat": 5, "ohat": 6, "shaker": 7,
                    "perc": 8, "perc2": 8, "perc3": 8, "tomh": 9, "tomm": 10, "toml": 11, "crash": 12, "ride": 13,
-                   "trig": 14},
+                   "vocal": 14, "trig": 15},
         "cant": {"click": "DRUMS-2 has no kick click row — a click belongs in the kick sample"},
     },
     "DRUMS-1": {
@@ -85,7 +87,8 @@ BUILT_IN: dict = {
         "cant": {"kick2": "DRUMS-1 has no rumble row", "rim": "DRUMS-1 has no rim row",
                  "tomh": "DRUMS-1 has one tom row, and it is the mid tom",
                  "toml": "DRUMS-1 has one tom row, and it is the mid tom",
-                 "crash": "DRUMS-1 has a ride but no crash"},
+                 "crash": "DRUMS-1 has a ride but no crash",
+                 "vocal": "DRUMS-1 has no vocal row - it predates one"},
     },
     "GM1": {
         "kind": "notes", "device": "a General MIDI kit", "positions": 47,
@@ -100,6 +103,7 @@ BUILT_IN: dict = {
         "cant": {"kick2": "GM has no sustained sub — its two bass drums are alternates, not a kick and a rumble. "
                           "On a GM machine a rumble is a bass part, not a kit row",
                  "click": "GM has no kick click",
+                 "vocal": "GM's 47 sounds are all percussion; none of them is a voice",
                  "trig": "TRIG is not a drum voice"},
         # notes GM1 (and the GS extensions) use that this vocabulary can take in, for reading a MIDI file
         "accepts": {35: "kick", 36: "kick", 37: "rim", 38: "snare", 39: "clap", 40: "snare", 41: "toml",
@@ -138,6 +142,7 @@ BUILT_IN: dict = {
                  "tomm": "no agreed pad",
                  "toml": "no agreed pad",
                  "ride": "no agreed pad; A08 is taken as the crash",
+                 "vocal": "no agreed pad",
                  "trig": "TRIG is not a drum voice"},
     },
     "Syntakt Kits": {
@@ -149,6 +154,7 @@ BUILT_IN: dict = {
                    "perc3": [3, 60], "tomh": [8, 60], "tomm": [8, 55], "toml": [8, 50], "crash": [7, 60],
                    "ride": [6, 60]},
         "cant": {"trig": "the Syntakt's TRIG track takes no notes of its own",
+                 "vocal": "all twelve tracks are drum machines; none holds a vocal",
                  "click": "no track is a kick click; it belongs in the kick machine"},
     },
 }

@@ -1172,10 +1172,28 @@ class MainWindow(QMainWindow):
         return w
 
     def _kit_hooks(self):
-        """What the Kits section asks Studio Manager for: the drum patterns of a genre, for a kit's Send demo."""
+        """What the Kits section asks Studio Manager for: the drum patterns of a genre for a kit's Send demo,
+        the song list, and the Deluge when it wants to read kits off it (1.25).
+
+        `songs` was asked for by Grab from 1.17 and never supplied — `grab()` guards with hasattr, so its song
+        list has been quietly empty ever since. It is here now, so a grabbed kit can be a song's too."""
         class Hooks:
             def __init__(self, win):
                 self.win = win
+
+            def songs(self):
+                st = self.win.studio
+                return [(x.sid, x.label) for x in sorted(st.songs, key=lambda x: x.sid)] if st else []
+
+            # the Deluge, one section at a time — the same three the Patterns section uses
+            def deluge_busy(self, who):
+                return self.win.deluge_user not in (None, who)
+
+            def take_deluge(self, who):
+                return self.win.take_deluge(who)
+
+            def give_deluge(self, who):
+                self.win.give_deluge(who)
 
             def patterns_for(self, genre):
                 st = self.win.studio

@@ -42,6 +42,10 @@ from . import syntaktkits as sk
 log = logging.getLogger("sm.kits")
 
 FORMAT = "studio-manager-syntakt-kit"
+# 1.25: a Deluge kit is a different thing on disk — rows, not tracks — so it gets a format string of its
+# own rather than a change to the Syntakt one. See the Pattern files rule in CLAUDE.md: a format string is
+# the FILE's name for itself and every kit Nigel owns carries one, so they are never renamed.
+from .delugekit import FORMAT as DELUGE_FORMAT, SCHEMA as DELUGE_SCHEMA
 SYNTH = "syntakt"
 BANKS = {"A": "Psy", "B": "IDM", "C": "Techno"}          # the Kits project's banks as they started (30 Nov 2026)
 LETTERS = "ABCDEFGH"
@@ -80,10 +84,15 @@ class Kit:
     synth: str = SYNTH         # 1.14: which instrument it plays on
     kind: str = ""             # 1.14: where it came from — factory | paid | free | user | ai | songs
     who: str = ""              # 1.14: the pack, the AI, or the song, where its source has one
+    # 1.25, a Deluge kit: its delugekit.Row list, bottom row first. LAST on purpose — Kit is built
+    # positionally in from_dict and the tests, so a new field in the middle silently shifts folder.
+    rows: list = field(default_factory=list)
 
     @property
     def label(self) -> str:
-        return f"{self.slot} {self.name}"
+        """What the kit is called in the list and what its folder is named. A Syntakt kit leads with its
+        slot, because that is how it is selected; a Deluge kit has no slot, so it is just the name (1.25)."""
+        return f"{self.slot} {self.name}" if self.slot else self.name
 
     @property
     def is_ai(self) -> bool:
@@ -133,17 +142,28 @@ class Kit:
         """1.12 (Nigel: "The Syntakt kits need both"): the genre and the sub-genre are written out as their own
         fields beside the whole name, so a kit says which genre it belongs to without anything having to look
         its code up."""
-        return {"format": FORMAT, "schema": 2, "id": self.kid, "synth": self.synth,
-                "slot": self.slot, "name": self.name, "genre": self.genre,
-                "family": self.family, "sub": self.sub, "code": self.code,
-                "bpm": self.bpm, "swing": self.swing, "feel": self.feel, "fx": self.fx, "tracks": self.tracks}
+        d = {"format": FORMAT, "schema": 2, "id": self.kid, "synth": self.synth,
+             "slot": self.slot, "name": self.name, "genre": self.genre,
+             "family": self.family, "sub": self.sub, "code": self.code,
+             "bpm": self.bpm, "swing": self.swing, "feel": self.feel, "fx": self.fx, "tracks": self.tracks}
+        if self.synth == "deluge":                 # 1.25: rows, and a format string of its own
+            d.update({"format": DELUGE_FORMAT, "schema": DELUGE_SCHEMA,
+                      "rows": [r.to_dict() if hasattr(r, "to_dict") else r for r in self.rows]})
+            for gone in ("slot", "tracks", "swing", "feel"):
+                d.pop(gone, None)
+        return d
 
 
 def from_dict(d: dict, folder: str = "") -> Kit:
-    if d.get("format") != FORMAT:
-        raise ValueError("not a Syntakt kit file")
+    """Read a kit.json. Either format: the Syntakt's, which has a slot and tracks, or the Deluge's (1.25),
+    which has neither and carries rows instead."""
+    fmt = d.get("format")
+    if fmt not in (FORMAT, DELUGE_FORMAT):
+        raise ValueError("not a kit file")
+    deluge = fmt == DELUGE_FORMAT
     slot = str(d.get("slot", ""))
-    program(slot)
+    if not deluge:
+        program(slot)
     tracks = d.get("tracks") or []
     for t in tracks:
         if not 1 <= int(t.get("track", 0)) <= 12:
@@ -159,7 +179,10 @@ def from_dict(d: dict, folder: str = "") -> Kit:
               str(d.get("bpm", "")), str(d.get("swing", "")), str(d.get("feel", "")), str(d.get("fx", "")),
               tracks, folder)
     kit.kid = str(d.get("id", "")).strip().upper() if kids.is_id(str(d.get("id", "")).strip().upper()) else ""
-    kit.synth = str(d.get("synth", "")).strip().lower() or SYNTH
+    kit.synth = str(d.get("synth", "")).strip().lower() or ("deluge" if deluge else SYNTH)
+    if deluge:
+        from .delugekit import row_from_dict
+        kit.rows = [row_from_dict(r) for r in (d.get("rows") or [])]
     return kit
 
 

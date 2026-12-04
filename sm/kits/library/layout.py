@@ -18,7 +18,12 @@ same way Patches is, so the rules you already know hold here too.
       _Kit Manager\\ids.json          the kit IDs, kept beside the library so another PC agrees
 
 Sources is never written except by new reads — Get from synth saving into User, and Claude writing into AI —
-exactly as in Patches. There is no rebuilt "Kits" view the way Patches has one: a kit is already a folder of its
+exactly as in Patches.
+
+One more place is written, and it is deliberate (1.25): **Songs\\<song ID>**, by Read kits from the Deluge
+(`delugeread.keep`). `ADDED_TO` below names the *sources* the app adds to, and a song's own kits are not a
+source — they are a song's working material, read off the Deluge where Nigel programmed them. Nothing else
+writes there, and nothing in a Songs folder is ever overwritten: each read is stamped and kept. There is no rebuilt "Kits" view the way Patches has one: a kit is already a folder of its
 own with its kit.json, its guide and what has been read from the synth, so copying it somewhere else by genre
 would only make a second copy to keep in step.
 """

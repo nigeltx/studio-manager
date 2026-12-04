@@ -37,7 +37,10 @@ the Syntakt — and `genres.set_kits()` makes the song cards' kit tables follow 
 (kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
 bottom), `notes` (GM), `tracks` (the Syntakt), `pads`. Built in: DRUMS-2 (what the library is written
 in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too), **MPC Factory**
-and Syntakt Kits.
+and Syntakt Kits. **DRUMS-2 is sixteen rows since 1.25** (Nigel, 3 Dec 2026: *we simply standardize on
+drums-2 for the app and the deluge, and i will make sure the kits align with that*; plus *add a vocal voice to
+DRUMS-2 on 14 and move trig to 16*): Vocal at index 14, TRIG at 15, rows 1–14 unmoved. Sixteen rows is exactly
+one MPC bank, so a row and a pad line up — A01 is the kick on note 36, A16 is TRIG on note 51.
 
 **The MPC is a `notes` standard, not a `pads` one** (1.24). Akai's current default is *chromatic C1* — pad A01
 is note 36 and the pads run chromatically up — so on a modern MPC a pad and a note are the same thing, and the
@@ -45,8 +48,9 @@ MPC needs no new write path. Akai's factory kits put kick, snare, closed hat and
 clap usually A05 and a cymbal often A08, **and agree on nothing beyond that**: `MPC Factory` places those six
 and leaves the other twelve unplaced with a reason, so a stock kit plays a pattern written in them with nothing
 set up on the MPC (Nigel, 3 Dec 2026: *just play it without having to touch the MPC*). This holds for factory
-kits on an MPC One or newer; older Akai libraries (Vault, Vault 2) use the legacy map. `DEFAULT_SENDS` is
-`["MPC Factory"]` — it was GM1 in 1.22, on the wrong belief that MPC pads answered GM note numbers. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
+kits on an MPC One or newer; older Akai libraries (Vault, Vault 2) use the legacy map. `DEFAULT_SENDS` is `["DRUMS-2"]` again from 1.25 — GM1 in 1.22 on the wrong
+belief that MPC pads answered GM note numbers, MPC Factory in 1.24, then DRUMS-2 once Nigel chose to align his
+kits to it instead. The two translations stay in the registry, unticked. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
 a built-in can be corrected without a release. `VOICES` is the union of every standard's voices, wider than any
 one layout, because an MPC drum program holds 128 pads. Three rules that are the point: a standard may be
 **unable to express** a voice and says why (`cant`); two voices may **share** one place (DRUMS-1's three Perc /
@@ -256,7 +260,19 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   song folder. `DEFAULT_SENDS` in `ui/mapping.py` is what a send writes when nothing is set. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
   gives the Deluge, the song line under the header, no Settings button when hooked. **Sending patterns stays in
   this section: the card never writes.**
-- **`sm/kits/`** — `library/layout.py` is `Studio\Kits` laid out like Patches
+- **`sm/kits/`** — 1.25 reads the **Deluge's** kits too: `library/delugekit.py` is the kit file format
+  (root `<kit>`; settings and a row's name and `fileName` live in an ATTRIBUTE or a CHILD ELEMENT depending on
+  who wrote the file — Community Firmware 1.3 or the factory kits — so both are read; `<soundSources>` is one
+  element per row, BOTTOM ROW FIRST, each `<sound>` or `<midiOutput channel note>` with channel counting from
+  0; a sample row carries no note, which is why a Deluge kit is a `rows` standard) plus `check()`, the DRUMS-2
+  verdict — read-only and deliberately quiet: a MIDI row is never matched against a voice, and a coarse signal
+  (DRUMS/TOM, a row called HAT) is given the benefit of the doubt, because the first version reported every
+  honest row as wrong. Row numbers in a kit.json are 1-based as the Deluge shows them; `Row.index` is 0-based.
+  `library/delugeread.py` gets them off the card (USB file commands, or a reader) and files a kit **named after
+  a song** into `Kits\Deluge\Songs\<song ID>\<name>\`, keeping the raw XML in `Read\` with a `reads.json`;
+  anything else is listed and left alone. `ui/readkits.py` is the plan dialog. Proven against the five kit
+  files off Nigel's card, which ship as `tests/data/kits`.
+  `library/layout.py` is `Studio\Kits` laid out like Patches
   (`<Synth>\Sources\{Factory,Paid,Free,User,AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`); there is no
   rebuilt view, because a kit is already a folder of its own. `ui/kitview.py` is a kit's page and the PDF
   viewer; `ui/grab.py` asks the three things the Syntakt can't say and writes the kit. `kits.retune` sets slot,
@@ -344,6 +360,12 @@ buffer only, never silent) and `patchrequest.py` is Request a patch.
   Program Data Dump carries its own bank and slot, so the app writes where it was told and reads that slot back
   **by number** — there is nothing to have selected on the synth. It refuses a slot it could not read first, and
   refuses U16-16 (Basic Program) outright.
+- **A kit file's format string is the file's own name for itself**, like a pattern's: the Syntakt's is
+  `studio-manager-syntakt-kit` and the Deluge's is `studio-manager-deluge-kit`. A Deluge kit got its own
+  rather than a change to the Syntakt's, which is in every kit Nigel owns.
+- **Kits writes into `Songs\<song ID>`** as well as its sources, which is what Read kits from the Deluge does.
+  `layout.ADDED_TO` names the *sources* the app adds to, and a song's own kits are not a source. Nothing in a
+  Songs folder is ever overwritten: each read is stamped and kept, and a kit keeps the ID its kit.json holds.
 - Bump `sm/__init__.py` `__version__` for each release. **`RELEASE_NOTES.txt` holds only the release being made** — the whole file goes into the GitHub release body — and the same text is prepended to `CHANGELOG.txt`, which keeps every release newest first.
 - After each release, put the Setup .exe and a source zip (`git archive`, named
   `Studio Manager X.Y.Z - source.zip`) in Google Drive at Studio → Software → Studio Manager, and move the

@@ -51,8 +51,13 @@ class MainWindow(QMainWindow):
         self.grab_act = QAction("Grab from the Syntakt…", self)      # 1.17
         self.grab_act.setToolTip("Read whatever pattern is selected on the Syntakt and keep it as a kit. "
                                  "Nothing on the Syntakt is changed.")
-        self.grab_act.triggered.connect(lambda: self.grab())
+        self.grab_act.triggered.connect(lambda: self.grab_from_syntakt())
         tb.addAction(self.grab_act)
+        self.read_act = QAction("Read kits from the Deluge\u2026", self)      # 1.25
+        self.read_act.setToolTip("Read the kits you have saved on the Deluge's card and file the ones named "
+                                 "after a song. Nothing on the Deluge is changed.")
+        self.read_act.triggered.connect(lambda: self.read_from_deluge())
+        tb.addAction(self.read_act)
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, genre or instrument")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
@@ -125,9 +130,14 @@ class MainWindow(QMainWindow):
         _genres.set_kits(*K.genre_kits([k for k in self.kits if k.synth == "syntakt"]))
         self.fill_tree(); self.refresh()
 
-    def grab(self):
+    def grab_from_syntakt(self):
         """1.17 (Nigel: "make a pattern on the Syntakt and grab it as a kit"). Reads what is selected — the app
-        sends nothing first, so the pattern you are looking at is the one that is read."""
+        sends nothing first, so the pattern you are looking at is the one that is read.
+
+        Renamed from `grab` in 1.25: every QWidget already has a `grab()`, Qt's own "render me to a pixmap",
+        so this was silently overriding it. Anything that screenshotted this window — a Qt internal, a test,
+        the offscreen check this project's rules require before pushing — opened the Syntakt dialog and hung
+        instead."""
         from PySide6.QtWidgets import QApplication
         from .grab import grab as do_grab
         drv = (self.session.drivers.get("syntakt") if self.session else None)
@@ -155,6 +165,64 @@ class MainWindow(QMainWindow):
         if not self.show_kit_id(kit.kid):
             self.refresh()
         self.statusBar().showMessage(f"Grabbed {kit.label} ({kit.kid}) from the Syntakt")
+
+    def read_from_deluge(self):
+        """1.25 (Nigel: "read kits from the deluge and have them added to the kit library under a songs
+        category"). Read-only on the Deluge's side: the card's KITS folder is listed and read, the plan is
+        shown, and only then is anything written to Drive."""
+        from PySide6.QtWidgets import QApplication
+        from ..library import delugeread as dr
+        from .readkits import ReadKitsDialog
+        if not self.root:
+            QMessageBox.information(self, APP, "Set your Studio folder in Settings first.")
+            return
+        if self.hooks and hasattr(self.hooks, "deluge_busy") and self.hooks.deluge_busy(APP):
+            QMessageBox.information(self, APP, "Another section is using the Deluge. Finish there first.")
+            return
+        took = bool(self.hooks and hasattr(self.hooks, "take_deluge") and self.hooks.take_deluge(APP))
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            found, how = dr.read("usb")
+        except (OSError, ValueError, RuntimeError) as e:
+            QApplication.restoreOverrideCursor()
+            cards = __import__("sm.patterns.deluge", fromlist=["x"]).find_cards()
+            if not cards:
+                QMessageBox.warning(self, APP, f"The Deluge didn't answer, and there is no card in a reader "
+                                               f"either.\n\n{e}")
+                return
+            QApplication.setOverrideCursor(Qt.WaitCursor)
+            try:
+                found, how = dr.read(cards[0])
+            except OSError as e2:
+                QMessageBox.warning(self, APP, f"The card couldn't be read: {e2}")
+                return
+            finally:
+                QApplication.restoreOverrideCursor()
+        else:
+            QApplication.restoreOverrideCursor()
+        finally:
+            if took and hasattr(self.hooks, "give_deluge"):
+                self.hooks.give_deluge(APP)
+        if not found:
+            QMessageBox.information(self, APP, "The Deluge has no saved kits: its KITS folder is empty.")
+            return
+        songs = self.hooks.songs() if (self.hooks and hasattr(self.hooks, "songs")) else []
+        dlg = ReadKitsDialog(self, found, how, songs=songs)
+        if dlg.exec() != dlg.Accepted:
+            return
+        QApplication.setOverrideCursor(Qt.WaitCursor)
+        try:
+            kept, failed = dlg.file_them(self.root)
+        finally:
+            QApplication.restoreOverrideCursor()
+        self.scan()
+        if failed:
+            QMessageBox.warning(self, APP, "Some kits couldn't be filed:\n\n"
+                                + "\n".join(f"{n}: {why}" for n, why in failed))
+        said = f"Kept {len(kept)} kit{'' if len(kept) == 1 else 's'} from the Deluge"
+        if len(kept) == 1 and not self.show_kit_id(kept[0].kid):
+            self.refresh()
+        self.statusBar().showMessage(said)
 
     def kit_by_id(self, kid: str):
         return next((k for k in self.kits if k.kid == kid), None)

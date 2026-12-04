@@ -2,6 +2,57 @@ Studio Manager — every release, newest first.
 RELEASE_NOTES.txt holds only the current one, because the whole of it goes into the GitHub
 release body and 867 lines of history made every release page unreadable (1.19.1).
 
+Studio Manager. Version 1.25 — DRUMS-2 is the standard, and the Deluge's kits come into the library.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+You settled two things this evening: standardise on DRUMS-2 for the app and the Deluge and align the kits to
+it, and add a vocal row with TRIG moved up. Then: "i'm going to be doing a lot of kit programming on the
+deluge. As a result, I need the ability to read kits from the deluge and have them added to the kit library
+under a songs category because they will all be song-specific."
+
+DRUMS-2 is now sixteen rows
+
+- Vocal is row 15 and TRIG has moved to row 16. Nothing else shifted, so rows 1 to 14 are where they were.
+- Your patterns did not change and did not need to. A pattern stores voice names, not row numbers, so TRIG
+  moved in all eighteen of them by itself. That rule has now paid for itself twice.
+- One thing to expect: everything already on the card will want sending once more. A pattern's identity on the
+  Deluge is the hash of the file written, and TRIG's row number is in that file, so all eighteen read as out
+  of date until one send brings them level. Nothing is lost.
+- Sends go to DRUMS-2 again by default. GM1 and MPC Factory are still there, unticked, and still print.
+- A happy accident: sixteen rows is exactly one MPC bank, so a pad and a row line up with nothing left over.
+  A01 is the kick on note 36 and A16 is TRIG on note 51.
+
+Read kits from the Deluge
+
+- A new button in KITS reads the kits you have saved on the card — over USB, or from a card in a reader if the
+  Deluge isn't answering. Nothing is written to the Deluge.
+- A kit named after a song (PG04, or PG04B when a song has more than one) is filed to Kits › Deluge › Songs,
+  with an ID of its own: PGDL001. Anything else is listed with the reason and left where it is, so the forty
+  factory kits on your card stay out of the library.
+- The file it was read from is kept beside it, byte for byte, with a log of every read. Nothing is overwritten:
+  read the same kit again and both readings are there, and the kit keeps the ID it already had.
+- Each kit is checked against DRUMS-2 and told what doesn't line up — read-only, since the kit is yours to
+  change on the Deluge.
+
+What it found in your own kits, before you even ask it to
+
+- Mpc.XML has its kick on MIDI channel 10 and the other seven rows on channel 1, so the kick would not play
+  with the rest of the kit. Its notes do run 36 to 43 chromatically, which is right.
+- Template.XML and We01.XML have four rows still on the Deluge's defaults, channel 1 note 0. Those are not
+  silent — a MIDI row always sends. Delete a row if it should do nothing.
+- Both of them have the two congas on rows 15 and 16, where DRUMS-2 now wants the vocal and TRIG.
+- Syntakt.XML has rows 2 and 5 both sending note 1, and rows 10, 11 and 12 all sending note 7.
+
+Also
+
+- Grab from the Syntakt can put a kit under a song again. It has asked for the song list since 1.17 and was
+  never given one, so the list has been quietly empty all along.
+- The Kits window had a method called grab() that was silently overriding Qt's own, so anything that tried to
+  screenshot the window opened the Syntakt dialog and hung instead.
+
+751 tests, up from 706. The new ones run against five real kit files off your own card, which ship with the app.
+
 ====================================================================================================
 
 Studio Manager. Version 1.24.1 — what the app says when the Deluge doesn't answer.

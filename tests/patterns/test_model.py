@@ -94,7 +94,7 @@ def _pc01():
 def test_drums2_rows():
     r = m.rows("DRUMS-2")
     assert r[:8] == ["kick", "kick2", "snare", "rim", "clap", "chat", "ohat", "shaker"]   # the first screen
-    assert r.index("trig") == 14 and len(r) == 15
+    assert r.index("vocal") == 14 and r.index("trig") == 15 and len(r) == 16   # 1.25: Vocal added, TRIG to 16
     # 1.20: the voice vocabulary is wider than any one layout, so the Syntakt standard places
     # voices DRUMS-2 has no row for (DRUMS-1's extra Perc / FX rows). Every DRUMS-2 row must have
     # somewhere to play, which is what this was always checking.
@@ -116,10 +116,10 @@ def test_convert_and_load_drums2():
     s = m.set_from_dict(d2)
     kit = s.pattern("drums", s.sections[1][0])
     assert kit.layout == "DRUMS-2"
-    assert any(n[2] == 14 for n in kit.notes)                    # TRIG moved to row 15
+    assert any(n[2] == 15 for n in kit.notes)                    # TRIG is row 16 from 1.25
     assert all(p.layout == "" for p in s.patterns if p.kind == "melodic")
-    # the file says kit and puts TRIG on yDisplay 14
-    assert 'yDisplay="14"' in m.deluge_xml(kit)
+    # the file says kit and puts TRIG on yDisplay 15 (row 16; it was 14 before 1.25 widened DRUMS-2)
+    assert 'yDisplay="15"' in m.deluge_xml(kit)
 
 
 def test_checker_knows_the_layout():

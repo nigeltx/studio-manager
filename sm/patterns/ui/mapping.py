@@ -26,10 +26,14 @@ AMBER_BG, RUST_FG, MUTED_FG = "#fde8d0", "#7c2d12", "#737373"
 
 
 OWN = ""                      # the tick that means "each pattern's own standard"
-# 1.22 made this GM1, on the belief that the MPC's pads answered General MIDI note numbers. They do not:
-# Akai's current default is chromatic C1 and its factory kits have their own pad order (1.24, s25.12), so a
-# GM1 pattern would play a stock kit in the wrong order. MPC Factory is the one that actually plays.
-DEFAULT_SENDS = ["MPC Factory"]
+# This has moved twice and both moves are worth keeping, because each was a correction of a belief:
+#   1.22  GM1, believing the MPC's pads answered General MIDI note numbers. They do not.
+#   1.24  MPC Factory, once Akai's chromatic C1 default was known - six voices that play a stock kit untouched.
+#   1.25  DRUMS-2, because Nigel chose to standardise on it and align his kits to it instead (3 Dec 2026:
+#         *we simply standardize on drums-2 for the app and the deluge, and i will make sure the kits align*).
+#         DRUMS-2 is now sixteen rows, which is exactly one MPC bank, so the MPC is served by a kit built to
+#         DRUMS-2 rather than by a second translation. GM1 and MPC Factory stay in the registry, unticked.
+DEFAULT_SENDS = ["DRUMS-2"]
 
 
 def reach(std: dict) -> str:
