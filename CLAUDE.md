@@ -195,15 +195,20 @@ bits to a byte that **carry on in the byte BELOW** when one fills. Checksum = (1
 mod 65536. Written as type 02. Checked against all 256 presets of a real backup. `sub37random.py` is Randomize (edit
 buffer only, never silent) and `patchrequest.py` is Request a patch.
 
-**A stored preset can be requested** (7 Dec 2026), which Moog documents nowhere. One payload byte decides which:
+**Any preset can be requested by number** (7 Dec 2026), which Moog documents nowhere:
 
-    F0 04 0C 06 00 00 … F7   -> the edit buffer   (756 bytes, type 04)
-    F0 04 0C 06 01 00 … F7   -> a stored preset   (756 bytes, type 02)
+    F0 04 0C 06 00 00 00 00 … F7         -> the edit buffer      (756 bytes, type 04)
+    F0 04 0C 06 01 <hi> <lo> 00 … F7     -> stored preset hi<<7|lo (756 bytes, type 02)
 
-Proven by the reply matching record 0 of the ALL PRESETS backup byte for byte. So `patchrequest.py` can read a
-preset without anyone pressing SEND on the synth. **The reply always says slot 0, and whether a slot can be named
-is NOT yet known** — don't write a read-the-whole-bank path on the assumption that it can. The fallback that is
-proven: select preset N with a program change, then ask for the edit buffer.
+The payload mirrors a reply header (`<type> <ver> <slot hi> <slot lo>`) with `01` where the reply puts its type.
+Proven on slots 0, 1, 5, 127 and 200, each reply reporting the slot it was given and matching the ALL PRESETS
+backup byte for byte. So **`patchrequest.py` can read all 256 presets with nobody at the synth** — no SEND press,
+no program changes, no moving the synth off its current preset.
+
+Two things it must do itself. **Range-check 0–255**: slot 896 returned the preset in the last slot rather than an
+error, so out of range clamps silently. And when comparing a single dump against a record split out of an ALL
+PRESETS dump, **message byte 14 differs by design** — `0x60` in every single dump, `0x00` in every bulk record but
+record 0 — so normalise it or every preset but the first looks changed.
 
 **Never sweep opcodes on this synth.** On 7 Dec a sweep of 07–11 put it into firmware update mode; it came up in
 the bootloader after a power cycle and needed a full firmware reload. The Sub 37 takes firmware over SysEx, so an
