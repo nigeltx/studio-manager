@@ -61,6 +61,47 @@ class Sub37:
             return m.startswith(S37_ID) and len(m) == S37_ALL_LEN and m[3] == S37_ALL
         return self.dev.wait_for(test, timeout, progress, cancelled)
 
+    def can_request_presets(self, timeout=3.0) -> bool:
+        """Does this firmware answer a request for a stored preset? Asked once, by asking for slot 0.
+
+        Nigel's answers on 1.2.0. It is still asked rather than assumed, because the request is
+        undocumented and the fallback — waiting for a SEND press — costs nothing to keep."""
+        from ..library import sub37send as W
+        try:
+            return W.ask_preset(self.dev, 0, timeout) is not None
+        except Exception:                            # noqa: BLE001 — a refusal is an answer: use the fallback
+            return False
+
+    def read_slots(self, progress=None, cancelled=None, known=None, timeout=3.0):
+        """All 256 presets, by number, with nobody at the synth (7 December 2026).
+
+        `known` is accepted and ignored: a preset costs one round trip either way, so there is nothing to
+        skip, and a refresh that silently kept an old reading would be worse than one that took 4 minutes."""
+        from ..library import sub37send as W
+        got = W.read_bank(self.dev, progress=progress, cancelled=cancelled, timeout=timeout)
+        if got["stopped"]:
+            return []
+        if got["missed"]:
+            n = len(got["missed"])
+            raise RuntimeError(f"The Sub 37 did not answer for {n} of {W.SLOTS} presets "
+                               f"(first was {W.slot_label(got['missed'][0])}). Nothing was saved.")
+        return [slot_read(n, m) for n, m in sorted(got["msgs"].items())]
+
+
+def slot_read(n: int, msg: bytes):
+    """One 756-byte stored preset → a SlotRead, exactly as `slots_from_all` builds them.
+
+    The identity has to match the bulk path's, or a bank read by request and the same bank read from an
+    ALL PRESETS dump would look like two different sets of sounds. It does: `s37_split_all` sets message
+    byte 14 to 60 on every record it splits out, which is what a single dump carries anyway (bench test 18),
+    and the hash is over `s37_sound`, which spans it."""
+    from ..library.factory import SlotRead
+    from ..library.formats import S37_BLANK_NAMES, s37_name, s37_sound, sha
+    bank, slot = n // 16 + 1, n % 16 + 1
+    name = s37_name(msg) or f"{bank}-{slot}"
+    return SlotRead("sub37", bank, slot, place("sub37", bank, slot), name, bytes(msg),
+                    sha(b"sub37" + s37_sound(msg)), blank=name.lower() in S37_BLANK_NAMES)
+
 
 def slots_from_all(data: bytes):
     """ALL PRESETS → 256 SlotRead (bench test 18)."""

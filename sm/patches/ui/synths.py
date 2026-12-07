@@ -24,8 +24,9 @@ MODES = {"get": "Get from synth", "init": "Initialize factory presets", "backup"
 HOW = {
     "take5": "The app reads all 256 user and 256 factory programs, one by one. About 80 seconds; nothing is written "
              "to the Take 5.",
-    "sub37": "The Sub 37 can't be asked for its presets, so you start the dump: on the Sub 37's SYSEX page choose "
-             "<b>ALL PRESETS</b> and press <b>SEND</b>. It takes close to 3 minutes; the bar fills as it arrives.",
+    "sub37": "The app reads all 256 presets, one by one, with nothing to do on the synth. About 4 minutes; nothing "
+             "is written to the Sub 37. On older firmware that can't be asked, it falls back to telling you to "
+             "press <b>SEND</b> on the SYSEX page's <b>ALL PRESETS</b>.",
     "syntakt": "The app lists sound banks A–H and reads every sound in them over USB. Close Elektron Transfer first. "
                "Nothing is written to the Syntakt.",
     "deluge": "The app reads every synth preset in the Deluge's SYNTHS folder over USB (about 30 s for 170 presets). "
@@ -85,12 +86,19 @@ class ReadWorker(QObject):
                 reads = drv.read_slots(progress=self._p, cancelled=self.cancelled)
             elif self.synth == "sub37":
                 from ..drivers.sub37 import slots_from_all
-                self._p(0, 203800, "Waiting for ALL PRESETS — press SEND on the Sub 37")
-                whole = drv.wait_all_presets(progress=lambda n: self._p(n, 203800, f"Receiving ALL PRESETS — {n:,} bytes"),
-                                             cancelled=self.cancelled)
-                if whole is None:
-                    raise RuntimeError("No ALL PRESETS dump arrived from the Sub 37")
-                reads = slots_from_all(whole)
+                # Since 7 Dec 2026 the Sub 37 will hand over any preset by number, so the usual path asks for
+                # all 256 and nobody has to be at the synth. Older firmware may not, and the SEND press is
+                # still the only way to get the bulk dump itself, so the wait stays as the fallback.
+                self._p(0, 256, "Asking the Sub 37 for its presets…")
+                if drv.can_request_presets():
+                    reads = drv.read_slots(progress=self._p, cancelled=self.cancelled)
+                else:
+                    self._p(0, 203800, "Waiting for ALL PRESETS — press SEND on the Sub 37")
+                    whole = drv.wait_all_presets(progress=lambda n: self._p(n, 203800, f"Receiving ALL PRESETS — {n:,} bytes"),
+                                                 cancelled=self.cancelled)
+                    if whole is None:
+                        raise RuntimeError("No ALL PRESETS dump arrived from the Sub 37")
+                    reads = slots_from_all(whole)
             else:
                 reads = drv.read_banks(SYNTAKT_BANKS, self._p, self.cancelled, None if full else self._known(db))
         if self.stop:

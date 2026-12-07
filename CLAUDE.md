@@ -205,10 +205,21 @@ Proven on slots 0, 1, 5, 127 and 200, each reply reporting the slot it was given
 backup byte for byte. So **`patchrequest.py` can read all 256 presets with nobody at the synth** — no SEND press,
 no program changes, no moving the synth off its current preset.
 
-Two things it must do itself. **Range-check 0–255**: slot 896 returned the preset in the last slot rather than an
-error, so out of range clamps silently. And when comparing a single dump against a record split out of an ALL
-PRESETS dump, **message byte 14 differs by design** — `0x60` in every single dump, `0x00` in every bulk record but
-record 0 — so normalise it or every preset but the first looks changed.
+Two things it must do itself. **Range-check 0–255** (`req_preset` raises): slot 896 returned the preset in the last
+slot rather than an error, so out of range clamps silently. And **every reply's header says its slot**, so
+`ask_preset` refuses one that disagrees — better to stop than to file a preset under the wrong number.
+
+**Reading the bank is `sub37send.read_bank` → `drivers.sub37.read_slots`** (1.29), which is what Read, Backup and
+Initialize use; `Sub37.can_request_presets()` asks for slot 0 once and `ui/synths.py` falls back to
+`wait_all_presets` (the SEND press) only when that fails. A bank read by request and one split out of an ALL
+PRESETS dump are **provably the same bank** — `tests/patches/test_sub37_bank.py` compares all 256 both ways —
+because `s37_split_all` sets message byte 14 to `0x60` on every record it splits, which is what a single dump
+carries anyway. That byte is `0x00` in every bulk record but record 0, and the hash spans it, so without that
+normalisation the two paths would fill the library twice over.
+
+An ALL PRESETS dump's **trailer is 17 bytes** — fifteen zeros then `01 F7` — not the `00 01 F7` the 19 Nov note
+records, which is why 7 + 796×256 + 3 comes to 203,786 rather than 203,800. Nothing reads the trailer, so it has
+never mattered outside a test that builds one.
 
 **Never sweep opcodes on this synth.** On 7 Dec a sweep of 07–11 put it into firmware update mode; it came up in
 the bootloader after a power cycle and needed a full firmware reload. The Sub 37 takes firmware over SysEx, so an

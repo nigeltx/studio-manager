@@ -192,3 +192,96 @@ def test_audition_stores_nothing(presets):
     assert dev.presets == {}
     assert S.name_get(dev.buffer) == "Tar Pit"
     assert dev.sent[-1][3] == S37_BUFFER
+
+
+# ---------------------------------------------------------------- reading the whole bank by request
+#
+# Proven on Nigel's synth on 7 December 2026: opcode 06 with payload byte 0 = 01 and the slot in bytes 1-2
+# returns that stored preset, with nobody at the synth. Slots 0, 1, 5, 127 and 200 all came back as
+# themselves and matched his ALL PRESETS backup byte for byte. Findings:
+# claude/sub37-bench-test/findings-2026-12-07.md, and Bench Findings > Moog Sub 37.pdf on Drive.
+
+class FakeBank:
+    """A Sub 37 with a full bank that answers a request for any slot.
+
+    It clamps an out-of-range slot the way the real one did — slot 896 came back as the LAST preset, not an
+    error — so the range check and the header check are both exercised against real behaviour."""
+
+    def __init__(self, presets, answers=True, deaf_slots=()):
+        self.bank = {n: presets[n % len(presets)] for n in range(W.SLOTS)}
+        self.answers = answers
+        self.deaf_slots = set(deaf_slots)
+        self.asked = []
+
+    def send(self, msg):
+        pass
+
+    def request(self, msg, test, timeout=2.0):
+        m = bytes(msg)
+        if not self.answers or len(m) != 17 or m[:4] != b"\xF0\x04\x0C\x06":
+            return None
+        if m[4] == 0x00:
+            return S.message(S.data_of(self.bank[0]), S37_BUFFER)
+        n = (m[5] << 7) | m[6]
+        self.asked.append(n)
+        if n in self.deaf_slots:
+            return None
+        n = min(n, W.SLOTS - 1)                  # the real synth clamps rather than refusing
+        return S.as_stored(self.bank[n], n)
+
+
+def test_the_request_frame_is_the_one_proven_at_the_bench():
+    assert W.req_preset(0).hex(" ").upper() == "F0 04 0C 06 01 00 00 00 00 00 00 00 00 00 00 00 F7"
+    for slot, hi, lo in ((1, 0, 1), (5, 0, 5), (127, 0, 127), (200, 1, 72), (255, 1, 127)):
+        f = W.req_preset(slot)
+        assert len(f) == 17 and f[4] == 0x01 and f[5] == hi and f[6] == lo
+        assert (f[5] << 7) | f[6] == slot
+
+
+def test_an_out_of_range_slot_is_refused_here_because_the_synth_will_not_refuse_it():
+    # Slot 896 answered with the preset in the last slot and no error, so a typo would read the wrong sound.
+    for bad in (-1, 256, 896, 1000):
+        with pytest.raises(ValueError):
+            W.req_preset(bad)
+
+
+def test_asking_for_one_preset_gives_that_slot(presets):
+    dev = FakeBank(presets)
+    m = W.ask_preset(dev, 200)
+    assert m is not None and len(m) == 756 and m[3] == S37_PRESET
+    assert (m[5] << 7) | m[6] == 200
+    assert dev.asked == [200]
+
+
+def test_a_reply_from_another_slot_stops_the_read(presets):
+    """The header check: better to stop than to file a preset under the wrong slot."""
+    class Liar(FakeBank):
+        def request(self, msg, test, timeout=2.0):
+            r = super().request(msg, test, timeout)
+            return S.as_stored(r, 3) if r and r[3] == S37_PRESET else r
+    with pytest.raises(W.Sub37Error):
+        W.ask_preset(Liar(presets), 200)
+
+
+def test_reading_the_bank_gets_every_preset(presets):
+    dev = FakeBank(presets)
+    seen = []
+    got = W.read_bank(dev, progress=lambda d, t, s: seen.append((d, t)))
+    assert got["stopped"] is False and got["missed"] == []
+    assert sorted(got["msgs"]) == list(range(256))
+    assert dev.asked == list(range(256))
+    for n, m in got["msgs"].items():
+        assert (m[5] << 7) | m[6] == n
+    assert seen[0] == (0, 256) and seen[-1] == (256, 256)
+
+
+def test_a_bank_read_can_be_stopped_and_keeps_what_it_had(presets):
+    dev = FakeBank(presets)
+    got = W.read_bank(dev, cancelled=lambda: len(dev.asked) >= 10)
+    assert got["stopped"] is True
+    assert len(got["msgs"]) == 10 and sorted(got["msgs"]) == list(range(10))
+
+
+def test_slots_that_do_not_answer_are_reported_not_skipped_silently(presets):
+    got = W.read_bank(FakeBank(presets, deaf_slots={7, 200}), timeout=0.01)
+    assert got["missed"] == [7, 200] and len(got["msgs"]) == 254

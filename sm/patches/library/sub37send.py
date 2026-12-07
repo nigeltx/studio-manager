@@ -27,6 +27,23 @@ from . import sub37 as S
 # Not in Moog's manual; confirmed on firmware 1.2.0, 1 December 2026 (bench test 16).
 REQ_BUFFER = bytes([0xF0, 0x04, 0x0C, 0x06] + [0] * 12 + [0xF7])
 
+SLOTS = 256
+
+
+def req_preset(slot: int) -> bytes:
+    """Ask for one STORED preset by number (7 December 2026; Moog documents none of this).
+
+    The payload is the shape of a reply header — <type> <ver> <slot hi> <slot lo> — with 01 where the reply
+    puts its type, so 00 asks for the edit buffer and 01 asks for a slot. Proven on slots 0, 1, 5, 127 and
+    200, each reply reporting the slot it was given and matching the ALL PRESETS backup byte for byte.
+
+    The range check is this function's job, not the synth's: slot 896 came back as the preset in the LAST
+    slot rather than an error, so out of range clamps silently and a typo would read the wrong preset."""
+    n = int(slot)
+    if not 0 <= n < SLOTS:
+        raise ValueError(f"preset {slot} is outside 0-{SLOTS - 1} (the synth would clamp it, not refuse it)")
+    return bytes([0xF0, 0x04, 0x0C, 0x06, 0x01, n >> 7, n & 0x7F] + [0] * 9 + [0xF7])
+
 
 class Sub37Error(RuntimeError):
     pass
@@ -40,6 +57,48 @@ def ask_buffer(dev, timeout: float = 3.0):
     """What the synth is playing now. -> the 756-byte message, or None if it didn't answer."""
     r = dev.request(REQ_BUFFER, lambda m: _is_one(m) and m[3] == S37_BUFFER, timeout)
     return bytes(r) if r else None
+
+
+def ask_preset(dev, slot: int, timeout: float = 3.0):
+    """One STORED preset by number, with nobody at the synth. -> the 756-byte message, or None.
+
+    The reply's own header says which slot it is, and this refuses one that disagrees rather than handing
+    back a preset from somewhere else. That check is what catches a clamped out-of-range request, and it is
+    cheap: the synth puts the number there itself."""
+    want = req_preset(slot)
+    r = dev.request(want, lambda m: _is_one(m) and m[3] == S37_PRESET, timeout)
+    if not r:
+        return None
+    got = (r[5] << 7) | r[6]
+    if got != int(slot):
+        raise Sub37Error(f"asked the Sub 37 for preset {slot_label(slot)} and it answered with "
+                         f"{slot_label(got)} — reading the bank has been stopped rather than filing a preset "
+                         "under the wrong slot.")
+    return bytes(r)
+
+
+def read_bank(dev, progress=None, cancelled=None, timeout: float = 3.0, slots: int = SLOTS) -> dict:
+    """Every preset, by number, without anyone touching the synth (7 December 2026).
+
+    This is what the ALL PRESETS wait used to be for, and it is better in every way: no SEND press, no
+    three-minute dump that fails whole if it is interrupted, and each preset arrives already knowing its own
+    slot. A read that stops part way still returns what it got.
+
+    -> {"msgs": {slot: message}, "missed": [slot, …], "stopped": bool}"""
+    msgs, missed = {}, []
+    for n in range(int(slots)):
+        if cancelled is not None and cancelled():
+            return {"msgs": msgs, "missed": missed, "stopped": True}
+        if progress is not None:
+            progress(n, slots, f"Reading preset {slot_label(n)}")
+        m = ask_preset(dev, n, timeout)
+        if m is None:
+            missed.append(n)
+        else:
+            msgs[n] = m
+    if progress is not None:
+        progress(slots, slots, "Read the whole bank")
+    return {"msgs": msgs, "missed": missed, "stopped": False}
 
 
 def read_slot(dev, timeout: float = 3.0) -> dict:
@@ -128,5 +187,6 @@ def slot_number(label: str) -> int:
     return (b - 1) * 16 + (n - 1)
 
 
-__all__ = ["REQ_BUFFER", "Sub37Error", "ask_buffer", "audition", "check_stored", "put_back", "read_slot",
-           "send_preset", "slot_label", "slot_number", "unsaved_edits"]
+__all__ = ["REQ_BUFFER", "SLOTS", "Sub37Error", "ask_buffer", "ask_preset", "audition", "check_stored",
+           "put_back", "read_bank", "read_slot", "req_preset", "send_preset", "slot_label", "slot_number",
+           "unsaved_edits"]

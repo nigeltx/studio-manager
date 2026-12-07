@@ -1,31 +1,48 @@
-Studio Manager. Version 1.28.1 — Read kits from the Deluge no longer freezes the window.
+Studio Manager. Version 1.29.0 — the Sub 37's presets can be read without touching the synth.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-Nigel, 4 Dec 2026: *The app read the songs fine from the deluge, but crashed when i tried to read the kits.*
+Until today, reading your Sub 37's bank meant standing at the synth: SYSEX page, ALL PRESETS, press SEND,
+then wait close to three minutes for one 203,800-byte message that fails whole if anything interrupts it.
+Moog's own editor never made you do that, which meant a request existed that Moog has never documented.
 
-It wasn't crashing. It was reading every kit file on the card over MIDI, on the UI thread, with nothing on
-screen. Your card holds 22 kit files at about 0.7 seconds each, so the window stopped answering Windows for
-roughly twenty seconds, Windows painted "Not Responding" over a read that was working perfectly, and the
-watchdog wrote logs/frozen.txt. There are six of those dumps in your log, each one a kit read in progress.
+The bench test found it this morning, and then nearly cost you the synth finding it — see below.
 
-Three fixes.
+    F0 04 0C 06 00 00 00 00 … F7        the edit buffer
+    F0 04 0C 06 01 <hi> <lo> 00 … F7    that stored preset, by number
 
-**It only reads what it could keep.** Whether a kit can be filed is decided by its name — it has to be named
-after a song — so the answer is known before a byte moves. Of your 22 kit files, 2 are named after songs. The
-other 20 were being transferred in full and then listed and left alone. They are still listed, with the same
-reason on the same line; they are simply never read. That is about fifteen seconds of your twenty.
+One payload byte picks which, and the slot goes where a reply header keeps it. Proven on presets 1-01,
+1-02, 1-06, 8-16 and 13-09, each reply reporting the slot it was given and matching your 1 December backup
+byte for byte.
 
-**The read runs on a background job**, with the progress dialog that Songs' Read Deluge has always had, so you
-can see which kit it is on. Kits was the only section in the app that never used the shared job helper. Now a
-slow card or a dropped block can't freeze the window at all — it just takes longer, and you can watch it.
+So Read, Backup and Initialize now ask the Sub 37 for all 256 presets, one at a time, with nothing to do on
+the synth. About four minutes, and the progress bar names each preset as it arrives. If a preset doesn't
+answer, the read stops and says which one rather than quietly filing a short bank. On firmware that can't
+be asked, it falls back to the old SEND-press wait.
 
-**Kits honours your Deluge setting.** It hardcoded USB and ignored Settings, so a card sitting in a reader was
-still read down the cable a second at a time. Songs has always read that setting; now Kits does too.
+A read by request and a read from an ALL PRESETS dump are now provably the same bank — same sounds, same
+identities — so switching between them never doubles up your library. There is a test that compares all
+256 both ways.
 
-Also in this release, from the same morning's work on WE01: a test that a sample whose type changed is pulled
-to its new card folder under its new ID when you run Sort the card by type. 1.28 moved 1,553 of your samples
-to a different type, and the card staying put while the library moves on is the one thing that must not
-happen quietly.
+Two things the app has to be careful about, both learned the hard way:
 
-677 tests.
+  * Asking for a slot above 255 doesn't fail. Slot 896 came back as the preset in your LAST slot, with no
+    error at all, so a typo would silently read the wrong sound. The app range-checks before sending.
+  * Every reply's header says which slot it is, and the app refuses one that disagrees with what it asked
+    for. Better to stop than to file a preset under the wrong number.
+
+Also in this release: the Patches read dialog no longer tells you the Sub 37 can't be asked for its
+presets, because it can.
+
+---
+
+What it cost. A sweep of undocumented opcodes put your Sub 37 into firmware update mode this morning; it
+came up in the bootloader after a power cycle and needed a full firmware reload. Your presets were never at
+risk and all five slots checked afterwards matched the December backup exactly, but the instrument was
+unusable for half an hour, and that was my doing. The Sub 37 takes its firmware over SysEx, so an
+undocumented opcode is indistinguishable from a reboot command — the tool now refuses every opcode but the
+one known to answer, and sweeping opcodes on this synth is written into the repo's rules so it cannot
+happen again.
+
+The whole story, and everything else proven on your hardware, is now on Drive at
+Studio → Software → Bench Findings — one volume per instrument.
