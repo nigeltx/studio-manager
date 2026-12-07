@@ -1080,8 +1080,25 @@ class MainWindow(SendMixin, QMainWindow):
                     menu.addAction(f"Show {p.origin}, the pattern it came from", lambda: self.show_pattern_id(p.origin))
                 menu.addAction("Revise with Claude…", lambda: self._request(revise=p.pid))
                 menu.addAction("Retire", lambda: self.retire_copy(p))
+            keep = [x for x in sel if x.path]              # 1.30: your own patterns, whatever the source
+            if keep:
+                menu.addSeparator()
+                menu.addAction(f"Delete {len(keep)} from the library…" if len(keep) > 1
+                               else "Delete from the library…", lambda: self._delete_patterns(keep))
         if not menu.isEmpty():
             menu.exec(self.table.viewport().mapToGlobal(pos))
+
+    def _delete_patterns(self, patterns):
+        """Delete patterns from the library (1.30). The ratings, tags and notes stay in the database, keyed by
+        pattern ID and content hash, so an Undo — or reading the same pattern in again later — gets them back."""
+        from sm.ui import delete_dialog as DD
+        sroot = DD.studio_root(self)
+        if not sroot:
+            return
+        plan = DD.D.plan_files(sroot, "Patterns", [p.path for p in patterns], what="Patterns")
+        plan.title = patterns[0].label if len(patterns) == 1 else f"{len(patterns):,} patterns"
+        if DD.do_delete(self, plan):
+            self.scan()
 
     def _selected_list_patterns(self) -> list:
         out = []

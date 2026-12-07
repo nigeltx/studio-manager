@@ -1,3 +1,68 @@
+Studio Manager. Version 1.30.0 — delete what you made, and undo it.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+You asked to be able to delete the things you create — patches, songs — from the library. Until now every
+section's rules said the opposite, because the libraries on Drive are the only copy of your work: "the
+library is never written except new reads", "never delete a card file". So this release adds one way to
+remove something, and it works the way the card already does — by moving, never by deleting.
+
+Right-click › Delete… is now in all five sections: a song in SONGS, sounds or one of your own packs in
+PATCHES, patterns in PATTERNS, samples in SAMPLES, kits in KITS.
+
+WHERE IT GOES
+
+Nothing is deleted. Whatever you remove moves into that library's own folder:
+
+    Studio\Samples\_Studio Manager\Trash\2026-12-07 143015\User\My Hat.wav
+
+That folder is already skipped by every scanner, so a deleted sample cannot reappear in the library and a
+deleted pattern cannot reappear in the grid — and a delete doesn't even make the section look like it has
+changed. The move is a rename inside one library, so deleting a song with a gigabyte of recordings in it
+takes no longer than deleting one file.
+
+History › Deleted lists every delete, newest first, with Undo. Undo never writes over something that is
+there again: if you have re-read or re-saved that sound since, the newer file wins and Undo says so and
+leaves the old one in the trash. Empty the trash… is on the same page, with how much space it would free —
+that is the one thing in the app that really deletes, and it only happens when you ask.
+
+WHAT CAN GO
+
+Only what you made: your own Sources › User and Sources › AI, Patterns' Imported and User, and the copies
+each library keeps for a song. Factory, Paid and Free stay locked exactly as they always have, as do
+Backups and the app's own folders. Anything locked still appears on the confirmation, under "Left alone",
+with the reason — so you can see why the 233 CV Editor presets in Free didn't go, rather than wondering
+where they went.
+
+DELETING A SONG
+
+A song is more than its folder: Patterns, Patches, Samples and Kits each keep copies made for it. The
+confirmation lists all of them, grouped, with the copies tickable — so you can delete the song and keep the
+pattern or the kit that is worth reusing. Untick what you want to keep and it stays where it is.
+
+The song's number is never freed. PG04 stays used after the song is gone, so it can never come to mean a
+second song later — the same rule Change genre has always followed.
+
+ALSO IN THIS RELEASE
+
+Change genre has not been renaming your song copies, and now does. It looked for a song's copies under the
+bare ID — Patterns\Songs\PG04 — but every library names that folder after the song, Patterns\Songs\PG04
+Ember Gate. So since 1.1 it has been renaming the song's own folder and silently finding nothing in
+Patterns, Patches, Samples or Kits. Its tests passed because they built folders with bare-ID names, which
+is the same trap that let the broken Deluge port choice ship in 1.18.1. There is now one shared piece of
+code that knows where a song's copies live, matching the ID up to a separator so "PG041 Other" is left
+alone, and the copy folder is renamed the way the files inside it are.
+
+Patches' old "Delete user source…" is gone, folded into the new Delete…. It used to really delete the
+folder and leave you to find it in Google Drive's trash; now it goes to the library's trash with everything
+else, so Undo is in the app and the sounds come back with their IDs. It also now covers your AI sources,
+not just User.
+
+746 tests pass, and the self-test that runs on a clean Windows PC before this release was published deletes
+a song, undoes it and empties the trash — so the one feature that takes files out of a library is proven on
+a real install, not only on the build machine.
+
+
 Studio Manager. Version 1.29.0 — the Sub 37's presets can be read without touching the synth.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

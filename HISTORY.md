@@ -392,3 +392,63 @@ it tried, not pick the most technical-sounding cause.
 
 Shipped alongside: two places still described the printed mapping card as a one-page PDF, which stopped being
 true when the fifth standard arrived.
+
+---
+
+## 1.30 — being able to take something out again (7 Dec 2026)
+
+Nigel: *I need the ability to delete artifacts that i create, such as patches and songs, from the library.*
+
+Every section's rules said the opposite, and for a good reason: the libraries on Drive are the only copy of
+his work, so "the library is never written except new reads" and "never delete a card file" had been true
+since the apps that became these sections. The question was not whether to allow it but what *delete* should
+mean here, so he was asked three things, and his answers are the design:
+
+- **Where the files go** — a Trash folder in the library, with Undo, over a plain Windows delete that would
+  have leant on Google Drive's own 30 days. The trash lives at `<library>\_Studio Manager\Trash\<date time>\`,
+  which costs nothing to make safe: that folder is already in every scanner's skip list and behind
+  `freshness.py`'s `_` prefix, so a deleted thing cannot be read back as a source and a delete doesn't even
+  register as the library having changed. The move is a rename inside one library root, so a song folder full
+  of recordings moves instantly.
+- **What may go** — only what he made. Factory, Paid and Free stay locked. A locked path is *not* quietly
+  dropped from the plan: it comes back under "Left alone" with its reason, because a delete that silently
+  does less than you asked is worse than one that explains itself.
+- **A song's copies** — listed and tickable, rather than always taken or always left, so the song can go while
+  a pattern or a kit worth reusing stays.
+
+Two rules were kept from elsewhere rather than invented. **An ID is never freed** — nothing in the delete path
+touches ids.json or a `*_last` table, so PG04 stays used after the song is gone, exactly as Change genre keeps
+the old number used. And **Undo never overwrites**: if something is at the path again, it is newer than what is
+in the trash, so it wins and the record says what was left behind.
+
+`empty()` is now the only code in the app that really deletes anything, and only when asked.
+
+### What the survey turned up
+
+Patches already had a delete, and it was the wrong shape: `Delete user source…` called `shutil.rmtree` on a
+User pack and told you to look in Google Drive's trash, behind a type-the-name-to-confirm box. It covered one
+case out of five, it could not be undone in the app, and the confirmation was friction standing in for safety.
+It is gone, folded into the one path, and it now covers AI sources too.
+
+The second find was worse and had nothing to do with deleting. **Change genre had been renaming nothing in any
+library since 1.1.** `regenre._copy_dirs` looked for a song's copies at `Patterns\Songs\PG04`, the bare ID,
+while every library names that folder after the song — `Patterns\Songs\PG04 Ember Gate` — because
+`songcopy.folder_for` and its three equivalents keep any existing folder whose name merely *starts* with the
+ID. So the plan found no copies, said so by showing none, and renamed only the song's own folder.
+
+Its tests passed because they built the folders with bare-ID names. **That is the 1.18.1 port-name trap
+again**: a test that constructs its fixtures the way the code expects rather than the way the app writes them
+can only ever confirm the code's own assumption. The rule already in CLAUDE.md for MIDI port names — use the
+real ones, enumeration numbers and all — is a general rule, and this is the second time it has been paid for.
+Where a song's copies live is now one shared function in `sm/songcopies.py`, used by both the rename and the
+delete, matching the ID up to a separator so `PG041 Other` is left alone.
+
+### Proving it
+
+The engine has its own tests, and the locks are parametrised over every area of every library so a new source
+type cannot quietly become deletable. One test asserts that the trash sits inside what the scanners skip, and
+another that `freshness.signature` does not see it — those two are the difference between a safe feature and
+one that refills the library behind you, so they fail loudly rather than leaving it to be noticed.
+
+The self-test now deletes a song, undoes it and empties the trash, which means the clean-PC job proves the one
+operation that takes files out of a library on a real install before the release is published.

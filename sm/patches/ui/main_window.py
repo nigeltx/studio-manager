@@ -723,9 +723,9 @@ class MainWindow(QMainWindow):
             m.addAction("Delete crate", lambda: self._delete_crate(cid, d["crate"]))
         if d.get("pack") or d.get("type"):
             m.addAction("Show in Explorer", lambda: self._open_source(d))
-        if d.get("type") == "user" and d.get("pack"):
+        if d.get("type") in ("user", "ai") and d.get("pack"):
             m.addSeparator()
-            m.addAction("Delete user source…", lambda: self._delete_user_source(d))
+            m.addAction("Delete…", lambda: self._delete_user_source(d))
         if d.get("pfolder") or d.get("patches"):
             m.addAction("Show in Explorer", lambda: self._open_patches(d))
         if not m.isEmpty():
@@ -1312,6 +1312,7 @@ class MainWindow(QMainWindow):
         for n in range(5, -1, -1):
             rm.addAction("★" * n if n else "Clear", lambda n=n: self.rate_selected(n))
         m.addSeparator()
+        m.addAction(f"Delete… ({len(rows)})" if len(rows) > 1 else "Delete…", lambda: self.delete_selected(rows))
         m.addAction("Show in Explorer", lambda: self._show_file(rows[0]))
         m.addAction("Copy name", lambda: self._copy("\n".join(r["name"] for r in rows)))
         m.exec(self.table.viewport().mapToGlobal(pos))
@@ -1333,28 +1334,48 @@ class MainWindow(QMainWindow):
         else:
             QMessageBox.information(self, APP, path)
 
-    def _delete_user_source(self, d):
-        """Sources › User is the one place you can remove from in the app (spec 4.4). It goes to Google Drive's trash."""
-        import shutil
+    # ---------------------------------------------------------------- delete (1.30)
+    def _delete_paths(self, paths, title: str = ""):
+        """Move files out of the library, through the one confirmation every section uses. Was an rmtree here
+        (Delete user source…, spec 4.4) that leant on Google Drive's trash; since 1.30 it goes to the library's
+        own trash instead, so Undo is in the app and the sounds come back with their IDs."""
+        from sm.ui import delete_dialog as DD
         root = self._root_or_warn()
-        if not root:
+        sroot = DD.studio_root(self)
+        if not root or not sroot:
             return
-        folder = os.path.join(layout.sources_dir(root, d["synth"], "User"), d["pack"])
-        if not os.path.exists(folder):
-            QMessageBox.information(self, APP, f"{folder} is not there any more."); self.scan(); return
-        name, ok = QInputDialog.getText(self, "Delete user source", f"Delete <b>{d['pack']}</b> from "
-                                        f"{SYNTH_LABEL[d['synth']]} › Sources › User? It goes to Google Drive's trash. "
-                                        "Its sounds leave Patches at the next rebuild unless another source has them."
-                                        "<br><br>Type its name to confirm:")
-        if not ok:
+        plan = DD.D.plan_files(sroot, "Patches", list(dict.fromkeys(paths)), what="Patches")
+        if title:
+            plan.title = title
+        rec = DD.do_delete(self, plan, forget=lambda moves: [self.db.forget_under(m["rel"].replace("\\", "/"))
+                                                             for m in moves])
+        if rec and rec.moves:
+            self.scan()
+
+    def _delete_user_source(self, d):
+        """Everything read from one of your own packs. The files come from the database rather than from a folder
+        name built here, because Sources\\AI nests one more level than Sources\\User does."""
+        root = self.db.setting("library_root") or ""
+        rows = self.db.q("SELECT sf.path FROM source s JOIN source_file sf ON sf.source_id=s.id "
+                         "WHERE s.synth=? AND s.type=? AND s.pack=?", (d["synth"], d["type"], d["pack"]))
+        paths = [os.path.join(root, *(r["path"] or "").split("/")) for r in rows]
+        if not paths:
+            QMessageBox.information(self, APP, f"{d['pack']} has no files to delete.")
             return
-        if name.strip() != d["pack"]:
-            QMessageBox.information(self, APP, "The name did not match — nothing was deleted."); return
-        try:
-            shutil.rmtree(folder) if os.path.isdir(folder) else os.remove(folder)
-        except OSError as e:
-            QMessageBox.warning(self, APP, f"Could not delete it: {e.strerror or e}"); return
-        self.scan()
+        self._delete_paths(paths, d["pack"])
+
+    def delete_selected(self, rows):
+        """The files the chosen sounds were read from. A sound that is also in Factory, Paid or Free keeps that
+        copy — the confirmation says so rather than pretending the sound has gone."""
+        root = self.db.setting("library_root") or ""
+        paths = []
+        for r in rows:
+            for o in self.db.origins(r["id"]):
+                paths.append(os.path.join(root, *(o["path"] or "").split("/")))
+        if not paths:
+            QMessageBox.information(self, APP, "Those have no file in Sources to delete.")
+            return
+        self._delete_paths(paths, rows[0]["name"] if len(rows) == 1 else f"{len(rows):,} sounds")
 
     def _open_patches(self, d):
         root = self.db.setting("library_root")

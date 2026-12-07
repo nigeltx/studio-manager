@@ -362,6 +362,24 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   root, and under SAMPLES), so a hand-written prefix check misses one. **Nothing already on a card is moved**:
   this is deliberately not a migration, because moving a card's trash is the one operation that could lose a file
   Nigel still wanted. `tests/test_rules_1_23.py` reads the source and fails on a second name.
+- **`sm/deletion.py`** — **the one place that takes something out of a library** (1.30, Nigel: *I need the
+  ability to delete artifacts that i create, such as patches and songs, from the library*). Nothing is deleted:
+  the file is moved to `<library>\_Studio Manager\Trash\<date time>\<path>`, **inside the folder every scanner
+  and `sm/freshness.py` already skip**, so a deleted thing cannot come back as a source and a delete does not
+  even make its section look stale (`tests/test_delete_section.py` asserts both, so a skip list that loses
+  `marker.SKIP` fails rather than the library quietly refilling). The move is a rename within one library root,
+  so a song folder of recordings costs nothing. Three rules, from Nigel's answers of 7 Dec 2026: **only what you
+  made** (`MINE` — a synth's Sources\User and Sources\AI, Patterns' Imported and User, every library's Songs
+  copies; `NEVER` locks the app's folders, Backups and Read; Factory, Paid and Free stay locked, and a locked
+  path comes back on the plan *with its reason* rather than being dropped in silence); **Undo puts it back**
+  (one record per run in `Studio\_Studio Manager\deletes.json`, newest first, and Undo never writes over
+  something that is there again — the newer file wins); and **an ID is never freed** (nothing here touches
+  ids.json or a `*_last` table, so PG04 can never come to mean a second song — the same rule `sm/regenre.py`
+  keeps). `empty()` is the only code in the app that really deletes, and only when asked.
+  `sm/ui/delete_dialog.py` is the one confirmation (a song's copies tickable, so a pattern or kit worth reusing
+  stays) and History › Deleted; `do_delete` is what each section calls, and it marks every section whose folder
+  was written. `db.forget_under(rel)` in Samples and Patches takes the rows out at once, so nothing is left to
+  report as missing. The self-test deletes a song and undoes it, so the clean-PC job proves it on a real install.
 - **`sm/marker.py`** — every library's own folder is `marker.NAME` = `_Studio Manager`. `marker.OLD` (the four
   old names) **stays in every skip list for ever**: a leftover folder from a PC that hasn't updated must never
   be read as a source — in Patches its index.json would come back as patches. `adopt()` never overwrites and
@@ -392,8 +410,12 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   helper; every section uses it).
 - **`sm/regenre.py`** — a song's ID says its genre, so changing the genre renames the song. `plan()` lists every
   rename without touching anything — the folder, the card and its fields, files named after the old ID, and the
-  song-copy folders in each library (`COPY_DIRS`) — and `run()` refuses a plan with problems and does the song's
-  own folder last. The old number is never freed.
+  song-copy folders in each library (`sm/songcopies.py`) — and `run()` refuses a plan with problems and does the
+  song's own folder last. The old number is never freed. **Where a song's copies live is `songcopies.copy_dirs`
+  since 1.30**, because the copy folder is named after the SONG (`Patterns\Songs\PG04 Ember Gate`) while
+  regenre looked for the bare ID (`Patterns\Songs\PG04`) — so 1.1–1.29 renamed nothing in any library, and its
+  tests passed because they built bare-ID folders. Same trap as the 1.18.1 port test. `copy_dirs` matches the ID
+  at the start of the name up to a separator, and the folder is renamed the way the files inside it are.
 - **`sm/recordings.py`** — a song's Recordings and `RecPlayer`. **`sm/sheet.py`** — the song sheet PDF.
   **`sm/search.py`** — filters and smart lists. **`sm/logs.py`** — the one log file; loggers are named
   `sm.<section>.*` so each line says where it came from. **`sm/retire.py`** — 1.0's one-time tidy.
@@ -409,6 +431,10 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
 - **Songs writes only to `Studio\Songs`** — except a song copy of a song, which also writes the new song's
   copies into each library's Songs folder. Songs never writes the Deluge or the synths.
 - **Never rename or move anything in `Studio\Songs` that the app didn't make.**
+- **Nothing is ever deleted except by `deletion.empty()`, and only when Nigel asks.** Every other removal from a
+  library goes through `sm/deletion.py` — plan, confirm, move to that library's own trash, record, Undo. No
+  section may call `os.remove`, `shutil.rmtree` or `os.rmdir` on a library file of its own accord; Patches'
+  `Delete user source…` did (an rmtree leaning on Google Drive's trash) and was folded in at 1.30.
 - Each section writes its own library exactly as its old app did, under that app's rules: Patches writes
   `Studio\Patches` and the synths, Patterns writes the Deluge's PATTERNS and feedback.json, Samples writes
   `Studio\Samples`, the Deluge's card and the Syntakt.

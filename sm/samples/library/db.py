@@ -139,6 +139,22 @@ class LibraryDB:
             self.con.execute("DELETE FROM source_file WHERE path = ?", (path,))
         self.remove(rels)
 
+    def forget_under(self, rel: str) -> int:
+        """Forget a file, or a whole folder, that has been deleted (1.30). Not the same as `accept_missing`: that
+        is for a file that went away behind the app's back and is reported; this one was asked for, so nothing
+        should be left to report. `rel` is as the scanner writes it, with '/'. -> rows forgotten."""
+        rel = (rel or "").replace("\\", "/").strip("/")
+        if not rel:
+            return 0
+        like = rel + "/%"
+        with self.lock:
+            n = self.con.execute("SELECT COUNT(*) FROM sample WHERE rel = ? OR rel LIKE ?", (rel, like)).fetchone()[0]
+            for t in ("sample", "stype"):
+                self.con.execute(f"DELETE FROM {t} WHERE rel = ? OR rel LIKE ?", (rel, like))
+            self.con.execute("DELETE FROM source_file WHERE path = ? OR path LIKE ?", (rel, like))
+            self.con.commit()
+        return n
+
     def clear(self):
         with self.lock:
             for t in ("sample", "stype", "source_file", "listed"):

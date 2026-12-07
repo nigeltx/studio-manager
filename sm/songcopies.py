@@ -3,6 +3,7 @@ The pattern copies are copied by Studio.make_song_copy; these two need the Patch
 from __future__ import annotations
 
 import os
+import re
 import shutil
 
 
@@ -51,3 +52,46 @@ def copy_sample_copies(win, old, new) -> list[tuple[str, str]]:
         if c is not None:
             win.add_sample_to_song(new.sid, cid, songcopies.card_rel(c), origin)
     return made
+
+
+# --------------------------------------------------------------------- where a song's copies live
+# 1.30: the one place that knows where a song's copies are kept. Was private to sm/regenre.py, which looked for
+# them under the song's bare ID ("Patterns\\Songs\\PG04") while every library actually names the folder after the
+# song ("Patterns\\Songs\\PG04 Ember Gate") — see songcopy.folder_for, samples.songcopies.folder_for and
+# patterns.library.song_folder, which all keep an existing folder whose name merely STARTS with the ID. So Change
+# genre found nothing to rename in any library. Its tests built bare-ID folders, so they passed on broken code.
+COPY_DIRS = (("Patterns", os.path.join("Patterns", "Songs")),
+             ("Samples", os.path.join("Samples", "Songs")),
+             ("Kits", os.path.join("Kits", "{synth}", "Songs")),
+             ("Patches", os.path.join("Patches", "{synth}", "Songs")))
+SYNTHS = ("Take 5", "Sub 37", "Syntakt", "Deluge")
+
+
+def names_song(name: str, sid: str) -> bool:
+    """True when a folder called `name` is song `sid`'s. The ID is matched at the start, case ignored, and what
+    follows must end the name or separate from it — so 'PG04' and 'PG04 Ember Gate' match and 'PG041 Other' does
+    not."""
+    return bool(re.match(re.escape(sid) + r"(?=$|[ _.\-])", name or "", re.I))
+
+
+def find_dir(base: str, sid: str) -> str | None:
+    """The folder under `base` that is this song's, however it is named. -> its path, or None."""
+    try:
+        for n in sorted(os.listdir(base)):
+            if names_song(n, sid) and os.path.isdir(os.path.join(base, n)):
+                return os.path.join(base, n)
+    except OSError:
+        pass
+    return None
+
+
+def copy_dirs(studio_root: str, sid: str) -> list[tuple[str, str]]:
+    """Every library folder that holds this song's own copies, with what it is called. -> [(what, folder)]."""
+    out = []
+    for what, pattern in COPY_DIRS:
+        for synth in (SYNTHS if "{synth}" in pattern else (None,)):
+            base = os.path.join(studio_root, pattern.format(synth=synth) if synth else pattern)
+            d = find_dir(base, sid)
+            if d is not None:
+                out.append((f"{what} ({synth})" if synth else what, d))
+    return out

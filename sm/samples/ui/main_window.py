@@ -801,6 +801,28 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         else:
             self._build_library_root()
 
+    def _delete_from_library(self, rows):
+        """Delete your own samples, and a song's copies, from the library (1.30). Factory is already out of this
+        list; Paid and Free come back on the confirmation with their reason rather than being dropped in silence."""
+        from sm.ui import delete_dialog as DD
+        sroot = DD.studio_root(self)
+        if not sroot:
+            QMessageBox.information(self, APP_NAME, "The Studio folder isn't known, so nothing can be deleted.")
+            return
+        paths = [r["abs"] for r in rows if r.get("abs")]
+        plan = DD.D.plan_files(sroot, "Samples", paths, what="Samples")
+        plan.title = (rows[0].get("name") or os.path.basename(paths[0])) if len(paths) == 1 \
+            else f"{len(paths):,} samples"
+
+        def forget(moves):
+            for mv in moves:
+                self.libdb.forget_under(mv["rel"].replace("\\", "/"))
+            self.libdb.refresh_view()
+
+        rec = DD.do_delete(self, plan, forget=forget)
+        if rec and rec.moves:
+            self._scan_library()
+
     def _scan_library(self, quiet=False, then=None):
         if self._lib_scanning:
             return
@@ -1757,6 +1779,11 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             acts[m.addAction(f"Send {len(send)} to the card…")] = "send"
         if on and self.index:
             acts[m.addAction(f"Remove {len(on)} from the card…")] = "remove"
+        gone = lib_rows + copy_rows                  # 1.30: your own samples and a song's copies
+        if gone:
+            m.addSeparator()
+            acts[m.addAction(f"Delete {len(gone)} from the library…" if len(gone) > 1
+                             else "Delete from the library…")] = "del-lib"
         locked = [r for r in card_rows if factory.is_factory_card(r["rel"])]
         if locked:
             a = m.addAction(f"🔒 {len(locked)} factory sample{'s are' if len(locked) != 1 else ' is'} locked")
@@ -1780,6 +1807,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         if not acts:
             return
         what = acts.get(m.exec(self.table.viewport().mapToGlobal(pos)))
+        if what == "del-lib":
+            self._delete_from_library(gone)
         if what == "songcopy":
             self.make_song_copy((lib_rows or lib_fact)[0])
         elif what == "copy-send":

@@ -823,6 +823,25 @@ class MainWindow(QMainWindow):
         self._go_song(plan.new_id)
         self.statusBar().showMessage(f"{plan.old_id} is now {plan.new_id} — {plan.genre}")
 
+    def delete_song(self, sid=None):
+        """Songs › right-click › Delete the song… (1.30). The song's own folder, and the copies the other
+        libraries keep for it — each of those tickable, so a pattern or a kit worth reusing can stay.
+
+        The number is never freed. ids.json is left exactly as it is, the same way Change genre keeps the old
+        number used, so PG04 can never come to mean a second song."""
+        s = self.studio.song(sid) if sid else self.card.card
+        if s is None or not s.folder:
+            return
+        from sm.ui import delete_dialog as DD
+        plan = DD.D.plan_song(self.settings["studio_root"], s.sid, s.label, s.folder)
+        rec = DD.do_delete(self, plan)
+        if rec is None or not rec.moves:
+            return
+        self.studio.journal("delete song", s.sid, s.folder)
+        self.current = None
+        self.rescan()
+        self.statusBar().showMessage(f"{s.sid} deleted — Undo is on History")
+
     def copy_song(self):
         """Make a song copy of a song (spec 15.2): the card, and the song's own patterns, patches and samples."""
         s = self.card.card
@@ -1601,6 +1620,8 @@ class MainWindow(QMainWindow):
             m.addAction("Make a song copy…", lambda: (self._go_song(d[1]), self.copy_song()))
             m.addAction("Change genre…", lambda: self.change_genre(d[1]))      # 1.15
             m.addAction("Open the song's folder", lambda: open_folder(s.folder))
+            m.addSeparator()
+            m.addAction("Delete the song…", lambda: self.delete_song(d[1]))     # 1.30
         elif d[0] == "folder":
             m.addAction("Make card", lambda: (setattr(self, "current", tuple(d)), self._make_current()))
             m.addAction("Open the folder", lambda: open_folder(self.studio.folders[d[1]]))
@@ -1674,7 +1695,8 @@ class MainWindow(QMainWindow):
         def go(fn):
             d.accept()
             fn()
-        for text, fn in (("Patterns — sends to the Deluge…", self._patterns_history),
+        for text, fn in (("Deleted — what left the libraries…", self._deleted_history),   # 1.30
+                         ("Patterns — sends to the Deluge…", self._patterns_history),
                          ("Samples — changes to the card…", self._samples_history)):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, f=fn: go(f))
@@ -1685,6 +1707,19 @@ class MainWindow(QMainWindow):
         bb.rejected.connect(d.reject)
         v.addWidget(bb)
         d.exec()
+
+    def _deleted_history(self):
+        """History › Deleted (1.30): every delete, with Undo and Empty the trash."""
+        from sm.ui.delete_dialog import DeletedDialog, SECTION
+        root = self.settings.get("studio_root") or ""
+        if not root:
+            return
+
+        def after_undo(libraries):
+            self.mark_stale(*[SECTION[lib] for lib in libraries if lib in SECTION], why="an undone delete")
+            self.rescan()
+
+        DeletedDialog(self, root, after_undo).exec()
 
     def _patterns_history(self):
         w = self._patterns_window()

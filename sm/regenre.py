@@ -28,16 +28,14 @@ import shutil
 from dataclasses import dataclass, field
 
 from sm import genres
+from sm import songcopies
 from sm import song as S
 
 log = logging.getLogger("sm.regenre")
 
 # the libraries that keep a folder per song, and where their Songs folder is under the Studio folder
-COPY_DIRS = (("Patterns", os.path.join("Patterns", "Songs")),
-             ("Samples", os.path.join("Samples", "Songs")),
-             ("Kits", os.path.join("Kits", "{synth}", "Songs")),
-             ("Patches", os.path.join("Patches", "{synth}", "Songs")))
-SYNTHS = ("Take 5", "Sub 37", "Syntakt", "Deluge")
+COPY_DIRS = songcopies.COPY_DIRS      # 1.30: one definition, in sm/songcopies.py
+SYNTHS = songcopies.SYNTHS
 
 
 @dataclass
@@ -80,19 +78,10 @@ def _renamed(name: str, old: str, new: str) -> str:
 
 
 def _copy_dirs(studio_root: str, sid: str) -> list:
-    """Every library folder that holds this song's own copies, with what it is called."""
-    out = []
-    for what, pattern in COPY_DIRS:
-        if "{synth}" in pattern:
-            for synth in SYNTHS:
-                d = os.path.join(studio_root, pattern.format(synth=synth), sid)
-                if os.path.isdir(d):
-                    out.append((f"{what} ({synth})", d))
-        else:
-            d = os.path.join(studio_root, pattern, sid)
-            if os.path.isdir(d):
-                out.append((what, d))
-    return out
+    """Every library folder that holds this song's own copies. In sm/songcopies.py since 1.30, because this one
+    looked for 'Patterns\\Songs\\PG04' when the folder is really 'Patterns\\Songs\\PG04 Ember Gate', so Change
+    genre renamed nothing in any library."""
+    return songcopies.copy_dirs(studio_root, sid)
 
 
 def plan(studio, song, code: str) -> Plan:
@@ -135,10 +124,14 @@ def plan(studio, song, code: str) -> Plan:
 
     root = os.path.dirname(studio.songs_dir)
     for what, d in _copy_dirs(root, old):
-        p.copies.append((what, d, os.path.join(os.path.dirname(d), p.new_id)))
-    for what, _d, to in p.copies:
-        if os.path.exists(to):
-            p.problems.append(f"{what} already has a folder for {p.new_id}.")
+        # The folder is named after the song, so it is renamed the way the files inside it are: 'EL01 Ember Gate'
+        # becomes 'HT01 Ember Gate', and a bare 'EL01' becomes 'HT01'.
+        base = os.path.dirname(d)
+        p.copies.append((what, d, os.path.join(base, _renamed(os.path.basename(d), old, p.new_id))))
+        theirs = songcopies.find_dir(base, p.new_id)
+        if theirs is not None:
+            p.problems.append(f"{what} already has a folder for {p.new_id} "
+                              f"(“{os.path.basename(theirs)}”).")
 
     p.card_fields = ["id", "genre", "subgenre"]
     return p

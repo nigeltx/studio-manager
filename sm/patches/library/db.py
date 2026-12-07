@@ -423,6 +423,21 @@ class DB:
         self.con.execute("DELETE FROM source WHERE id NOT IN (SELECT DISTINCT source_id FROM source_file)")
         self.con.commit()
 
+    def forget_under(self, path: str) -> int:
+        """Forget a file, or a whole folder, that has been deleted (1.30), with the sounds read from it and any
+        source left with nothing in it. `path` is a source_file path, with '/'; '::' separates a zip's member.
+        -> rows forgotten."""
+        path = (path or "").replace("\\", "/").strip("/")
+        if not path:
+            return 0
+        where = "path = ? OR path LIKE ? OR path LIKE ?"
+        args = (path, path + "/%", path + "::%")
+        n = self.con.execute(f"SELECT COUNT(*) FROM source_file WHERE {where}", args).fetchone()[0]
+        self.con.execute(f"DELETE FROM source_file WHERE {where}", args)
+        self.con.execute("DELETE FROM source WHERE id NOT IN (SELECT DISTINCT source_id FROM source_file)")
+        self.con.commit()
+        return n
+
     def type_counts(self, synth=None):
         """{type: number of patches} for the BY TYPE section (sounds only; a patch with two types counts in both)."""
         from . import ptypes

@@ -154,6 +154,26 @@ def run(where: str) -> int:
         return "drawn, with Patches, Patterns and Samples"
     step("open the window", window)
 
+    def delete_and_undo():
+        """1.30: a whole song deleted and put back, on the machine it was installed on. The point is the move
+        itself — the library's own Trash folder, and Undo — which is the one thing in the app that takes a file
+        out of a library, so it is proven on a real install rather than only in a test."""
+        from sm import deletion as D
+        s = st.song("PC01")
+        assert s is not None and os.path.isdir(s.folder)
+        plan = D.plan_song(root, s.sid, s.label, s.folder)
+        assert plan.ok, [i.problem for i in plan.blocked]
+        rec = D.run(plan)
+        assert not rec.problems and rec.moves, rec.problems
+        assert not os.path.isdir(s.folder), "the song's folder is still there"
+        assert D.history(root)[0].title == s.label
+        problems = D.undo(root, rec)
+        assert not problems, problems
+        assert os.path.isdir(s.folder), "Undo did not put the song back"
+        n, _freed = D.empty(root)
+        return f"{len(rec.moves)} moved to the trash, put back, {n} batch emptied"
+    step("delete a song and undo it", delete_and_undo)
+
     def sound_libs():
         import sys
         import mido  # noqa: F401

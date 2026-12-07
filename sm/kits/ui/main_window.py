@@ -15,7 +15,7 @@ import os
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMessageBox,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
                                QProgressDialog, QSizePolicy, QSplitter, QStackedWidget, QTableWidget,
                                QTableWidgetItem, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -75,6 +75,8 @@ class MainWindow(QMainWindow):
         self.tree.setMinimumWidth(240)
 
         self.table = QTableWidget(0, len(COLUMNS))
+        self.table.setContextMenuPolicy(Qt.CustomContextMenu)          # 1.30: Delete…
+        self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.setHorizontalHeaderLabels(list(COLUMNS))
         style.table(self.table)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
@@ -362,6 +364,35 @@ class MainWindow(QMainWindow):
                 self.table.setItem(i, c, QTableWidgetItem(text))
         self.statusBar().showMessage(style.plural(len(rows), "kit") + " shown"
                                      + (f" of {len(self.kits):,}" if len(rows) != len(self.kits) else ""))
+
+    # ---------------------------------------------------------------- delete (1.30)
+    def _selected_kits(self) -> list:
+        out = []
+        for ix in (self.table.selectionModel().selectedRows() if self.table.selectionModel() else []):
+            if ix.row() < len(self.rows) and self.rows[ix.row()] not in out:
+                out.append(self.rows[ix.row()])
+        return out
+
+    def _table_menu(self, pos):
+        kits = self._selected_kits()
+        if not kits:
+            return
+        m = QMenu(self)
+        m.addAction(f"Delete {len(kits)} from the library…" if len(kits) > 1 else "Delete from the library…",
+                    lambda: self._delete_kits(kits))
+        m.exec(self.table.viewport().mapToGlobal(pos))
+
+    def _delete_kits(self, kits):
+        """A kit is a folder of its own, so there is nothing to purge from a database: the library is read from
+        Drive. A factory kit, and a kit in a pack you bought, come back on the confirmation with their reason."""
+        from sm.ui import delete_dialog as DD
+        sroot = DD.studio_root(self)
+        if not sroot:
+            return
+        plan = DD.D.plan_files(sroot, "Kits", [k.folder for k in kits if k.folder], what="Kits")
+        plan.title = kits[0].label if len(kits) == 1 else f"{len(kits):,} kits"
+        if DD.do_delete(self, plan):
+            self.scan()
 
     def _row_chosen(self):
         rows = self.table.selectionModel().selectedRows() if self.table.selectionModel() else []

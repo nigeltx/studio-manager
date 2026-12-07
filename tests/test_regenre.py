@@ -106,12 +106,15 @@ def test_the_old_number_is_never_handed_out_again(studio):
 
 
 def test_the_other_libraries_song_copies_move_too(studio):
+    """Each library names the song's folder after the SONG, not after its ID alone (songcopy.folder_for and its
+    equivalents keep any folder whose name starts with the ID), so that is what the test builds. Building bare-ID
+    folders here is what let 1.1-1.29 ship a Change genre that found no copies at all."""
     s = _song(studio, "EL01", "Elektron")
     made = []
-    for rel, name in ((os.path.join("Patterns", "Songs", "EL01"), "EL01 DR.pmpat"),
-                      (os.path.join("Samples", "Songs", "EL01"), "EL01 KK.wav"),
-                      (os.path.join("Patches", "Take 5", "Songs", "EL01"), "EL01A.syx"),
-                      (os.path.join("Kits", "Syntakt", "Songs", "EL01"), "EL01 kit.json")):
+    for rel, name in ((os.path.join("Patterns", "Songs", "EL01 Elektron"), "EL01 DR.pmpat"),
+                      (os.path.join("Samples", "Songs", "EL01 Elektron"), "EL01 KK.wav"),
+                      (os.path.join("Patches", "Take 5", "Songs", "EL01 Elektron"), "EL01A.syx"),
+                      (os.path.join("Kits", "Syntakt", "Songs", "EL01 Elektron"), "EL01 kit.json")):
         d = os.path.join(studio.root, rel)
         os.makedirs(d)
         open(os.path.join(d, name), "wb").write(b"x")
@@ -120,14 +123,34 @@ def test_the_other_libraries_song_copies_move_too(studio):
     assert len(p.copies) == 4
     regenre.run(studio, p)
     for d, name in made:
-        new_d = os.path.join(os.path.dirname(d), "HT01")
+        new_d = os.path.join(os.path.dirname(d), "HT01 Elektron")     # the song's name stays on the folder
         assert not os.path.isdir(d) and os.path.isdir(new_d)
         assert os.listdir(new_d) == [name.replace("EL01", "HT01")]    # the files inside follow as well
 
 
+def test_a_bare_id_copy_folder_still_moves(studio):
+    """An older folder named after the ID alone is found and renamed the same way."""
+    s = _song(studio, "EL01", "Elektron")
+    d = os.path.join(studio.root, "Patterns", "Songs", "EL01")
+    os.makedirs(d)
+    open(os.path.join(d, "EL01 DR.pmpat"), "wb").write(b"x")
+    p = regenre.plan(studio, s, "HT")
+    assert len(p.copies) == 1
+    regenre.run(studio, p)
+    assert os.path.isdir(os.path.join(studio.root, "Patterns", "Songs", "HT01"))
+
+
+def test_a_copy_folder_for_another_song_is_left_alone(studio):
+    """'EL012 Other' is a different song, so the ID must match only up to a separator."""
+    s = _song(studio, "EL01", "Elektron")
+    for n in ("EL012 Other", "EL0 Older"):
+        os.makedirs(os.path.join(studio.root, "Patterns", "Songs", n))
+    assert regenre.plan(studio, s, "HT").copies == []
+
+
 def test_a_copy_folder_already_there_stops_the_whole_thing(studio):
     s = _song(studio, "EL01", "Elektron")
-    for sid in ("EL01", "HT01"):
+    for sid in ("EL01 Elektron", "HT01 Something Else"):
         os.makedirs(os.path.join(studio.root, "Patterns", "Songs", sid))
     p = regenre.plan(studio, s, "HT")
     assert not p.ok and "Patterns already has a folder" in p.problems[0]
