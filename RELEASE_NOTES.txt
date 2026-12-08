@@ -1,63 +1,59 @@
-Studio Manager. Version 1.30.0 — delete what you made, and undo it.
+Studio Manager. Version 1.31.0 — samples on the MPC.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-You asked to be able to delete the things you create — patches, songs — from the library. Until now every
-section's rules said the opposite, because the libraries on Drive are the only copy of your work: "the
-library is never written except new reads", "never delete a card file". So this release adds one way to
-remove something, and it works the way the card already does — by moving, never by deleting.
+TARGETS now has a third device. Samples can go to the MPC One's SD card the same way they go to the Deluge's
+card and the Syntakt's +Drive, sorted by type and named after their IDs.
 
-Right-click › Delete… is now in all five sections: a song in SONGS, sounds or one of your own packs in
-PATCHES, patterns in PATTERNS, samples in SAMPLES, kits in KITS.
+This is the samples half of what you asked for on Sunday. Kits — writing a drum program — still waits on the
+bench checks in Section 28 of the spec, because Akai moved the program file format to JSON in MPC Series 3.9
+and which format your MPC writes depends on its firmware. Nothing about kits is guessed here.
 
-WHERE IT GOES
+HOW IT WORKS
 
-Nothing is deleted. Whatever you remove moves into that library's own folder:
+The MPC One's internal drive never appears on a computer, and of the two kinds of removable storage it takes,
+only an SD card mounts when the instrument is in controller mode — a USB stick does not. So the card is the
+route, and once it is mounted there is no protocol involved at all. It is a drive with folders on it, which
+makes this the simplest device the app talks to.
 
-    Studio\Samples\_Studio Manager\Trash\2026-12-07 143015\User\My Hat.wav
+  1. Card in the MPC, MPC connected by USB.
+  2. On the MPC: MENU › the Controller Mode icon › Controller Mode.
+  3. In Samples, right-click TARGETS › MPC › Set up a card… and pick the drive. Once.
 
-That folder is already skipped by every scanner, so a deleted sample cannot reappear in the library and a
-deleted pattern cannot reappear in the grid — and a delete doesn't even make the section look like it has
-changed. The move is a rename inside one library, so deleting a song with a gigabyte of recordings in it
-takes no longer than deleting one file.
+After that the app finds it by itself whenever it is there.
 
-History › Deleted lists every delete, newest first, with Undo. Undo never writes over something that is
-there again: if you have re-read or re-saved that sound since, the newer file wins and Undo says so and
-leaves the old one in the trash. Empty the trash… is on the same page, with how much space it would free —
-that is the one thing in the app that really deletes, and it only happens when you ask.
+SENDING
 
-WHAT CAN GO
+Choose samples in the library, right-click TARGETS › MPC › Send the chosen samples to the MPC. They land in
+MPC\SAMPLES\ sorted by type — DRUMS\KICK, BASS, and so on — with each file named after its sample ID, the same
+as the Deluge card since 0.11. Anything already on the card is counted and left alone rather than copied twice.
 
-Only what you made: your own Sources › User and Sources › AI, Patterns' Imported and User, and the copies
-each library keeps for a song. Factory, Paid and Free stay locked exactly as they always have, as do
-Backups and the app's own folders. Anything locked still appears on the confirmation, under "Left alone",
-with the reason — so you can see why the 233 CV Editor presets in Free didn't go, rather than wondering
-where they went.
+The MPC reads the card as it browses, so they are there to load as soon as the send finishes.
 
-DELETING A SONG
+Right-click a card sample in the list to remove it. Nothing is deleted: it moves to the card's own trash and
+Undo puts it back, the same rule as everywhere else in the app.
 
-A song is more than its folder: Patterns, Patches, Samples and Kits each keep copies made for it. The
-confirmation lists all of them, grouped, with the copies tickable — so you can delete the song and keep the
-pattern or the kit that is worth reusing. Untick what you want to keep and it stays where it is.
+FOUR THINGS IT IS CAREFUL ABOUT
 
-The song's number is never freed. PG04 stays used after the song is gone, so it can never come to mean a
-second song later — the same rule Change genre has always followed.
+A drive letter is not proof. Controller mode means the card appears and disappears with the cable, and Windows
+will hand the same letter to a phone, a camera or your Deluge card next time. So the app writes its own marker
+when you set a card up and refuses to write to a drive that does not carry it. This is the same lesson as the
+Deluge asking for its root folder before trusting a MIDI port.
 
-ALSO IN THIS RELEASE
+Everything it writes is under one folder, MPC\. Your card is also the MPC's own, with Akai's projects and
+expansions on it, and none of that is ever touched or even looked at.
 
-Change genre has not been renaming your song copies, and now does. It looked for a song's copies under the
-bare ID — Patterns\Songs\PG04 — but every library names that folder after the song, Patterns\Songs\PG04
-Ember Gate. So since 1.1 it has been renaming the song's own folder and silently finding nothing in
-Patterns, Patches, Samples or Kits. Its tests passed because they built folders with bare-ID names, which
-is the same trap that let the broken Deluge port choice ship in 1.18.1. There is now one shared piece of
-code that knows where a song's copies live, matching the ID up to a separator so "PG041 Other" is left
-alone, and the copy folder is renamed the way the files inside it are.
+A send copies beside the destination and renames into place, so pulling the cable mid-copy cannot leave a
+truncated file where the MPC would find and load it.
 
-Patches' old "Delete user source…" is gone, folded into the new Delete…. It used to really delete the
-folder and leave you to find it in Google Drive's trash; now it goes to the library's trash with everything
-else, so Undo is in the app and the sounds come back with their IDs. It also now covers your AI sources,
-not just User.
+Samples are matched to the library by the ID in the file name, not by hashing the card. That is quick on a big
+card, and it still works if the MPC rewrites a file when it loads one — which is bench check 38 and not yet
+answered.
 
-746 tests pass, and the self-test that runs on a clean Windows PC before this release was published deletes
-a song, undoes it and empties the trash — so the one feature that takes files out of a library is proven on
-a real install, not only on the build machine.
+ALSO
+
+The spec is v1.30, on Drive. Section 27 is 1.30's delete-and-undo; Section 28 is the full MPC plan, including
+the six bench checks the kits half is waiting on and what you need to do for them: save a drum program on the
+MPC with two or three samples on known pads, and tell me the firmware version.
+
+765 tests pass, and the release job refuses to publish unless they do.

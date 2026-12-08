@@ -41,6 +41,7 @@ def default_library_root() -> str:
 DEFAULTS = {
     "library_root": None,       # filled with default_library_root() on first load
     "last_card": "",
+    "mpc_card": "",             # 1.31: the MPC's SD card, remembered once it has been set up
     "audition_level": 80,
     "autoplay": True,
 }

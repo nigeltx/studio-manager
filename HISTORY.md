@@ -452,3 +452,40 @@ one that refills the library behind you, so they fail loudly rather than leaving
 
 The self-test now deletes a song, undoes it and empties the trash, which means the clean-PC job proves the one
 operation that takes files out of a library on a real install before the release is published.
+
+---
+
+## 1.31 — the MPC as a third target (7 Dec 2026)
+
+Nigel: *would it be possible to add mpc samples and kits to sample manager.* He chose to have the plan written
+into the spec first and built after reading it (Section 28 of v1.30), and then said go for the samples half.
+
+**It is the simplest device the app has.** The Deluge is reached through Community Firmware's SysEx file
+commands, a block at a time, every block a round trip. The Syntakt is an Elektron protocol with slots and a
+footer in its own message. The MPC is a drive letter with folders on it, because of a chain of Akai facts:
+the One's internal drive never appears on a computer, content has to arrive on removable storage, and of the
+two kinds it takes **only an SD card mounts in controller mode** — a USB stick does not. So there is no
+protocol at all to write, and the whole target is file copying.
+
+That simplicity is the trap. **A drive letter is not proof of what is on the end of it**, any more than a ping
+was proof of the right Deluge port in 1.18.1. In controller mode the card appears and disappears with the
+cable, and Windows reuses letters freely — the same letter could be a phone, a camera or the Deluge's own card
+the next time the app looks. So a drive is ours only once it carries our marker, `claim()` is always asked for,
+and everything the app writes lives under a single `MPC/` folder, which puts Akai's own projects and expansions
+out of reach by a prefix check rather than by care.
+
+Two smaller decisions worth the note. **Names are not the Deluge's.** The layout is the Deluge card's, so one
+habit covers both instruments, but `naming.card_name` truncates and uppercases for the Deluge's sake and the
+MPC has no such limit — so the ID label is kept as it reads. That is also what makes the second decision work:
+**samples are matched to the library by the ID in the file name, not by hashing the card.** It is quick on a
+card of tens of thousands of files, and it sidesteps bench check 38, which asks whether the MPC rewrites a WAV
+when it loads one. Hashing would have made the answer to that check load-bearing before anyone knew it.
+
+The kits half is not built and is not guessed. Akai moved program files to JSON under the same `.xpm` extension
+in MPC Series 3.9, so the format depends on firmware, and the only honest route is the one the Syntakt, Sub 37
+and Take 5 all took: derive it from a real file off the real instrument, then prove it by writing one back.
+
+A small thing the first screenshot caught: a card file whose ID is not in the library was given a type label
+invented from its folder name, which matched nothing in the real type list, so it vanished from the tree
+entirely — five files on the card, four in the branch. It now falls back to Unknown, and a test walks every
+type folder the app can write and asserts each one maps back.

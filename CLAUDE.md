@@ -347,6 +347,23 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   **The library original is never renamed** (Nigel, 2 Dec 2026): a sample's ID is the app's label on top of
   the file, not the file's name. `_build_library_root`'s selection restore must keep `samplesroot` in its
   list — LIBRARY is the one listing a retyped sample stays in, so it is the one that has to refill.
+- **`sm/samples/mpc/`** — **TARGETS › MPC** (1.31, Nigel: *would it be possible to add mpc samples and kits to
+  sample manager*; spec v1.30 section 28 is the plan). The samples half only; kits wait on bench checks 35–40.
+  The MPC One's internal drive never appears on a PC, and of its two removable stores **only an SD card mounts
+  in controller mode**, so the card is the route — and it is a plain drive, with no protocol at all. `card.py`:
+  `MpcCard.open()` **refuses a drive without our marker** (`MPC/_Studio Manager/card.json`), because a drive
+  letter in controller mode is no more proof than a ping was on the Deluge (`link.connect`); `claim()` writes it
+  and is always asked for. **Everything the app writes is under `MPC/`**, so Akai's own projects and expansions
+  are out of reach by a prefix check rather than by care, and `send()` raises on any rel outside it. Layout is
+  the Deluge card's — `MPC/SAMPLES/DRUMS/KICK/KK0046 Fun Kick.wav` — but **not its file names**: `naming.card_name`
+  truncates and forces uppercase `.WAV` for the Deluge's sake and the MPC has no such limit, so `safe_name` keeps
+  the ID label readable, which is what lets `sid_of` read the ID back. **Matching is by that ID, never by hashing
+  the card** — fast on a big card, and it survives the MPC rewriting a file on load (bench check 38, open).
+  `send()` copies beside the destination and renames into place, so a cable pulled mid-copy leaves no half file
+  where the MPC would load it; `remove()` moves to `MPC/_Studio Manager/Trash/<date time>/` and never deletes.
+  `ui/mpc_ui.py` is the window side (a mixin, like syntakt_ui), with its own journal for Undo and no pending tray
+  — there are no preset paths to rewrite. A card file whose ID is not in the library falls back to Unknown, never
+  an invented type label, or it vanishes from a tree built out of the real type list.
 - **Device sharing** — the Deluge and the Syntakt are used by one section at a time: `MainWindow.holders`,
   `take_device(dev, who)` / `give_device(dev, who)`. Taking pauses the Patches session's port; Samples holds
   them while open and hands them over via `release()` unless changes are pending. Songs' Read Deluge reads

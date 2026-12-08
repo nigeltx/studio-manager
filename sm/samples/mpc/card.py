@@ -1,0 +1,287 @@
+"""The MPC's SD card (1.31), as a third target for Samples.
+
+Nigel, 7 December 2026: *would it be possible to add mpc samples and kits to sample manager.* This is the samples
+half. Spec v1.30 Section 28 is the plan it follows.
+
+The MPC One cannot be written to directly. Its internal drive never appears on a computer, and of the two kinds
+of removable storage it takes, only an SD card mounts when the instrument is in controller mode — a USB stick
+does not. So the route is: card in the MPC, MPC in controller mode, card appears on the PC as a drive. There is
+no protocol here at all, unlike the Deluge's SysEx file commands or the Syntakt's Elektron messages. It is a
+drive with folders on it, which makes this the simplest target the app has.
+
+Three things this module is careful about.
+
+**A drive letter is never proof.** Controller mode means the card appears and disappears with the cable, and
+Windows will hand the same letter to a phone, a camera or the Deluge's card next time. So a drive is only ours
+once it carries our own marker file, and `open()` refuses one that does not. `claim()` writes it, and the user
+is asked before that happens. This is the same lesson as `link.connect()` asking the Deluge for its root folder
+before keeping a port: a thing that answers is not the thing you wanted.
+
+**Everything the app writes lives under one folder**, `MPC/`. The card is also the MPC's own, with Akai's
+projects and expansions on it, and nothing here may ever touch those. One folder means a removal can be bounded
+by a prefix check rather than by care.
+
+**Nothing is deleted.** A removal moves to `MPC/_Studio Manager/Trash/<date time>/`, the same rule as the
+Deluge's card trash and the library's own (`sm/deletion.py`).
+
+Samples are matched to the library **by the ID in the file name**, not by hashing the card's bytes. The app
+writes the file and names it after the sample's ID — `KK0046 Fun Kick.wav` — so the ID is already there to read
+back, it costs nothing on a card of tens of thousands of files, and it still works if the MPC rewrites a file
+when it loads one, which is bench check 38 and not yet answered.
+"""
+from __future__ import annotations
+
+import json
+import logging
+import os
+import re
+import shutil
+import time
+from dataclasses import dataclass, field
+
+from sm import marker
+from sm.samples.card import card as deluge_card
+from sm.samples.importer import naming
+
+log = logging.getLogger("sm.samples.mpc")
+
+HOME = "MPC"                                  # everything the app writes on the card is under here
+SAMPLES = HOME + "/SAMPLES"
+PROGRAMS = HOME + "/PROGRAMS"                 # drum programs, once the format is proven (spec 28.5)
+APPDIR = HOME + "/" + marker.NAME
+MARKER = APPDIR + "/card.json"
+TRASH = APPDIR + "/Trash"
+
+AUDIO = (".wav", ".aif", ".aiff", ".flac")    # what the MPC imports, of the kinds the library holds
+ID_RX = re.compile(r"^([A-Z]{2}\d{3,5})\b")   # "KK0046 Fun Kick.wav" -> KK0046
+
+
+# --------------------------------------------------------------------------------- what is on the card
+@dataclass
+class Found:
+    """One audio file the app has put on the card."""
+    rel: str                                  # card-relative, with "/" — "MPC/SAMPLES/DRUMS/KICK/KK0046 Fun.wav"
+    name: str
+    size: int = 0
+    mtime: float = 0.0
+    sid: str = ""                             # the sample ID read off the name, when it has one
+
+    @property
+    def type_rel(self) -> str:
+        """Its folder under SAMPLES — "DRUMS/KICK" — which is what the tree groups by."""
+        inner = self.rel[len(SAMPLES) + 1:] if self.rel.startswith(SAMPLES + "/") else self.rel
+        parts = inner.split("/")[:-1]
+        return "/".join(parts)
+
+
+BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')          # what exFAT and FAT32 refuse
+MAX_NAME = 96                                      # Akai publishes no limit; this is well inside any of them
+
+
+def safe_name(label: str) -> str:
+    """A sample's ID label as a file name the card can hold. Spaces are kept — this is not the Deluge."""
+    n = BAD.sub("-", (label or "").strip()).rstrip(". ")
+    return (n[:MAX_NAME].rstrip(". ") or "SAMPLE")
+
+
+def sid_of(name: str) -> str:
+    m = ID_RX.match(os.path.basename(name or ""))
+    return m.group(1) if m else ""
+
+
+# --------------------------------------------------------------------------------- finding one
+def is_ours(root: str) -> bool:
+    """True when this drive carries our marker, and is therefore a card the app has set up."""
+    try:
+        return os.path.isfile(os.path.join(root, *MARKER.split("/")))
+    except OSError:
+        return False
+
+
+def looks_like_mpc(root: str) -> bool:
+    """True when the drive looks like an MPC's own card even though the app has never written to it. Akai imposes
+    no layout, but a card that has been used by an MPC carries its projects and expansions, so these are a hint
+    worth offering — never proof, which is why claiming is still asked for."""
+    for n in ("MPC", "Expansions", "Projects", "Programs", "Samples"):
+        try:
+            if os.path.isdir(os.path.join(root, n)):
+                return True
+        except OSError:
+            pass
+    return False
+
+
+def candidates() -> list[str]:
+    """Drives that might be the MPC's card: ours first, then anything that looks like an MPC's."""
+    ours, maybe = [], []
+    for root in deluge_card.find_cards():
+        (ours if is_ours(root) else maybe).append(root)
+    return ours + [r for r in maybe if looks_like_mpc(r)]
+
+
+def claim(root: str) -> str:
+    """Write our marker, so this drive is recognised next time. Asked for, never done on the app's own initiative.
+    -> the card id."""
+    cid = f"{int(time.time()):x}"
+    d = os.path.join(root, *APPDIR.split("/"))
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(root, *MARKER.split("/")), "w", encoding="utf-8") as f:
+        json.dump({"card": cid, "claimed": time.time(), "what": "Studio Manager — MPC card"}, f, indent=1)
+    log.info("claimed %s as an MPC card (%s)", root, cid)
+    return cid
+
+
+# --------------------------------------------------------------------------------- the card
+class MpcCard:
+    """One MPC card, open for reading and writing. Build it with `open()`, which does the checking."""
+
+    def __init__(self, root: str, cid: str = ""):
+        self.root = root
+        self.cid = cid
+        self.facts = deluge_card.volume_facts(root)
+        self.found: list[Found] = []
+
+    # ------------------------------------------------------------------ opening
+    @classmethod
+    def open(cls, root: str) -> "MpcCard":
+        """-> the card. Raises when the drive is not there, or is not one of ours (`claim()` it first)."""
+        if not root or not os.path.isdir(root):
+            raise FileNotFoundError(f"{root or 'The MPC card'} isn't there. Is the MPC in controller mode?")
+        if not is_ours(root):
+            raise ValueError(f"{root} has no Studio Manager marker on it, so it may not be the MPC's card.")
+        cid = ""
+        try:
+            with open(os.path.join(root, *MARKER.split("/")), encoding="utf-8") as f:
+                cid = (json.load(f) or {}).get("card") or ""
+        except (OSError, ValueError):
+            pass
+        c = cls(root, cid)
+        c.scan()
+        return c
+
+    def abs(self, rel: str) -> str:
+        return os.path.join(self.root, *rel.split("/"))
+
+    # ------------------------------------------------------------------ reading
+    def scan(self) -> list[Found]:
+        """Every audio file the app has put under MPC/SAMPLES. Akai's own folders are never walked."""
+        base = self.abs(SAMPLES)
+        out = []
+        for here, dirs, files in os.walk(base):
+            dirs[:] = [d for d in dirs if d.lower() != marker.NAME.lower()]
+            for n in files:
+                if os.path.splitext(n)[1].lower() not in AUDIO:
+                    continue
+                p = os.path.join(here, n)
+                try:
+                    st = os.stat(p)
+                except OSError:
+                    continue
+                rel = SAMPLES + "/" + os.path.relpath(p, base).replace("\\", "/")
+                out.append(Found(rel=rel, name=n, size=st.st_size, mtime=st.st_mtime, sid=sid_of(n)))
+        self.found = sorted(out, key=lambda f: f.rel.lower())
+        return self.found
+
+    def by_sid(self) -> dict:
+        """sample ID -> the file on the card, for the green-bold "on the card" mark."""
+        return {f.sid: f for f in self.found if f.sid}
+
+    def free_bytes(self):
+        try:
+            return shutil.disk_usage(self.root).free
+        except OSError:
+            return None
+
+    # ------------------------------------------------------------------ where a sample goes
+    def dest_for(self, type_folder: str, label: str, ext: str = ".wav") -> str:
+        """Card-relative destination for one sample: MPC/SAMPLES/DRUMS/KICK/KK0046 Fun Kick.wav. The folders are
+        the Deluge card's layout, so one habit covers both; the file name is not. The Deluge's `card_name` cuts a
+        name short and forces it uppercase for the Deluge's own sake, and the MPC has no such limit — so the ID
+        label is kept as it reads, which is also what makes the ID readable back off the card."""
+        inner = naming.type_dir(type_folder)                   # "SAMPLES/DRUMS/KICK"
+        inner = inner[len("SAMPLES/"):] if inner.startswith("SAMPLES/") else inner
+        return f"{SAMPLES}/{inner}/{safe_name(label)}{ext.lower()}"
+
+    def free_name(self, rel: str) -> str:
+        """`rel`, or the next name beside it that is not taken."""
+        if not os.path.exists(self.abs(rel)):
+            return rel
+        stem, ext = os.path.splitext(rel)
+        for n in range(2, 1000):
+            cand = f"{stem} ({n}){ext}"
+            if not os.path.exists(self.abs(cand)):
+                return cand
+        return f"{stem} ({int(time.time())}){ext}"
+
+    # ------------------------------------------------------------------ writing
+    def send(self, local: str, rel: str, replace: bool = False) -> str:
+        """Copy one sample onto the card, written beside its destination and renamed into place, so a cable pulled
+        mid-copy leaves no half file where the MPC would find it. -> the rel it went to."""
+        if not rel.startswith(HOME + "/"):
+            raise ValueError(f"{rel} is outside {HOME}, which is the only part of the card the app writes.")
+        if not replace:
+            rel = self.free_name(rel)
+        dest = self.abs(rel)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        tmp = dest + ".~sm"
+        shutil.copyfile(local, tmp)
+        os.replace(tmp, dest)
+        log.info("sent %s -> %s", os.path.basename(local), rel)
+        return rel
+
+    def remove(self, rel: str, stamp: str = "") -> str:
+        """Move a file off into the card's own trash. Never deletes. -> where it went."""
+        if not rel.startswith(HOME + "/"):
+            raise ValueError(f"{rel} is outside {HOME}.")
+        stamp = stamp or time.strftime("%Y-%m-%d %H%M%S")
+        inner = rel[len(HOME) + 1:]
+        to = f"{TRASH}/{stamp}/{inner}"
+        src, dest = self.abs(rel), self.abs(to)
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        shutil.move(src, dest)
+        log.info("removed %s -> %s", rel, to)
+        return to
+
+    def put_back(self, trashed: str) -> str:
+        """Undo one removal. Never writes over something that is there again."""
+        inner = trashed[len(TRASH) + 1:].split("/", 1)[1]
+        rel = f"{HOME}/{inner}"
+        if os.path.exists(self.abs(rel)):
+            raise FileExistsError(f"{rel} is there again, so it was left in the trash.")
+        os.makedirs(os.path.dirname(self.abs(rel)), exist_ok=True)
+        shutil.move(self.abs(trashed), self.abs(rel))
+        return rel
+
+
+# --------------------------------------------------------------------------------- the journal, for Undo
+def journal_path(app_dir: str) -> str:
+    return os.path.join(app_dir, "mpc-journal.json")
+
+
+def load_journal(app_dir: str) -> list:
+    try:
+        with open(journal_path(app_dir), encoding="utf-8") as f:
+            return list(json.load(f) or [])
+    except (OSError, ValueError):
+        return []
+
+
+def add_journal(app_dir: str, entry: dict):
+    j = load_journal(app_dir)[-200:]
+    j.append(entry)
+    tmp = journal_path(app_dir) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(j, f, indent=1)
+    os.replace(tmp, journal_path(app_dir))
+
+
+def pop_journal(app_dir: str) -> dict | None:
+    j = load_journal(app_dir)
+    if not j:
+        return None
+    last = j.pop()
+    tmp = journal_path(app_dir) + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(j, f, indent=1)
+    os.replace(tmp, journal_path(app_dir))
+    return last

@@ -40,6 +40,7 @@ from sm.samples.ui.duplicates_dialog import DuplicatesDialog
 from sm.samples.ui.health_dialog import HealthDialog
 from sm.samples.ui.import_dialog import ImportDialog
 from sm.samples.ui.library_dialogs import AlertsDialog, GetDialog, ReorganizeDialog
+from sm.samples.ui.mpc_ui import MpcMixin
 from sm.samples.ui.syntakt_ui import SyntaktMixin
 from sm.samples.ui.tags_ui import TagsMixin
 from sm.samples.ui.type_dialog import TypeDialog
@@ -72,7 +73,7 @@ def human_size(n: int) -> str:
     return f"{n:.1f} PB"
 
 
-class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
+class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
     def __init__(self, settings: Settings, hooks=None):
         super().__init__()
         self.settings = settings
@@ -102,6 +103,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self.pack_by_audio: dict[str, str] = {}   # audio identity → its pack in the library
         self._offered_reorganize = False
         self._syn_init()
+        self._mpc_init()                      # 1.31: TARGETS › MPC
         self._tags_init()
         self.setAcceptDrops(True)
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
@@ -422,6 +424,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         self._fill_card_box()
         if self.card or self.syn:
             self._syn_connect()
+            self._mpc_open()
         if self.card and self.card.is_usb:
             self._open_usb(reuse=True)
         elif self.card and os.path.isdir(self.card.root):
@@ -682,6 +685,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             dv.setForeground(0, GREY)
             tg.addChild(dv)
         self._syn_tree(tg)
+        self._mpc_tree(tg)
         tg.setExpanded(True)
         hdr = QTreeWidgetItem(["SMART LISTS"])
         hdr.setData(0, Qt.UserRole, ("libsmarthdr", None))
@@ -721,6 +725,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         # 1.19.2: "samplesroot" (LIBRARY, every sample) was missing, so the one list that shows a retyped sample
         # before and after the change was the one list that never refilled itself.
         if sel and sel[0] in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot",
+                              "mpctype", "mpcroot",
                               "saved", "songcopies"):
             it = self._find_tree_item(sel)
             if it:
@@ -920,6 +925,11 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         elif kind == "syntype":
             folders = set(layout.DRUM_FOLDERS) if val == "Drums" else {val}
             self._syn_list(folders, f"Syntakt › {stypes.label(val)}")
+        elif kind == "mpcroot" and val:
+            self._mpc_list(None, "MPC")
+        elif kind == "mpctype":
+            folders = set(layout.DRUM_FOLDERS) if val == "Drums" else {val}
+            self._mpc_list(folders, f"MPC › {stypes.label(val)}")
         elif kind == "srcq":
             q = dict(val)
             title = " › ".join(["Library"] + [q[k] for k in ("source", "level1", "level2") if q.get(k)])
@@ -1123,7 +1133,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         kind = (cur.data(0, Qt.UserRole) or (None,))[0] if cur else None
         q = self.search.text().strip()
         self._build_library_root()              # reselecting a library item lists it again
-        if kind in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot", "saved"):
+        if kind in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot",
+                    "mpctype", "mpcroot", "saved"):
             if q:                                # …and the search on it again
                 self.search.blockSignals(True)
                 self.search.setText(q)
@@ -1747,6 +1758,7 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         rows = [self._row_at(i.row()) for i in self.table.selectionModel().selectedRows()]
         lib_rows = [r for r in rows if r and r["where"] == "lib"]
         card_rows = [r for r in rows if r and r["where"] == "card"]
+        mpc_rows = [r for r in rows if r and r["where"] == "mpc"]          # 1.31
         m = QMenu(self)
         acts = {}
         all_lib = [r for r in lib_rows if r.get("audio")]
@@ -1779,6 +1791,10 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             acts[m.addAction(f"Send {len(send)} to the card…")] = "send"
         if on and self.index:
             acts[m.addAction(f"Remove {len(on)} from the card…")] = "remove"
+        if mpc_rows:
+            m.addSeparator()
+            acts[m.addAction(f"Remove {len(mpc_rows)} from the MPC…" if len(mpc_rows) > 1
+                             else "Remove from the MPC…")] = "mpc-remove"
         gone = lib_rows + copy_rows                  # 1.30: your own samples and a song's copies
         if gone:
             m.addSeparator()
@@ -1807,6 +1823,8 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
         if not acts:
             return
         what = acts.get(m.exec(self.table.viewport().mapToGlobal(pos)))
+        if what == "mpc-remove":
+            self._mpc_remove(mpc_rows)
         if what == "del-lib":
             self._delete_from_library(gone)
         if what == "songcopy":
@@ -1878,6 +1896,9 @@ class MainWindow(TagsMixin, SyntaktMixin, QMainWindow):
             return
         if d and d[0] in ("synroot", "syntype"):
             self._syn_tree_menu(d, pos)
+            return
+        if d and d[0] in ("mpcroot", "mpctype"):
+            self._mpc_tree_menu(d, pos)
             return
         if d and d[0] in ("srcq", "sourcesroot"):
             m = QMenu(self)
