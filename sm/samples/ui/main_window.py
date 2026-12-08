@@ -1312,10 +1312,13 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
         self.table.setSortingEnabled(True)
         self._table_frozen(False)
         bits = [f"{title} · {len(infos)} file{'s' if len(infos) != 1 else ''}"]
-        if bad:
-            bits.append(f"{bad} won't play on the Deluge")
-        if convert:
-            bits.append(f"{convert} play but aren't 44.1 kHz")
+        # 1.31.2: both of these are about the Deluge's own 44.1 kHz preference, so they are nonsense against a
+        # list of MPC samples — and misleading, because they read as a problem with the file.
+        if not title.startswith("MPC"):
+            if bad:
+                bits.append(f"{bad} won't play on the Deluge")
+            if convert:
+                bits.append(f"{convert} play but aren't 44.1 kHz")
         self.list_label.setText(" · ".join(bits))
         if self.table.rowCount() and self.table.currentRow() < 0:
             self.table.selectRow(0)
@@ -1342,9 +1345,13 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
             if o == "Other" and row.get("audio") in self.origin_by_audio:    # sorted by type: ask the library
                 o = self.origin_by_audio[row["audio"]]
             return o
+        if row["where"] == "mpc" and row.get("factory"):     # 1.31.2: the MPC's own content, locked like ours
+            return "Factory"
         rel = row.get("librel", "")
         if row["where"] == "syntakt" and not rel:
             return "Syntakt"
+        if row["where"] == "mpc" and not rel:
+            return "MPC"
         top = rel.split("/")[0].title() if "/" in rel else ""
         return top if top in layout.SOURCE_TYPES else "Other"
 
@@ -1377,7 +1384,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
         self.current = row
         self.audio = None
         self._show_info(row)
-        if row["where"] == "card" and self.card.is_usb:
+        if row["where"] == "card" and self.card is not None and self.card.is_usb:
             try:
                 size = self.card.stat(row["rel"])[0]
             except FileNotFoundError:
@@ -1391,7 +1398,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
 
     def _load_audio(self, row, then_play=False):
         self.wave.set_data(None, message="Fetching from the Syntakt…" if row["where"] == "syntakt" else
-                           "Loading…" if row["where"] == "lib" or not self.card.is_usb
+                           "Loading…" if row["where"] != "card" or self.card is None or not self.card.is_usb
                            else "Fetching from the Deluge over USB…")
         syn, slot = self.syn, (self.syn.slot(row["slot"]) if row["where"] == "syntakt" and self.syn else None)
         path, card = row["abs"], self.card
@@ -1408,7 +1415,8 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
             elif librel:                    # a sample inside a zip: unpacked once to the audition cache (spec 2.2)
                 src = lsrc.materialize(root, librel, os.path.join(app_dir(), "cache"))
             else:
-                src = card.read_for_playback(rel) if row["where"] == "card" and card.is_usb else path
+                src = card.read_for_playback(rel) if row["where"] == "card" and card is not None and card.is_usb \
+                    else path
             data, rate = playback.load(src)
             acid = self._acid_for_current(row, src)
             return path, data, rate, playback.peaks(data), then_play, acid

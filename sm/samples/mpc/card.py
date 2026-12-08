@@ -45,9 +45,17 @@ from sm.samples.importer import naming
 
 log = logging.getLogger("sm.samples.mpc")
 
-HOME = "MPC"                                  # everything the app writes on the card is under here
-SAMPLES = HOME + "/SAMPLES"
-PROGRAMS = HOME + "/PROGRAMS"                 # drum programs, once the format is proven (spec 28.5)
+# Where samples go, and the difference that decides it (Nigel, 7 Dec 2026: *where is the right place to put
+# samples on the sd card where the mpc can find them?*). The MPC's INTERNAL drive has Akai's own fixed layout —
+# MPC Documents\Samples, Programs, Tracks — because that is where the instrument saves by default, and on an
+# MPC One it holds about 2 GB, which a sample library would fill. An SD CARD has no required layout at all: the
+# browser shows the card as a storage device and you navigate it from its root. So the app writes one top-level
+# folder there, and Nigel asked for a generic name (*I want to keep the samples folder generic, so just a top
+# level samples folder will do*): Browse › SD › Samples. It still bounds everything the app may touch —
+# Akai's Expansions and the rest of the card are outside it and are only ever listed.
+HOME = "Samples"
+SAMPLES = HOME                                # type folders go straight under it: DRUMS/KICK/KK0046 Fun Kick.wav
+OLD_HOME = "MPC"                              # where 1.31.0-1.31.1 put its marker; adopted on open
 APPDIR = HOME + "/" + marker.NAME
 MARKER = APPDIR + "/card.json"
 TRASH = APPDIR + "/Trash"
@@ -55,23 +63,33 @@ TRASH = APPDIR + "/Trash"
 AUDIO = (".wav", ".aif", ".aiff", ".flac")    # what the MPC imports, of the kinds the library holds
 ID_RX = re.compile(r"^([A-Z]{2}\d{3,5})\b")   # "KK0046 Fun Kick.wav" -> KK0046
 
+# Never walked when listing what is on the card: Windows' own, Akai's artwork previews, and scratch space.
+SKIP_DIRS = {"$recycle.bin", "system volume information", "[previews]", "temporary files", marker.NAME.lower()}
+
 
 # --------------------------------------------------------------------------------- what is on the card
 @dataclass
 class Found:
-    """One audio file the app has put on the card."""
-    rel: str                                  # card-relative, with "/" — "MPC/SAMPLES/DRUMS/KICK/KK0046 Fun.wav"
+    """One audio file on the card: either one the app put there, or one of the MPC's own."""
+    rel: str                                  # card-relative, with "/"
     name: str
     size: int = 0
     mtime: float = 0.0
     sid: str = ""                             # the sample ID read off the name, when it has one
+    factory: bool = False                     # the MPC's own content: listed, never written to, never removed
 
     @property
     def type_rel(self) -> str:
-        """Its folder under SAMPLES — "DRUMS/KICK" — which is what the tree groups by."""
-        inner = self.rel[len(SAMPLES) + 1:] if self.rel.startswith(SAMPLES + "/") else self.rel
-        parts = inner.split("/")[:-1]
-        return "/".join(parts)
+        """Its folder under the app's own area — "DRUMS/KICK" — which is what the tree groups by. Empty for a
+        factory file, which is sorted by what its name says instead."""
+        if not self.rel.startswith(SAMPLES + "/"):
+            return ""
+        return "/".join(self.rel[len(SAMPLES) + 1:].split("/")[:-1])
+
+    @property
+    def where(self) -> str:
+        """Where it came from, for the Pack column."""
+        return "/".join(self.rel.split("/")[:-1])
 
 
 BAD = re.compile(r'[<>:"/\\|?*\x00-\x1f]')          # what exFAT and FAT32 refuse
@@ -90,10 +108,15 @@ def sid_of(name: str) -> str:
 
 
 # --------------------------------------------------------------------------------- finding one
+def _old_marker(root: str) -> str:
+    return os.path.join(root, OLD_HOME, marker.NAME, "card.json")
+
+
 def is_ours(root: str) -> bool:
-    """True when this drive carries our marker, and is therefore a card the app has set up."""
+    """True when this drive carries our marker, and is therefore a card the app has set up. A card set up by
+    1.31.0 or 1.31.1 put the marker under MPC/ instead; it still counts, and `open()` moves it."""
     try:
-        return os.path.isfile(os.path.join(root, *MARKER.split("/")))
+        return os.path.isfile(os.path.join(root, *MARKER.split("/"))) or os.path.isfile(_old_marker(root))
     except OSError:
         return False
 
@@ -102,7 +125,7 @@ def looks_like_mpc(root: str) -> bool:
     """True when the drive looks like an MPC's own card even though the app has never written to it. Akai imposes
     no layout, but a card that has been used by an MPC carries its projects and expansions, so these are a hint
     worth offering — never proof, which is why claiming is still asked for."""
-    for n in ("MPC", "Expansions", "Projects", "Programs", "Samples"):
+    for n in ("MPC Documents", "Expansions", "Projects", "Programs", "Samples"):
         try:
             if os.path.isdir(os.path.join(root, n)):
                 return True
@@ -149,9 +172,17 @@ class MpcCard:
             raise FileNotFoundError(f"{root or 'The MPC card'} isn't there. Is the MPC in controller mode?")
         if not is_ours(root):
             raise ValueError(f"{root} has no Studio Manager marker on it, so it may not be the MPC's card.")
+        here = os.path.join(root, *MARKER.split("/"))
+        if not os.path.isfile(here) and os.path.isfile(_old_marker(root)):
+            os.makedirs(os.path.dirname(here), exist_ok=True)       # a card set up before the folder moved
+            try:
+                shutil.move(_old_marker(root), here)
+                log.info("moved the marker on %s from %s to %s", root, OLD_HOME, HOME)
+            except OSError as e:
+                log.warning("couldn't move the old marker on %s: %s", root, e)
         cid = ""
         try:
-            with open(os.path.join(root, *MARKER.split("/")), encoding="utf-8") as f:
+            with open(here, encoding="utf-8") as f:
                 cid = (json.load(f) or {}).get("card") or ""
         except (OSError, ValueError):
             pass
@@ -163,12 +194,18 @@ class MpcCard:
         return os.path.join(self.root, *rel.split("/"))
 
     # ------------------------------------------------------------------ reading
-    def scan(self) -> list[Found]:
-        """Every audio file the app has put under MPC/SAMPLES. Akai's own folders are never walked."""
-        base = self.abs(SAMPLES)
+    def scan(self, limit: int = 200000) -> list[Found]:
+        """Every audio file on the card: the app's own first, then the MPC's.
+
+        1.31.2, after Nigel said *the MPC says there are zero on the card*: the first version walked only the
+        app's own folder, so a card full of Akai's factory content counted as empty, which reads as broken
+        rather than as "nothing sent yet". The MPC's own samples are now listed too — as factory, which here
+        means exactly what it means in the library: shown, never written to, never removed."""
+        ours = self.abs(SAMPLES)
         out = []
-        for here, dirs, files in os.walk(base):
-            dirs[:] = [d for d in dirs if d.lower() != marker.NAME.lower()]
+        for here, dirs, files in os.walk(self.root):
+            dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+            mine = here == ours or here.startswith(ours + os.sep)
             for n in files:
                 if os.path.splitext(n)[1].lower() not in AUDIO:
                     continue
@@ -177,14 +214,30 @@ class MpcCard:
                     st = os.stat(p)
                 except OSError:
                     continue
-                rel = SAMPLES + "/" + os.path.relpath(p, base).replace("\\", "/")
-                out.append(Found(rel=rel, name=n, size=st.st_size, mtime=st.st_mtime, sid=sid_of(n)))
-        self.found = sorted(out, key=lambda f: f.rel.lower())
+                rel = os.path.relpath(p, self.root).replace("\\", "/")
+                out.append(Found(rel=rel, name=n, size=st.st_size, mtime=st.st_mtime,
+                                 sid=sid_of(n) if mine else "", factory=not mine))
+                if len(out) >= limit:
+                    log.warning("stopped listing the card at %s files", limit)
+                    break
+            else:
+                continue
+            break
+        self.found = sorted(out, key=lambda f: (f.factory, f.rel.lower()))
         return self.found
 
+    @property
+    def mine(self) -> list:
+        return [f for f in self.found if not f.factory]
+
+    @property
+    def theirs(self) -> list:
+        return [f for f in self.found if f.factory]
+
     def by_sid(self) -> dict:
-        """sample ID -> the file on the card, for the green-bold "on the card" mark."""
-        return {f.sid: f for f in self.found if f.sid}
+        """sample ID -> the file on the card, for the green-bold "on the card" mark. The app's own only — a
+        factory file has no ID and is nobody's copy."""
+        return {f.sid: f for f in self.found if f.sid and not f.factory}
 
     def free_bytes(self):
         try:
@@ -230,9 +283,11 @@ class MpcCard:
         return rel
 
     def remove(self, rel: str, stamp: str = "") -> str:
-        """Move a file off into the card's own trash. Never deletes. -> where it went."""
+        """Move a file the app put there into the card's own trash. Never deletes, and never touches one of the
+        MPC's own. -> where it went."""
         if not rel.startswith(HOME + "/"):
-            raise ValueError(f"{rel} is outside {HOME}.")
+            raise ValueError(f"{os.path.basename(rel)} is one of the MPC's own samples, which the app never "
+                             f"changes — only what it put in {HOME} can be removed.")
         stamp = stamp or time.strftime("%Y-%m-%d %H%M%S")
         inner = rel[len(HOME) + 1:]
         to = f"{TRASH}/{stamp}/{inner}"

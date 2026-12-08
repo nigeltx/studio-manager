@@ -1,20 +1,47 @@
-Studio Manager. Version 1.31.1 — fixes the crash on opening Samples.
+Studio Manager. Version 1.31.2 — the MPC card shows what is on it.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-1.31.0 crashed with "AttributeError: 'sqlite3.Row' object has no attribute 'get'" as soon as Samples
-refreshed with a real library. My mistake, and an avoidable one.
+You said the MPC showed zero on the card. It did, and the card was fine — my scanner only counted the folder
+the app creates, so a card full of Akai's factory content read as empty. That was a design mistake rather than
+a fault: a device target should show what is on the device.
 
-The new MPC code read rows straight out of the sample database as though they were plain dictionaries. They
-are not: a database row has no .get(), and its list of types is a packed string rather than a list. The fix
-reads the three columns it actually needs — the ID, the audio identity and the type — and builds its own small
-table from them.
+WHAT IS ON THE CARD
 
-Why it got through: the only thing that had ever exercised that code was a screenshot harness with an empty
-library, where the loop had nothing to go round and the bad line never ran. There is now a test that seeds the
-database with real samples first, sends them to a card and reads them back — and it reads the IDs the app
-itself assigns rather than the ones the test wrote, which is a second thing the first version got wrong.
+TARGETS › MPC now lists everything, split two ways in the heading — "3 yours · 847 the MPC's". Akai's own
+samples appear with a padlock and Factory in the Source column, exactly as Factory samples do in the library:
+listed so you can see and audition them, never written to, never removed. Ask to remove one and the app says
+so rather than doing it.
 
-Nothing was damaged by the crash. It happened while drawing the left-hand pane, before anything was written.
+They are typed by their names, and Akai's names suit that well — RnB-Kik-Deep1, RnB-Snr-Deep2, RnB-Hat-Deep3
+come out as Kick, Snare and Hat without any new rules.
 
-771 tests pass.
+WHERE SAMPLES GO
+
+A top-level Samples folder on the card, sorted by type:
+
+  F:\Samples\DRUMS\KICK\KK0046 Fun Kick.wav
+  F:\Samples\BASS\BS0003 Sub Bass.wav
+
+On the MPC: Browse, SD, Samples. The internal drive is never written to — it has about 2 GB free and Akai's
+own fixed layout, and a sample library would fill it. The card has no required layout at all, which is why one
+plain folder at its root is the right answer there.
+
+If you set a card up with 1.31.0 or 1.31.1 it put its marker under MPC\ instead. That card is still
+recognised, and the marker moves itself the first time 1.31.2 opens it.
+
+ALSO FIXED
+
+Opening an MPC sample with no Deluge card in the reader crashed. Three places assumed a Deluge card existed
+whenever a list had rows in it, which was true until the MPC became a third target.
+
+The list footer no longer says "won't play on the Deluge" or "aren't 44.1 kHz" under a list of MPC samples.
+Both are about the Deluge's own preference and read as a fault in the file.
+
+WORTH KNOWING
+
+Your factory kits are .xtd files with _[TrackData] folders — the MPC 3 track format, not the .xpm the spec
+was weighing. That is a third possibility, and it is a strong hint about what your MPC writes when you save a
+kit. It does not settle it: what matters is what YOUR MPC saves when YOU save, which is still bench check 36.
+
+778 tests pass.

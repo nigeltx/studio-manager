@@ -130,3 +130,38 @@ def test_sending_the_same_sample_twice_leaves_it_alone(win):
     w._mpc_send(rows)
     w._mpc_send(rows)
     assert len(w.mpc.found) == len(assigned)        # already there, counted and not copied twice
+
+
+def test_the_mpcs_own_samples_are_typed_by_their_names(win):
+    """Akai names them RnB-Kik-Deep1, RnB-Snr-Deep2, RnB-Hat-Deep3 — which the app's own type rules already
+    read. A factory file has no ID, so the name is all there is to go on."""
+    from sm.samples.mpc import card as M
+    w, root, _assigned = win
+    kit = os.path.join(root, "Expansions", "MPC Factory Kits", "Kit-SFM 808 Deep 85_[TrackData]")
+    for n in ("RnB-Kik-Deep1 SFM.WAV", "RnB-Snr-Deep2 SFM.WAV", "RnB-Hat-Deep3 SFM.WAV"):
+        wav(os.path.join(kit, n))
+    w._mpc_open()
+    assert len(w.mpc.theirs) == 3
+    # Hat, not Closed hat: "RnB-Hat-Deep3" does not say which, and Hat is deliberately the general bucket.
+    assert sorted(w.mpc_types.values()) == ["Hat", "Kick", "Snare"]
+
+
+def test_a_factory_row_is_marked_and_cannot_be_removed(win, monkeypatch):
+    from PySide6.QtWidgets import QMessageBox
+    from sm.samples.mpc import card as M
+    w, root, _assigned = win
+    theirs = wav(os.path.join(root, "Expansions", "Kit_[TrackData]", "RnB-Kik.WAV"))
+    w._mpc_open()
+    w._mpc_list(None, "MPC")
+    row = w._row_at(0)
+    assert row["factory"] is True and row["origin"] == "Factory" and row["sid"] == ""
+    w._mpc_remove([row])
+    assert os.path.isfile(theirs)       # listed so you can see it; never touched
+
+
+def test_the_count_separates_yours_from_the_mpcs(win):
+    w, root, assigned = win
+    wav(os.path.join(root, "Expansions", "Kit_[TrackData]", "RnB-Kik.WAV"))
+    w._mpc_open()
+    w._mpc_send(w._lib_rows(w.libdb.query(listed=True, limit=100)))
+    assert len(w.mpc.mine) == len(assigned) and len(w.mpc.theirs) == 1

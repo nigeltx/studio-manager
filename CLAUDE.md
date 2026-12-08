@@ -364,6 +364,20 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `ui/mpc_ui.py` is the window side (a mixin, like syntakt_ui), with its own journal for Undo and no pending tray
   — there are no preset paths to rewrite. A card file whose ID is not in the library falls back to Unknown, never
   an invented type label, or it vanishes from a tree built out of the real type list.
+  **The card is listed whole** (1.31.2, Nigel: *the MPC says there are zero on the card*): `scan()` walks the
+  card, not just the app's folder, and everything outside it is **factory** — the MPC's own content, listed so
+  the card is not reported as empty, typed by name through `stypes.guess` (Akai's `RnB-Kik-Deep1`,
+  `RnB-Snr-Deep2` read correctly), shown as 🔒 Factory through `_origin`, and never written to or removed.
+  `SKIP_DIRS` keeps `$RECYCLE.BIN`, `System Volume Information`, `[Previews]` and `Temporary Files` out.
+  **Samples go in a top-level `Samples\` folder on the card** (Nigel: *I want to keep the samples folder
+  generic*). The internal drive is NOT a target: on an MPC One it holds about 2 GB free and has Akai's own
+  fixed layout (`MPC Documents\Samples`, `Programs`, `Tracks`); an SD card has no required layout, so one
+  top-level folder is both findable (Browse › SD › Samples) and a prefix that bounds everything the app may
+  touch. A card set up by 1.31.0–1.31.1 put the marker under `MPC\`; `open()` adopts and moves it.
+  **His factory kits are `.xtd` with `_[TrackData]` folders, not `.xpm`** — the MPC 3 track format, with plain
+  WAVs inside. That is a third possibility the spec's 28.5 did not weigh, and bench check 36 now has a strong
+  prior. **Deluge wording must not leak onto an MPC list**: the "won't play on the Deluge" and "aren't 44.1 kHz"
+  footers are suppressed for MPC titles, because they read as a fault in the file.
   **`_lib_by_sid` reads the database row by column and builds its own small dict** (1.31.1): a `sqlite3.Row` has
   no `.get()` and its `types` is a packed string, so 1.31.0 crashed on the first refresh with a non-empty
   library — and `_lib_rows`, the proper conversion, calls `info_from_row` per row, which is fine for a few

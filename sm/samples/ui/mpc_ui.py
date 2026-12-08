@@ -35,6 +35,7 @@ class MpcMixin:
         self.mpc = None                    # mpc.MpcCard while the card is there
         self.mpc_state = "not looked for yet"
         self.mpc_types = {}                # card rel → type list
+        self.mpc_guess = {}                # card rel → (is_loop, why) for a file with no ID to go on
 
     def _mpc_open(self, quiet=True):
         """Open the MPC's card if it is there. Quietly does nothing when it is not — the card comes and goes with
@@ -84,19 +85,23 @@ class MpcMixin:
 
     def _mpc_match(self):
         """Group the card's files by the type of the library sample each one's ID names."""
-        self.mpc_types = {}
+        self.mpc_types, self.mpc_guess = {}, {}
         if not self.mpc:
             return
         by_sid = self._lib_by_sid()
-        # The card's folders are the app's own, so they map straight back to a type list. A file whose ID is not
-        # in the library still has to land somewhere the tree can show: Unknown, never an invented label, which
-        # would make it vanish from a tree built out of the real type list.
+        # A file the app put there carries its ID, so its type comes from the library. Everything else — the
+        # MPC's own factory content — is typed the way the rest of the app types an unknown file: by its name
+        # and the folders above it. Akai's names suit that well (RnB-Kik-Deep1, RnB-Snr-Deep2).
         from sm.samples.importer import naming
         back = {v: k for k, v in naming.TYPE_DIRS.items()}
         for f in self.mpc.found:
-            r = by_sid.get(f.sid)
-            tl = (r["types"] or [None])[0] if r else None
-            self.mpc_types[f.rel] = tl or back.get(f.type_rel) or stypes.UNKNOWN
+            r = by_sid.get(f.sid) if not f.factory else None
+            if r:
+                self.mpc_types[f.rel] = (r["types"] or [stypes.UNKNOWN])[0]
+                continue
+            ty, lp, why = stypes.guess(f.rel)
+            self.mpc_types[f.rel] = back.get(f.type_rel) or (ty or [stypes.UNKNOWN])[0]
+            self.mpc_guess[f.rel] = (lp, why)
 
     # ---------------------------------------------------------------- the tree
     def _mpc_tree(self, targets):
@@ -104,12 +109,14 @@ class MpcMixin:
             counts = {}
             for t in self.mpc_types.values():
                 counts[t] = counts.get(t, 0) + 1
-            n = len(self.mpc.found)
+            mine, theirs = len(self.mpc.mine), len(self.mpc.theirs)
             where = self.mpc.facts.label or self.mpc.root
-            it = QTreeWidgetItem([f"MPC  ({n:,} on the card · {where})"])
+            n = f"{mine:,} yours · {theirs:,} the MPC's" if theirs else f"{mine:,} on the card"
+            it = QTreeWidgetItem([f"MPC  ({n} · {where})"])
             it.setData(0, Qt.UserRole, ("mpcroot", 1))
-            it.setToolTip(0, "Samples the app has put on the MPC's SD card, by type. Right-click for Send, "
-                             "Remove, Undo and Look for the card again.")
+            it.setToolTip(0, "Everything on the MPC's card, by type — what the app has sent, and the MPC's own "
+                             "factory samples, which are listed but never changed. Right-click for Send, Remove, "
+                             "Undo and Look for the card again.")
             targets.addChild(self._bold(it))
             self._type_branch(it, counts, "mpctype")
             it.setExpanded(True)
@@ -130,13 +137,15 @@ class MpcMixin:
             tl = self.mpc_types.get(f.rel, stypes.UNKNOWN)
             if folders is not None and tl not in folders:
                 continue
-            lib = by_sid.get(f.sid)
+            lib = by_sid.get(f.sid) if not f.factory else None
             rows.append({"where": "mpc", "abs": self.mpc.abs(f.rel), "rel": f.rel,
                          "name": os.path.splitext(f.name)[0], "file_name": f.name,
-                         "pack": f.type_rel or "MPC", "audio": (lib or {}).get("audio"),
+                         "pack": f.where, "audio": (lib or {}).get("audio"),
                          "librel": (lib or {}).get("rel") or "", "sid": f.sid,
-                         "types": [tl], "is_loop": False, "size": f.size,
-                         "type_why": "the ID in its name" if lib else "the folder it is in",
+                         "factory": f.factory,          # _origin turns this into the Factory lock
+                         "types": [tl], "is_loop": self.mpc_guess.get(f.rel, (False, ""))[0], "size": f.size,
+                         "type_why": "the ID in its name" if lib else
+                                     (self.mpc_guess.get(f.rel, (False, "its name"))[1] or "its name"),
                          "type_by_user": False})
         self._fill_rows(rows, title)
 
@@ -249,8 +258,15 @@ class MpcMixin:
 
     # ---------------------------------------------------------------- removing and undo
     def _mpc_remove(self, rows):
-        rels = [r["rel"] for r in (rows or []) if r.get("where") == "mpc" and r.get("rel")]
-        if not self.mpc or not rels:
+        rows = [r for r in (rows or []) if r.get("where") == "mpc" and r.get("rel")]
+        locked = [r for r in rows if r.get("factory")]
+        rels = [r["rel"] for r in rows if not r.get("factory")]
+        if not self.mpc:
+            return
+        if not rels:
+            QMessageBox.information(self, APP_NAME,
+                                    "Those are the MPC's own samples. The app lists them so you can see what is "
+                                    "on the card, but never changes them — only what it sent can be removed.")
             return
         if QMessageBox.question(self, APP_NAME,
                                 f"Remove {len(rels):,} sample{'' if len(rels) == 1 else 's'} from the MPC?\n\n"
@@ -259,6 +275,8 @@ class MpcMixin:
                                 QMessageBox.Yes | QMessageBox.No, QMessageBox.No) != QMessageBox.Yes:
             return
         gone, problems = [], []
+        if locked:
+            problems.append(f"{len(locked):,} of the MPC's own left alone")
         for rel in rels:
             try:
                 gone.append(self.mpc.remove(rel))

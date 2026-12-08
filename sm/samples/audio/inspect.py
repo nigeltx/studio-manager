@@ -76,7 +76,7 @@ def _check(info: AudioInfo) -> AudioInfo:
     if info.channels > 2:
         p.append(f"!{info.channels} channels — the Deluge plays mono or stereo only")
     if info.rate and info.rate != NATIVE_RATE:
-        p.append(f"{info.rate / 1000:g} kHz — plays, but 44.1 kHz is the Deluge's native rate")
+        p.append(f"{info.rate / 1000:g} kHz — plays, but 44.1 kHz is the Deluge's native rate")  # Deluge only
     if info.frames == 0:
         p.append("!No audio data")
     return info

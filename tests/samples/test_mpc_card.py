@@ -65,8 +65,8 @@ def test_an_mpcs_own_card_is_recognised_but_still_not_claimed(blank):
 
 # --------------------------------------------------------------------------------- where a sample goes
 def test_the_layout_is_by_type_and_named_after_the_id(card):
-    assert card.dest_for("Kick", "KK0046 Fun Kick") == "MPC/SAMPLES/DRUMS/KICK/KK0046 Fun Kick.wav"
-    assert card.dest_for("Bass", "BS0003 Sub").startswith("MPC/SAMPLES/BASS/")
+    assert card.dest_for("Kick", "KK0046 Fun Kick") == M.HOME + "/DRUMS/KICK/KK0046 Fun Kick.wav"
+    assert card.dest_for("Bass", "BS0003 Sub").startswith(M.HOME + "/BASS/")
 
 
 def test_the_name_keeps_its_spaces_unlike_the_deluges(card):
@@ -86,7 +86,7 @@ def test_a_name_the_filesystem_would_refuse_is_cleaned(card):
 def test_sending_puts_the_file_where_it_says(card, tmp_path):
     src = wav(str(tmp_path / "src" / "kick.wav"))
     rel = card.send(src, card.dest_for("Kick", "KK0046 Fun Kick"))
-    assert rel == "MPC/SAMPLES/DRUMS/KICK/KK0046 Fun Kick.wav"
+    assert rel == M.HOME + "/DRUMS/KICK/KK0046 Fun Kick.wav"
     assert os.path.isfile(card.abs(rel))
 
 
@@ -95,7 +95,7 @@ def test_sending_leaves_no_half_file_behind(card, tmp_path):
     truncated file where the MPC would find and load it."""
     src = wav(str(tmp_path / "src" / "kick.wav"))
     card.send(src, card.dest_for("Kick", "KK0046 Fun Kick"))
-    here = os.listdir(os.path.dirname(card.abs("MPC/SAMPLES/DRUMS/KICK/x")))
+    here = os.listdir(os.path.dirname(card.abs(M.HOME + "/DRUMS/KICK/x")))
     assert here == ["KK0046 Fun Kick.wav"]
 
 
@@ -111,8 +111,8 @@ def test_nothing_is_written_outside_the_apps_own_folder(card, tmp_path):
     """The card is also the MPC's own, with Akai's projects and expansions on it. One folder means a stray path
     is caught by a prefix check rather than by care."""
     src = wav(str(tmp_path / "src" / "kick.wav"))
-    for bad in ("Expansions/mine.wav", "SAMPLES/loose.wav", "../outside.wav"):
-        with pytest.raises(ValueError, match="MPC"):
+    for bad in ("Expansions/mine.wav", "MPC Documents/Samples/loose.wav", "../outside.wav"):
+        with pytest.raises(ValueError, match="outside|never changes"):
             card.send(src, bad)
 
 
@@ -127,12 +127,35 @@ def test_scan_finds_what_was_sent_and_reads_the_id_off_the_name(card, tmp_path):
     assert set(card.by_sid()) == {"KK0046", "SN0012"}
 
 
-def test_akais_own_folders_are_never_walked(card, tmp_path):
-    wav(os.path.join(card.root, "Expansions", "Akai", "theirs.wav"))
-    wav(os.path.join(card.root, "Projects", "mine.wav"))
+def test_the_mpcs_own_samples_are_listed_as_factory(card, tmp_path):
+    """Nigel, 7 Dec: *the MPC says there are zero on the card*. His card is full of Akai's factory content and
+    the first version counted only its own folder, so it read as empty. The layout here is his real one."""
+    wav(os.path.join(card.root, "Expansions", "MPC Factory Kits",
+                     "Kit-SFM 808 Deep 85_[TrackData]", "RnB-Kik-Deep1 SFM.WAV"))
+    wav(os.path.join(card.root, "Expansions", "MPC Factory Kits",
+                     "Kit-SFM 808 Deep 85_[TrackData]", "RnB-Snr-Deep2 SFM.WAV"))
     src = wav(str(tmp_path / "src" / "kick.wav"))
     card.send(src, card.dest_for("Kick", "KK0046 Fun Kick"))
-    assert [f.name for f in card.scan()] == ["KK0046 Fun Kick.wav"]
+    found = card.scan()
+    assert len(found) == 3
+    assert [f.name for f in card.mine] == ["KK0046 Fun Kick.wav"]
+    assert sorted(f.name for f in card.theirs) == ["RnB-Kik-Deep1 SFM.WAV", "RnB-Snr-Deep2 SFM.WAV"]
+    assert card.by_sid() == {"KK0046": card.mine[0]}          # a factory file is nobody's copy
+
+
+def test_the_mpcs_own_samples_can_never_be_removed(card):
+    theirs = wav(os.path.join(card.root, "Expansions", "Kit_[TrackData]", "RnB-Kik.WAV"))
+    rel = card.scan()[0].rel
+    with pytest.raises(ValueError, match="never changes"):
+        card.remove(rel)
+    assert os.path.isfile(theirs)
+
+
+def test_windows_and_akai_housekeeping_folders_are_skipped(card):
+    for d in ("$RECYCLE.BIN", "System Volume Information", "[Previews]", "Temporary Files"):
+        wav(os.path.join(card.root, d, "junk.wav"))
+    wav(os.path.join(card.root, "Expansions", "real.wav"))
+    assert [f.name for f in card.scan()] == ["real.wav"]
 
 
 def test_a_file_with_no_id_is_still_listed(card, tmp_path):
@@ -153,7 +176,7 @@ def test_a_removal_goes_to_the_cards_trash(card, tmp_path):
     src = wav(str(tmp_path / "src" / "kick.wav"))
     rel = card.send(src, card.dest_for("Kick", "KK0046 Fun Kick"))
     to = card.remove(rel, stamp="2026-12-08 100000")
-    assert to == "MPC/_Studio Manager/Trash/2026-12-08 100000/SAMPLES/DRUMS/KICK/KK0046 Fun Kick.wav"
+    assert to == M.TRASH + "/2026-12-08 100000/DRUMS/KICK/KK0046 Fun Kick.wav"
     assert not os.path.exists(card.abs(rel)) and os.path.isfile(card.abs(to))
     assert card.scan() == []                       # and the trash is not scanned back in
 
@@ -186,3 +209,24 @@ def test_every_type_folder_on_the_card_maps_back_to_its_type(card):
         rel = card.dest_for(t, "KK0001 x")
         f = M.Found(rel=rel, name=os.path.basename(rel))
         assert back.get(f.type_rel) == t, f"{t} -> {f.type_rel} maps back to {back.get(f.type_rel)!r}"
+
+
+# --------------------------------------------------------------------------------- where it writes
+def test_the_app_writes_a_folder_of_its_own_at_the_cards_root(card):
+    """Nigel, 7 Dec: *the e: drive is the internal drive, and will fill up if samples are put there. Where is
+    the right place to put samples on the sd card?* The internal drive has Akai's fixed layout and about 2 GB
+    free; a card has no required layout, so the app uses a folder named to read plainly on the instrument."""
+    assert M.HOME == "Samples"                                 # generic, as asked for
+    assert card.dest_for("Kick", "KK0046 Fun Kick") == "Samples/DRUMS/KICK/KK0046 Fun Kick.wav"
+
+
+def test_a_card_set_up_by_an_earlier_version_is_adopted(blank):
+    """1.31.0 and 1.31.1 put the marker under MPC\\. Nigel's card already had one."""
+    os.makedirs(os.path.join(blank, "MPC", marker.NAME))
+    with open(os.path.join(blank, "MPC", marker.NAME, "card.json"), "w", encoding="utf-8") as f:
+        f.write('{"card": "abc123"}')
+    assert M.is_ours(blank)
+    c = M.MpcCard.open(blank)
+    assert c.cid == "abc123"
+    assert os.path.isfile(c.abs(M.MARKER))                    # moved to where it lives now
+    assert not os.path.isfile(os.path.join(blank, "MPC", marker.NAME, "card.json"))
