@@ -65,15 +65,29 @@ class MpcMixin:
                                                     "been used with this app, right-click MPC in TARGETS and choose "
                                                     "Set up a card…")
 
+    def _lib_by_sid(self) -> dict:
+        """sample ID -> the few library facts the MPC side needs: its type, audio identity and library path.
+
+        Read off the database row by column, not through `_lib_rows`. Two reasons, and 1.31.0 was bitten by the
+        first: a `sqlite3.Row` has no `.get()` and its `types` is a packed string, so a row cannot be treated as
+        a plain dict — and `_lib_rows` calls `info_from_row` for every row it converts, which is fine for a list
+        of a few hundred and not for fifty thousand on every refresh."""
+        out = {}
+        for r in self.libdb.query(listed=True, limit=10 ** 6):
+            sid = r["sid"]
+            if not sid:
+                continue
+            types = stypes.unpack(r["types"]) or [stypes.UNKNOWN]
+            out[sid] = {"types": types, "audio": r["audio"], "rel": r["rel"], "name": r["name"],
+                        "sid_name": r["sid_name"]}
+        return out
+
     def _mpc_match(self):
         """Group the card's files by the type of the library sample each one's ID names."""
         self.mpc_types = {}
         if not self.mpc:
             return
-        by_sid = {}
-        for r in self.libdb.query(listed=True, limit=10 ** 6):
-            if r.get("sid"):
-                by_sid[r["sid"]] = r
+        by_sid = self._lib_by_sid()
         # The card's folders are the app's own, so they map straight back to a type list. A file whose ID is not
         # in the library still has to land somewhere the tree can show: Unknown, never an invented label, which
         # would make it vanish from a tree built out of the real type list.
@@ -81,7 +95,7 @@ class MpcMixin:
         back = {v: k for k, v in naming.TYPE_DIRS.items()}
         for f in self.mpc.found:
             r = by_sid.get(f.sid)
-            tl = (r.get("types") or [None])[0] if r else None
+            tl = (r["types"] or [None])[0] if r else None
             self.mpc_types[f.rel] = tl or back.get(f.type_rel) or stypes.UNKNOWN
 
     # ---------------------------------------------------------------- the tree
@@ -110,7 +124,7 @@ class MpcMixin:
         if not self.mpc:
             return
         labels = self.libdb.id_labels()
-        by_sid = {r["sid"]: r for r in self.libdb.query(listed=True, limit=10 ** 6) if r.get("sid")}
+        by_sid = self._lib_by_sid()
         rows = []
         for f in self.mpc.found:
             tl = self.mpc_types.get(f.rel, stypes.UNKNOWN)

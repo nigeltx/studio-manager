@@ -1,3 +1,25 @@
+Studio Manager. Version 1.31.1 — fixes the crash on opening Samples.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+1.31.0 crashed with "AttributeError: 'sqlite3.Row' object has no attribute 'get'" as soon as Samples
+refreshed with a real library. My mistake, and an avoidable one.
+
+The new MPC code read rows straight out of the sample database as though they were plain dictionaries. They
+are not: a database row has no .get(), and its list of types is a packed string rather than a list. The fix
+reads the three columns it actually needs — the ID, the audio identity and the type — and builds its own small
+table from them.
+
+Why it got through: the only thing that had ever exercised that code was a screenshot harness with an empty
+library, where the loop had nothing to go round and the bad line never ran. There is now a test that seeds the
+database with real samples first, sends them to a card and reads them back — and it reads the IDs the app
+itself assigns rather than the ones the test wrote, which is a second thing the first version got wrong.
+
+Nothing was damaged by the crash. It happened while drawing the left-hand pane, before anything was written.
+
+771 tests pass.
+
+
 Studio Manager. Version 1.31.0 — samples on the MPC.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

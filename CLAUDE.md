@@ -364,6 +364,12 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `ui/mpc_ui.py` is the window side (a mixin, like syntakt_ui), with its own journal for Undo and no pending tray
   — there are no preset paths to rewrite. A card file whose ID is not in the library falls back to Unknown, never
   an invented type label, or it vanishes from a tree built out of the real type list.
+  **`_lib_by_sid` reads the database row by column and builds its own small dict** (1.31.1): a `sqlite3.Row` has
+  no `.get()` and its `types` is a packed string, so 1.31.0 crashed on the first refresh with a non-empty
+  library — and `_lib_rows`, the proper conversion, calls `info_from_row` per row, which is fine for a few
+  hundred and not for fifty thousand on every refresh. **A UI harness with an empty library proves nothing about
+  a loop over library rows**: that is why 1.31.0 shipped, and why `tests/samples/test_mpc_window.py` seeds the
+  database first and reads back the IDs `refresh_view` assigns, rather than the ones the test wrote.
 - **Device sharing** — the Deluge and the Syntakt are used by one section at a time: `MainWindow.holders`,
   `take_device(dev, who)` / `give_device(dev, who)`. Taking pauses the Patches session's port; Samples holds
   them while open and hands them over via `release()` unless changes are pending. Songs' Read Deluge reads

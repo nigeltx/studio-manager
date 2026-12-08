@@ -1,59 +1,20 @@
-Studio Manager. Version 1.31.0 — samples on the MPC.
+Studio Manager. Version 1.31.1 — fixes the crash on opening Samples.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-TARGETS now has a third device. Samples can go to the MPC One's SD card the same way they go to the Deluge's
-card and the Syntakt's +Drive, sorted by type and named after their IDs.
+1.31.0 crashed with "AttributeError: 'sqlite3.Row' object has no attribute 'get'" as soon as Samples
+refreshed with a real library. My mistake, and an avoidable one.
 
-This is the samples half of what you asked for on Sunday. Kits — writing a drum program — still waits on the
-bench checks in Section 28 of the spec, because Akai moved the program file format to JSON in MPC Series 3.9
-and which format your MPC writes depends on its firmware. Nothing about kits is guessed here.
+The new MPC code read rows straight out of the sample database as though they were plain dictionaries. They
+are not: a database row has no .get(), and its list of types is a packed string rather than a list. The fix
+reads the three columns it actually needs — the ID, the audio identity and the type — and builds its own small
+table from them.
 
-HOW IT WORKS
+Why it got through: the only thing that had ever exercised that code was a screenshot harness with an empty
+library, where the loop had nothing to go round and the bad line never ran. There is now a test that seeds the
+database with real samples first, sends them to a card and reads them back — and it reads the IDs the app
+itself assigns rather than the ones the test wrote, which is a second thing the first version got wrong.
 
-The MPC One's internal drive never appears on a computer, and of the two kinds of removable storage it takes,
-only an SD card mounts when the instrument is in controller mode — a USB stick does not. So the card is the
-route, and once it is mounted there is no protocol involved at all. It is a drive with folders on it, which
-makes this the simplest device the app talks to.
+Nothing was damaged by the crash. It happened while drawing the left-hand pane, before anything was written.
 
-  1. Card in the MPC, MPC connected by USB.
-  2. On the MPC: MENU › the Controller Mode icon › Controller Mode.
-  3. In Samples, right-click TARGETS › MPC › Set up a card… and pick the drive. Once.
-
-After that the app finds it by itself whenever it is there.
-
-SENDING
-
-Choose samples in the library, right-click TARGETS › MPC › Send the chosen samples to the MPC. They land in
-MPC\SAMPLES\ sorted by type — DRUMS\KICK, BASS, and so on — with each file named after its sample ID, the same
-as the Deluge card since 0.11. Anything already on the card is counted and left alone rather than copied twice.
-
-The MPC reads the card as it browses, so they are there to load as soon as the send finishes.
-
-Right-click a card sample in the list to remove it. Nothing is deleted: it moves to the card's own trash and
-Undo puts it back, the same rule as everywhere else in the app.
-
-FOUR THINGS IT IS CAREFUL ABOUT
-
-A drive letter is not proof. Controller mode means the card appears and disappears with the cable, and Windows
-will hand the same letter to a phone, a camera or your Deluge card next time. So the app writes its own marker
-when you set a card up and refuses to write to a drive that does not carry it. This is the same lesson as the
-Deluge asking for its root folder before trusting a MIDI port.
-
-Everything it writes is under one folder, MPC\. Your card is also the MPC's own, with Akai's projects and
-expansions on it, and none of that is ever touched or even looked at.
-
-A send copies beside the destination and renames into place, so pulling the cable mid-copy cannot leave a
-truncated file where the MPC would find and load it.
-
-Samples are matched to the library by the ID in the file name, not by hashing the card. That is quick on a big
-card, and it still works if the MPC rewrites a file when it loads one — which is bench check 38 and not yet
-answered.
-
-ALSO
-
-The spec is v1.30, on Drive. Section 27 is 1.30's delete-and-undo; Section 28 is the full MPC plan, including
-the six bench checks the kits half is waiting on and what you need to do for them: save a drum program on the
-MPC with two or three samples on known pads, and tell me the firmware version.
-
-765 tests pass, and the release job refuses to publish unless they do.
+771 tests pass.

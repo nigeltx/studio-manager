@@ -1,0 +1,132 @@
+"""TARGETS › MPC against a library that actually has samples in it (1.31.1).
+
+1.31.0 shipped with `r.get("sid")` on rows straight out of the database. A `sqlite3.Row` has no `.get()`, so
+the first refresh with a non-empty library raised AttributeError and the app showed its crash box. It got
+through because the only thing that had ever run `_mpc_match` was a screenshot harness with an empty library,
+where the loop body never executed. So this file seeds the database first, and that is the point of it.
+"""
+from __future__ import annotations
+
+import os
+
+import pytest
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+def wav(path: str) -> str:
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(b"RIFF\x00\x00\x00\x00WAVEfmt " + b"\0" * 400)
+    return path
+
+
+@pytest.fixture
+def win(tmp_path, monkeypatch):
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from sm.samples.settings import Settings
+    from sm.samples.ui.main_window import MainWindow
+    from sm.samples.mpc import card as M
+
+    app = QApplication.instance() or QApplication([])
+    for n in ("information", "warning"):
+        monkeypatch.setattr(QMessageBox, n, staticmethod(lambda *a, **k: QMessageBox.Ok))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    monkeypatch.setattr(MainWindow, "_scan_library", lambda self, quiet=False, then=None: None)
+
+    w = MainWindow(Settings.load())
+    w.settings["library_root"] = str(tmp_path / "lib")
+    # A library with real rows in it — the thing the 1.31.0 harness was missing.
+    rows = []
+    for i, (sid, name, types) in enumerate((("KK0046", "Fun Kick", ",Kick,"),
+                                            ("SN0012", "Tight Snare", ",Snare,"),
+                                            ("BS0003", "Sub Bass", ",Bass,"))):
+        rel = f"User/{name}.wav"
+        wav(os.path.join(w.settings["library_root"], "User", f"{name}.wav"))
+        rows.append({"rel": rel, "area": "Sources", "audio": f"h{i}", "source": "User", "level1": "", "level2": "",
+                     "name": f"{name}.wav", "size": 400, "mtime": 0, "container": "WAV", "header": "PCM",
+                     "rate": 48000, "bits": 24, "channels": 1, "frames": 100, "loop_start": None, "loop_end": None,
+                     "root_note": None, "plays": 1, "native": 1, "problems": "", "error": None, "types": types,
+                     "is_loop": 0, "type_why": "file name", "type_by_user": 0, "sid": sid, "sid_name": name})
+    w.libdb.upsert(rows)
+    w.libdb.refresh_view()
+    # refresh_view assigns the IDs itself, so the seeded ones are gone. Read back what the app really gave each
+    # sample — those are the names the card files have to carry for the ID match to mean anything.
+    assigned = {r["audio"]: (r["sid"], r["sid_name"]) for r in w.libdb.query(listed=True, limit=100)}
+
+    cardroot = str(tmp_path / "E_drive")
+    os.makedirs(cardroot)
+    M.claim(cardroot)
+    w.settings["mpc_card"] = cardroot
+    yield w, cardroot, assigned
+    w.close()
+
+
+def test_matching_the_card_against_a_real_library_does_not_crash(win):
+    """The regression. Before the fix this raised AttributeError: 'sqlite3.Row' object has no attribute 'get'."""
+    from sm.samples.mpc import card as M
+    w, root, assigned = win
+    c = M.MpcCard.open(root)
+    src = wav(os.path.join(root, "..", "src", "k.wav"))
+    for audio in ("h0", "h1"):
+        sid, name = assigned[audio]
+        c.send(src, c.dest_for("Kick", f"{sid} {name}"))
+
+    w._mpc_open()
+    assert w.mpc is not None, "the card should be open"
+    assert len(w.mpc.found) == 2
+    assert all(t for t in w.mpc_types.values())
+
+
+def test_the_list_carries_the_library_identity_back(win):
+    """The whole point of naming a card file after its ID: the library sample can be found again from it."""
+    from sm.samples.mpc import card as M
+    w, root, assigned = win
+    sid, name = assigned["h0"]
+    c = M.MpcCard.open(root)
+    c.send(wav(os.path.join(root, "..", "src", "k.wav")), c.dest_for("Kick", f"{sid} {name}"))
+    w._mpc_open()
+    w._mpc_list(None, "MPC")
+    row = w._row_at(0)
+    assert row["where"] == "mpc" and row["sid"] == sid
+    assert row["audio"] == "h0" and row["librel"] == "User/Fun Kick.wav"
+
+
+def test_a_card_file_with_no_library_match_still_lists(win):
+    from sm.samples.mpc import card as M
+    w, root, _assigned = win
+    c = M.MpcCard.open(root)
+    c.send(wav(os.path.join(root, "..", "src", "k.wav")), c.dest_for("Kick", "ZZ9999 Stranger"))
+    w._mpc_open()
+    w._mpc_list(None, "MPC")
+    row = w._row_at(0)
+    assert row["sid"] == "ZZ9999" and row["audio"] is None and row["types"] == ["Kick"]
+
+
+def test_no_card_is_not_an_error(win):
+    w, _root, _assigned = win
+    w.settings["mpc_card"] = str(w.settings["library_root"]) + "-nothing-here"
+    w._mpc_open()
+    assert w.mpc is None and "controller mode" in w.mpc_state
+
+
+def test_sending_from_the_library_names_the_file_after_its_id(win):
+    """The send path reads the chosen rows, which are the window's own dicts rather than database rows — the
+    other half of the 1.31.0 mistake, and the one the user actually presses."""
+    w, root, assigned = win
+    w._mpc_open()
+    rows = w._lib_rows(w.libdb.query(listed=True, limit=100))
+    w._mpc_send(rows)
+    names = sorted(f.name for f in w.mpc.found)
+    assert names == sorted(f"{sid} {name}.wav" for sid, name in assigned.values())
+    assert all(f.sid for f in w.mpc.found)
+
+
+def test_sending_the_same_sample_twice_leaves_it_alone(win):
+    w, root, assigned = win
+    w._mpc_open()
+    rows = w._lib_rows(w.libdb.query(listed=True, limit=100))
+    w._mpc_send(rows)
+    w._mpc_send(rows)
+    assert len(w.mpc.found) == len(assigned)        # already there, counted and not copied twice
