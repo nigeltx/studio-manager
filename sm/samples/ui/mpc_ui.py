@@ -16,7 +16,7 @@ import logging
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QMenu, QMessageBox, QTreeWidgetItem
+from PySide6.QtWidgets import QDialog, QFileDialog, QMenu, QMessageBox, QTreeWidgetItem
 
 from sm.samples import APP_NAME
 from sm.samples.library import layout
@@ -156,6 +156,8 @@ class MpcMixin:
         if not self.mpc:
             acts[m.addAction("Look for the MPC card again")] = "open"
             acts[m.addAction("Set up a card…")] = "claim"
+            # Reading needs no card: most of Akai's content is on the internal drive, which is never written to.
+            acts[m.addAction("Get the MPC's own samples into the library…")] = "import"
         else:
             sel = self._mpc_chosen()
             a = m.addAction(f"Send {len(sel)} chosen sample{'' if len(sel) == 1 else 's'} to the MPC…" if sel
@@ -167,6 +169,7 @@ class MpcMixin:
             u.setEnabled(bool(j))
             acts[u] = "undo"
             m.addSeparator()
+            acts[m.addAction("Get the MPC's own samples into the library…")] = "import"
             acts[m.addAction("Read the card again")] = "open"
         what = acts.get(m.exec(self.tree.viewport().mapToGlobal(pos)))
         if what == "open":
@@ -177,11 +180,23 @@ class MpcMixin:
             self._mpc_send(self._mpc_chosen())
         elif what == "undo":
             self._mpc_undo()
+        elif what == "import":
+            self._mpc_import()
 
     def _mpc_chosen(self) -> list:
         """The library samples picked in the middle list. A card row or a song copy is not something to send."""
         rows = [self._row_at(i.row()) for i in self.table.selectionModel().selectedRows()]
         return [r for r in rows if r and r.get("where") == "lib" and r.get("abs")]
+
+    def _mpc_import(self):
+        """Get from the MPC… — read the instrument's own samples into the library (1.32)."""
+        from sm.samples.ui.mpc_import import ImportDialog
+        root = self.settings.get("library_root") or ""
+        if not root or not os.path.isdir(root):
+            QMessageBox.information(self, APP_NAME, "Set the library folder first.")
+            return
+        if ImportDialog(self, root, self.mpc).exec() == QDialog.Accepted:
+            self._scan_library()
 
     # ---------------------------------------------------------------- setting a card up
     def _mpc_claim(self):
@@ -218,9 +233,17 @@ class MpcMixin:
             QMessageBox.information(self, APP_NAME, "Choose samples in the library first, then send them.")
             return
         labels = self.libdb.id_labels()
-        plan, already = [], 0
+        plan, already, imported = [], 0, 0
         on_card = self.mpc.by_sid()
+        # The round-trip guard (1.32). A sample read off the MPC is already on the instrument under Akai's own
+        # name, which carries no ID — so without this the app would write a second copy of the same audio onto
+        # the same card. The record is the only thing that knows.
+        from sm.samples.mpc import getmpc
+        theirs = getmpc.load_record(self.settings.get("library_root") or "").audios()
         for r in rows:
+            if r.get("audio") and r["audio"] in theirs:
+                imported += 1
+                continue
             label = labels.get(r.get("audio")) or os.path.splitext(os.path.basename(r["abs"]))[0]
             sid = mpc.sid_of(label)
             if sid and sid in on_card:
@@ -229,9 +252,15 @@ class MpcMixin:
             tl = (r.get("types") or [stypes.UNKNOWN])[0]
             plan.append((r["abs"], self.mpc.dest_for(tl, label)))
         if not plan:
-            QMessageBox.information(self, APP_NAME, f"All {already:,} of those are already on the MPC.")
+            QMessageBox.information(self, APP_NAME,
+                                    f"All {already + imported:,} of those are already on the MPC."
+                                    + (f"\n\n{imported:,} of them came from the MPC in the first place."
+                                       if imported else ""))
             return
         extra = f"\n\n{already:,} already on the card and left alone." if already else ""
+        if imported:
+            extra += (f"\n\n{imported:,} came from the MPC in the first place, so they are on it already "
+                      "under Akai's own names and are not sent back.")
         if QMessageBox.question(self, APP_NAME,
                                 f"Send {len(plan):,} sample{'' if len(plan) == 1 else 's'} to the MPC?\n\n"
                                 f"They go to {mpc.SAMPLES}\\ on the card, sorted by type and named after their "

@@ -378,6 +378,24 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   WAVs inside. That is a third possibility the spec's 28.5 did not weigh, and bench check 36 now has a strong
   prior. **Deluge wording must not leak onto an MPC list**: the "won't play on the Deluge" and "aren't 44.1 kHz"
   footers are suppressed for MPC titles, because they read as a fault in the file.
+- **`sm/samples/mpc/getmpc.py`** — **Get from the MPC…** (1.32, Nigel: *on the MPC the sources are on the
+  destination… would it make sense to keep the master copy in the app*, and then: all of it, so it can be used
+  on the Deluge and the Syntakt too). Same shape as the Deluge's factory import, with three differences the
+  MPC forces. **Reading is not writing**: most of Akai's content is on the internal drive, which must never be
+  written to, so an import reads from *places* — any drives or folders, no marker needed — while send and
+  remove stay bound to the marked card. **The record is the round-trip guard**: `Record` maps card path →
+  library path → audio identity in `_Studio Manager/mpc-imported.json`, and `_mpc_send` skips any sample whose
+  audio is in it. Without it the app would write a second copy of Akai's own audio onto the same card under an
+  ID name, which **ID matching cannot catch** because Akai's original carries no ID. **Duplicates are read
+  once**: identity is compared against the library and against everything seen so far, as `getdevice.find_new`
+  does, because Akai's kits share many of the same WAVs — the same kick in nine `_[TrackData]` folders is one
+  library file and nine record lines. `CONTAINERS` groups one level deeper inside `Expansions`, `Splice` and
+  `MPC Documents`, which is what lets `Expansions/MPC Factory Kits` guess Factory while a bought pack beside
+  it guesses Paid; `GUESS` is only a default and the plan lets every source be re-pointed. Factory lands in
+  `Factory\MPC\…` (like `Factory\Deluge`), the rest under `<Paid|Free|User>\Akai\…`.
+  `ui/mpc_import.py` is the dialog: **look** (walks for counts and sizes, opens nothing, so the numbers are on
+  screen before any decision), **read** (opens each file for its identity — the slow part, on the shared job
+  helper, stoppable), **keep**.
   **`_lib_by_sid` reads the database row by column and builds its own small dict** (1.31.1): a `sqlite3.Row` has
   no `.get()` and its `types` is a packed string, so 1.31.0 crashed on the first refresh with a non-empty
   library — and `_lib_rows`, the proper conversion, calls `info_from_row` per row, which is fine for a few

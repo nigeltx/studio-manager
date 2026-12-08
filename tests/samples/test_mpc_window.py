@@ -165,3 +165,23 @@ def test_the_count_separates_yours_from_the_mpcs(win):
     w._mpc_open()
     w._mpc_send(w._lib_rows(w.libdb.query(listed=True, limit=100)))
     assert len(w.mpc.mine) == len(assigned) and len(w.mpc.theirs) == 1
+
+
+def test_a_sample_that_came_from_the_mpc_is_never_sent_back(win, monkeypatch):
+    """The round-trip guard (1.32). An imported sample is already on the instrument under Akai's own name,
+    which carries no ID — so only the import record can know, and without it the app would write the same
+    audio onto the same card twice."""
+    from sm.samples.mpc import getmpc as G
+    w, root, _assigned = win
+    lib = w.settings["library_root"]
+    rows = w._lib_rows(w.libdb.query(listed=True, limit=100))
+    rec = G.Record(lines=[G.Line(place=root, card="Expansions/Kit_[TrackData]/RnB-Kik.WAV",
+                                 library="Factory/MPC/Expansions/Kit/RnB-Kik.WAV",
+                                 audio=rows[0]["audio"], size=1)])
+    G.save_record(lib, rec)
+
+    w._mpc_open()
+    w._mpc_send(rows)
+    names = sorted(f.name for f in w.mpc.mine)
+    assert not any("RnB" in n for n in names)
+    assert len(w.mpc.mine) == len(rows) - 1          # the imported one stayed behind

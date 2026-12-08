@@ -489,3 +489,45 @@ A small thing the first screenshot caught: a card file whose ID is not in the li
 invented from its folder name, which matched nothing in the real type list, so it vanished from the tree
 entirely — five files on the card, four in the branch. It now falls back to Unknown, and a test walks every
 type folder the app can write and asserts each one maps back.
+
+---
+
+## 1.32 — the sources were on the destination (8 Dec 2026)
+
+Nigel: *We have an interesting samples situation, on the MPC the sources are on the destination. Would it make
+sense to keep the master copy in the app even though they are initially installed as packs on the MPC.*
+
+It is a good observation and it names something real. Every other device the app talks to is downstream: the
+library holds the masters, the Deluge and the Syntakt get copies. The MPC arrives with two gigabytes of Akai's
+content already on it, so for that content the instrument is upstream.
+
+**The app had already solved this once and nobody had noticed.** The Deluge also arrives with factory samples
+on its card, and `sm/samples/edit/factory.py` copies them into `Factory\Deluge\` and keeps a record mapping
+each card file to its library copy. Asked the question, the right answer was not to design something but to
+find the existing shape and follow it.
+
+Asked what the import was *for*, he picked reuse — Akai's kicks and snares usable on the Deluge and the
+Syntakt — and asked for all of it, from the card and the internal drive. That second answer forced the one
+real departure from the Deluge's version: **reading and writing are now different lists.** Most of Akai's
+content is on the internal drive, which has about 2 GB free and which the app had been promised would never be
+written to. So an import reads from *places* — any drives or folders, no marker required, because nothing is
+written there — while sending and removing stay bound to the one card carrying the app's marker.
+
+Three things the build turned on.
+
+**The record is not bookkeeping, it is the only thing that prevents a round trip.** Import Akai's
+`RnB-Kik-Deep1 SFM.WAV`, and the library gives it an ID. Send the library to the MPC and the app would write a
+second copy of that same audio onto the same card under its ID name. Matching by the ID in a file name — the
+scheme that works so well for the app's own files — cannot catch it, because Akai's original carries no ID.
+Only a record of audio identity can.
+
+**Duplicates had to be read once or the size would have been absurd.** Akai's kits share the same WAVs
+liberally; one kick sits in many `_[TrackData]` folders. `getdevice.find_new` already compared identity against
+the library and against everything seen so far, and that carried over directly.
+
+**Grouping one level deeper is what made the plan honest.** The first version grouped by top-level folder, so
+the whole of `Expansions` was one line — but on the internal drive that is Akai's own content and on the card
+it is whatever was bought, and no single guess is right for both. Grouping inside the containers lets
+`Expansions/MPC Factory Kits` guess Factory while a bought pack beside it guesses Paid, and lets either be
+re-pointed. The guess is a default, never a decision: a judgment about someone's licence is not one to make
+silently.

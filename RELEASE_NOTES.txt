@@ -1,47 +1,46 @@
-Studio Manager. Version 1.31.2 — the MPC card shows what is on it.
+Studio Manager. Version 1.32.0 — get the MPC's own samples into the library.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-You said the MPC showed zero on the card. It did, and the card was fine — my scanner only counted the folder
-the app creates, so a card full of Akai's factory content read as empty. That was a design mistake rather than
-a fault: a device target should show what is on the device.
+You put it well: on the MPC the sources are on the destination. Akai's content arrives installed on the
+instrument, so unlike every other device the app talks to, the MPC is where some of your samples already live.
 
-WHAT IS ON THE CARD
+Right-click TARGETS › MPC › Get the MPC's own samples into the library… reads them in. Once they are in, they
+are ordinary library samples: typed, tagged, given IDs, searchable beside your other 54,000 — and sendable to
+the Deluge and the Syntakt, which was the point.
 
-TARGETS › MPC now lists everything, split two ways in the heading — "3 yours · 847 the MPC's". Akai's own
-samples appear with a padlock and Factory in the Source column, exactly as Factory samples do in the library:
-listed so you can see and audition them, never written to, never removed. Ask to remove one and the app says
-so rather than doing it.
+NOTHING ON THE MPC IS CHANGED
 
-They are typed by their names, and Akai's names suit that well — RnB-Kik-Deep1, RnB-Snr-Deep2, RnB-Hat-Deep3
-come out as Kick, Snare and Hat without any new rules.
+The import reads from a list of places you choose — the SD card, the internal drive, any folder. Reading needs
+no setup, because nothing is written there. The internal drive is still never written to; only the card with
+the app's marker is.
 
-WHERE SAMPLES GO
+YOU SEE THE NUMBERS BEFORE ANYTHING IS COPIED
 
-A top-level Samples folder on the card, sorted by type:
+Three stages, and the first two write nothing.
 
-  F:\Samples\DRUMS\KICK\KK0046 Fun Kick.wav
-  F:\Samples\BASS\BS0003 Sub Bass.wav
+  Look   walks the places and groups what it finds by pack, with a file count and a size for each. No file is
+         opened, so this is quick.
+  Read   opens each file in the ticked packs to work out its audio identity. This is the slow part, it has a
+         progress bar, and you can stop it.
+  Keep   copies what is left into the library.
 
-On the MPC: Browse, SD, Samples. The internal drive is never written to — it has about 2 GB free and Akai's
-own fixed layout, and a sample library would fill it. The card has no required layout at all, which is why one
-plain folder at its root is the right answer there.
+The plan lists each pack separately — "Expansions/MPC Factory Kits", "Splice/packs" — with where it will land,
+which you can change. Akai's own content is guessed as Factory, bought packs as Paid. Untick anything you
+don't want.
 
-If you set a card up with 1.31.0 or 1.31.1 it put its marker under MPC\ instead. That card is still
-recognised, and the marker moves itself the first time 1.31.2 opens it.
+DUPLICATES ARE KEPT ONCE
 
-ALSO FIXED
+Akai's kits share a great many of the same WAVs. The same kick can sit in nine _[TrackData] folders. The
+import compares audio identity against the library and against everything it has already seen, so nine copies
+become one library file — and nine lines in the record, so every one of them is still accounted for.
 
-Opening an MPC sample with no Deluge card in the reader crashed. Three places assumed a Deluge card existed
-whenever a list had rows in it, which was true until the MPC became a third target.
+THE RECORD, AND WHY IT MATTERS
 
-The list footer no longer says "won't play on the Deluge" or "aren't 44.1 kHz" under a list of MPC samples.
-Both are about the Deluge's own preference and read as a fault in the file.
+Every imported file is mapped: where it is on the MPC, where its copy is in the library, and its audio
+identity. That mapping is what stops a round trip. Without it, sending the library to the MPC would write a
+second copy of Akai's own audio onto the same card under an ID name — and matching by ID cannot catch that,
+because Akai's original has no ID in its name. The app now knows the instrument already has it and leaves it
+alone, saying so.
 
-WORTH KNOWING
-
-Your factory kits are .xtd files with _[TrackData] folders — the MPC 3 track format, not the .xpm the spec
-was weighing. That is a third possibility, and it is a strong hint about what your MPC writes when you save a
-kit. It does not settle it: what matters is what YOUR MPC saves when YOU save, which is still bench check 36.
-
-778 tests pass.
+793 tests pass.
