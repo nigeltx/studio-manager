@@ -1,46 +1,25 @@
-Studio Manager. Version 1.32.0 — get the MPC's own samples into the library.
+Studio Manager. Version 1.32.1 — Splice packs are filed under Splice.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-You put it well: on the MPC the sources are on the destination. Akai's content arrives installed on the
-instrument, so unlike every other device the app talks to, the MPC is where some of your samples already live.
+A small correction before you re-point the MPC's Splice folder at the SD card.
 
-Right-click TARGETS › MPC › Get the MPC's own samples into the library… reads them in. Once they are in, they
-are ordinary library samples: typed, tagged, given IDs, searchable beside your other 54,000 — and sendable to
-the Deluge and the Syntakt, which was the point.
+Get the MPC's own samples into the library… filed everything that wasn't factory content under an Akai vendor
+folder — so a Splice pack would have landed in Paid\Akai\Splice\<pack>. Akai didn't sell you those packs, and
+the library's vendor folder is meant to say who did.
 
-NOTHING ON THE MPC IS CHANGED
+A top-level folder that names a store rather than the instrument now becomes the vendor folder itself, and
+isn't repeated inside it:
 
-The import reads from a list of places you choose — the SD card, the internal drive, any folder. Reading needs
-no setup, because nothing is written there. The internal drive is still never written to; only the card with
-the app's marker is.
+  Splice/packs/loop.wav        ->  Paid\Splice\packs\loop.wav
+  Expansions/Kit/a.wav         ->  Paid\Akai\Expansions\Kit\a.wav     (unchanged)
+  Expansions/MPC Factory Kits  ->  Factory\MPC\Expansions\…           (unchanged)
 
-YOU SEE THE NUMBERS BEFORE ANYTHING IS COPIED
+Splice gives packs away as well as selling them, so re-pointing a pack to Free on the plan files it in
+Free\Splice\<pack>. Everything else still reads as Akai's, which is right — as far as the app can tell, the MPC
+is where it came from.
 
-Three stages, and the first two write nothing.
+Nothing already in your library moves. This only changes where a future import puts things, which is why it's
+worth having in before the Splice sync rather than after.
 
-  Look   walks the places and groups what it finds by pack, with a file count and a size for each. No file is
-         opened, so this is quick.
-  Read   opens each file in the ticked packs to work out its audio identity. This is the slow part, it has a
-         progress bar, and you can stop it.
-  Keep   copies what is left into the library.
-
-The plan lists each pack separately — "Expansions/MPC Factory Kits", "Splice/packs" — with where it will land,
-which you can change. Akai's own content is guessed as Factory, bought packs as Paid. Untick anything you
-don't want.
-
-DUPLICATES ARE KEPT ONCE
-
-Akai's kits share a great many of the same WAVs. The same kick can sit in nine _[TrackData] folders. The
-import compares audio identity against the library and against everything it has already seen, so nine copies
-become one library file — and nine lines in the record, so every one of them is still accounted for.
-
-THE RECORD, AND WHY IT MATTERS
-
-Every imported file is mapped: where it is on the MPC, where its copy is in the library, and its audio
-identity. That mapping is what stops a round trip. Without it, sending the library to the MPC would write a
-second copy of Akai's own audio onto the same card under an ID name — and matching by ID cannot catch that,
-because Akai's original has no ID in its name. The app now knows the instrument already has it and leaves it
-alone, saying so.
-
-793 tests pass.
+796 tests pass.

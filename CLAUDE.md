@@ -392,7 +392,10 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   library file and nine record lines. `CONTAINERS` groups one level deeper inside `Expansions`, `Splice` and
   `MPC Documents`, which is what lets `Expansions/MPC Factory Kits` guess Factory while a bought pack beside
   it guesses Paid; `GUESS` is only a default and the plan lets every source be re-pointed. Factory lands in
-  `Factory\MPC\…` (like `Factory\Deluge`), the rest under `<Paid|Free|User>\Akai\…`.
+  `Factory\MPC\…` (like `Factory\Deluge`), the rest under the vendor that sold them — `getmpc.VENDORS`
+  maps a top-level folder that names a STORE rather than the instrument (`Splice`) to its own vendor folder and
+  does not repeat it inside, so a Splice pack is `Paid\Splice\<pack>` and everything else is
+  `<Paid|Free|User>\Akai\…` (1.32.1).
   `ui/mpc_import.py` is the dialog: **look** (walks for counts and sizes, opens nothing, so the numbers are on
   screen before any decision), **read** (opens each file for its identity — the slow part, on the shared job
   helper, stoppable), **keep**.

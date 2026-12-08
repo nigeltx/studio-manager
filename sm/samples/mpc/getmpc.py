@@ -58,6 +58,13 @@ TYPES = ("Factory", "Paid", "Free", "User")
 # right for both. Grouping deeper lets each pack be seen, guessed and ticked on its own.
 CONTAINERS = {"expansions", "splice", "mpc documents", "samples", "projects"}
 
+# A top-level folder that names who the content came FROM rather than the instrument it was found on. It becomes
+# the vendor folder in the library and is not repeated inside it, so Splice packs land in `Paid\Splice\<pack>`
+# the way any bought pack does — Akai did not sell them, and burying them under an Akai folder would say it did.
+# Everything else keeps DEFAULT_VENDOR, because the MPC is where it came from as far as the app can tell.
+VENDORS = {"splice": "Splice"}
+DEFAULT_VENDOR = "Akai"
+
 
 # --------------------------------------------------------------------------------- what was imported
 @dataclass
@@ -243,12 +250,15 @@ def find_new(sources, db, rec: Record, progress=None, cancelled=None) -> tuple:
 
 
 def library_rel(f: Found) -> str:
-    """Where one file lands in the library. Factory keeps the device's own name, as Factory\\Deluge does; the
-    rest go under a vendor of Akai so a pack reads the way a bought pack does."""
-    inner = f.rel if not f.source else f.rel
+    """Where one file lands in the library. Factory keeps the device's own name, as `Factory\\Deluge` does; the
+    rest go under the VENDOR that sold them, so a pack reads the way any other bought pack in the library does."""
+    parts = f.rel.split("/")
     if f.kind == "Factory":
-        return os.path.join("Factory", "MPC", *inner.split("/"))
-    return os.path.join(f.kind, "Akai", *inner.split("/"))
+        return os.path.join("Factory", "MPC", *parts)
+    vendor = VENDORS.get(parts[0].lower()) if len(parts) > 1 else None
+    if vendor:
+        return os.path.join(f.kind, vendor, *parts[1:])
+    return os.path.join(f.kind, DEFAULT_VENDOR, *parts)
 
 
 def keep(found, library_root: str, rec: Record, card_root: str = "", progress=None, cancelled=None) -> dict:

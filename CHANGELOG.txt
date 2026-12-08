@@ -1,3 +1,30 @@
+Studio Manager. Version 1.32.1 — Splice packs are filed under Splice.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+A small correction before you re-point the MPC's Splice folder at the SD card.
+
+Get the MPC's own samples into the library… filed everything that wasn't factory content under an Akai vendor
+folder — so a Splice pack would have landed in Paid\Akai\Splice\<pack>. Akai didn't sell you those packs, and
+the library's vendor folder is meant to say who did.
+
+A top-level folder that names a store rather than the instrument now becomes the vendor folder itself, and
+isn't repeated inside it:
+
+  Splice/packs/loop.wav        ->  Paid\Splice\packs\loop.wav
+  Expansions/Kit/a.wav         ->  Paid\Akai\Expansions\Kit\a.wav     (unchanged)
+  Expansions/MPC Factory Kits  ->  Factory\MPC\Expansions\…           (unchanged)
+
+Splice gives packs away as well as selling them, so re-pointing a pack to Free on the plan files it in
+Free\Splice\<pack>. Everything else still reads as Akai's, which is right — as far as the app can tell, the MPC
+is where it came from.
+
+Nothing already in your library moves. This only changes where a future import puts things, which is why it's
+worth having in before the Splice sync rather than after.
+
+796 tests pass.
+
+
 Studio Manager. Version 1.32.0 — get the MPC's own samples into the library.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

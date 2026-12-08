@@ -129,6 +129,28 @@ def test_factory_keeps_the_devices_own_folder_and_the_rest_go_under_akai():
     assert G.library_rel(f) == os.path.join("Paid", "Akai", "Expansions", "Kit", "a.wav")
 
 
+def test_splice_content_lands_under_splice_not_akai():
+    """Nigel, 8 December 2026, before re-pointing the MPC's Splice folder at the card. Akai did not sell a
+    Splice pack, so filing it under an Akai vendor folder would be a false claim about where it came from."""
+    f = G.Found(place="E:\\", rel="Splice/packs/loop.wav", source="Splice/packs", kind="Paid", size=1, audio="h")
+    assert G.library_rel(f) == os.path.join("Paid", "Splice", "packs", "loop.wav")
+    f.kind = "Free"                                      # Splice gives packs away too
+    assert G.library_rel(f) == os.path.join("Free", "Splice", "packs", "loop.wav")
+
+
+def test_the_vendor_folder_is_never_repeated_inside_itself():
+    """The rel already begins with `Splice/`, so a vendor that did not consume it would give
+    `Paid\\Splice\\Splice\\packs` — which is what a naive join does."""
+    f = G.Found(place="E:\\", rel="Splice/packs/loop.wav", source="Splice/packs", kind="Paid", size=1, audio="h")
+    assert G.library_rel(f).count("Splice") == 1
+
+
+def test_a_vendor_name_as_the_whole_path_is_left_alone():
+    """A file called Splice.wav loose at the root is not a vendor folder."""
+    f = G.Found(place="E:\\", rel="Splice.wav", source="", kind="Paid", size=1, audio="h")
+    assert G.library_rel(f) == os.path.join("Paid", "Akai", "Splice.wav")
+
+
 # --------------------------------------------------------------------------------- keeping, and the record
 def test_keeping_copies_once_and_records_every_card_path(card, tmp_path):
     lib = str(tmp_path / "Samples")
@@ -138,7 +160,7 @@ def test_keeping_copies_once_and_records_every_card_path(card, tmp_path):
     found, _d = G.find_new(sources, FakeDB(), rec)
     out = G.keep(found, lib, rec, card_root=card)
     assert out["kept"] == 3 and not out["problems"]
-    assert os.path.isfile(os.path.join(lib, "Paid", "Akai", "Splice", "packs", "loop.wav"))
+    assert os.path.isfile(os.path.join(lib, "Paid", "Splice", "packs", "loop.wav"))
     assert len(rec.lines) == 3
     assert os.path.isfile(G.record_path(lib))
     assert os.path.isfile(os.path.join(card, *G.CARD_RECORD.split("/")))
@@ -161,7 +183,7 @@ def test_the_record_is_what_stops_a_round_trip(card, tmp_path):
 
 def test_a_file_already_in_the_library_is_left_alone_but_still_recorded(card, tmp_path):
     lib = str(tmp_path / "Samples")
-    there = os.path.join(lib, "Paid", "Akai", "Splice", "packs", "loop.wav")
+    there = os.path.join(lib, "Paid", "Splice", "packs", "loop.wav")
     wav(there, tone=99)                                  # different bytes, same place
     sources = [s for s in G.survey([card], skip_under=["Samples"]) if s.name.startswith("Splice")]
     for s in sources:
