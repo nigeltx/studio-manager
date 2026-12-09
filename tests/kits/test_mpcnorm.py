@@ -522,3 +522,40 @@ def test_rekey_refuses_to_guess_when_two_old_entries_could_be_the_same_file(tmp_
     assert len(plan["vague"]) == 1 and plan["vague"][0][1] == "X.xtd"
     R.apply_rekey(rec, plan)
     assert sorted(rec.entries) == ["Drums/X.xtd", "Infinite Escape/X.xtd"], "nothing thrown away in silence"
+
+
+def test_a_retired_entry_does_not_come_back_off_the_disk(tmp_path):
+    """1.33.7, from Nigel's record at 10:15 on 9 December. The rebuild dropped 655 superseded entries and
+    `save()` merged every one of them straight back, because the merge reads the file and re-adds whatever
+    is in it. The record stayed double and the rebuild offered itself again on every open.
+
+    The merge still has to protect a second PC's work, so forgetting is explicit rather than a change of
+    mind about merging."""
+    rec = R.Record(str(tmp_path))
+    rec.entries = {"old/K.xtd": _entry("old", "K.xtd", "sha", "2026-12-08 10:00")}
+    rec.save()
+
+    other = R.Record(str(tmp_path))                     # a second PC normalizes something of its own
+    other.entries = {"com.pack/Other.xtd": _entry("Pack", "Other.xtd", "sha2", "2026-12-09 09:00")}
+    other.save()
+
+    rec = R.Record(str(tmp_path))
+    plan = R.rekey(rec, [("com.pack", "Pack", "K.xtd", "sha")])
+    out = R.apply_rekey(rec, plan)
+    rec.save(drop=out["retire"])
+
+    assert plan["absent"] == ["com.pack/Other.xtd"], "not on this card, so not this run's to retire"
+    back = R.Record(str(tmp_path)).entries
+    assert "old/K.xtd" not in back, "retired, and it must not merge back in"
+    assert "com.pack/K.xtd" in back, "re-keyed"
+    assert "com.pack/Other.xtd" in back, "the other PC's work is untouched - the merge still does its job"
+
+
+def test_the_rebuild_runs_before_adopting(tmp_path):
+    """Adopting first adds an entry per kept original under the new keys, which is what doubled Nigel's
+    record to 1,108 entries before the rebuild had looked at it."""
+    import inspect
+    from sm.kits.ui import mpcnorm_ui as U
+    src = inspect.getsource(U.MpcNormMixin.mpc_kits)
+    assert src.index("_rekey_record") < src.index("_adopt_by_hand"), \
+        "rebuild first, then adopt whatever is still missing"

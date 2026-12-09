@@ -1,3 +1,31 @@
+Studio Manager 1.33.7
+
+The rebuild in 1.33.6 did not stick. This makes it stick.
+
+Running it re-filed your kits correctly, then put every superseded entry straight back. Your record stayed at
+1,110 entries instead of dropping to 455, and the rebuild would have offered itself again every time you
+opened MPC kits, for ever.
+
+The record is merged with the copy on disk each time it is saved, so that a second PC that normalized a kit
+never loses it. That merge also meant an entry removed in memory came back off the disk a moment later.
+Retiring an entry is now explicit, so the merge still does its job and a rebuild can still forget what it
+means to forget.
+
+Two more things it was getting wrong:
+
+  - An entry for a kit that is not on the card you have plugged in is no longer treated as superseded. It
+    belongs to another card, a drive that is not connected, or another PC, and it is left alone and
+    reported. Only a leftover duplicate of a kit this run re-filed is retired.
+  - The rebuild now runs BEFORE the originals are adopted. Adopting first added an entry per kept original,
+    which is what doubled your record to 1,108 entries before the rebuild had even looked at it.
+
+And the kits it could not pin down are now named. 1.33.6 counted them and then gave you no way to see which
+they were.
+
+Open Kits > MPC kits... and take the rebuild once more. On your record it should re-file 455, retire 647 for
+good, and leave 10 alone because those kits are not on this card.
+
+
 Studio Manager 1.33.6
 
 Fixes how a kit is identified, which was wrong in both directions.

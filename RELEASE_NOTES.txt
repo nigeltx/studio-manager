@@ -1,32 +1,26 @@
-Studio Manager 1.33.6
+Studio Manager 1.33.7
 
-Fixes how a kit is identified, which was wrong in both directions.
+The rebuild in 1.33.6 did not stick. This makes it stick.
 
-A normalized kit was recorded under its file's parent folder name. Akai nests, so "Infinite Escape - MPC
-Expansion\Drums\" and "Lone Forest - MPC Expansion\Drums\" were both recorded as a pack called "Drums" - and
-two kits with the same file name from different packs became one entry, the second one quietly overwriting
-the first's record. 74 of your kits were filed under "Drums".
+Running it re-filed your kits correctly, then put every superseded entry straight back. Your record stayed at
+1,110 entries instead of dropping to 455, and the rebuild would have offered itself again every time you
+opened MPC kits, for ever.
 
-It went wrong the other way too. The internal drive's label was part of the identity, so when you moved the
-expansions onto the SD card 90 kits looked brand new and were normalized a second time. Because the
-"never overwrite a kept original" guard also worked off the pack folder, it was looking in the wrong place
-and saved the already-normalized file as the original for 87 of them.
+The record is merged with the copy on disk each time it is saved, so that a second PC that normalized a kit
+never loses it. That merge also meant an entry removed in memory came back off the disk a moment later.
+Retiring an entry is now explicit, so the merge still does its job and a rebuild can still forget what it
+means to forget.
 
-Your record had 655 entries for 432 kits.
+Two more things it was getting wrong:
 
-A kit is now identified by its pack's own identifier, read from the Expansion.xml that Akai ships with every
-pack. That is unique where the folder is ambiguous and where the title is not - you have two packs that both
-call themselves "MPC Demos and Templates".
+  - An entry for a kit that is not on the card you have plugged in is no longer treated as superseded. It
+    belongs to another card, a drive that is not connected, or another PC, and it is left alone and
+    reported. Only a leftover duplicate of a kit this run re-filed is retired.
+  - The rebuild now runs BEFORE the originals are adopted. Adopting first added an entry per kept original,
+    which is what doubled your record to 1,108 entries before the rebuild had even looked at it.
 
-Opening Kits > MPC kits... will offer to rebuild the record once. It matches each kit by the contents the app
-recorded writing, so it recognises your kits whatever they were filed as; it takes each kept original from
-the EARLIEST record of that kit, which is the one Akai shipped; and it copies rather than moves, so your
-originals stay where they are as well as being re-filed. Anything it cannot work out for certain is left
-exactly as it is and reported. Nothing on the MPC is written to.
+And the kits it could not pin down are now named. 1.33.6 counted them and then gave you no way to see which
+they were.
 
-Two smaller fixes:
-
-  - Programs inside an "_[ProjectData]" folder are no longer treated as library kits. They belong to a
-    project, so rewriting one changes a song. Ten of your records were Akai's demo projects.
-  - The genre Akai puts at the front of a kit's name is now read properly, using the separator each pack
-    declares. 360 of your 432 kits carry one.
+Open Kits > MPC kits... and take the rebuild once more. On your record it should re-file 455, retire 647 for
+good, and leave 10 alone because those kits are not on this card.

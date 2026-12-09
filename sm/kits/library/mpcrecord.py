@@ -129,13 +129,25 @@ class Record:
             self.entries = {k: v for k, v in (data.get("programs") or {}).items() if isinstance(v, dict)}
         return self
 
-    def save(self) -> str:
-        """Merge with what is on disk and write. Returns the path."""
+    def save(self, drop=()) -> str:
+        """Merge with what is on disk and write. Returns the path.
+
+        `drop` names the keys this save RETIRES, and it exists because the merge would otherwise make
+        forgetting impossible (1.33.7). The merge is there so a second PC that normalized a kit does not lose
+        it — but it also means an entry removed in memory comes straight back off the disk. The 1.33.6
+        rebuild dropped 655 superseded entries from Nigel's record and then merged every one of them back,
+        so the record stayed double and the rebuild offered itself again on the next open, for ever.
+
+        Anything NOT named in `drop` still merges as before, so concurrent work is as safe as it was: only
+        what this caller deliberately retired is taken out.
+        """
         on_disk = Record().__class__.__new__(Record)
         on_disk.root, on_disk.entries = self.root, {}
         on_disk.load()
         merged = dict(on_disk.entries)
         merged.update(self.entries)
+        for key in drop:
+            merged.pop(key, None)
         self.entries = merged
         os.makedirs(record_dir(self.root), exist_ok=True)
         path = record_path(self.root)
@@ -298,8 +310,17 @@ def rekey(rec: "Record", found: list[tuple]) -> dict:
             entry["original"] = cands[0]["original"]
         moves.append((old, new_key, entry))
 
-    orphans = sorted(k for k in rec.entries if k not in used)
-    return {"moves": moves, "vague": vague, "fresh": fresh, "orphans": orphans}
+    # An unmatched entry is only SUPERSEDED when this run re-keyed another entry for the same file name -
+    # that is what makes it a leftover. An entry for a name this card does not have is simply somewhere
+    # else: another card, a drive that is not plugged in, or a second PC's work. Retiring those would
+    # quietly delete bookkeeping for kits that still exist (1.33.7), so they are kept and reported.
+    done_names = {e["name"] for _o, _n, e in moves}
+    orphans, absent = [], []
+    for k in sorted(rec.entries):
+        if k in used:
+            continue
+        (orphans if (rec.entries[k].get("name") in done_names) else absent).append(k)
+    return {"moves": moves, "vague": vague, "fresh": fresh, "orphans": orphans, "absent": absent}
 
 
 def apply_rekey(rec: "Record", plan: dict) -> dict:
@@ -334,7 +355,12 @@ def apply_rekey(rec: "Record", plan: dict) -> dict:
         for k in olds:
             entries[k] = rec.entries[k]
     rec.entries = entries
-    return {"kept": len(entries), "dropped": len(plan["orphans"]), "copied": copied, "failed": failed}
+    # `retire` must be handed to `save(drop=...)`: dropping an entry in memory is not enough, because the
+    # merge on save reads it straight back off the disk. It is the superseded entries AND the old key of
+    # every entry that moved - a move leaves its old key behind, which is just as stale as an orphan.
+    retire = list(plan["orphans"]) + [old for old, new, _e in plan["moves"] if old != new]
+    return {"kept": len(entries), "dropped": len(plan["orphans"]), "retire": retire,
+            "copied": copied, "failed": failed}
 
 
 def adopt(root: str, originals_root: str, found: dict[str, str], where: str = "") -> tuple[int, int]:

@@ -211,9 +211,11 @@ class MpcNormMixin:
 
         self.statusBar().showMessage("Reading the MPC's drum programs…")
         record = R.Record(self.root)
-        self._adopt_by_hand(found, record)
+        # the rebuild comes FIRST (1.33.7). Adopting first adds an entry per kept original under the new
+        # keys, which doubled Nigel's record to 1,108 before the rebuild had even looked at it.
         if not self._rekey_record(found, record):
             return
+        self._adopt_by_hand(found, record)
 
         def work(progress=None):
             return survey(found, record)
@@ -274,22 +276,34 @@ class MpcNormMixin:
                  f"• {len(plan['moves'])} matched by content and will be re-filed under their real pack",
                  f"• {len(plan['orphans'])} superseded entries will be dropped",
                  f"• {len(plan['fresh'])} kits are not in the record at all and stay that way"]
+        if plan["absent"]:
+            lines += ["", f"• {len(plan['absent'])} entries are for kits that are not on this card — another "
+                          "card, or a drive that is not plugged in. They are left alone."]
         if plan["vague"]:
             lines += ["", f"{len(plan['vague'])} could be either of two older entries. Those are left exactly "
-                          "as they are for you to look at, and nothing is thrown away."]
+                          "as they are, and I will name them when this is done."]
         lines += ["", "Every kept original is copied, never moved, so Akai's untouched files stay where they "
                       "are as well as being re-filed. Nothing on the MPC is touched."]
         if QMessageBox.question(self, "Rebuild the MPC kit record", "\n".join(lines),
                                 QMessageBox.Ok | QMessageBox.Cancel) != QMessageBox.Ok:
             return False
         out = R.apply_rekey(record, plan)
-        record.save()
+        record.save(drop=out["retire"])
         said = f"Record rebuilt: {out['kept']} kits, {out['dropped']} superseded entries dropped"
         if out["copied"]:
             said += f", {len(out['copied'])} originals re-filed"
         if out["failed"]:
             said += f" — {len(out['failed'])} originals could not be copied"
         self.statusBar().showMessage(said, 10000)
+        if plan["vague"]:
+            told = "\n".join(f"    {name}   —   {title}" for _k, name, title, _olds in plan["vague"][:12])
+            more = "" if len(plan["vague"]) <= 12 else f"\n    …and {len(plan['vague']) - 12} more"
+            QMessageBox.information(
+                self, "Kits the rebuild could not pin down",
+                f"{len(plan['vague'])} of these could be either of two older records, so both were left "
+                "exactly as they are and nothing was thrown away. They are still normalized on the MPC; it "
+                "is only the bookkeeping that has two candidates.\n\n" + told + more +
+                "\n\nNormalizing one again will file it correctly.")
         return True
 
     def _adopt_by_hand(self, found: list[tuple[str, str]], record: R.Record) -> int:

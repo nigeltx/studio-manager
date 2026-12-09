@@ -801,3 +801,41 @@ song rather than a kit. Ten of the 655 were Akai's demo projects.
 The lesson is not about the MPC. It is that **a derived identity is a decision, and this one was made by
 accident** — `basename(dirname(path))` looked like a detail in a constructor. Everything downstream inherited
 it: the originals guard, the drift check, Revert, and the library views that were about to be built on top.
+
+## 1.33.7 — a merge that made forgetting impossible (9 December 2026)
+
+> *ok i ran the rebuild*
+
+He had. The dialog reported what it meant to do, he took it, and the record on Drive came back with 1,110
+entries and all 655 old keys still in it. Checking the file rather than taking the dialog's word for it is
+the only reason this was caught in forty minutes rather than on the next open.
+
+`Record.save()` merges with the copy on disk before writing, so that a second PC which normalized a kit does
+not lose it when this one saves. That is a good rule and it quietly made **forgetting impossible**:
+`apply_rekey` dropped 655 superseded entries from memory, `save()` read them straight back off the disk, and
+the record was exactly as double as before. Worse, the rebuild triggers on entries that lack `pack_id`, so
+it would have offered itself every time the window opened, for ever, achieving nothing each time.
+
+`save(drop=keys)` retires keys explicitly. The merge still protects concurrent work — only what the caller
+deliberately retired is taken out.
+
+Two things fell out of fixing it, and the second was nearly a data loss.
+
+**A move leaves its old key behind.** `retire` started as just the orphans, which was wrong: an entry that
+was matched and re-keyed is *consumed*, not orphaned, and its old key is every bit as stale. The first test
+written for this caught it immediately.
+
+**And "unmatched" is not "superseded".** The first fix retired every entry the run did not match — which
+would have deleted the bookkeeping for any kit on another card, on a drive that was not plugged in, or
+normalized by a second PC. The test that asserts a second PC's work survives a rebuild failed, which is
+exactly what it was there for. An entry is only superseded when this run re-keyed **another entry for the
+same file name**; anything else is reported as `absent` and left alone. On Nigel's record that is 10 entries
+kept rather than deleted.
+
+The ordering wrinkle went too: `_adopt_by_hand` now runs after the rebuild rather than before. Adopting
+first adds an entry per kept original under the new keys, which is what took his record from 655 to 1,108
+between one message and the next.
+
+Three releases in a row where the bug was in the *bookkeeping* rather than in anything that touches a kit —
+the maps on the MPC have been right throughout. Worth noticing: the risky operation is well guarded, and the
+record that describes it has been where every mistake landed.

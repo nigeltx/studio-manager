@@ -365,7 +365,19 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   119 of Nigel's recovered Akai's untouched copy. **Originals are copied, never moved**: a copy costs a couple
   of hundred KB, and a move interrupted halfway leaves the one file the feature rests on unfindable.
   `ui/mpcnorm_ui.py`'s `_rekey_record` asks before rebuilding and runs before the survey, because otherwise
-  every entry reads as never normalized and the window offers to normalize all 432 again.
+  every entry reads as never normalized and the window offers to normalize all 432 again — and **before
+  `_adopt_by_hand`** (1.33.7), which otherwise adds an entry per kept original under the new keys and
+  doubled Nigel's record to 1,108 before the rebuild had looked at it.
+  **`Record.save()` MERGES with the file on disk, so dropping an entry in memory does not forget it** — it
+  comes straight back on the next save. That is why the 1.33.6 rebuild appeared to run and changed nothing:
+  655 superseded entries were dropped and merged back, and the rebuild then offered itself again on every
+  open, for ever. `save(drop=keys)` retires keys explicitly (1.33.7); the merge still protects a second PC's
+  work, which is what it is for. `apply_rekey` returns `retire` = the orphans **plus the old key of every
+  entry that moved**, because a move leaves its old key behind and that is just as stale.
+  **An unmatched entry is only superseded when this run re-keyed another entry for the same file name.**
+  One for a name the card does not have is somewhere else — another card, a drive not plugged in, a second
+  PC — and `rekey` reports it as `absent` and keeps it. Retiring those would quietly delete bookkeeping for
+  kits that still exist; a test asserts a second PC's entry survives a rebuild.
   **Akai's name convention is `<genre>-<type>-<name>` with the pack's declared `<separator>`**, so
   `Pack.genre_of` reads the genre off the name rather than guessing: 360 of Nigel's 432 have one, 29 distinct
   values, and the 72 that start with a type word (`Kit-SFM 808 Classy 124`) get nothing rather than a guess. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
