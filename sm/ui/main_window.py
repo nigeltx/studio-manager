@@ -1234,7 +1234,7 @@ class MainWindow(QMainWindow):
             def add_genres(self, family, subs):
                 """Add sub-genres to the genre list, through Studio's own path (1.34, for MPC genres).
 
-                `Studio.set_genres` is the only thing that may change this list: it checks the new table
+                `Studio.save_genres` is the only thing that may change this list: it checks the new table
                 against the codes IDs already use, applies it everywhere, saves genres.json and journals
                 what changed. Kits writing that file itself would skip every one of those and lose the race
                 with Settings › Genres…, which holds the list in memory while it is open.
@@ -1246,7 +1246,7 @@ class MainWindow(QMainWindow):
                 table = {c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS}
                 for code, sub in subs.items():
                     table[code] = (name if code[:1] == letter else genres.family_of(code), sub)
-                return st.set_genres(table) or []
+                return st.save_genres(table) or []
 
         return Hooks(self)
 

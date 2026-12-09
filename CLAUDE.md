@@ -433,6 +433,14 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   executed — the same shape as 1.31.0, where a UI harness with an empty library proved nothing about a loop
   over library rows. The rule that follows: **a UI harness must drive the function that reads the device,
   not be handed its answer.**
+  **1.34.3 made that a test rather than a sentence**: `tests/kits/test_mpcgenres.py` runs the toolbar
+  action itself — `mpc_genres()` through `run_job`, the Rap button, then Save — against a card and a real
+  `Studio`, with only *which card* stubbed, and a second test takes every `st.<method>(` the Kits hook
+  calls and asks the real class whether it exists. The hook had called `st.set_genres(...)`; the method is
+  `save_genres`, and the 1.34.2 test asserted only that the string `add_genres` appeared in the source,
+  which a wrong method name sails straight through. Three faults shipped in an hour this way —
+  `pack.genre_sep()` on a property, `seps_for` on the UI thread, `set_genres` — and **none could have
+  survived one real run**. A source-text assertion is not a test of behaviour.
   **Akai's name convention is `<genre>-<type>-<name>` with the pack's declared `<separator>`**, so
   `Pack.genre_of` reads the genre off the name rather than guessing: 360 of Nigel's 432 have one, 29 distinct
   values, and the 72 that start with a type word (`Kit-SFM 808 Classy 124`) get nothing rather than a guess. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in

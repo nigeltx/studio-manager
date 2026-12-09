@@ -1,3 +1,23 @@
+Studio Manager 1.34.3
+
+"Add the Rap family…" raised AttributeError: 'Studio' object has no attribute 'set_genres'. The method
+is called save_genres. I invented the name from a glance at the file and never called it.
+
+That is the third fault in this feature in an hour, all of one kind: code written against an API I had
+looked at rather than run, and "tests" for those paths that read the source text instead of executing
+it. A source check for the string "add_genres" passes happily while the method underneath it does not
+exist, and a screenshot of a dialog handed its arguments by the test proves nothing about the function
+that fetches them.
+
+So the testing changed, not just the line. There is now a test that runs the toolbar action itself —
+MPC genres… through the background helper, the Rap button, then Save — against a card and a real Studio,
+with only *which card* stubbed. It fails on each of the three bugs that shipped today and passes on the
+fixes. A second test takes every Studio method the Kits hook calls and asks the real class whether it
+exists, so a rename or a typo fails in the build rather than in your hands.
+
+Nothing else changed. The mapping is as it was: 28 words across 372 kits, 82 kits with no genre word.
+
+
 Studio Manager 1.34.2
 
 MPC genres… crashed the moment it was opened on a real card, and froze the window on the way. Both

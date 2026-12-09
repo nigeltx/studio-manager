@@ -167,7 +167,7 @@ def test_a_decision_of_no_genre_is_never_filtered_out():
 
 # ---------------------------------------------------------------- the one path that may change genres.json
 def test_kits_never_writes_the_genre_list_itself():
-    """`Studio.set_genres` checks the new list against the codes IDs already use, applies it everywhere,
+    """`Studio.save_genres` checks the new list against the codes IDs already use, applies it everywhere,
     saves it and journals the change. Kits writing genres.json directly would skip all four and lose the
     race with Settings › Genres…, which holds the list in memory while it is open — the ui.json trap."""
     import inspect
@@ -272,3 +272,121 @@ def test_the_genres_survey_runs_off_the_ui_thread():
     before = src.split("def work(")[0]
     assert "seps_for(" not in before and "G.survey(" not in before, \
         "and nothing may read the card before the job starts"
+
+
+# ---------------------------------------------------------------- the hook, actually called
+def test_the_hook_calls_methods_that_exist_on_studio():
+    """1.34.3. `_kit_hooks.add_genres` called `st.set_genres(...)`. The method is `save_genres` — the name
+    was invented from a glance at the file, and clicking "Add the Rap family…" raised
+    `AttributeError: 'Studio' object has no attribute 'set_genres'`.
+
+    The 1.34.2 test asserted the string "add_genres" appeared in the source, which a wrong method name sails
+    straight through. This one takes every `st.<method>(` the hook calls and asks the real class, so a rename
+    or a typo fails here instead of in Nigel's hands.
+    """
+    import inspect
+    import re
+    from sm.studio import Studio
+    from sm.ui.main_window import MainWindow
+    src = inspect.getsource(MainWindow._kit_hooks)
+    called = set(re.findall(r"\bst\.([A-Za-z_]\w*)\s*\(", src))
+    assert called, "the hook is supposed to call Studio"
+    for name in sorted(called):
+        assert hasattr(Studio, name), f"the Kits hook calls Studio.{name}, which does not exist"
+
+
+def test_adding_the_rap_family_really_adds_it(tmp_path):
+    """The whole path the button runs, against a real Studio: nine genres in, genres.json out, and the list
+    in force everywhere. Nothing in 1.34 or 1.34.2 executed this — both tests read source text."""
+    from tests.conftest import make_studio
+    from sm.studio import open_studio
+    root = make_studio(str(tmp_path / "Studio"), seed=False)
+    st = open_studio(root)
+
+    table = {c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS}
+    for code, sub in G.RAP_SUBS.items():
+        table[code] = ("Rap", sub)
+    problems = st.save_genres(table)
+    assert problems == [], problems
+
+    assert G.rap_missing(genres.SUBS) == {}, "all nine are in the list in force"
+    assert genres.FAMILIES["R"] == "Rap"
+    on_disk = genres.read(st.genres_path)
+    assert on_disk["RB"] == ("Rap", "Boom Bap"), "and written to genres.json, not only applied in memory"
+
+    # and now the defaults that were dropped for naming a genre this install lacked come back
+    assert G.table_for(str(tmp_path / "Kits"), genres.SUBS)["trap"] == "RT"
+
+
+def test_the_whole_action_runs_against_a_card(tmp_path, monkeypatch):
+    """The toolbar action itself — `mpc_genres()` through `run_job`, the Rap button, then Save — with only
+    *which card* stubbed.
+
+    This is the test that was missing. 1.34 shipped `pack.genre_sep()` on a property and 1.34.2 shipped
+    `st.set_genres(...)` under the wrong name, and neither could survive one real run; both got through
+    because every test fed the code its answers instead of making it go and fetch them.
+    """
+    from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
+    from sm.studio import open_studio
+    from sm.kits.ui import mpcnorm_ui as MN
+    from sm.kits.ui.main_window import MainWindow as KitsWindow
+    from sm.kits.library import mpcrecord as R2
+    app = QApplication.instance() or QApplication([])
+
+    sroot = tmp_path / "Studio"
+    (sroot / "Songs").mkdir(parents=True)
+    (sroot / "Patches").mkdir()
+    (sroot / "Patterns").mkdir()
+    st = open_studio(str(sroot))
+    st.save_genres({c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS})
+
+    kroot = sroot / "Kits"
+    rec = R2.Record(str(kroot))
+    rec.entries = {
+        "com.akaipro.mpc.expansion.techno/Techno-Kit-One.xtd":
+            {"name": "Techno-Kit-One.xtd", "pack_id": "com.akaipro.mpc.expansion.techno"},
+        "com.akaipro.mpc.expansion.techno/Trap-Kit-Two.xtd":
+            {"name": "Trap-Kit-Two.xtd", "pack_id": "com.akaipro.mpc.expansion.techno"},
+        "com.akaipro.mpc.expansion.techno/Kit-Plain.xtd":
+            {"name": "Kit-Plain.xtd", "pack_id": "com.akaipro.mpc.expansion.techno"},
+    }
+    rec.save()
+
+    card = tmp_path / "card"
+    _pack(card / "Expansions" / "Techno", "com.akaipro.mpc.expansion.techno", "Techno")
+    monkeypatch.setattr(MN, "places", lambda: [("MPC card", str(card))])
+
+    class Hooks:                                 # what sm/ui/main_window.py builds, on the real Studio
+        def add_genres(self, family, subs):
+            letter, name = family
+            table = {c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS}
+            for code, sub in subs.items():
+                table[code] = (name if code[:1] == letter else genres.family_of(code), sub)
+            return st.save_genres(table) or []
+
+    seen = {}
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: seen.setdefault("info", a)))
+    monkeypatch.setattr(QMessageBox, "warning", staticmethod(lambda *a, **k: seen.setdefault("warn", a)))
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    monkeypatch.setattr(QDialog, "exec", lambda self: (seen.setdefault("dialog", self), 0)[1])
+
+    w = KitsWindow(str(kroot), hooks=Hooks())
+    w.mpc_genres()
+    for _ in range(600):
+        app.processEvents()
+        if "dialog" in seen or "warn" in seen:
+            break
+    assert "warn" not in seen, seen.get("warn")
+    d = seen.get("dialog")
+    assert d is not None, "the action never reached the dialog"
+    assert "2 words across 2 kits" in d.sub.text(), d.sub.text()
+    assert "1 kits carry no genre word" in d.sub.text(), "the Kit- one is counted as having none"
+
+    d._rap()                                     # the button whose hook called a method that did not exist
+    assert G.rap_missing(genres.SUBS) == {}
+    assert genres.read(st.genres_path)["RT"] == ("Rap", "Trap"), "written to genres.json, not just applied"
+
+    d._save()
+    saved = json.load(open(G.path(str(kroot)), encoding="utf-8"))["genres"]
+    assert saved == {"Techno": "TM", "Trap": "RT"}
+    w.close()

@@ -8,7 +8,7 @@ the mint is free** (Nigel, 9 Dec 2026: *Genres first, then one rename pass*).
 So this dialog writes exactly one file, `Kits\\_Studio Manager\\mpc-genres.json`, and touches nothing on the
 card.
 
-**It can also add the Rap family**, through `Studio.set_genres` rather than by writing `genres.json` itself:
+**It can also add the Rap family**, through `Studio.save_genres` rather than by writing `genres.json` itself:
 that is the one path that checks the list, applies it everywhere in the app, saves it and journals the
 change. 165 of Nigel's kits are hip-hop genres his scheme had no family for, and the nine codes agreed on
 9 December (`RB RT RH RR RD RJ RP RN RY`, family letter R) **lock the moment an ID uses one** — which is
@@ -249,7 +249,7 @@ class MpcGenresMixin:
     def _add_rap_family(self, missing: dict) -> list:
         """Add the missing Rap sub-genres through Studio's own genre path. -> problems (none means done).
 
-        Never writes `genres.json` here: `Studio.set_genres` is what checks the list against the IDs already
+        Never writes `genres.json` here: `Studio.save_genres` is what checks the list against the IDs already
         in use, applies it everywhere, saves it and journals the change. Writing the file directly would also
         lose the race with Settings › Genres…, which holds the list in memory.
         """

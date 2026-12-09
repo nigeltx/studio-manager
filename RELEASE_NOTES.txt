@@ -1,21 +1,18 @@
-Studio Manager 1.34.2
+Studio Manager 1.34.3
 
-MPC genres… crashed the moment it was opened on a real card, and froze the window on the way. Both
-faults are in 1.34, and both are in the one function that reads the card.
+"Add the Rap family…" raised AttributeError: 'Studio' object has no attribute 'set_genres'. The method
+is called save_genres. I invented the name from a glance at the file and never called it.
 
-It asked each pack for its separator with pack.genre_sep() — and genre_sep is a property, not a method,
-so that raised "TypeError: 'str' object is not callable" before the dialog could appear. Nothing on the
-MPC was touched; the function only reads.
+That is the third fault in this feature in an hour, all of one kind: code written against an API I had
+looked at rather than run, and "tests" for those paths that read the source text instead of executing
+it. A source check for the string "add_genres" passes happily while the method underneath it does not
+exist, and a screenshot of a dialog handed its arguments by the test proves nothing about the function
+that fetches them.
 
-It also got there through plan_folder, which visits every program on the card to work out its pack. The
-separators live in the manifests, one per pack, so it now walks for Expansion.xml instead: 20 files
-instead of 454 programs, and the same answer. And the whole survey has moved onto the shared background
-helper, so the window keeps answering while it runs — it was reading the card on the UI thread, which is
-why Windows painted the app as stuck and frozen.txt got written.
+So the testing changed, not just the line. There is now a test that runs the toolbar action itself —
+MPC genres… through the background helper, the Rap button, then Save — against a card and a real Studio,
+with only *which card* stubbed. It fails on each of the three bugs that shipped today and passes on the
+fixes. A second test takes every Studio method the Kits hook calls and asks the real class whether it
+exists, so a rename or a typo fails in the build rather than in your hands.
 
-Why no test caught it: every test and the screenshot harness passed their own separator table, so the
-function that touches the card was never once executed. That is the same shape as the 1.31.0 bug, where
-a UI harness with an empty library proved nothing about a loop over library rows. There are now four
-tests that build a card and run it, including one that opens the dialog the way the app does.
-
-The genre mapping itself is unchanged: 28 words across 372 kits, 82 kits with no genre word.
+Nothing else changed. The mapping is as it was: 28 words across 372 kits, 82 kits with no genre word.
