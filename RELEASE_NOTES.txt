@@ -1,33 +1,26 @@
-Studio Manager. Version 1.33.0 — the MPC's drum kits, normalized.
+Studio Manager 1.33.1
 
-Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+Patterns now send in MPC DRUMS-2 by default.
 
-The MPC is the studio's drum machine and sample player now, and the Deluge sends it notes. That only works if
-a note means the same thing on every kit — and Akai's kits agree on nothing, so one pattern plays the kick on
-one kit and a rim shot on the next.
+1.33 rewrote the pad-to-note map of all 441 drum programs on the MPC's card and internal drive so that each
+voice sounds on one agreed note. This release points sends at that standard, which is the one the kits now
+answer.
 
-Kits ▸ MPC kits… fixes that, and then watches it.
+What changes when you send a drum pattern:
 
-  Normalize   Rewrites only which note each pad answers, so the kit sounds exactly as it did. A voice the kit
-              hasn't got — no ride, no toms — is parked on an empty pad, so that row stays silent rather than
-              firing the wrong drum.
-  Revert      Puts Akai's original back. The originals are kept in the library, on Drive, not on the card:
-              a backup that lives on the card it protects dies with the card.
-  Check       Every kit is listed with its state, every time you open the dialog. "Overwritten — normalize
-              again" is the one that matters: an expansion reinstall or a save on the MPC puts Akai's map
-              back silently, and a kit like that still plays — it just plays the wrong drum on every row.
+  - Before: DRUMS-2, sixteen rows. Playing it on the MPC meant a sixteen-row MIDI kit on the Deluge, laid out
+    by hand to match.
+  - Now: MPC DRUMS-2, rows in note order from 35. That is what a plain Deluge MIDI kit already is, so there is
+    nothing to lay out.
 
-Three program formats are read and written: the gzipped JSON .xtd, the same envelope as .xpm from MPC 3, and
-the plain XML .xpm the older expansions ship. Only the note map is touched; the file is identical everywhere
-else, Akai's own float spellings included.
+It also settles the one voice the standards disagreed on. Perc is note 56 on every normalized kit. GM1 puts
+perc on 75 and only its third perc on 56, so a pattern sent as GM1 played percussion on whichever pad 75
+happened to land on.
 
-Which voice is on which pad comes from your own sample type list, so editing it in Settings ▸ Sample types…
-changes what the normalizer recognises. Three rules it keeps for itself, because they are about a kit rather
-than about a sample: a kit's lowest kick-family pad is the kick whatever it is called, two unnamed hats are
-closed then open by pad order, and an unlabelled cymbal is the ride.
+If you have ever ticked a standard on the mapping card, your choice still wins - this only changes what an
+untouched install sends. Patterns > Mapping... shows what is ticked.
 
-Also: a new mapping standard, MPC DRUMS-2, which is what a normalized kit answers. Thirteen of its fourteen
-notes are General MIDI's own, so a GM1 pattern plays a normalized kit too.
-
-Kits had been Deluge-only since 1.26. It has a second instrument again — but this one is a mapping the app
-can be checked on at a glance, not a sound it would have to judge, which is what 1.26 was really about.
+Nothing already on the card changes. But MPC DRUMS-2 is not a pattern's own standard, so a send now writes
+the standard into the file name - "PCDR014 Drums MPC DRUMS-2.XML" beside the existing "PCDR014 Drums.XML".
+The two sit together rather than replacing each other, which is deliberate: the old file is still a valid
+DRUMS-2 pattern. If you do not want both on the Deluge, the old ones can go once you have sent everything.

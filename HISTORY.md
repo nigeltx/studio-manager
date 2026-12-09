@@ -531,3 +531,67 @@ it is whatever was bought, and no single guess is right for both. Grouping insid
 `Expansions/MPC Factory Kits` guess Factory while a bought pack beside it guesses Paid, and lets either be
 re-pointed. The guess is a default, never a decision: a judgment about someone's licence is not one to make
 silently.
+
+## 1.33 — the kits are aligned by the app, not by hand (8 Dec 2026)
+
+> *the MPC is a drum machine (no sequencing) and sample player*
+
+1.25 had settled the mapping question with a promise: *i will make sure the kits align with that*. Aligning a
+drum kit by hand means opening a program on the MPC, dragging pads, and saving — 441 times, across eight packs
+on the card and Akai's own content on the internal drive. The promise was sincere and the work was never going
+to happen, which is the normal fate of a plan that asks a person to do by hand what a program can do by rule.
+
+So the app does it. `kits/library/mpcnorm.py` rewrites each program's pad-to-note map so that every voice
+sounds on one agreed note whatever pad its sample sits on, and the agreed notes are the new `MPC DRUMS-2`
+standard. Thirteen of the fourteen are General MIDI's own.
+
+Four things the build turned on, each of them a fact about Akai's files rather than a design choice.
+
+**Three containers, not one.** `.xtd` is gzipped JSON behind a five-line header; `.xpm` from MPC 3 is the same
+envelope with a different header; the older expansions ship plain XML `.xpm`, with pads numbered from one
+instead of zero. All three had to be read and written, and the third was not in the spec's survey at all.
+
+**The JSON is patched as text and never re-serialised.** Akai writes `0.49900054931640625`; `json.dumps`
+writes `...627`. A re-encoded program differs in thousands of places that have nothing to do with the map,
+which makes the diff useless and the write unreviewable. So reading parses and only writing is surgical.
+
+**The classifier is Nigel's sample type registry, not a word list.** Three rules stay in the kit module
+because they are about a kit rather than a sample, and each was paid for. The lowest kick-family pad is the
+kick whatever it is called — F9's Townhouse ships its only kick named "Kick2", which the registry rightly
+reads as a rumble, and reading it that way refused the whole kit. Two unnamed hats are closed then open by pad
+order, which 27 of 27 kits whose names said so agree with. An unlabelled cymbal is the ride.
+
+**Two fingerprints per kit, not one.** `rewritten` — something saved the file but the map still holds — has to
+be told apart from `lost`, where an update put Akai's map back. Only `lost` calls for action, and a single hash
+cannot distinguish them.
+
+Perc is the one voice with no right answer. GM1 puts perc on 75 and its third perc on 56. One number had to be
+written into 441 files, and 56 is the one that was written, so 56 is what the standard says. Changing it now
+would mean rewriting every kit rather than editing a line — which is the useful shape of that kind of
+decision: once a number is in the files, the files are the authority.
+
+## 1.33.1 — what a send actually sends (9 December 2026)
+
+> *why does drums-2 send gm1 75*
+
+Six words, and the answer took three attempts because each attempt read the wrong thing. DRUMS-2 sends no
+notes at all: it is a `rows` standard and its perc is row 8. 75 is GM1's number for perc. But the claim that
+therefore *nothing* sends 75 was wrong too, and wrong in a way that nearly cost a bad commit — the plan at
+that point was to strip `base` off the new standard as a bug.
+
+`base` is the mechanism, not a bug. A Deluge kit row can be a `<midiOutput channel note>` row, so the Deluge
+sequences and the MPC makes the sound; `row_for` turns a note into a row by `note - base`, which is why
+`is_deluge_kit()` accepts a notes standard carrying one. It was added in 1.20 for exactly this, on one line
+from Nigel: *I may have gm kits on my gear*. So a standard's notes never leave the app as notes — the ROW
+leaves, and the kit loaded on the Deluge decides the note. The sparse rows that looked like junk output are
+correct: GM1's perc at note 75 is row 40 of a kit ascending from 35, and the empty rows between do not play.
+
+Three wrong answers in a row, all from reading the `places` tables as note output instead of reading the eight
+lines of `row_for` that consume them. The tables are the vocabulary; one function is the grammar. That is
+written at the top of the Patterns notes now, and the test for the default send asserts both halves of it, so
+the near-miss fails the suite rather than a release.
+
+The release itself is one line. `DEFAULT_SENDS` becomes `["MPC DRUMS-2"]`, because 1.33 stopped waiting for the
+kits to be aligned and aligned them, and that standard is what they answer. A DRUMS-2 send wants a sixteen-row
+MIDI kit laid out by hand — the thing 1.33 exists to avoid. An MPC DRUMS-2 send is rows in note order from 35,
+which a plain Deluge MIDI kit already is, and its perc is 56, where the kits have it.

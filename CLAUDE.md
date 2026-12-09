@@ -49,9 +49,11 @@ MPC needs no new write path. Akai's factory kits put kick, snare, closed hat and
 clap usually A05 and a cymbal often A08, **and agree on nothing beyond that**: `MPC Factory` places those six
 and leaves the other twelve unplaced with a reason, so a stock kit plays a pattern written in them with nothing
 set up on the MPC (Nigel, 3 Dec 2026: *just play it without having to touch the MPC*). This holds for factory
-kits on an MPC One or newer; older Akai libraries (Vault, Vault 2) use the legacy map. `DEFAULT_SENDS` is `["DRUMS-2"]` again from 1.25 — GM1 in 1.22 on the wrong
-belief that MPC pads answered GM note numbers, MPC Factory in 1.24, then DRUMS-2 once Nigel chose to align his
-kits to it instead. The two translations stay in the registry, unticked. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
+kits on an MPC One or newer; older Akai libraries (Vault, Vault 2) use the legacy map. `DEFAULT_SENDS` is `["MPC DRUMS-2"]` since 1.33.1 — GM1 in 1.22 on the wrong
+belief that MPC pads answered GM note numbers, MPC Factory in 1.24, DRUMS-2 in 1.25 once Nigel chose to align
+his kits to it instead, and MPC DRUMS-2 once 1.33 aligned all 441 of them to its notes. A DRUMS-2 send needs a
+sixteen-row Deluge MIDI kit laid out by hand; an MPC DRUMS-2 send is rows in note order from 35, which a plain
+Deluge MIDI kit already is. The others stay in the registry, unticked. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
 a built-in can be corrected without a release. `VOICES` is the union of every standard's voices, wider than any
 one layout, because an MPC drum program holds 128 pads. Three rules that are the point: a standard may be
 **unable to express** a voice and says why (`cant`); two voices may **share** one place (DRUMS-1's three Perc /
@@ -62,6 +64,17 @@ from the registry (`rebuild_from_standards()` after an edit). The translation ha
 `model.deluge_xml(p, to)` / `translated_rows` for the Deluge. (`demo.track_of` was the second, for the Syntakt.) A voice the
 target can't express is **named on the plan's line**, and one that is `standards.CRITICAL` (the kick) blocks
 the send. `sm/patterns/ui/mapping.py` is the card and `sm/patterns/mapsheet.py` prints it.
+
+**Every send writes a Deluge kit, and `base` is the whole path to an external drum machine.** A Deluge kit row
+can be a `<midiOutput channel note>` row, so the Deluge sequences and the MPC makes the sound. That is what a
+`notes` standard's **`base`** is for (1.20, Nigel: *I may have gm kits on my gear*): `standards.row_for` turns a
+note into a kit row by `note - base`, which is why `is_deluge_kit()` accepts a notes standard that has one and
+`reach()` calls it sendable. So a standard's notes never leave the app as notes — the ROW leaves, and the kit
+loaded on the Deluge decides the note. Sparse rows are correct, not junk: GM1's perc is note 75, so it is kit
+row 40 of a kit ascending from 35, and the empty rows between simply do not play. **Read this before reasoning
+about what a send "sends"** — three wrong answers in a row on 8 Dec 2026 came from reading the `places` tables
+as note output instead of reading `row_for`. A standard with no `base` is `reach()` "card": describable and
+printable, and `translated_rows` raises rather than writing it.
 
 **Pattern IDs** — genre + part code + three digits (`PCBS014`); parts are DR BS CH LD PR AR FX. Kept in
 `Patterns\_Studio Manager\ids.json`. Patterns live under `AI\Claude\<Genre>\<Sub-genre>\<Part>` and the Deluge
@@ -256,7 +269,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   above); `ui/mapping.py` is the card — **the one table in the app that is meant to be typed into**, and it says
   so with explicit `setEditTriggers`, double-click only. `mapsheet.py` prints the grid in Nigel's Kindle
   format, the grid on a page of its own (the reasons a standard cannot express a voice run on past it) (*printing the mappings is important*, 3 Dec 2026). The standard a send translates into
-  are `mapping.chosen_standards()` (setting `send_standards`, a list; **MPC Factory by default since 1.24**),
+  are `mapping.chosen_standards()` (setting `send_standards`, a list; **MPC DRUMS-2 by default since 1.33.1**),
   ticked on the card; "" in the list means each pattern's own, which is what every send
   did before 1.20. One send writes every ticked standard, one file each, and two ticks that name the same file
   are one job. `make_plan`'s parameter is `standards`, so inside it the registry module is `S`. **A pattern can be on the card in two standards at once** (1.21, for the MPC): a translation
@@ -274,7 +287,8 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   can actually do with a standard — send it to the Deluge, play it with Send demo, or only describe and print it
   — because `KINDS` has four entries and only one of them can be written. Also: `model.load_pattern` / `check_pattern` /
   `pattern_to_dict`, `library.scan`, Imported, User, Songs; Request patterns; `send.target_path` by genre or
-  song folder. `DEFAULT_SENDS` in `ui/mapping.py` is what a send writes when nothing is set. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
+  song folder. `DEFAULT_SENDS` in `ui/mapping.py` is what a send writes when nothing is set; a saved `send_standards` wins,
+  so changing it only moves an untouched install. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
   gives the Deluge, the song line under the header, no Settings button when hooked. **Sending patterns stays in
   this section: the card never writes.**
 - **`sm/kits/`** — the Deluge, and **the MPC's own drum programs since 1.33**.

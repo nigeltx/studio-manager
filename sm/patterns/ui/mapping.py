@@ -33,7 +33,13 @@ OWN = ""                      # the tick that means "each pattern's own standard
 #         *we simply standardize on drums-2 for the app and the deluge, and i will make sure the kits align*).
 #         DRUMS-2 is now sixteen rows, which is exactly one MPC bank, so the MPC is served by a kit built to
 #         DRUMS-2 rather than by a second translation. GM1 and MPC Factory stay in the registry, unticked.
-DEFAULT_SENDS = ["DRUMS-2"]
+#   1.33.1 MPC DRUMS-2, because 1.33 stopped waiting for the kits to be aligned by hand and aligned them: all
+#         441 drum programs on the card and the internal drive now answer that standard's notes. Sending in
+#         DRUMS-2 writes sixteen rows that a Deluge MIDI kit has to be laid out by hand to match; sending in
+#         MPC DRUMS-2 writes rows in note order from 35, which is what a plain Deluge MIDI kit already is.
+#         It also settles the one voice the two disagree on: perc is 56 on every normalized kit, which is
+#         where this standard puts it and where GM1 does not (GM1's perc is 75, its perc3 is 56).
+DEFAULT_SENDS = ["MPC DRUMS-2"]
 
 
 def reach(std: dict) -> str:
@@ -55,7 +61,8 @@ REACH_WORDS = {"deluge": "sent to the Deluge", "demo": "played on the instrument
 
 def chosen_standards() -> list:
     """1.22: every standard a send writes, as ticked on the card. One send can now write a pattern in several,
-    so this is a list; "" in it means each pattern's own. Falls back to 1.20's single setting, then to GM1."""
+    so this is a list; "" in it means each pattern's own. Falls back to 1.20's single setting, then to
+    DEFAULT_SENDS. A saved setting wins, so this default only decides what an untouched install sends."""
     v = style.ui_get("send_standards")
     if isinstance(v, list):
         return [x for x in v if isinstance(x, str)]

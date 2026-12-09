@@ -507,14 +507,43 @@ def test_the_default_is_gm1_and_the_1_20_setting_is_honoured(monkeypatch):
     store: dict = {}
     monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
-    assert mapping.chosen_standards() == ["DRUMS-2"], \
-        "nothing set yet: 1.25 standardised on DRUMS-2 and the kits are aligned to it"
+    assert mapping.chosen_standards() == ["MPC DRUMS-2"], \
+        "nothing set yet: 1.33 normalized every kit to MPC DRUMS-2, so that is what a send writes"
     store["send_standard"] = "DRUMS-1"                       # a 1.20 install
     assert mapping.chosen_standards() == ["DRUMS-1"]
     store["send_standards"] = ["", "GM1"]                    # 1.22 wins once it is set
     assert mapping.chosen_standards() == ["", "GM1"]
     mapping.set_chosen_standards(["GM1"])
     assert store["send_standards"] == ["GM1"]
+
+
+def test_the_default_send_is_sendable_and_agrees_with_the_normalized_kits():
+    """1.33.1. Two things the default has to be, and neither is obvious from the name.
+
+    It has to be SENDABLE. `translated_rows` raises on a standard that is not a Deluge kit, so a default with
+    no `base` would make every drum send fail - that is the whole reason a notes standard carries one
+    (`row = note - base`, which is the path to an external drum machine: the Deluge sends MIDI from a kit's
+    rows, so the ROW is what leaves the app and the kit decides the note).
+
+    And it has to agree with the 441 kits the normalizer wrote, voice for voice. The one number the standards
+    disagree on is perc: 56 on every normalized kit, 75 in GM1. A default whose perc were 75 would put every
+    percussion hit on whatever pad 75 was parked on."""
+    from sm.patterns.ui import mapping
+    from sm.patterns import standards as S
+    from sm.kits.library import mpcnorm
+    a = S.load("")
+    for name in mapping.DEFAULT_SENDS:
+        if name == mapping.OWN:
+            continue
+        std = a[name]
+        assert S.is_deluge_kit(std), f"{name} is the default send and nothing could write it"
+        assert mapping.reach(std) == "deluge"
+        assert S.row_for(std, "perc") is not None, f"{name} cannot place perc"
+    assert mpcnorm.STANDARD in mapping.DEFAULT_SENDS, \
+        "the normalizer and the default send have to name the same standard"
+    norm = a[mpcnorm.STANDARD]
+    assert S.place(norm, "perc") == 56, "every normalized kit answers 56 for perc"
+    assert S.place(a["GM1"], "perc") == 75, "GM1's perc is the number that does NOT match the kits"
 
 
 def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_path):
