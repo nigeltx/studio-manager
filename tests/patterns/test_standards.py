@@ -27,7 +27,7 @@ def _pat(notes, layout="DRUMS-2", suits=()):
 # ---------------------------------------------------------------- the registry
 def test_the_built_in_standards_are_the_ones_we_said():
     a = S.load()
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory", "MPC DRUMS-2"}, \
+    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC"}, \
         "Syntakt Kits went in 1.26; MPC DRUMS-2 arrived in 1.33"
     assert a["DRUMS-2"]["written_in"] is True
     assert S.names(a)[0] == "DRUMS-2"                     # what the library is written in comes first
@@ -109,7 +109,7 @@ def test_mine_is_kept_on_drive_and_wins(tmp_path):
     S.save(root, mine)
     a = S.load(root)
     assert "MPC Kit" in a and a["MPC Kit"]["mine"] is True
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory", "MPC DRUMS-2"} | {"MPC Kit"}
+    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC"} | {"MPC Kit"}
     # a built-in corrected here is the one that counts, so a fix survives the next release
     S.save(root, {"GM1": {"kind": "notes", "device": "a General MIDI kit", "base": 36,
                           "places": {"kick": 36}, "cant": {}}})
@@ -356,7 +356,7 @@ def test_translated_hash_is_what_the_written_file_really_hashes_to():
 
 
 def test_only_a_deluge_kit_standard_can_be_sent():
-    assert sorted(m.kit_standards()) == ["DRUMS-1", "DRUMS-2", "GM1", "MPC DRUMS-2", "MPC Factory"]
+    assert sorted(m.kit_standards()) == ["DRUMS-1", "DRUMS-2", "GM1", "MPC"]
     assert "Syntakt Kits" not in m.kit_standards(), "the Syntakt's tracks are not Deluge kit rows"
 
 
@@ -507,8 +507,11 @@ def test_the_default_is_gm1_and_the_1_20_setting_is_honoured(monkeypatch):
     store: dict = {}
     monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
-    assert mapping.chosen_standards() == ["MPC DRUMS-2"], \
-        "nothing set yet: 1.33 normalized every kit to MPC DRUMS-2, so that is what a send writes"
+    assert mapping.chosen_standards() == ["MPC"], \
+        "nothing set yet: 1.33 normalized every kit to the MPC standard, so that is what a send writes"
+    store["send_standards"] = ["MPC DRUMS-2", "MPC Factory"]   # ticked before 1.33.2 renamed them
+    assert mapping.chosen_standards() == ["MPC"], "both old names resolve, and the duplicate collapses"
+    del store["send_standards"]
     store["send_standard"] = "DRUMS-1"                       # a 1.20 install
     assert mapping.chosen_standards() == ["DRUMS-1"]
     store["send_standards"] = ["", "GM1"]                    # 1.22 wins once it is set
@@ -555,7 +558,7 @@ def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_pa
     monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
     card = mapping.MappingCard(None, str(tmp_path), None, [_drum()])
-    assert set(card.sends) == {"", "DRUMS-2", "DRUMS-1", "GM1", "MPC Factory", "MPC DRUMS-2"}
+    assert set(card.sends) == {"", "DRUMS-2", "DRUMS-1", "GM1", "MPC"}
     assert [n for n, b in card.sends.items() if b.isChecked()] == ["GM1"]
     assert "GM1.XML" in card.naming.text() and "writes 1 file" in card.naming.text()
     card.sends["DRUMS-2"].setChecked(True)
@@ -723,48 +726,69 @@ def test_the_card_says_what_it_can_do_with_each_standard():
 # produce a pattern in Studio Manager, load it on the Deluge for sequencing, then just play it without having
 # to touch the MPC.*
 #
-# Two Akai facts, both of which had to be looked up rather than assumed. Chromatic C1 makes a pad and a note
-# the same thing, so the MPC is a NOTES standard and needs no new write path. And Akai's factory kits put the
-# kick, snare, closed hat and open hat on pads A01-A04, the clap usually on A05 and a cymbal often on A08 —
-# and agree on nothing else. So six voices are placed and the other twelve say why not, which is the only
-# honest way to keep the promise above.
-def test_the_mpc_standard_is_akais_own_factory_layout():
-    mpc = m.STANDARDS["MPC Factory"]
-    assert mpc["kind"] == "notes" and mpc["base"] == 36, "pad A01 is note 36 (C1)"
+# Chromatic C1 makes a pad and a note the same thing, so the MPC is a NOTES standard and needs no new write
+# path. 1.24's `MPC Factory` guessed at the six pads Akai's factory kits agree on and left twelve voices
+# unplaced; 1.33 normalized all 441 kits so every voice has a note, and 1.33.2 removed the guess and renamed
+# what was left to plain "MPC" (Nigel: *MPC Drums-2 can then just become MPC, because drums 2 is the
+# standard*).
+def test_the_mpc_standard_is_what_the_normalizer_wrote():
+    from sm.kits.library import mpcnorm
+    mpc = m.STANDARDS["MPC"]
+    assert mpc["kind"] == "notes" and mpc["base"] == 35, "the rumble on 35 is the lowest note written"
     assert S.is_deluge_kit(mpc), "a notes standard with a base note is a Deluge kit in that order"
-    assert mpc["places"] == {"kick": 36, "snare": 37, "chat": 38, "ohat": 39, "clap": 40, "crash": 43}, \
-        "A01 kick, A02 snare, A03 closed hat, A04 open hat, A05 clap, A08 cymbal"
+    assert mpcnorm.STANDARD == "MPC", "the normalizer and the registry have to name the same standard"
+    assert mpc["places"] == mpcnorm.notes_of_standard(), \
+        "the registry's notes ARE what mpcnorm writes into a kit - one of them being wrong is silent"
+    assert "MPC Factory" not in m.STANDARDS, "the guess went when every kit answered the full map"
 
 
-def test_a_four_voice_pattern_plays_a_stock_kit_with_nothing_left_out():
-    """The promise: produce it here, sequence it on the Deluge, press play."""
-    p = _drum(voices=("kick", "snare", "chat", "ohat"))
-    good, lost = m.fits(p)
-    assert "MPC Factory" in good and "MPC Factory" not in lost
-    rows, left = m.translated_rows(p, "MPC Factory")
-    assert left == {}
-    assert sorted(rows) == [0, 1, 2, 3], "notes 36-39, less the base note"
-
-
-def test_a_fuller_pattern_says_exactly_what_a_stock_kit_cannot_play():
-    """It is sent, and every voice with no agreed pad is named on the line rather than landing on whatever
-    Akai happened to put there."""
+def test_a_name_a_standard_used_to_go_by_still_reads():
+    """1.33.2. The name is written into a .pmpat's `standards` claim, into a saved tick, and into the file
+    name a send gives a translation on the card. So an old name has to keep resolving, the way `marker.OLD`
+    and `trash.OLD` do - and a send must write the CURRENT name, or a stale tick leaves a stale file."""
     from sm.patterns import send
+    assert S.resolve("MPC DRUMS-2") == "MPC" and S.resolve("MPC Factory") == "MPC"
+    assert S.resolve("DRUMS-2") == "DRUMS-2", "a name still in use is untouched"
+    assert S.resolve("Nonsense") == "Nonsense", "an unknown name comes back unchanged, so a typo reads as one"
+    p = _drum(voices=("kick", "snare", "chat"))
+    rows_old, _ = m.translated_rows(p, "MPC DRUMS-2")
+    rows_new, _ = m.translated_rows(p, "MPC")
+    assert rows_old == rows_new and rows_old, "the old name translates as the new one"
+    plan = send.make_plan([p], [], _lib([p]), ["MPC Factory"])
+    assert [os.path.basename(ln.path) for ln in plan.lines] == [f"{p.label} MPC.XML"], \
+        "planned under the old name, written under the new one"
+
+
+def test_every_voice_the_normalizer_places_reaches_the_mpc():
+    """The promise 1.33 replaced the guess with: produce it here, sequence it on the Deluge, press play -
+    and now the toms and the ride arrive too, which under `MPC Factory` they did not."""
     p = _drum(voices=("kick", "kick2", "snare", "chat", "tomm", "ride"))
-    lost = m.fits(p)[1]["MPC Factory"]
-    assert set(lost) == {"kick2", "tomm", "ride"}
-    lib = _lib([p])
-    line = send.make_plan([p], [], lib, ["MPC Factory"]).lines[0]
+    good, lost = m.fits(p)
+    assert "MPC" in good and "MPC" not in lost
+    rows, left = m.translated_rows(p, "MPC")
+    assert left == {}, "nothing is dropped: these are exactly the voices the normalizer wrote"
+    assert sorted(rows) == [0, 1, 3, 7, 12, 16], "notes 35,36,38,42,47,51 less the base note 35"
+
+
+def test_a_voice_no_kit_was_normalized_for_is_still_named_on_the_line():
+    """`MPC` claims only what the normalizer actually placed, so a voice it does not have is reported rather
+    than landing on whatever pad happened to hold that note. Of DRUMS-2's sixteen rows the vocal is the one
+    the MPC standard leaves out - no kit was normalized with a vocal pad, so promising a note for it would be
+    a promise about a pad nothing was put on."""
+    from sm.patterns import send
+    p = _drum(voices=("kick", "snare", "vocal"))
+    lost = m.fits(p)[1]["MPC"]
+    assert set(lost) == {"vocal"}
+    line = send.make_plan([p], [], _lib([p]), ["MPC"]).lines[0]
     assert line.kind == "new"
-    for word in ("kick 2 (rumble)", "mid tom", "ride"):
-        assert word in line.note, line.note
+    assert "vocal" in line.note.lower(), line.note
 
 
 def test_a_pattern_whose_kick_places_is_never_blocked_on_the_mpc():
-    """The kick is the one voice whose absence blocks a send, and the factory layout always has it."""
+    """The kick is the one voice whose absence blocks a send, and the MPC standard always has it."""
     p = _drum(voices=("kick", "tomm"))
     line = __import__("sm.patterns.send", fromlist=["send"]).make_plan([p], [], _lib([p]),
-                                                                       ["MPC Factory"]).lines[0]
+                                                                       ["MPC"]).lines[0]
     assert line.kind == "new"
 
 
@@ -772,7 +796,7 @@ def test_a_send_to_the_mpc_writes_its_own_file():
     from sm.patterns import send
     p = _drum(voices=("kick", "snare", "chat"))
     lib = _lib([p])
-    plan = send.make_plan([p], [], lib, ["", "MPC Factory"])
+    plan = send.make_plan([p], [], lib, ["", "MPC"])
     assert [ln.kind for ln in plan.lines] == ["new", "new"]
     assert sorted(os.path.basename(ln.path) for ln in plan.lines) == \
-        [f"{p.label} MPC Factory.XML", f"{p.label}.XML"]
+        [f"{p.label} MPC.XML", f"{p.label}.XML"]

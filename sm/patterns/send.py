@@ -104,6 +104,11 @@ def make_plan(patterns: list, files: list[dict], lib, standards=("",)) -> Plan:
     Two standards that would write one pattern to the same file (its own and the one it is written in) are the
     same job, so the pattern is planned once."""
     stds = [standards] if isinstance(standards, str) else list(standards) or [""]
+    # 1.33.2: a tick saved before a standard was renamed still says the old name. Resolve here, at the one
+    # boundary every send comes through, so the file written is named for the standard as it is called NOW -
+    # otherwise a stale tick would translate correctly and then write "<pattern> MPC Factory.XML".
+    seen_std: set = set()
+    stds = [x for x in (m.standards.resolve(x) for x in stds) if not (x in seen_std or seen_std.add(x))]
     by_path = {f["path"].lower(): f for f in files}
     ours_hashes = set(lib.old_hashes)
     for q in lib.patterns():

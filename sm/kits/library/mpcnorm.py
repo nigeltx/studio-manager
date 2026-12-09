@@ -10,7 +10,7 @@ next.
 on and the note that pad answers. This module rewrites *only the note each pad answers*. It never moves a
 sample between pads, never touches a level, tuning or loop point, and never re-serialises the file: the notes
 are patched in place and every other byte is carried over. A normalized kit sounds exactly as it did; it just
-answers `standards` "MPC DRUMS-2" instead of whatever Akai shipped.
+answers `standards` "MPC" (named "MPC DRUMS-2" until 1.33.2) instead of whatever Akai shipped.
 
 **Three containers, two of them sharing one envelope.** Proven on Nigel's own content, 8 December 2026:
 
@@ -54,7 +54,7 @@ from sm.samples.library import types as stypes, typereg
 # The standard this module writes. Nigel's own standards.json wins for a name it also holds, so the numbers
 # can be corrected without a release — but see the note in standards.py: correcting them means rewriting the
 # kits too, because the numbers are already in the files.
-STANDARD = "MPC DRUMS-2"
+STANDARD = "MPC"          # 1.33.2: was "MPC DRUMS-2"; standards.OLD_NAMES keeps the old name readable
 
 XTD = ".xtd"
 XPM = ".xpm"

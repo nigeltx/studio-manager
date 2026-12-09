@@ -1,26 +1,22 @@
-Studio Manager 1.33.1
+Studio Manager 1.33.2
 
-Patterns now send in MPC DRUMS-2 by default.
+One MPC standard, called MPC.
 
-1.33 rewrote the pad-to-note map of all 441 drum programs on the MPC's card and internal drive so that each
-voice sounds on one agreed note. This release points sends at that standard, which is the one the kits now
-answer.
+MPC Factory is gone and MPC DRUMS-2 is now just MPC.
 
-What changes when you send a drum pattern:
+MPC Factory was built before the kits were normalized. Akai's factory kits agree on six pads, so it placed
+six voices - kick, snare, closed hat, open hat, clap and a cymbal - and reported the other twelve as
+unplayable. 1.33 rewrote all 441 kits so every voice has a note, which leaves nothing for a guess at six
+pads to do. And with no sibling to tell it apart from, the remaining standard needs no qualifier: DRUMS-2 is
+what the app writes in, and MPC is what the MPC answers.
 
-  - Before: DRUMS-2, sixteen rows. Playing it on the MPC meant a sixteen-row MIDI kit on the Deluge, laid out
-    by hand to match.
-  - Now: MPC DRUMS-2, rows in note order from 35. That is what a plain Deluge MIDI kit already is, so there is
-    nothing to lay out.
+Nothing you have breaks:
 
-It also settles the one voice the standards disagreed on. Perc is note 56 on every normalized kit. GM1 puts
-perc on 75 and only its third perc on 56, so a pattern sent as GM1 played percussion on whichever pad 75
-happened to land on.
+  - A pattern that lists MPC DRUMS-2 or MPC Factory among the standards it suits still reads, and still
+    sends. Both names resolve to MPC.
+  - If you had either ticked on the mapping card, the tick still works and now shows as MPC. Ticking both
+    is one job, not two.
+  - A send writes the name as it is called now, so you get "PCDR014 Drums MPC.XML". Any older file on the
+    card is left exactly where it is - nothing is renamed or removed.
 
-If you have ever ticked a standard on the mapping card, your choice still wins - this only changes what an
-untouched install sends. Patterns > Mapping... shows what is ticked.
-
-Nothing already on the card changes. But MPC DRUMS-2 is not a pattern's own standard, so a send now writes
-the standard into the file name - "PCDR014 Drums MPC DRUMS-2.XML" beside the existing "PCDR014 Drums.XML".
-The two sit together rather than replacing each other, which is deliberate: the old file is still a valid
-DRUMS-2 pattern. If you do not want both on the Deluge, the old ones can go once you have sent everything.
+Patterns > Mapping... now shows four standards: DRUMS-2, DRUMS-1, GM1 and MPC.

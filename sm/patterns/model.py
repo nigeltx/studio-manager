@@ -494,7 +494,7 @@ def translated_rows(p: Pattern, to: str = "") -> tuple:
             rows.setdefault(n[2], []).append(n)
         return rows, {}
     own = STANDARDS.get(p.kit_layout) or STANDARDS[standards.WRITTEN_IN]
-    tgt = STANDARDS.get(to)
+    tgt = STANDARDS.get(standards.resolve(to))      # 1.33.2: a saved setting may still say an old name
     if tgt is None:
         raise PatternFileError(f"unknown standard '{to}'")
     if not standards.is_deluge_kit(tgt):
@@ -755,7 +755,7 @@ def check_standards(d: dict) -> tuple[list, list]:
     if kind not in ("kit", "drum"):
         return ([], ["a melodic pattern has no drum standards"]) if d.get("standards") else ([], [])
     own_name = d.get("layout") or standards.WRITTEN_IN
-    own = STANDARDS.get(own_name)
+    own = STANDARDS.get(standards.resolve(own_name))
     if own is None:
         return [f"unknown standard '{own_name}'"], []
     names = standards.row_names(own)
@@ -769,7 +769,7 @@ def check_standards(d: dict) -> tuple[list, list]:
     for name in d.get("standards") or []:
         if name == own_name:
             continue
-        tgt = STANDARDS.get(name)
+        tgt = STANDARDS.get(standards.resolve(name))
         if tgt is None:
             errs.append(f"unknown standard '{name}' (this app knows {', '.join(standards.names(STANDARDS))})")
             continue

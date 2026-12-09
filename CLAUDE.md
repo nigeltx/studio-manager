@@ -36,8 +36,11 @@ the Syntakt and is now just a short label.
 **Drum mapping standards** — `sm/patterns/standards.py` (1.20). A pattern's drum rows are named *voices*
 (kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
 bottom), `notes` (GM), `tracks` (the Syntakt), `pads`. Built in: DRUMS-2 (what the library is written
-in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too) and **MPC
-Factory**. **Syntakt Kits went in 1.26** with the rest of the Syntakt side: its only writer was Send demo.
+in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too) and **MPC**.
+A name a standard used to go by lives in `standards.OLD_NAMES` and **stays for ever**, like `marker.OLD` and
+`trash.OLD`: the name is written into a `.pmpat`'s `standards` claim, a saved `send_standards` tick and the
+file name a send gives a translation on the card, so `standards.resolve(name)` is the only way to read one.
+`MPC DRUMS-2` and `MPC Factory` both resolve to `MPC` (1.33.2). **Syntakt Kits went in 1.26** with the rest of the Syntakt side: its only writer was Send demo.
 `model.SYNTAKT` is kept as an empty table so nothing that still looks one up has to guard the attribute. **DRUMS-2 is sixteen rows since 1.25** (Nigel, 3 Dec 2026: *we simply standardize on
 drums-2 for the app and the deluge, and i will make sure the kits align with that*; plus *add a vocal voice to
 DRUMS-2 on 14 and move trig to 16*): Vocal at index 14, TRIG at 15, rows 1–14 unmoved. Sixteen rows is exactly
@@ -45,15 +48,16 @@ one MPC bank, so a row and a pad line up — A01 is the kick on note 36, A16 is 
 
 **The MPC is a `notes` standard, not a `pads` one** (1.24). Akai's current default is *chromatic C1* — pad A01
 is note 36 and the pads run chromatically up — so on a modern MPC a pad and a note are the same thing, and the
-MPC needs no new write path. Akai's factory kits put kick, snare, closed hat and open hat on pads A01–A04, the
-clap usually A05 and a cymbal often A08, **and agree on nothing beyond that**: `MPC Factory` places those six
-and leaves the other twelve unplaced with a reason, so a stock kit plays a pattern written in them with nothing
-set up on the MPC (Nigel, 3 Dec 2026: *just play it without having to touch the MPC*). This holds for factory
-kits on an MPC One or newer; older Akai libraries (Vault, Vault 2) use the legacy map. `DEFAULT_SENDS` is `["MPC DRUMS-2"]` since 1.33.1 — GM1 in 1.22 on the wrong
+MPC needs no new write path. **`MPC Factory` went in 1.33.2.** It placed the six voices Akai's factory kits
+agree on (kick, snare, closed and open hat on A01–A04, clap A05, a cymbal A08) and left the other twelve
+unplaced, which was the only honest way to promise that a stock kit plays untouched (Nigel, 3 Dec 2026: *just
+play it without having to touch the MPC*). 1.33 normalized all 441 kits so every voice has a note, which
+leaves a guess at six pads nothing to do; `standards.OLD_NAMES` keeps the name readable. `DEFAULT_SENDS` is `["MPC"]` since 1.33.1 — GM1 in 1.22 on the wrong
 belief that MPC pads answered GM note numbers, MPC Factory in 1.24, DRUMS-2 in 1.25 once Nigel chose to align
-his kits to it instead, and MPC DRUMS-2 once 1.33 aligned all 441 of them to its notes. A DRUMS-2 send needs a
-sixteen-row Deluge MIDI kit laid out by hand; an MPC DRUMS-2 send is rows in note order from 35, which a plain
-Deluge MIDI kit already is. The others stay in the registry, unticked. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
+his kits to it instead, and the MPC standard once 1.33 aligned all 441 of them to its notes (named
+`MPC DRUMS-2` until 1.33.2 — Nigel: *MPC Drums-2 can then just become MPC, because drums 2 is the standard*).
+A DRUMS-2 send needs a sixteen-row Deluge MIDI kit laid out by hand; an MPC send is rows in note order from
+35, which a plain Deluge MIDI kit already is. The others stay in the registry, unticked. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
 a built-in can be corrected without a release. `VOICES` is the union of every standard's voices, wider than any
 one layout, because an MPC drum program holds 128 pads. Three rules that are the point: a standard may be
 **unable to express** a voice and says why (`cant`); two voices may **share** one place (DRUMS-1's three Perc /
@@ -269,7 +273,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   above); `ui/mapping.py` is the card — **the one table in the app that is meant to be typed into**, and it says
   so with explicit `setEditTriggers`, double-click only. `mapsheet.py` prints the grid in Nigel's Kindle
   format, the grid on a page of its own (the reasons a standard cannot express a voice run on past it) (*printing the mappings is important*, 3 Dec 2026). The standard a send translates into
-  are `mapping.chosen_standards()` (setting `send_standards`, a list; **MPC DRUMS-2 by default since 1.33.1**),
+  are `mapping.chosen_standards()` (setting `send_standards`, a list; **MPC by default since 1.33.1**),
   ticked on the card; "" in the list means each pattern's own, which is what every send
   did before 1.20. One send writes every ticked standard, one file each, and two ticks that name the same file
   are one job. `make_plan`'s parameter is `standards`, so inside it the registry module is `S`. **A pattern can be on the card in two standards at once** (1.21, for the MPC): a translation
@@ -316,7 +320,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   re-plan would record voices the files never had and every adopted kit would read as `lost`. `ui/mpcnorm_ui.py`
   is the window side (a mixin). The MPC's internal drive is reachable **only** at `Expansions`, only for files
   that already exist, and only when the setting points at it; `Features`, `MPC Documents`, `Synths` and
-  `Splice` are never touched. The standard a normalized kit answers is **`MPC DRUMS-2`** in
+  `Splice` are never touched. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
   `sm/patterns/standards.py`: thirteen of its fourteen notes are General MIDI's own, the rumble takes 35 which
   GM1 leaves free, and **perc takes 56** — the number already written into 441 kits, so changing it means
   rewriting them, not editing the line.

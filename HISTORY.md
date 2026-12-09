@@ -595,3 +595,31 @@ The release itself is one line. `DEFAULT_SENDS` becomes `["MPC DRUMS-2"]`, becau
 kits to be aligned and aligned them, and that standard is what they answer. A DRUMS-2 send wants a sixteen-row
 MIDI kit laid out by hand — the thing 1.33 exists to avoid. An MPC DRUMS-2 send is rows in note order from 35,
 which a plain Deluge MIDI kit already is, and its perc is 56, where the kits have it.
+
+## 1.33.2 — one MPC standard, called MPC (9 December 2026)
+
+> *We can get rid of MPC Factory, that was only there before we did the normalization - now we don't need it.
+> MPC Drums-2 can then just become MPC, because drums 2 is the standard*
+
+Both halves are consequences of 1.33 that had not been drawn. `MPC Factory` existed to keep one promise —
+*just play it without having to touch the MPC* — under a constraint that no longer holds: Akai's factory kits
+agree on six pads, so six voices were placed and twelve were reported as unplayable. Once every kit on the
+card and the internal drive answers the full map, a guess at six pads has nothing left to do. And the
+qualifier in `MPC DRUMS-2` distinguished it from a sibling that no longer exists; DRUMS-2 is simply what the
+app writes in, so the MPC's standard is what the MPC answers, and is called MPC.
+
+The work was in what carries a name, which is three things rather than one: a `.pmpat`'s `standards` claim,
+a saved `send_standards` tick, and **the file name a send gives a translation on the card**. So `OLD_NAMES`
+and `resolve()` go in beside `marker.OLD` and `trash.OLD`, under the same rule — the table stays for ever,
+and nothing compares a standard's name by hand.
+
+Two details that only showed up by writing the tests. Two old names now resolve to the same one, so a tick
+list holding both would plan the same file twice; `chosen_standards` de-duplicates after resolving. And
+resolving at the lookup is not enough: `make_plan` was translating a stale tick correctly and then naming the
+output `<pattern> MPC Factory.XML`, a file for a standard the app no longer has. Resolving at the plan
+boundary — the one seam every send passes through — fixes the name as well as the map.
+
+Nothing had to be migrated. `mpc-normalized.json` stores `"standard"` per kit, 441 times, but only ever
+writes it: `state_of` compares the recorded notes against `notes_of_standard()`, never the name. And
+`load_pattern` does not run the checker, so a pattern claiming `MPC Factory` still loads. A rename is cheap
+exactly when names are not load-bearing, which is worth knowing before the next one.

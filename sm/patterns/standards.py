@@ -2,7 +2,7 @@
 
 A pattern's drum rows are named voices — kick, chat, tomm — and a *standard* says where each of those voices
 lives on a device. DRUMS-2 is the one the library is written in and what every kit is aligned to; GM1 is
-General MIDI's drum map; MPC Factory is one bank of an Akai factory kit.
+General MIDI's drum map; MPC is what an Akai MPC answers once this app has normalized its kits.
 
 1.26 removed **Syntakt Kits**, the twelve-track arrangement, along with the rest of the Syntakt side: its only
 writer was Send demo, so what was left would have been a mapping that could be printed and nothing else. A pattern declares the standard it was written in and the others it is good
@@ -115,46 +115,17 @@ BUILT_IN: dict = {
                     56: "perc3", 57: "crash", 59: "ride", 69: "shaker", 70: "shaker", 75: "perc", 76: "perc",
                     77: "perc", 82: "shaker"},
     },
-    "MPC Factory": {
-        "kind": "notes", "device": "Akai MPC, factory kit", "positions": 16,
-        # Two facts, both from Akai and both worth knowing before changing anything here.
-        #   1. Modern MPCs default a drum program to "chromatic C1": pad A01 is note 36 and the pads run up
-        #      chromatically. So on an MPC a pad and a note are the same thing, which is why this is a notes
-        #      standard and not a pads one — and why it can be sent with no new write path.
-        #   2. Akai's own factory kits put the kick, snare, closed hat and open hat on the bottom row of pads,
-        #      A01 to A04, with the clap usually A05 and a cymbal often A08. That is the whole of what they
-        #      agree on, which is why only six voices are placed here and the rest say so.
-        # The point of this standard is that a pattern using these six plays a stock kit with nothing touched
-        # on the MPC (Nigel, 3 December 2026: *just play it without having to touch the MPC*).
-        "base": 36,
-        "about": "One bank of an Akai factory kit on a modern MPC, chromatic C1. Akai puts the kick, snare, "
-                 "closed hat and open hat on pads A01-A04, the clap on A05 and a cymbal on A08; a pattern "
-                 "using only those plays a stock kit with nothing to set up. Factory kits agree on nothing "
-                 "beyond them, so nothing else is placed - put a voice on a pad here if your own kit has one.",
-        "places": {"kick": 36, "snare": 37, "chat": 38, "ohat": 39, "clap": 40, "crash": 43},
-        # Said the same way on purpose: the reason really is the same one twelve times over, and a printed
-        # sheet reads better with a short phrase repeated than with twelve variations on it.
-        "cant": {"kick2": "no agreed pad; on the MPC a rumble is a bass part",
-                 "click": "no agreed pad",
-                 "rim": "no agreed pad",
-                 "shaker": "no agreed pad",
-                 "perc": "no agreed pad",
-                 "perc2": "no agreed pad",
-                 "perc3": "no agreed pad",
-                 "tomh": "no agreed pad",
-                 "tomm": "no agreed pad",
-                 "toml": "no agreed pad",
-                 "ride": "no agreed pad; A08 is taken as the crash",
-                 "vocal": "no agreed pad",
-                 "trig": "TRIG is not a drum voice"},
-    },
-    "MPC DRUMS-2": {
+    "MPC": {
         "kind": "notes", "device": "Akai MPC, kit normalized by this app", "positions": 128,
-        # 1.33. What the MPC answers once its kits have been normalized (Section 29): every drum program on the
-        # card and on the internal drive had its pad-to-note map rewritten so that each voice sounds on the note
-        # below, whatever pad the sound happens to sit on. So this is not a guess about Akai's layout the way
-        # MPC Factory is — it is a contract the app itself enforced, and `kits/library/mpcnorm.py` writes
-        # exactly these numbers.
+        # 1.33, named "MPC DRUMS-2" until 1.33.2. What the MPC answers once its kits have been normalized
+        # (Section 29): every drum program on the card and on the internal drive had its pad-to-note map
+        # rewritten so that each voice sounds on the note below, whatever pad the sound happens to sit on.
+        # So this is not a guess about Akai's layout - it is a contract the app itself enforced, and
+        # `kits/library/mpcnorm.py` writes exactly these numbers. It replaced `MPC Factory`, which guessed at
+        # the six pads Akai's factory kits agree on and left twelve voices unplaced; once every kit answers
+        # these notes there is nothing left for a guess to do, so 1.33.2 removed it. The name is plain "MPC"
+        # for the same reason (Nigel, 9 Dec 2026: *MPC Drums-2 can then just become MPC, because drums 2 is
+        # the standard*) - there is only one thing the MPC answers now, so it needs no qualifier.
         #
         # Thirteen of the fourteen are General MIDI's own note for that voice, so a GM1 pattern plays a
         # normalized kit correctly too. Two differ, and both deliberately:
@@ -182,6 +153,20 @@ BUILT_IN: dict = {
 }
 WRITTEN_IN = "DRUMS-2"          # what a pattern is written in when it doesn't say
 OLD_DEFAULT = "DRUMS-1"         # what a pattern with no standard at all is read as
+
+# Names a standard used to go by. Like `marker.OLD` and `trash.OLD`, this **stays for ever**: the name is
+# written into a `.pmpat`'s `standards` claim, into a saved `send_standards` setting, and into the file name a
+# send gives a translation on the card, so dropping an old name would make the app fail to recognise its own
+# past work. `resolve()` is the only way to read one - never compare a name by hand.
+#   1.33.2  MPC DRUMS-2 -> MPC, and MPC Factory -> MPC. MPC Factory placed six voices by guessing at what
+#           Akai's factory kits agree on; the normalization made every kit answer the full map, so a pattern
+#           that was good for the guess is good for the real thing.
+OLD_NAMES = {"MPC DRUMS-2": "MPC", "MPC Factory": "MPC"}
+
+
+def resolve(name: str) -> str:
+    """The name a standard goes by now. Unknown names come back unchanged, so a typo still reads as a typo."""
+    return OLD_NAMES.get(name, name)
 
 
 def _file(root: str) -> str:

@@ -33,13 +33,15 @@ OWN = ""                      # the tick that means "each pattern's own standard
 #         *we simply standardize on drums-2 for the app and the deluge, and i will make sure the kits align*).
 #         DRUMS-2 is now sixteen rows, which is exactly one MPC bank, so the MPC is served by a kit built to
 #         DRUMS-2 rather than by a second translation. GM1 and MPC Factory stay in the registry, unticked.
-#   1.33.1 MPC DRUMS-2, because 1.33 stopped waiting for the kits to be aligned by hand and aligned them: all
+#   1.33.1 MPC DRUMS-2 (renamed plain "MPC" in 1.33.2, which also dropped MPC Factory: once every kit answers
+#         the full map there is nothing left for a guess at six pads to do), because 1.33 stopped waiting
+#         for the kits to be aligned by hand and aligned them: all
 #         441 drum programs on the card and the internal drive now answer that standard's notes. Sending in
 #         DRUMS-2 writes sixteen rows that a Deluge MIDI kit has to be laid out by hand to match; sending in
 #         MPC DRUMS-2 writes rows in note order from 35, which is what a plain Deluge MIDI kit already is.
 #         It also settles the one voice the two disagree on: perc is 56 on every normalized kit, which is
 #         where this standard puts it and where GM1 does not (GM1's perc is 75, its perc3 is 56).
-DEFAULT_SENDS = ["MPC DRUMS-2"]
+DEFAULT_SENDS = ["MPC"]
 
 
 def reach(std: dict) -> str:
@@ -65,9 +67,19 @@ def chosen_standards() -> list:
     DEFAULT_SENDS. A saved setting wins, so this default only decides what an untouched install sends."""
     v = style.ui_get("send_standards")
     if isinstance(v, list):
-        return [x for x in v if isinstance(x, str)]
+        return _dedupe(S.resolve(x) for x in v if isinstance(x, str))
     old = style.ui_get("send_standard")
-    return [old] if old else list(DEFAULT_SENDS)
+    return _dedupe([S.resolve(old)]) if old else list(DEFAULT_SENDS)
+
+
+def _dedupe(names) -> list:
+    """1.33.2: two old names can resolve to the same one (MPC DRUMS-2 and MPC Factory both became MPC), and a
+    tick list with the same standard twice would plan the same file twice. Order is kept."""
+    out: list = []
+    for n in names:
+        if n not in out:
+            out.append(n)
+    return out
 
 
 def set_chosen_standards(names: list) -> None:
