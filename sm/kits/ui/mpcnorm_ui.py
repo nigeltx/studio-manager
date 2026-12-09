@@ -60,11 +60,12 @@ def survey(found_places: list[tuple[str, str]], record: R.Record) -> list[dict]:
     rows = []
     for label, root in found_places:
         for plan in N.plan_folder(root):
-            state, why = record.state_of(plan.path, plan.pack, plan.name)
-            entry = record.get(plan.pack, plan.name) or {}
+            state, why = record.state_of(plan.path, plan.pack_id, plan.name)
+            entry = record.get(plan.pack_id, plan.name) or {}
             rows.append({
                 "plan": plan, "where": label, "state": state, "why": why, "entry": entry,
-                "path": plan.path, "pack": plan.pack, "name": plan.name,
+                "path": plan.path, "pack": plan.pack, "pack_id": plan.pack_id,
+                "genre": plan.genre, "name": plan.name,
             })
     rows.sort(key=lambda r: (r["where"], r["pack"].lower(), r["name"].lower()))
     return rows
@@ -152,7 +153,7 @@ class MpcKitsDialog(QDialog):
     def _selection(self):
         picked = self.picked()
         can_norm = [r for r in picked if r["plan"].ok]
-        can_revert = [r for r in picked if self.record.original_for(r["pack"], r["name"])]
+        can_revert = [r for r in picked if self.record.original_for(r["pack_id"], r["name"])]
         self.norm_btn.setEnabled(bool(can_norm))
         self.revert_btn.setEnabled(bool(can_revert))
         if not picked:
@@ -167,7 +168,7 @@ class MpcKitsDialog(QDialog):
             self.note.setText(" · ".join(bits))
 
     def _revert(self):
-        picked = [r for r in self.picked() if self.record.original_for(r["pack"], r["name"])]
+        picked = [r for r in self.picked() if self.record.original_for(r["pack_id"], r["name"])]
         if not picked:
             return
         ask = QMessageBox.question(
@@ -211,6 +212,8 @@ class MpcNormMixin:
         self.statusBar().showMessage("Reading the MPC's drum programs…")
         record = R.Record(self.root)
         self._adopt_by_hand(found, record)
+        if not self._rekey_record(found, record):
+            return
 
         def work(progress=None):
             return survey(found, record)
@@ -236,6 +239,58 @@ class MpcNormMixin:
             self._normalize_mpc([r for r in dlg.picked() if r["plan"].ok], record)
 
         run_job(Job(work), done=done, failed=failed)
+
+    def _rekey_record(self, found, record) -> bool:
+        """Re-key a record written before 1.33.6. Returns False only if Nigel cancels.
+
+        The old key was `<parent folder>/<file name>`, which filed 74 of Nigel's kits under a pack called
+        "Drums" and let two packs collide on one entry; and because the internal drive's label was part of
+        it, moving the expansions onto the card made 90 kits look new and they were normalized twice. His
+        record held 655 entries for 432 kits.
+
+        This has to happen before the survey, or every entry would read as never normalized and the window
+        would offer to normalize all 432 again. It is asked for rather than silent, because it rewrites the
+        bookkeeping the whole feature rests on.
+        """
+        stale = [k for k, e in record.entries.items() if not e.get("pack_id")]
+        if not stale:
+            return True
+        self.statusBar().showMessage("Checking the MPC kit record…")
+        try:
+            seen = []
+            for _label, root in found:
+                for plan in N.plan_folder(root):
+                    seen.append((plan.pack_id, plan.pack, plan.name, N.sha1(plan.path)))
+        except OSError as e:
+            self.statusBar().clearMessage()
+            QMessageBox.warning(self, "MPC kits", f"Could not read the MPC.\n\n{e}")
+            return False
+        self.statusBar().clearMessage()
+        plan = R.rekey(record, seen)
+        kits = len({n for _p, _t, n, _s in seen})
+        lines = [f"This record was written before the kit identities were fixed, so it has "
+                 f"{len(record.entries)} entries for {kits} kits on the card.",
+                 "",
+                 f"• {len(plan['moves'])} matched by content and will be re-filed under their real pack",
+                 f"• {len(plan['orphans'])} superseded entries will be dropped",
+                 f"• {len(plan['fresh'])} kits are not in the record at all and stay that way"]
+        if plan["vague"]:
+            lines += ["", f"{len(plan['vague'])} could be either of two older entries. Those are left exactly "
+                          "as they are for you to look at, and nothing is thrown away."]
+        lines += ["", "Every kept original is copied, never moved, so Akai's untouched files stay where they "
+                      "are as well as being re-filed. Nothing on the MPC is touched."]
+        if QMessageBox.question(self, "Rebuild the MPC kit record", "\n".join(lines),
+                                QMessageBox.Ok | QMessageBox.Cancel) != QMessageBox.Ok:
+            return False
+        out = R.apply_rekey(record, plan)
+        record.save()
+        said = f"Record rebuilt: {out['kept']} kits, {out['dropped']} superseded entries dropped"
+        if out["copied"]:
+            said += f", {len(out['copied'])} originals re-filed"
+        if out["failed"]:
+            said += f" — {len(out['failed'])} originals could not be copied"
+        self.statusBar().showMessage(said, 10000)
+        return True
 
     def _adopt_by_hand(self, found: list[tuple[str, str]], record: R.Record) -> int:
         """Take the 8 December 2026 by-hand run into the record, once.

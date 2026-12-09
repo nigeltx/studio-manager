@@ -345,7 +345,30 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   and Kits reported "No MPC found". Samples hid it by trying its remembered `mpc_card` first.
   **`plan_folder` skips `marker.SKIP`**: `MPC originals` lives under the app's own folder, so walking into it
   offered every BACKUP as a kit to normalize — and normalizing a backup overwrites the one thing Revert
-  depends on. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
+  depends on. It skips **`_[ProjectData]`** alongside `_[TrackData]` (1.33.6): a program in one belongs to a
+  PROJECT, so rewriting it changes a song.
+  **A program's pack is read from Akai's `Expansion.xml`, and the record is keyed on `<identifier>`**
+  (1.33.6, `mpcnorm.pack_at` / `pack_for` / `Pack`, `mpcrecord.key_of(pack_id, name)`). The old key was the
+  program's PARENT folder, wrong in both directions: Akai nests, so `Infinite Escape - MPC Expansion\Drums\`
+  and `Lone Forest - MPC Expansion\Drums\` both keyed as `Drums/` — two packs, one entry, the second
+  normalization silently overwriting the first's bookkeeping (74 of Nigel's records were filed under a pack
+  called "Drums") — while the internal drive's ` (internal)` label being part of the key made 90 kits look new
+  once the expansions moved to the card, so they were normalized twice. 655 entries for 432 kits. **The title
+  is never the key**: Nigel has two packs that both declare `MPC Demos and Templates`. The identifier is
+  unique across all 20 of his. **The title still names the originals folder**, because a human has to find it.
+  `pack_for` falls back to the parent folder keyed `folder:<name>` only when no manifest sits above the
+  program, and `Plan.pack_id` spells it the same way so a hand-built plan and a resolved one agree.
+  `mpcrecord.rekey` / `apply_rekey` re-file an old record, matching **by `written_sha1` first** (what the app
+  recorded writing is proof of identity whatever the key said), then by file name, and reporting a name that
+  could be two old entries as `vague` rather than guessing. The kept original is taken from the **earliest**
+  entry for that file name, because a later one's "original" may be an already-normalized file — that is how
+  119 of Nigel's recovered Akai's untouched copy. **Originals are copied, never moved**: a copy costs a couple
+  of hundred KB, and a move interrupted halfway leaves the one file the feature rests on unfindable.
+  `ui/mpcnorm_ui.py`'s `_rekey_record` asks before rebuilding and runs before the survey, because otherwise
+  every entry reads as never normalized and the window offers to normalize all 432 again.
+  **Akai's name convention is `<genre>-<type>-<name>` with the pack's declared `<separator>`**, so
+  `Pack.genre_of` reads the genre off the name rather than guessing: 360 of Nigel's 432 have one, 29 distinct
+  values, and the 72 that start with a type word (`Kit-SFM 808 Classy 124`) get nothing rather than a guess. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
   `sm/patterns/standards.py`: thirteen of its fourteen notes are General MIDI's own, the rumble takes 35 which
   GM1 leaves free, and **perc takes 56** — the number already written into 441 kits, so changing it means
   rewriting them, not editing the line.

@@ -325,7 +325,7 @@ def test_keeping_an_original_twice_does_not_replace_akais_copy(tmp_path):
 
 def test_revert_puts_the_file_back_and_forgets_the_entry(tmp_path):
     rec, p, kept, _root = _normalized(tmp_path)
-    rec.revert(p, "Techno")
+    rec.revert(p, "folder:Techno")           # 1.33.6: the pack identifier, not its title
     assert open(p, "rb").read() == open(kept, "rb").read()
     assert rec.state_of(p)[0] == R.UNKNOWN
 
@@ -334,7 +334,7 @@ def test_revert_without_a_kept_original_raises_rather_than_half_doing_it(tmp_pat
     rec, p, kept, _root = _normalized(tmp_path)
     os.remove(kept)
     with pytest.raises(FileNotFoundError):
-        rec.revert(p, "Techno")
+        rec.revert(p, "folder:Techno")
 
 
 def test_the_record_survives_a_round_trip_and_merges(tmp_path):
@@ -344,7 +344,7 @@ def test_the_record_survives_a_round_trip_and_merges(tmp_path):
     other.save()
     again = R.Record(root)
     assert "Other/Thing.xtd" in again.entries
-    assert again.get("Techno", "Kit.xtd"), "and the first entry is still there"
+    assert again.get("folder:Techno", "Kit.xtd"), "and the first entry is still there"
 
 
 def test_adopt_reads_the_map_off_the_file_so_nothing_reads_as_lost(tmp_path):
@@ -362,7 +362,9 @@ def test_adopt_reads_the_map_off_the_file_so_nothing_reads_as_lost(tmp_path):
     taken, skipped = R.adopt(root, str(tmp_path / "hand"), {"Techno/Kit.xtd": p}, where="card")
     assert (taken, skipped) == (1, 0)
     rec = R.Record(root)
-    entry = rec.get("Techno", "Kit.xtd")
+    # originals are FILED by title ("Techno/Kit.xtd"); the KEY is the identifier worked out
+    # from the live program's path - a loose folder here, so "folder:Techno"
+    entry = rec.get("folder:Techno", "Kit.xtd")
     assert entry["by"] == "hand"
     assert rec.state_of(p)[0] == R.OK, "adopted, not immediately reported as overwritten"
     assert entry["map"], "and the map it recorded came out of the file"
@@ -420,3 +422,103 @@ def test_the_originals_backup_is_never_offered_as_a_kit(tmp_path):
     found = [p.path for p in N.plan_folder(str(root))]
     assert len(found) == 1 and "Expansions" in found[0], found
     assert not any(R.ORIGINALS in f for f in found), "a backup is not a kit"
+
+
+# ----------------------------------------------------------------- 1.33.6, the re-key
+def _entry(pack, name, sha, when, original="", by="app"):
+    return {"pack": pack, "name": name, "written_sha1": sha, "normalized": when, "by": by,
+            "original": original, "map": {"kick": 1}, "silent": [], "standard": "MPC", "where": "MPC card"}
+
+
+def test_a_pack_is_read_from_its_manifest_not_its_parent_folder(tmp_path):
+    """1.33.6, from Nigel's card. `Infinite Escape - MPC Expansion/Drums/X.xtd` called its pack "Drums", and
+    so did Lone Forest's, so two packs collided on one record key. 74 of his records were filed under
+    "Drums"."""
+    root = tmp_path / "card"
+    for pack, pid in (("Infinite Escape - MPC Expansion", "com.akaipro.mpc.expansion.infinite"),
+                      ("Lone Forest - MPC Expansion", "com.akaipro.mpc.expansion.loneforest")):
+        d = root / "Expansions" / pack
+        (d / "Drums").mkdir(parents=True)
+        (d / "Expansion.xml").write_text(
+            '<?xml version="1.0"?><expansion version="1.0"><identifier>%s</identifier>'
+            '<title>%s</title><manufacturer>Native Instruments</manufacturer>'
+            '<separator>-</separator></expansion>' % (pid, pack), encoding="utf-8")
+        write_xpm(d / "Drums" / "Techno-Kit-Same Name.xpm", {i + 1: 36 + i for i in range(128)})
+    plans = N.plan_folder(str(root))
+    assert len(plans) == 2
+    assert sorted(p.pack for p in plans) == ["Infinite Escape - MPC Expansion", "Lone Forest - MPC Expansion"]
+    assert len({p.pack_id for p in plans}) == 2, "two packs, two keys - they must not collide"
+    assert all(p.genre == "Techno" for p in plans), "the genre comes off Akai's own name convention"
+
+
+def test_the_title_is_never_the_key_because_two_packs_can_share_one(tmp_path):
+    """Nigel has `MPC Demos and Templates` and `MPC Demos and Templates 2026`, in different folders,
+    declaring the SAME title and different identifiers."""
+    root = tmp_path / "card"
+    for folder, pid in (("MPC Demos and Templates", "com.akaipro.mpc.expansion.demos"),
+                        ("MPC Demos and Templates 2026", "com.akaipro.mpc.expansion.demos-2026")):
+        d = root / "Expansions" / folder
+        d.mkdir(parents=True)
+        (d / "Expansion.xml").write_text(
+            '<expansion><identifier>%s</identifier><title>MPC Demos and Templates</title>'
+            '<separator>-</separator></expansion>' % pid, encoding="utf-8")
+        write_xpm(d / "Kit-One.xpm", {i + 1: 36 + i for i in range(128)})
+    plans = N.plan_folder(str(root))
+    assert len({p.pack for p in plans}) == 1, "the titles really are identical"
+    assert len({p.pack_id for p in plans}) == 2, "but the keys are not"
+    assert all(p.genre == "" for p in plans), "a name that starts with the type word has no genre"
+
+
+def test_project_data_is_not_the_kit_library(tmp_path):
+    """A program inside `_[ProjectData]` belongs to a project, so rewriting it changes a song."""
+    root = tmp_path / "card"
+    (root / "Expansions" / "Techno Demo Project_[ProjectData]").mkdir(parents=True)
+    (root / "Expansions" / "Techno").mkdir(parents=True)
+    write_xpm(root / "Expansions" / "Techno Demo Project_[ProjectData]" / "Techno-Kit-Demo.xpm",
+              {i + 1: 36 + i for i in range(128)})
+    write_xpm(root / "Expansions" / "Techno" / "Techno-Kit-Real.xpm", {i + 1: 36 + i for i in range(128)})
+    found = [os.path.basename(p.path) for p in N.plan_folder(str(root))]
+    assert found == ["Techno-Kit-Real.xpm"]
+
+
+def test_rekey_matches_by_content_and_recovers_the_untouched_original(tmp_path):
+    """The whole point, reproduced from Nigel's record: a kit normalized by hand under one pack key, then
+    re-normalized by the app under another after the files moved. The second run's "original" is the
+    already-normalized file; the first run's is Akai's. rekey must keep the first."""
+    rec = R.Record(str(tmp_path))
+    akai = tmp_path / "akai.xtd"
+    akai.write_bytes(b"what akai shipped")
+    rec.entries = {
+        "MPC Factory Kits (internal)/X.xtd": _entry("MPC Factory Kits (internal)", "X.xtd", "sha-OLD",
+                                                    "2026-12-08 21:00", str(akai), by="hand"),
+        "MPC Factory Kits/X.xtd": _entry("MPC Factory Kits", "X.xtd", "sha-NEW", "2026-12-09 08:29",
+                                         str(tmp_path / "already-normalized.xtd")),
+    }
+    plan = R.rekey(rec, [("com.akaipro.mpc.expansion.factorykits", "MPC Factory Kits", "X.xtd", "sha-NEW")])
+    assert len(plan["moves"]) == 1 and not plan["vague"] and not plan["fresh"]
+    old, new, entry = plan["moves"][0]
+    assert old == "MPC Factory Kits/X.xtd", "matched by content, not by name"
+    assert new == "com.akaipro.mpc.expansion.factorykits/X.xtd"
+    assert entry["original"] == str(akai), "the EARLIEST entry's original is the one Akai shipped"
+    assert plan["orphans"] == ["MPC Factory Kits (internal)/X.xtd"]
+
+    out = R.apply_rekey(rec, plan)
+    assert out["kept"] == 1 and out["dropped"] == 1
+    assert list(rec.entries) == [new]
+    kept = rec.entries[new]["original"]
+    assert os.path.exists(kept) and open(kept, "rb").read() == b"what akai shipped"
+    assert akai.exists(), "copied, never moved - the original stays findable if the copy is interrupted"
+
+
+def test_rekey_refuses_to_guess_when_two_old_entries_could_be_the_same_file(tmp_path):
+    """Two packs that collided on one key leave two candidates for one name. Reported, never guessed."""
+    rec = R.Record(str(tmp_path))
+    rec.entries = {
+        "Drums/X.xtd": _entry("Drums", "X.xtd", "sha-a", "2026-12-08 10:00"),
+        "Infinite Escape/X.xtd": _entry("Infinite Escape", "X.xtd", "sha-b", "2026-12-08 11:00"),
+    }
+    plan = R.rekey(rec, [("com.akaipro.mpc.expansion.infinite", "Infinite Escape", "X.xtd", "sha-unknown")])
+    assert not plan["moves"]
+    assert len(plan["vague"]) == 1 and plan["vague"][0][1] == "X.xtd"
+    R.apply_rekey(rec, plan)
+    assert sorted(rec.entries) == ["Drums/X.xtd", "Infinite Escape/X.xtd"], "nothing thrown away in silence"

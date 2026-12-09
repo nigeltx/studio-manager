@@ -1,24 +1,32 @@
-Studio Manager 1.33.5
+Studio Manager 1.33.6
 
-Kits > MPC kits... can now find your card.
+Fixes how a kit is identified, which was wrong in both directions.
 
-It reported "No MPC found" even with the card mounted, claimed and in use from Samples. The card was being
-looked for by the Deluge's test - a drive with both a SAMPLES and a KITS folder - and an MPC card has no
-KITS folder at all. It is now recognised by the app's own marker, which is what the marker is for.
+A normalized kit was recorded under its file's parent folder name. Akai nests, so "Infinite Escape - MPC
+Expansion\Drums\" and "Lone Forest - MPC Expansion\Drums\" were both recorded as a pack called "Drums" - and
+two kits with the same file name from different packs became one entry, the second one quietly overwriting
+the first's record. 74 of your kits were filed under "Drums".
 
-The MPC's internal drive is no longer written to at all.
+It went wrong the other way too. The internal drive's label was part of the identity, so when you moved the
+expansions onto the SD card 90 kits looked brand new and were normalized a second time. Because the
+"never overwrite a kept original" guard also worked off the pack folder, it was looking in the wrong place
+and saved the already-normalized file as the original for 87 of them.
 
-Version 1.33 could rewrite kits in one folder there. You have moved every expansion onto the SD card, so
-that exception is removed rather than left switched off: there is no setting that could point the app at
-that drive again. Reading is unaffected - Samples' Get from the MPC still imports from anywhere, because
-reading is not writing.
+Your record had 655 entries for 432 kits.
 
-Moving the expansions changed nothing else. A normalized kit is recorded by its pack and file name, never
-by its path, so all 441 are still recognised at their new home on the card.
+A kit is now identified by its pack's own identifier, read from the Expansion.xml that Akai ships with every
+pack. That is unique where the folder is ambiguous and where the title is not - you have two packs that both
+call themselves "MPC Demos and Templates".
 
-Also fixed: your originals were being offered as kits to normalize.
+Opening Kits > MPC kits... will offer to rebuild the record once. It matches each kit by the contents the app
+recorded writing, so it recognises your kits whatever they were filed as; it takes each kept original from
+the EARLIEST record of that kit, which is the one Akai shipped; and it copies rather than moves, so your
+originals stay where they are as well as being re-filed. Anything it cannot work out for certain is left
+exactly as it is and reported. Nothing on the MPC is written to.
 
-"MPC originals" holds the untouched copy of every program the app has rewritten, and on your card it sits
-inside the app's own folder. The kit list walked into it and listed each backup as a kit - and normalizing a
-backup would have overwritten the only thing Revert depends on. The app's own folders are now skipped, as
-they are everywhere else. Nothing was lost: the dialog could not open until now.
+Two smaller fixes:
+
+  - Programs inside an "_[ProjectData]" folder are no longer treated as library kits. They belong to a
+    project, so rewriting one changes a song. Ten of your records were Akai's demo projects.
+  - The genre Akai puts at the front of a kit's name is now read properly, using the separator each pack
+    declares. 360 of your 432 kits carry one.

@@ -78,6 +78,106 @@ class Unreadable(Exception):
     """The file is not a drum program this module knows how to read."""
 
 
+EXPANSION = "Expansion.xml"          # Akai's own manifest, at the root of every pack
+# Folders whose contents belong to one program or one project, never to the kit library.
+DATA_FOLDERS = ("_[TrackData]", "_[ProjectData]")
+
+
+class Pack:
+    """What a pack says about itself, read from its `Expansion.xml`.
+
+    1.33.6. The pack used to be `basename(dirname(program))`, which is not the pack: Akai nests, so
+    `Infinite Escape - MPC Expansion\\Drums\\Kit.xtd` called its pack "Drums" - and so did Lone Forest's, which
+    let two packs collide on one record key. 74 of Nigel's records were filed under a pack called "Drums".
+
+    `pid` is the key and comes from `<identifier>`, which is unique across all 20 of his packs. `title` is for
+    display and is NOT unique - `MPC Demos and Templates` and its 2026 edition declare the same title in
+    different folders - so it must never be the key. `sep` is the separator Akai uses in kit names, which is
+    what makes `HipHop-Kit-F9 Belmont Kit 98` readable as <genre>-<type>-<name>.
+    """
+
+    __slots__ = ("pid", "title", "folder", "sep", "vendor")
+
+    def __init__(self, pid: str, title: str, folder: str, sep: str = "-", vendor: str = ""):
+        self.pid, self.title, self.folder, self.sep, self.vendor = pid, title, folder, sep, vendor
+
+    @property
+    def genre_sep(self) -> str:
+        return self.sep or "-"
+
+    def genre_of(self, name: str) -> str:
+        """The genre Akai put at the front of a kit's name, or "" when it carries none.
+
+        361 of Nigel's 432 kits have one; the other 71 start with the type word (`Kit-SFM 808 Classy 124`) and
+        get nothing rather than a guess.
+        """
+        stem = os.path.splitext(name)[0]
+        parts = stem.split(self.genre_sep)
+        if len(parts) < 2:
+            return ""
+        first = parts[0].strip()
+        return "" if not first or first.lower() in TYPE_WORDS else first
+
+
+TYPE_WORDS = {"kit", "multi", "synth", "bass", "keys", "perc", "fx"}   # a name that starts with the TYPE
+
+
+def pack_at(folder: str) -> "Pack | None":
+    """The pack rooted at `folder`, or None when there is no manifest there."""
+    path = os.path.join(folder, EXPANSION)
+    try:
+        with open(path, encoding="utf-8", errors="replace") as f:
+            s = f.read()
+    except OSError:
+        return None
+
+    def tag(t: str) -> str:
+        m = re.search(r"<%s>(.*?)</%s>" % (t, t), s, re.S)
+        return m.group(1).strip() if m else ""
+
+    pid, title = tag("identifier"), tag("title")
+    name = os.path.basename(os.path.normpath(folder))
+    if not pid:                                  # a manifest with no identifier: fall back to the folder
+        pid = "folder:" + name
+    return Pack(pid, title or name, name, tag("separator") or "-", tag("manufacturer"))
+
+
+def pack_for(path: str, root: str, cache: dict | None = None) -> Pack:
+    """The pack a program belongs to: the nearest folder at or above it carrying an `Expansion.xml`.
+
+    With no manifest anywhere above it the pack is the program's own parent folder, keyed `folder:<name>` so
+    it can never be confused with a real identifier. That parent folder is what the record always used, and
+    it was only ever wrong because it was used even when a manifest sat above it: Akai's nesting turned
+    `Infinite Escape - MPC Expansion/Drums/` into a pack called "Drums". With the manifest taking priority the
+    fallback is just a stable name for a loose folder, which is all it needs to be.
+    """
+    cache = cache if cache is not None else {}
+    here = os.path.dirname(os.path.abspath(path))
+    stop = os.path.abspath(root)
+    chain = []
+    while True:
+        if here in cache:
+            got = cache[here]
+            for c in chain:
+                cache[c] = got
+            return got
+        got = pack_at(here)
+        if got is not None:
+            for c in chain + [here]:
+                cache[c] = got
+            return got
+        chain.append(here)
+        up = os.path.dirname(here)
+        if here == stop or up == here or not here.startswith(stop):
+            break
+        here = up
+    near = os.path.basename(os.path.dirname(os.path.abspath(path)))
+    got = Pack("folder:" + near, near, near)
+    for c in chain:
+        cache[c] = got
+    return got
+
+
 def is_program(path: str) -> bool:
     return os.path.splitext(path)[1].lower() in PROGRAMS
 
@@ -412,9 +512,15 @@ def sha1(path: str) -> str:
 class Plan:
     """What normalizing one program would do. Nothing is written until `write` is called."""
 
-    def __init__(self, path: str, pack: str = ""):
+    def __init__(self, path: str, pack: str = "", pack_id: str = "", genre: str = ""):
         self.path = path
         self.pack = pack or os.path.basename(os.path.dirname(path))
+        # 1.33.6: the record's key, and NOT the display name - two packs can declare the same title.
+        # With no identifier supplied the pack is a folder rather than a declared pack, and it is keyed
+        # `folder:<name>` so it can never be mistaken for an identifier - the same spelling `pack_for` uses,
+        # so a Plan built by hand and one resolved from disk agree on the key.
+        self.pack_id = pack_id or ("folder:" + self.pack if self.pack else "")
+        self.genre = genre
         self.name = os.path.basename(path)
         self.problem = ""
         self.by_voice: dict[str, int] = {}
@@ -507,14 +613,24 @@ def plan_folder(folder: str, recurse: bool = True) -> list[Plan]:
     Walking into it offers each BACKUP as a kit to normalize, and normalizing a backup overwrites the one
     thing Revert depends on. The old marker names are skipped too, for the reason they always are - a folder
     left by a PC that has not updated must never be read as a source.
+
+    `_[ProjectData]` is skipped alongside `_[TrackData]` (1.33.6). A program inside one belongs to a PROJECT,
+    not to the kit library - the MPC embeds its programs in a project and saves them there - so rewriting one
+    changes somebody's song rather than a kit. Ten of Nigel's records were programs in Akai's demo projects.
+
+    Each program's pack is resolved from the nearest `Expansion.xml` at or above it (`pack_for`), never from
+    the name of its parent folder.
     """
-    out = []
+    out, cache = [], {}
     for here, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if not d.startswith("[") and not d.endswith("_[TrackData]")
+        dirs[:] = [d for d in dirs if not d.startswith("[")
+                   and not any(d.endswith(x) for x in DATA_FOLDERS)
                    and d.lower() not in marker.SKIP]
         for name in sorted(files):
-            if is_program(os.path.join(here, name)):
-                out.append(Plan(os.path.join(here, name)))
+            full = os.path.join(here, name)
+            if is_program(full):
+                pk = pack_for(full, folder, cache)
+                out.append(Plan(full, pk.title, pk.pid, pk.genre_of(name)))
         if not recurse:
             break
     return out

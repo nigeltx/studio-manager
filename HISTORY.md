@@ -739,3 +739,65 @@ skipped `[Previews]` and `_[TrackData]` and nothing else, so every backup was li
 and normalizing a backup overwrites the one thing Revert depends on. It now skips `marker.SKIP`, the rule the
 rest of the app has always followed. That bug shipped in 1.33 and was only ever harmless because the dialog
 it lived behind could not open.
+
+## 1.33.6 — what a kit *is* (9 December 2026)
+
+Nigel asked for six changes so the MPC's kits could live in the library, and the first of them — a progress
+bar — turned out to be the smallest thing on the list. Reading his record to plan the rest showed **655
+entries for 432 kits**, and the reason was the answer to a question 1.33 had never really asked: what
+identifies a kit?
+
+It had answered "its parent folder and its file name", and that was wrong in both directions at once.
+
+**One kit looking like two.** The internal drive's place label was part of the pack, so moving the expansions
+onto the card re-keyed 90 kits. They looked new, were normalized a second time with a classifier that places
+more voices, and — because `keep_original`'s "never overwrite" guard *also* worked off the pack folder — the
+guard was looking in a folder that did not exist yet and saved the already-normalized file as the original
+for 87 of them. The protection was real and it was keyed on the thing that moved.
+
+**Two kits looking like one.** Akai nests: `Infinite Escape - MPC Expansion\Drums\` and
+`Lone Forest - MPC Expansion\Drums\` both keyed as `Drums/`, so two different packs' kits with the same file
+name collapsed into one entry and the second normalization silently overwrote the first's bookkeeping. 74
+records were filed under a pack called "Drums" — a pack that does not exist.
+
+The fix was to stop inventing an identity and read the one Akai ships. Every pack carries an `Expansion.xml`:
+
+```xml
+<identifier>com.akaipro.mpc.expansion.f9neptune</identifier>
+<title>F9 Neptune</title>
+<manufacturer>Akai Professional</manufacturer>
+<separator>-</separator>
+```
+
+The identifier is unique across all twenty of his packs. The **title is not** — `MPC Demos and Templates` and
+its 2026 edition declare the same one — so the title can never be the key, though it is still what names the
+originals folder, because a human has to find that. And the separator is the thing that makes
+`HipHop-Kit-F9 Belmont Kit 98` readable as `<genre>-<type>-<name>`, which answers the genre question the rest
+of the list depends on without a single guess: 360 of 432 carry a genre, 29 distinct values, and the 72 that
+start with a type word get nothing rather than something invented.
+
+Three decisions inside the rebuild are worth keeping.
+
+**Identity is content, not naming.** `rekey` matches each kit by `written_sha1` — what the app recorded
+writing — before it looks at names at all. A file whose hash still matches is certainly that entry whatever
+it used to be filed as. Only then by name, and a name that could be two old entries is reported rather than
+guessed. On Nigel's record: 461 matched by content, 194 superseded, nothing vague.
+
+**The earliest record holds the real original.** A later entry's "original" may be an already-normalized
+file, which is exactly what happened to those 87. Taking the earliest recovered Akai's untouched copy for
+119 kits — more than the 87, because the rule also found originals filed under other pack names.
+
+**Copy, never move.** A kept original is a couple of hundred KB and it is the only thing Revert rests on. A
+move interrupted halfway leaves some in the old folder and some in the new; a copy leaves both.
+
+And the rebuild is asked for rather than done quietly, because it rewrites the bookkeeping the whole feature
+depends on — and it has to run *before* the survey, or every entry would read as never normalized and the
+window would cheerfully offer to normalize all 432 again.
+
+`_[ProjectData]` is skipped now too, beside `_[TrackData]`. A program inside one belongs to a project, not to
+the kit library: the MPC embeds its programs in the project and saves them there, so rewriting one changes a
+song rather than a kit. Ten of the 655 were Akai's demo projects.
+
+The lesson is not about the MPC. It is that **a derived identity is a decision, and this one was made by
+accident** — `basename(dirname(path))` looked like a detail in a constructor. Everything downstream inherited
+it: the originals guard, the drift check, Revert, and the library views that were about to be built on top.

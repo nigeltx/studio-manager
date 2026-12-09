@@ -75,14 +75,31 @@ def originals_dir(kits_root: str, pack: str = "") -> str:
     return os.path.join(out, pack) if pack else out
 
 
-def key_of(pack: str, name: str) -> str:
-    """The identity of a program in the record: its pack folder and its file name.
+def key_of(pack_id: str, name: str) -> str:
+    """The identity of a program in the record: its pack's IDENTIFIER and its file name.
 
     Deliberately not the full path. The same card is D: one day and E: the next, and the same pack sits on the
     card and on the internal drive — so a path would make one program look like two, and a drive letter would
     make every entry go stale when Windows felt like it.
+
+    1.33.6: `pack_id` is `<identifier>` from the pack's `Expansion.xml`, not its folder and not its title.
+    The folder was the program's PARENT folder, which Akai's nesting turns into "Drums" for every pack that
+    has a Drums subfolder — two packs, one key. The title is not unique either: Nigel has two packs that both
+    declare "MPC Demos and Templates". The identifier is unique across all of his. The TITLE is still what
+    names the originals folder, because a human has to find it.
     """
-    return f"{pack}/{name}" if pack else name
+    return f"{pack_id}/{name}" if pack_id else name
+
+
+def pack_id_for(path: str) -> str:
+    """The pack identifier for a program, worked out from the disk.
+
+    1.33.6. `state_of` and `revert` used to default the pack to `basename(dirname(path))`, which was the bug
+    itself. Now that the key is an identifier that default could never match anything, so instead of guessing
+    they ask the disk: walk up to the nearest `Expansion.xml`, stopping at the drive.
+    """
+    drive = os.path.splitdrive(os.path.abspath(path))[0] + os.sep
+    return mpcnorm.pack_for(path, drive).pid
 
 
 class Record:
@@ -130,14 +147,15 @@ class Record:
         return path
 
     # ---------------------------------------------------------------- entries
-    def get(self, pack: str, name: str) -> dict | None:
-        return self.entries.get(key_of(pack, name))
+    def get(self, pack_id: str, name: str) -> dict | None:
+        return self.entries.get(key_of(pack_id, name))
 
     def put(self, plan: "mpcnorm.Plan", path: str, where: str = "", by: str = "app",
             original: str = "") -> dict:
         """Record one finished normalization. `path` is the file as the app has just left it."""
         entry = {
-            "pack": plan.pack,
+            "pack": plan.pack,                    # the title, for display and for the originals folder
+            "pack_id": plan.pack_id,              # 1.33.6: what the key is made of
             "name": plan.name,
             "where": where,
             "normalized": time.strftime("%Y-%m-%d %H:%M"),
@@ -148,16 +166,16 @@ class Record:
             "silent": list(plan.missing),
             "original": original,
         }
-        self.entries[key_of(plan.pack, plan.name)] = entry
+        self.entries[key_of(plan.pack_id, plan.name)] = entry
         return entry
 
-    def forget(self, pack: str, name: str) -> None:
-        self.entries.pop(key_of(pack, name), None)
+    def forget(self, pack_id: str, name: str) -> None:
+        self.entries.pop(key_of(pack_id, name), None)
 
     # ---------------------------------------------------------------- the check
-    def state_of(self, path: str, pack: str = "", name: str = "") -> tuple[str, str]:
+    def state_of(self, path: str, pack_id: str = "", name: str = "") -> tuple[str, str]:
         """(state, a sentence saying why) for one program on a device."""
-        pack = pack or os.path.basename(os.path.dirname(path))
+        pack = pack_id or pack_id_for(path)
         name = name or os.path.basename(path)
         entry = self.get(pack, name)
         if not os.path.exists(path):
@@ -200,19 +218,24 @@ class Record:
             shutil.copy2(path, dest)
         return dest
 
-    def original_for(self, pack: str, name: str) -> str:
-        """The kept original's path, or "" when there isn't one."""
-        entry = self.get(pack, name) or {}
-        kept = entry.get("original") or os.path.join(originals_dir(self.root, pack), name)
+    def original_for(self, pack_id: str, name: str) -> str:
+        """The kept original's path, or "" when there isn't one.
+
+        The entry's own `original` wins. The fallback needs the pack's TITLE, which names the folder, so it
+        comes off the entry rather than from the key.
+        """
+        entry = self.get(pack_id, name) or {}
+        kept = entry.get("original") or os.path.join(
+            originals_dir(self.root, entry.get("pack") or pack_id), name)
         return kept if os.path.exists(kept) else ""
 
-    def revert(self, path: str, pack: str = "", name: str = "") -> str:
+    def revert(self, path: str, pack: str = "", name: str = "") -> str:      # pack = the pack's identifier
         """Put Akai's original back over `path` and drop the entry. Returns the path written.
 
         Raises FileNotFoundError when no original was kept, rather than leaving a half-reverted kit: there is
         nothing this app could reconstruct, because the original map is not derivable from the normalized one.
         """
-        pack = pack or os.path.basename(os.path.dirname(path))
+        pack = pack or pack_id_for(path)
         name = name or os.path.basename(path)
         kept = self.original_for(pack, name)
         if not kept:
@@ -222,11 +245,105 @@ class Record:
         return path
 
 
+def rekey(rec: "Record", found: list[tuple]) -> dict:
+    """Plan a re-key of the whole record. Writes nothing.
+
+    1.33.6. The record was keyed `<pack folder>/<file name>`, where the pack folder was the program's PARENT
+    folder. That is wrong twice over, and Nigel's record showed both: 655 entries for 432 kits.
+
+      * It made one kit look like two. The internal drive's label was part of the key, so moving the
+        expansions onto the card re-keyed 90 kits and they were normalized a second time - and because
+        `keep_original` guards per pack FOLDER, the guard was looking in the wrong place and saved the
+        already-normalized file as the "original" for 87 of them.
+      * It made two kits look like one. Akai nests, so `Infinite Escape - MPC Expansion/Drums/X.xtd` and
+        `Lone Forest - MPC Expansion/Drums/X.xtd` both key as `Drums/X.xtd`, and the second normalization
+        silently overwrote the first's bookkeeping.
+
+    `found` is `(pack_id, pack_title, name, sha1)` for every program now on the device. The new key is the
+    pack's `<identifier>` from its `Expansion.xml`, which is unique where the title is not.
+
+    Matching is by CONTENT first: `written_sha1` is what the app recorded writing, so a file whose hash still
+    matches is certainly that entry whatever it used to be keyed as. Only then by file name, and a name that
+    could be two old entries is reported as `vague` rather than guessed.
+    """
+    by_sha: dict[str, list[str]] = {}
+    by_name: dict[str, list[str]] = {}
+    for key, e in rec.entries.items():
+        if e.get("written_sha1"):
+            by_sha.setdefault(e["written_sha1"], []).append(key)
+        by_name.setdefault(e.get("name") or key.rsplit("/", 1)[-1], []).append(key)
+
+    moves, vague, fresh, used = [], [], [], set()
+    for pid, title, name, sha in found:
+        new_key = key_of(pid, name)
+        hit = by_sha.get(sha) or []
+        if not hit:
+            hit = [k for k in by_name.get(name, []) if k not in used]
+            if len(hit) > 1:
+                vague.append((new_key, name, title, sorted(hit)))
+                continue
+        if not hit:
+            fresh.append((new_key, name, title))          # never normalized: nothing to carry over
+            continue
+        old = hit[0]
+        used.add(old)
+        entry = dict(rec.entries[old])
+        entry["pack"] = title
+        entry["name"] = name
+        # the kept original: among every old entry for this file name, the EARLIEST one is closest to what
+        # Akai shipped - a later entry's "original" may be an already-normalized file (the 87 above).
+        cands = [rec.entries[k] for k in by_name.get(name, []) if rec.entries[k].get("original")]
+        cands.sort(key=lambda e: e.get("normalized") or "")
+        if cands:
+            entry["original"] = cands[0]["original"]
+        moves.append((old, new_key, entry))
+
+    orphans = sorted(k for k in rec.entries if k not in used)
+    return {"moves": moves, "vague": vague, "fresh": fresh, "orphans": orphans}
+
+
+def apply_rekey(rec: "Record", plan: dict) -> dict:
+    """Carry out a `rekey` plan: re-key the entries, and file each kept original under its new pack.
+
+    An original is **copied, never moved and never overwritten.** A copy costs a couple of hundred KB and
+    leaves the old one where it is; a move that is interrupted halfway leaves the library with some originals
+    in the old folder and some in the new, and the one thing this whole feature rests on is that Akai's
+    untouched file is always findable. The leftovers are reported so they can be cleared deliberately.
+
+    Superseded entries are dropped only AFTER their `original` has been carried onto the new entry, which
+    `rekey` has already done.
+    """
+    entries, copied, failed = {}, [], []
+    for _old, new_key, entry in plan["moves"]:
+        src = entry.get("original") or ""
+        if src and os.path.exists(src):
+            dest_dir = originals_dir(rec.root, entry.get("pack") or "")
+            dest = os.path.join(dest_dir, entry["name"])
+            if os.path.abspath(dest) != os.path.abspath(src):
+                try:
+                    os.makedirs(dest_dir, exist_ok=True)
+                    if not os.path.exists(dest):
+                        shutil.copy2(src, dest)
+                        copied.append(dest)
+                    entry["original"] = dest
+                except OSError as e:                      # out of space, or Drive offline: keep the old path
+                    failed.append((entry["name"], str(e)))
+        entries[new_key] = entry
+    # anything the plan could not place keeps its old key, so no bookkeeping is thrown away in silence
+    for new_key, name, title, olds in plan["vague"]:
+        for k in olds:
+            entries[k] = rec.entries[k]
+    rec.entries = entries
+    return {"kept": len(entries), "dropped": len(plan["orphans"]), "copied": copied, "failed": failed}
+
+
 def adopt(root: str, originals_root: str, found: dict[str, str], where: str = "") -> tuple[int, int]:
     """Take normalizations done before this feature existed into the record (the 1.33 migration).
 
-    `originals_root` is the folder tonight's by-hand run kept its originals in, `found` maps a program's key
-    to its path on the device. Each entry is written with `by: "hand"` and the file's current hash, so the
+    `originals_root` is the folder tonight's by-hand run kept its originals in, and `found` maps
+    `<pack title>/<file name>` — the way the ORIGINALS are filed on disk, which is by title because a human
+    has to find them — to the program's path on the device. The record key is worked out from that path
+    (1.33.6), because the key is the pack's identifier and only the disk knows it. Each entry is written with `by: "hand"` and the file's current hash, so the
     drift check starts working from now rather than reporting every one of them as never normalized.
 
     It does not re-normalize anything. The by-hand run used an earlier classifier that placed fewer voices,
@@ -236,11 +353,12 @@ def adopt(root: str, originals_root: str, found: dict[str, str], where: str = ""
     """
     rec = Record(root)
     taken = skipped = 0
-    for key, path in sorted(found.items()):
+    for filed_as, path in sorted(found.items()):
+        pack, _, name = filed_as.rpartition("/")
+        key = key_of(pack_id_for(path), name) if os.path.exists(path) else filed_as
         if key in rec.entries:                              # idempotent: adopting twice changes nothing
             skipped += 1
             continue
-        pack, _, name = key.rpartition("/")
         kept = os.path.join(originals_root, pack, name)
         if not os.path.exists(kept) or not os.path.exists(path):
             skipped += 1

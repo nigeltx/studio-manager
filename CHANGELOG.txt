@@ -1,3 +1,37 @@
+Studio Manager 1.33.6
+
+Fixes how a kit is identified, which was wrong in both directions.
+
+A normalized kit was recorded under its file's parent folder name. Akai nests, so "Infinite Escape - MPC
+Expansion\Drums\" and "Lone Forest - MPC Expansion\Drums\" were both recorded as a pack called "Drums" - and
+two kits with the same file name from different packs became one entry, the second one quietly overwriting
+the first's record. 74 of your kits were filed under "Drums".
+
+It went wrong the other way too. The internal drive's label was part of the identity, so when you moved the
+expansions onto the SD card 90 kits looked brand new and were normalized a second time. Because the
+"never overwrite a kept original" guard also worked off the pack folder, it was looking in the wrong place
+and saved the already-normalized file as the original for 87 of them.
+
+Your record had 655 entries for 432 kits.
+
+A kit is now identified by its pack's own identifier, read from the Expansion.xml that Akai ships with every
+pack. That is unique where the folder is ambiguous and where the title is not - you have two packs that both
+call themselves "MPC Demos and Templates".
+
+Opening Kits > MPC kits... will offer to rebuild the record once. It matches each kit by the contents the app
+recorded writing, so it recognises your kits whatever they were filed as; it takes each kept original from
+the EARLIEST record of that kit, which is the one Akai shipped; and it copies rather than moves, so your
+originals stay where they are as well as being re-filed. Anything it cannot work out for certain is left
+exactly as it is and reported. Nothing on the MPC is written to.
+
+Two smaller fixes:
+
+  - Programs inside an "_[ProjectData]" folder are no longer treated as library kits. They belong to a
+    project, so rewriting one changes a song. Ten of your records were Akai's demo projects.
+  - The genre Akai puts at the front of a kit's name is now read properly, using the separator each pack
+    declares. 360 of your 432 kits carry one.
+
+
 Studio Manager 1.33.5
 
 Kits > MPC kits... can now find your card.
