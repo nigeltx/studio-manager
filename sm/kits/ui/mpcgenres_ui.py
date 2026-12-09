@@ -16,12 +16,15 @@ why they were settled before this was built, and why the button says so.
 """
 from __future__ import annotations
 
+import os
+
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayout, QLabel, QMessageBox,
                                QPushButton, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
-from sm import genres
+from sm import genres, marker
 from sm.ui import style
+from sm.ui.jobs import Job, run_job
 from sm.kits.library import mpcgenres as G, mpcnorm as N, mpcrecord as R
 
 COLUMNS = ("Akai's word", "Kits", "Your genre")
@@ -35,16 +38,22 @@ def seps_for(found: list) -> dict:
 
     Akai declares the separator, so `HipHop-Kit-F9 Belmont Kit 98` is read rather than guessed. Every one of
     Nigel's 20 packs declares `-`, but a pack that declares something else has to work too.
+
+    1.34.2, twice over. It called `pack.genre_sep()` — `genre_sep` is a PROPERTY, so that raised
+    `TypeError: 'str' object is not callable` the moment the dialog was opened on a real card. And it got
+    there through `plan_folder`, which visits every program on the card to resolve its pack; the separators
+    live in the manifests, one per pack, so walking for `Expansion.xml` is the same answer for a fraction of
+    the work. 20 manifests instead of 454 programs.
     """
     out: dict = {}
     for _label, root in found:
-        try:
-            for plan in N.plan_folder(root):
-                if plan.pack_id not in out:
-                    pack = N.pack_for(plan.path, root)
-                    out[plan.pack_id] = pack.genre_sep()
-        except OSError:
-            continue
+        for here, dirs, _files in os.walk(root):
+            dirs[:] = [d for d in dirs if not d.startswith("[")
+                       and not any(d.endswith(x) for x in N.DATA_FOLDERS)
+                       and d.lower() not in marker.SKIP]
+            pack = N.pack_at(here)
+            if pack is not None:
+                out.setdefault(pack.pid, pack.genre_sep)
     return out
 
 
@@ -211,16 +220,31 @@ class MpcGenresMixin:
                                     "The genre words come from the kits in the normalization record, and it "
                                     "is empty.\n\nNormalize some kits in MPC kits… first.")
             return
-        seps = seps_for(found)
-        counts, spelled, none = G.survey(record.entries, seps)
-        if not counts:
-            QMessageBox.information(self, "MPC genres",
-                                    "None of the kits in the record carry a genre word, so there is nothing "
-                                    "to map.")
-            return
-        d = MpcGenresDialog(self, self.root, counts, spelled, none, G.table_for(self.root, genres.SUBS),
-                            add_rap=self._add_rap_family)
-        d.exec()
+        # On the shared job helper, not the UI thread. 1.34.2: this walked the card inline, so the window
+        # stopped answering Windows while it did - `sm.stuck` logged it and wrote frozen.txt on Nigel's PC.
+        # That is the 1.28.1 bug class, and Kits is where it was found the first time.
+        self.statusBar().showMessage("Reading the MPC's packs\u2026")
+
+        def work(progress=None):
+            return G.survey(record.entries, seps_for(found))
+
+        def failed(msg):
+            self.statusBar().clearMessage()
+            QMessageBox.warning(self, "MPC genres", f"Could not read the MPC.\n\n{msg}")
+
+        def done(out):
+            self.statusBar().clearMessage()
+            counts, spelled, none = out
+            if not counts:
+                QMessageBox.information(self, "MPC genres",
+                                        "None of the kits in the record carry a genre word, so there is "
+                                        "nothing to map.")
+                return
+            d = MpcGenresDialog(self, self.root, counts, spelled, none,
+                                G.table_for(self.root, genres.SUBS), add_rap=self._add_rap_family)
+            d.exec()
+
+        run_job(Job(work), done=done, failed=failed)
 
     def _add_rap_family(self, missing: dict) -> list:
         """Add the missing Rap sub-genres through Studio's own genre path. -> problems (none means done).

@@ -1,3 +1,26 @@
+Studio Manager 1.34.2
+
+MPC genres… crashed the moment it was opened on a real card, and froze the window on the way. Both
+faults are in 1.34, and both are in the one function that reads the card.
+
+It asked each pack for its separator with pack.genre_sep() — and genre_sep is a property, not a method,
+so that raised "TypeError: 'str' object is not callable" before the dialog could appear. Nothing on the
+MPC was touched; the function only reads.
+
+It also got there through plan_folder, which visits every program on the card to work out its pack. The
+separators live in the manifests, one per pack, so it now walks for Expansion.xml instead: 20 files
+instead of 454 programs, and the same answer. And the whole survey has moved onto the shared background
+helper, so the window keeps answering while it runs — it was reading the card on the UI thread, which is
+why Windows painted the app as stuck and frozen.txt got written.
+
+Why no test caught it: every test and the screenshot harness passed their own separator table, so the
+function that touches the card was never once executed. That is the same shape as the 1.31.0 bug, where
+a UI harness with an empty library proved nothing about a loop over library rows. There are now four
+tests that build a card and run it, including one that opens the dialog the way the app does.
+
+The genre mapping itself is unchanged: 28 words across 372 kits, 82 kits with no genre word.
+
+
 Studio Manager 1.34.1
 
 1.34 could not be installed. Its version number was "1.34" — two parts — and the update check reads the

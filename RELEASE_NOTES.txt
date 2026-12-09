@@ -1,15 +1,21 @@
-Studio Manager 1.34.1
+Studio Manager 1.34.2
 
-1.34 could not be installed. Its version number was "1.34" — two parts — and the update check reads the
-new version out of the installer's file name with a parser that demanded three. Anything else came back
-as 0.0.0, which sorts below every real version, so 1.34 looked OLDER than 1.33.10 to every copy already
-installed and the check reported "1.33.10 is the latest version". Nothing failed on the way: the build
-was green, the installer was published, every test passed. The release was simply invisible.
+MPC genres… crashed the moment it was opened on a real card, and froze the window on the way. Both
+faults are in 1.34, and both are in the one function that reads the card.
 
-This is 1.34.1, which is three parts and can be seen. It carries 1.34's MPC genres unchanged.
+It asked each pack for its separator with pack.genre_sep() — and genre_sep is a property, not a method,
+so that raised "TypeError: 'str' object is not callable" before the dialog could appear. Nothing on the
+MPC was touched; the function only reads.
 
-The parser now pads a two-part version instead of discarding it, so "1.34" would read as 1.34.0. That
-does not rescue the next mistake on its own, because a copy already installed carries the parser it
-shipped with and the only thing a new release can put in front of it is the installer's file name — so
-tests/test_version.py also refuses a two-part __version__ outright, and checks that someone on the
-previous release would actually be offered this one.
+It also got there through plan_folder, which visits every program on the card to work out its pack. The
+separators live in the manifests, one per pack, so it now walks for Expansion.xml instead: 20 files
+instead of 454 programs, and the same answer. And the whole survey has moved onto the shared background
+helper, so the window keeps answering while it runs — it was reading the card on the UI thread, which is
+why Windows painted the app as stuck and frozen.txt got written.
+
+Why no test caught it: every test and the screenshot harness passed their own separator table, so the
+function that touches the card was never once executed. That is the same shape as the 1.31.0 bug, where
+a UI harness with an empty library proved nothing about a loop over library rows. There are now four
+tests that build a card and run it, including one that opens the dialog the way the app does.
+
+The genre mapping itself is unchanged: 28 words across 372 kits, 82 kits with no genre word.

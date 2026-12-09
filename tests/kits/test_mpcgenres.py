@@ -203,3 +203,72 @@ def test_the_heading_count_is_rebuilt_not_fixed_at_open(tmp_path, qapp=None):
         "the heading has to be rebuilt whenever a combo moves or the genre list changes"
     assert "setText" not in inspect.getsource(U.MpcGenresDialog.__init__).split("self.sub")[0], \
         "and not written once at open"
+
+
+# ---------------------------------------------------------------- reading the separators off a real tree
+def _pack(folder, pid, title, sep="-"):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Expansion.xml").write_text(
+        '<?xml version="1.0"?><expansion version="1.0">'
+        f"<identifier>{pid}</identifier><title>{title}</title>"
+        f"<manufacturer>Akai</manufacturer><separator>{sep}</separator></expansion>", encoding="utf-8")
+
+
+def test_seps_for_runs_against_a_real_card(tmp_path):
+    """1.34.2. This called `pack.genre_sep()` and `genre_sep` is a PROPERTY, so opening the dialog on a real
+    card raised `TypeError: 'str' object is not callable` immediately.
+
+    Nothing caught it because the screenshot harness and every test passed their own `seps` dict, so the one
+    function that touches the card was never executed — the same shape as the 1.31.0 bug, where a UI harness
+    with an empty library proved nothing about a loop over library rows. So this test builds a card and runs
+    it.
+    """
+    from sm.kits.ui.mpcgenres_ui import seps_for
+    card = tmp_path / "card"
+    _pack(card / "Expansions" / "Techno", "com.akaipro.mpc.expansion.techno", "Techno", "-")
+    _pack(card / "Expansions" / "Odd Pack", "com.akaipro.mpc.expansion.odd", "Odd", "_")
+    got = seps_for([("MPC card", str(card))])
+    assert got == {"com.akaipro.mpc.expansion.techno": "-", "com.akaipro.mpc.expansion.odd": "_"}
+    assert all(isinstance(v, str) for v in got.values()), "a separator, not a bound method"
+
+
+def test_seps_for_reads_manifests_not_every_program(tmp_path):
+    """The separators live one per pack. Going through `plan_folder` visited all 454 of Nigel's programs to
+    learn 20 answers, on the UI thread."""
+    import inspect
+    from sm.kits.ui import mpcgenres_ui as U
+    body = inspect.getsource(U.seps_for).split('"""')[-1]      # the code, not the docstring that explains it
+    assert "plan_folder" not in body and "pack_at" in body
+
+    card = tmp_path / "card"
+    _pack(card / "Expansions" / "Techno", "com.akaipro.mpc.expansion.techno", "Techno")
+    for i in range(5):
+        # deliberately not real programs: seps_for must not open them at all
+        (card / "Expansions" / "Techno" / f"Techno-Kit-{i}.xtd").write_bytes(b"not a program")
+    assert U.seps_for([("MPC card", str(card))]) == {"com.akaipro.mpc.expansion.techno": "-"}
+
+
+def test_seps_for_skips_the_apps_own_folder_and_the_data_folders(tmp_path):
+    """A kept original sits under the app's folder with its pack's name; a project's manifest is not a pack
+    of kits. Same skips as plan_folder, or the two disagree about what a pack is."""
+    from sm import marker
+    from sm.kits.ui.mpcgenres_ui import seps_for
+    from sm.kits.library import mpcrecord as R2
+    card = tmp_path / "card"
+    _pack(card / "Expansions" / "Techno", "com.akaipro.mpc.expansion.techno", "Techno")
+    _pack(card / "Samples" / marker.NAME / R2.ORIGINALS / "Techno", "com.akaipro.backup", "Backup")
+    _pack(card / "Expansions" / "Demo_[ProjectData]", "com.akaipro.project", "Project")
+    assert seps_for([("MPC card", str(card))]) == {"com.akaipro.mpc.expansion.techno": "-"}
+
+
+def test_the_genres_survey_runs_off_the_ui_thread():
+    """1.34.2. `mpc_genres` walked the card inline, so the window stopped answering Windows while it did —
+    `sm.stuck` logged it and wrote frozen.txt on Nigel's PC. That is the 1.28.1 bug class, and Kits is where
+    it was found the first time; a new window action in this section has no excuse for repeating it."""
+    import inspect
+    from sm.kits.ui import mpcgenres_ui as U
+    src = inspect.getsource(U.MpcGenresMixin.mpc_genres)
+    assert "run_job" in src, "the survey belongs on the shared job helper"
+    before = src.split("def work(")[0]
+    assert "seps_for(" not in before and "G.survey(" not in before, \
+        "and nothing may read the card before the job starts"
