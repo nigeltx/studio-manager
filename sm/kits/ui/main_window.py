@@ -25,6 +25,7 @@ from sm.ui import style
 from ..library import kits as K
 from ..library import layout as L
 from .kitview import KitView
+from .mpcnorm_ui import MpcNormMixin
 
 log = logging.getLogger("sm.kits")
 
@@ -39,7 +40,7 @@ APP = "Kits"
 COLUMNS = ("ID", "Name", "Song", "Genre", "Source")
 
 
-class MainWindow(QMainWindow):
+class MainWindow(MpcNormMixin, QMainWindow):
     def __init__(self, root: str, session=None, hooks=None):
         super().__init__()
         self.root = root or ""                 # Studio\Kits
@@ -60,6 +61,15 @@ class MainWindow(QMainWindow):
                                  "after a song. Nothing on the Deluge is changed.")
         self.read_act.triggered.connect(lambda: self.read_from_deluge())
         tb.addAction(self.read_act)
+        # 1.33: the MPC is the studio's drum machine and sample player now (Nigel, 8 Dec 2026), so Kits has
+        # a second instrument. This one does not read kits into the library — it rewrites the note map of
+        # Akai's own programs in place, so a DRUMS-2 pattern plays the right drum on every row.
+        self.mpc_act = QAction("MPC kits\u2026", self)
+        self.mpc_act.setToolTip("Normalize the MPC's drum programs to one note map, put an original back, or "
+                                "check that an update hasn't undone it. Reads first; nothing is written until "
+                                "you say so.")
+        self.mpc_act.triggered.connect(lambda: self.mpc_kits())
+        tb.addAction(self.mpc_act)
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, song or genre")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
@@ -72,6 +82,7 @@ class MainWindow(QMainWindow):
 
         self.tree = QTreeWidget(); self.tree.setHeaderHidden(True)
         self.tree.itemSelectionChanged.connect(self._scope_changed)
+        self.tree.itemDoubleClicked.connect(self._tree_opened)          # 1.33: TARGETS ▸ MPC
         self.tree.setMinimumWidth(240)
 
         self.table = QTableWidget(0, len(COLUMNS))
@@ -295,6 +306,12 @@ class MainWindow(QMainWindow):
             it.setData(0, Qt.UserRole, {"song": sid})
             ti.addChild(it)
         ti.setExpanded(True)
+        # 1.33: the MPC hangs here too, and it is a different kind of target. Nothing of Akai's is read into
+        # the library, so there is nothing to list under it — the row opens the dialog that is the feature.
+        mi = QTreeWidgetItem(["MPC"])
+        mi.setData(0, Qt.UserRole, {"header": "targets"})
+        mi.setToolTip(0, "The MPC's own drum programs. Double-click to normalize, revert or check them.")
+        tg.addChild(mi)
 
         sh = head("SMART LISTS", "smart")
         for label, key, tip in (("In a song", "insong", "Kits read from the Deluge for one song"),
@@ -317,6 +334,11 @@ class MainWindow(QMainWindow):
         for i in range(self.tree.topLevelItemCount()):
             if walk(self.tree.topLevelItem(i)):
                 return
+
+    def _tree_opened(self, item, _col=0):
+        """A tree row that does something when opened rather than just filtering the list (1.33)."""
+        if item is not None and item.text(0) == "MPC":
+            self.mpc_kits()
 
     def _scope_changed(self):
         it = self.tree.currentItem()

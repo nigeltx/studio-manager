@@ -1,25 +1,33 @@
-Studio Manager. Version 1.32.1 — Splice packs are filed under Splice.
+Studio Manager. Version 1.33.0 — the MPC's drum kits, normalized.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
 
-A small correction before you re-point the MPC's Splice folder at the SD card.
+The MPC is the studio's drum machine and sample player now, and the Deluge sends it notes. That only works if
+a note means the same thing on every kit — and Akai's kits agree on nothing, so one pattern plays the kick on
+one kit and a rim shot on the next.
 
-Get the MPC's own samples into the library… filed everything that wasn't factory content under an Akai vendor
-folder — so a Splice pack would have landed in Paid\Akai\Splice\<pack>. Akai didn't sell you those packs, and
-the library's vendor folder is meant to say who did.
+Kits ▸ MPC kits… fixes that, and then watches it.
 
-A top-level folder that names a store rather than the instrument now becomes the vendor folder itself, and
-isn't repeated inside it:
+  Normalize   Rewrites only which note each pad answers, so the kit sounds exactly as it did. A voice the kit
+              hasn't got — no ride, no toms — is parked on an empty pad, so that row stays silent rather than
+              firing the wrong drum.
+  Revert      Puts Akai's original back. The originals are kept in the library, on Drive, not on the card:
+              a backup that lives on the card it protects dies with the card.
+  Check       Every kit is listed with its state, every time you open the dialog. "Overwritten — normalize
+              again" is the one that matters: an expansion reinstall or a save on the MPC puts Akai's map
+              back silently, and a kit like that still plays — it just plays the wrong drum on every row.
 
-  Splice/packs/loop.wav        ->  Paid\Splice\packs\loop.wav
-  Expansions/Kit/a.wav         ->  Paid\Akai\Expansions\Kit\a.wav     (unchanged)
-  Expansions/MPC Factory Kits  ->  Factory\MPC\Expansions\…           (unchanged)
+Three program formats are read and written: the gzipped JSON .xtd, the same envelope as .xpm from MPC 3, and
+the plain XML .xpm the older expansions ship. Only the note map is touched; the file is identical everywhere
+else, Akai's own float spellings included.
 
-Splice gives packs away as well as selling them, so re-pointing a pack to Free on the plan files it in
-Free\Splice\<pack>. Everything else still reads as Akai's, which is right — as far as the app can tell, the MPC
-is where it came from.
+Which voice is on which pad comes from your own sample type list, so editing it in Settings ▸ Sample types…
+changes what the normalizer recognises. Three rules it keeps for itself, because they are about a kit rather
+than about a sample: a kit's lowest kick-family pad is the kick whatever it is called, two unnamed hats are
+closed then open by pad order, and an unlabelled cymbal is the ride.
 
-Nothing already in your library moves. This only changes where a future import puts things, which is why it's
-worth having in before the Splice sync rather than after.
+Also: a new mapping standard, MPC DRUMS-2, which is what a normalized kit answers. Thirteen of its fourteen
+notes are General MIDI's own, so a GM1 pattern plays a normalized kit too.
 
-796 tests pass.
+Kits had been Deluge-only since 1.26. It has a second instrument again — but this one is a mapping the app
+can be checked on at a glance, not a sound it would have to judge, which is what 1.26 was really about.

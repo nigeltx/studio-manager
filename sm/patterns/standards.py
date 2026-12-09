@@ -148,6 +148,37 @@ BUILT_IN: dict = {
                  "vocal": "no agreed pad",
                  "trig": "TRIG is not a drum voice"},
     },
+    "MPC DRUMS-2": {
+        "kind": "notes", "device": "Akai MPC, kit normalized by this app", "positions": 128,
+        # 1.33. What the MPC answers once its kits have been normalized (Section 29): every drum program on the
+        # card and on the internal drive had its pad-to-note map rewritten so that each voice sounds on the note
+        # below, whatever pad the sound happens to sit on. So this is not a guess about Akai's layout the way
+        # MPC Factory is — it is a contract the app itself enforced, and `kits/library/mpcnorm.py` writes
+        # exactly these numbers.
+        #
+        # Thirteen of the fourteen are General MIDI's own note for that voice, so a GM1 pattern plays a
+        # normalized kit correctly too. Two differ, and both deliberately:
+        #   kick2 -> 35. GM1 places no rumble at all (its 35 is a second bass drum). A sub kick on its own pad
+        #           is ordinary on an MPC, so it gets 35, which is the note next to the kick and free in GM1.
+        #   perc  -> 56. GM1 puts perc on 75 and its third perc on 56. One number had to be picked and written
+        #           into 441 kits; 56 is the one that was written, so 56 is what this standard says. Changing it
+        #           would mean rewriting every kit, not editing this line.
+        "base": 35,
+        "about": "The DRUMS-2 voices as MIDI notes on an MPC whose kits this app has normalized. Thirteen are "
+                 "General MIDI's own note, so a GM1 pattern plays a normalized kit too; the rumble takes 35, "
+                 "which GM1 leaves free, and perc takes 56. The Deluge sequences and the MPC makes the sound, "
+                 "so these numbers are the contract between the two instruments.",
+        "places": {"kick": 36, "kick2": 35, "snare": 38, "rim": 37, "clap": 39,
+                   "chat": 42, "ohat": 46, "shaker": 70, "perc": 56,
+                   "tomh": 50, "tomm": 47, "toml": 43, "crash": 49, "ride": 51},
+        # Only what the normalizer actually places is claimed. A voice below is one no kit was normalized for,
+        # so promising a note for it would be a promise about a pad that nothing was put on.
+        "cant": {"click": "not placed; the normalizer has no sample type for a kick click",
+                 "perc2": "not placed; one perc note is written, on 56",
+                 "perc3": "not placed; one perc note is written, on 56",
+                 "vocal": "not placed; no kit was normalized with a vocal pad",
+                 "trig": "TRIG is not a drum voice"},
+    },
 }
 WRITTEN_IN = "DRUMS-2"          # what a pattern is written in when it doesn't say
 OLD_DEFAULT = "DRUMS-1"         # what a pattern with no standard at all is read as

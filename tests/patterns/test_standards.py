@@ -27,7 +27,8 @@ def _pat(notes, layout="DRUMS-2", suits=()):
 # ---------------------------------------------------------------- the registry
 def test_the_built_in_standards_are_the_ones_we_said():
     a = S.load()
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory"}, "Syntakt Kits went in 1.26"
+    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory", "MPC DRUMS-2"}, \
+        "Syntakt Kits went in 1.26; MPC DRUMS-2 arrived in 1.33"
     assert a["DRUMS-2"]["written_in"] is True
     assert S.names(a)[0] == "DRUMS-2"                     # what the library is written in comes first
 
@@ -108,7 +109,7 @@ def test_mine_is_kept_on_drive_and_wins(tmp_path):
     S.save(root, mine)
     a = S.load(root)
     assert "MPC Kit" in a and a["MPC Kit"]["mine"] is True
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory"} | {"MPC Kit"}
+    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC Factory", "MPC DRUMS-2"} | {"MPC Kit"}
     # a built-in corrected here is the one that counts, so a fix survives the next release
     S.save(root, {"GM1": {"kind": "notes", "device": "a General MIDI kit", "base": 36,
                           "places": {"kick": 36}, "cant": {}}})
@@ -355,7 +356,7 @@ def test_translated_hash_is_what_the_written_file_really_hashes_to():
 
 
 def test_only_a_deluge_kit_standard_can_be_sent():
-    assert sorted(m.kit_standards()) == ["DRUMS-1", "DRUMS-2", "GM1", "MPC Factory"]
+    assert sorted(m.kit_standards()) == ["DRUMS-1", "DRUMS-2", "GM1", "MPC DRUMS-2", "MPC Factory"]
     assert "Syntakt Kits" not in m.kit_standards(), "the Syntakt's tracks are not Deluge kit rows"
 
 
@@ -525,7 +526,7 @@ def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_pa
     monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
     card = mapping.MappingCard(None, str(tmp_path), None, [_drum()])
-    assert set(card.sends) == {"", "DRUMS-2", "DRUMS-1", "GM1", "MPC Factory"}
+    assert set(card.sends) == {"", "DRUMS-2", "DRUMS-1", "GM1", "MPC Factory", "MPC DRUMS-2"}
     assert [n for n, b in card.sends.items() if b.isChecked()] == ["GM1"]
     assert "GM1.XML" in card.naming.text() and "writes 1 file" in card.naming.text()
     card.sends["DRUMS-2"].setChecked(True)

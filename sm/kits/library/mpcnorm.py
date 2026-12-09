@@ -1,0 +1,511 @@
+"""Normalizing the MPC's drum programs to one note map, and keeping track of it (1.33).
+
+Nigel, 8 December 2026: *the MPC is a drum machine (no sequencing) and sample player*. The Deluge keeps the
+sequencer; the MPC receives notes and makes the sound. So a note number is the contract between the two
+instruments, and the problem this module solves is that Akai does not keep a contract: every drum program on
+the card arrives with its own pad-to-note map, so one pattern plays the kick on one kit and a rim shot on the
+next.
+
+**What it changes, and what it does not.** A drum program is a list of samples plus, for each, the pad it sits
+on and the note that pad answers. This module rewrites *only the note each pad answers*. It never moves a
+sample between pads, never touches a level, tuning or loop point, and never re-serialises the file: the notes
+are patched in place and every other byte is carried over. A normalized kit sounds exactly as it did; it just
+answers `standards` "MPC DRUMS-2" instead of whatever Akai shipped.
+
+**Three containers, two of them sharing one envelope.** Proven on Nigel's own content, 8 December 2026:
+
+    .xtd   gzip, then a five-line text header and JSON. The map is at data.program.padNoteMap.noteForPad,
+           128 entries keyed "value0".."value127" — so pads are ZERO-based there.
+    .xpm   (MPC 3 desktop) the same envelope, header "SerialisableProgramData", map one level up at
+           data.padNoteMap.
+    .xpm   (older expansions: F9 Neptune, Techno) plain XML. <PadNoteMap> holds 128 <PadNote number="N">
+           elements with a <Note> child, and N is ONE-based.
+
+The JSON must never go through `json.dumps`: Akai writes `0.49900054931640625` and Python writes `...627`, so
+a re-serialised file differs from the original in thousands of places that have nothing to do with the map.
+Both JSON forms are patched as text.
+
+**A missing voice is parked, not dropped.** Nigel, 8 December 2026: *The whole goal is to avoid the wrong
+instrument being sounded.* A kit with no ride gets the ride's note put on a high empty pad, so a pattern's ride
+row makes no sound rather than firing a crash. Every other pad keeps its own note where that note is still
+free, and takes one from the spare pool otherwise, so the map stays a bijection over 0-127 and nothing the MPC
+reads is ever ambiguous.
+
+**A kit with no kick is refused.** `standards.CRITICAL` names the kick as the voice whose loss stops a send,
+and the same rule holds here: if nothing on the pads reads as a kick, the kit is listed with its reason and
+left alone. Of the 450 programs in Nigel's library, nine were refused for this.
+
+**Normalizing does not bring a kit into the library.** It stays Akai's file in Akai's folder. Kits otherwise
+either writes its own sources or writes `Songs\\<song ID>`; this is a third thing, and `record.py`'s note of
+what was done is the only trace the library keeps. The originals are kept — in the library, not on the card,
+because a backup that lives on the card it protects dies with it.
+"""
+from __future__ import annotations
+
+import gzip
+import hashlib
+import json
+import os
+import re
+
+from sm.patterns import standards
+from sm.samples.library import types as stypes, typereg
+
+# The standard this module writes. Nigel's own standards.json wins for a name it also holds, so the numbers
+# can be corrected without a release — but see the note in standards.py: correcting them means rewriting the
+# kits too, because the numbers are already in the files.
+STANDARD = "MPC DRUMS-2"
+
+XTD = ".xtd"
+XPM = ".xpm"
+PROGRAMS = (XTD, XPM)
+
+# ------------------------------------------------------------------ the containers
+_HEAD_END = "Windows\n"
+# Scoped to the block's own braces rather than to a newline: noteForPad holds nothing but scalars, and a
+# program whose JSON is written without indentation would otherwise read as having no map at all.
+_NOTE_FOR_PAD = re.compile(r'"noteForPad"\s*:\s*\{[^{}]*\}', re.S)
+_VALUE = re.compile(r'"value(\d+)"\s*:\s*(\d+)')
+
+_XML_MAP = re.compile(r"<PadNoteMap>.*?</PadNoteMap>", re.S)
+_XML_PADNOTE = re.compile(r'(<PadNote number="(\d+)">\s*<Note>)(\d+)(</Note>)', re.S)
+_XML_INSTRS = re.compile(r"<Instruments>.*?</Instruments>", re.S)
+_XML_INSTR = re.compile(r'<Instrument number="(\d+)">(.*?)</Instrument>', re.S)
+_XML_SAMPLE = re.compile(r"<SampleName>([^<]*)</SampleName>")
+
+class Unreadable(Exception):
+    """The file is not a drum program this module knows how to read."""
+
+
+def is_program(path: str) -> bool:
+    return os.path.splitext(path)[1].lower() in PROGRAMS
+
+
+def _read_text(path: str) -> tuple[str, str, bool]:
+    """(head, body, is_xml). head is "" for XML; body is the part the patchers work on."""
+    ext = os.path.splitext(path)[1].lower()
+    if ext == XPM:
+        with open(path, "rb") as fh:
+            first = fh.read(5)
+        if first.startswith(b"<?xml") or first.startswith(b"<MPCV"):
+            with open(path, encoding="utf-8") as fh:
+                return "", fh.read(), True
+    try:
+        raw = gzip.open(path, "rb").read().decode("utf-8")
+    except OSError as e:                                    # not gzip, and not the XML we recognise
+        raise Unreadable(f"not a program this app can read ({e})") from e
+    at = raw.find(_HEAD_END)
+    if at < 0:
+        raise Unreadable("no Akai header line")
+    at += len(_HEAD_END)
+    return raw[:at], raw[at:], False
+
+
+def _write_text(path: str, head: str, body: str, is_xml: bool) -> None:
+    if is_xml:
+        with open(path, "w", encoding="utf-8", newline="") as fh:
+            fh.write(body)
+        return
+    # mtime 0 so the same input gives the same bytes out; nothing reads a gzip timestamp here.
+    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+        fh.write((head + body).encode("utf-8"))
+
+
+# ------------------------------------------------------------------ reading a program
+def pads_of(path: str) -> dict[int, str]:
+    """pad number (1-based, as the MPC shows it) -> the pad's first named sample.
+
+    A pad whose layers name no file is an empty pad and is left out, which is what makes it available for
+    parking a missing voice's note.
+    """
+    head, body, is_xml = _read_text(path)
+    pads: dict[int, str] = {}
+    if is_xml:
+        block = _XML_INSTRS.search(body)
+        if not block:
+            raise Unreadable("no <Instruments> section")
+        for m in _XML_INSTR.finditer(block.group(0)):
+            for s in _XML_SAMPLE.finditer(m.group(2)):
+                if s.group(1).strip():
+                    pads[int(m.group(1))] = s.group(1).strip()
+                    break
+        return pads
+    # JSON: parse it to READ. Parsing is only dangerous on the way out — `json.dumps` would rewrite Akai's
+    # float spellings — so the patchers below work on text and nothing ever goes back through the encoder.
+    # The instruments are in pad order, so index i is pad i+1.
+    try:
+        data = json.loads(body)["data"]
+    except (ValueError, KeyError) as e:
+        raise Unreadable(f"the program's JSON would not read ({e})") from e
+    prog = data.get("program", data)
+    try:
+        instruments = prog["drum"]["instruments"]
+    except (KeyError, TypeError) as e:
+        raise Unreadable("no drum instruments — not a drum program") from e
+    for i, inst in enumerate(instruments):
+        for layer in inst.get("layersv") or []:
+            name = (layer.get("sampleName") or "").strip()
+            if name:
+                pads[i + 1] = name
+                break
+    return pads
+
+
+def current_notes(path: str) -> list[int]:
+    """The pad-to-note map as it stands: 128 notes, indexed by pad-1."""
+    head, body, is_xml = _read_text(path)
+    if is_xml:
+        block = _XML_MAP.search(body)
+        if not block:
+            raise Unreadable("no <PadNoteMap>")
+        got = {int(m.group(2)): int(m.group(3)) for m in _XML_PADNOTE.finditer(block.group(0))}
+        if sorted(got) != list(range(1, 129)):
+            raise Unreadable(f"<PadNoteMap> holds {len(got)} pads, expected 128")
+        return [got[p] for p in range(1, 129)]
+    block = _NOTE_FOR_PAD.search(body)
+    if not block:
+        raise Unreadable("no noteForPad block")
+    got = {int(m.group(1)): int(m.group(2)) for m in _VALUE.finditer(block.group(0))}
+    if sorted(got) != list(range(128)):
+        raise Unreadable(f"noteForPad holds {len(got)} pads, expected 128")
+    return [got[i] for i in range(128)]                     # value0 is pad 1
+
+
+# ------------------------------------------------------------------ which pad is which voice
+# The word lists belong to Nigel's sample-type registry, not to this module (1.28: "It would be ideal if I
+# could manage this list instead of constantly changing the app"). So a pad's voice is whatever
+# `types.guess` makes of its sample name, mapped through the registry's own voice field. Akai's naming —
+# `<Genre>-<Type>-<name>`, with the type abbreviated to Kik, Snr, Clp, Prc — is read correctly by the
+# registry already, because 1.28 taught it short forms and 1.31.2 checked it against `RnB-Kik-Deep1`.
+#
+# Two rules stay here, because they are about a KIT rather than about a sample, and no list of words can
+# express them:
+#   1. Hats. A kit usually ships "Hat1" and "Hat2" with nothing saying which is closed. Across the 27 kits
+#      whose names did say, the lower pad was the closed hat every time, so that is the fallback.
+#   2. Toms. The registry has one Tom type on purpose (1.27: of 829 toms only 28 say high, mid or low), so a
+#      pitch word in the name decides when there is one, and otherwise several toms fill low, mid, high in
+#      pad order — low first, because a kit with one tom is far more often a floor tom than a rack tom.
+_PITCH = (
+    ("tomh", re.compile(r"\b(hi|high|hat tom|rack)\b")),
+    ("tomm", re.compile(r"\b(mid|middle|med|medium)\b")),
+    ("toml", re.compile(r"\b(lo|low|floor|deep)\b")),
+)
+_SAYS_CLOSED = re.compile(r"\b(cl|clsd|closed|tight|tip|shut)\b")
+_SAYS_OPEN = re.compile(r"\b(op|opn|open|loose)\b")
+
+
+def _voice_of_type() -> dict[str, str]:
+    """type name -> voice, from the registry (so Nigel's edits to the list reach this module)."""
+    return {name: voice for voice, name in typereg.voices().items()}
+
+
+# The registry keeps three drum types with no voice of their own, on purpose (1.27: Hat, Cymbal and Tom stay
+# the general buckets for a name that doesn't say which). A bucket is not a dead end here — it is a pad whose
+# voice has to be settled by position instead of by name, which is what the two rules above are for:
+#   Hat    -> the hats list, closed or open by name, else by pad order
+#   Cymbal -> the ride. Nigel, 8 December 2026: *unlabelled cymbals make ride*. A crash is the louder mistake
+#             to make, and a kit that has a real crash almost always says "crash" in the name.
+# Other drums stays a dead end: it is the bucket for a drum the registry could not place at all.
+BUCKET_HAT = stypes.HAT
+BUCKET_CYMBAL = "Cymbal"
+
+
+def _guess_voice(sample: str, by_type: dict[str, str]) -> str:
+    """The DRUMS-2 voice a pad's sample fills, "" when its type fills none, or a bucket name to settle later."""
+    # types.guess wants a library-looking path and drops the top folder, so give it a throwaway one.
+    found, _loop, _why = stypes.guess("x/" + sample + ".wav")
+    for t in found:
+        if t in by_type:
+            return by_type[t]
+    for t in found:
+        if t in (BUCKET_HAT, BUCKET_CYMBAL):
+            return t
+    return ""
+
+
+def classify(pads: dict[int, str]) -> tuple[dict[str, int], list[str]]:
+    """(voice -> pad, notes about how it was decided).
+
+    The lowest pad wins when two pads read as the same voice: a kit's main kick sits below its alternates.
+    """
+    by_type = _voice_of_type()
+    found: dict[str, list[int]] = {}
+    hats, toms, kicks, why = [], [], [], []
+    for pad in sorted(pads):
+        name = pads[pad].lower()
+        voice = _guess_voice(pads[pad], by_type)
+        if voice in ("chat", "ohat", BUCKET_HAT):
+            # a named closed or open hat still goes through the hats rule, so that two pads both named
+            # "closed" cannot both claim chat and leave ohat silent
+            hats.append((pad, name, "" if voice == BUCKET_HAT else voice))
+            continue
+        if voice == BUCKET_CYMBAL:
+            found.setdefault("ride", []).append(pad)
+            why.append("an unnamed cymbal taken as the ride")
+            continue
+        if voice == "tomm":
+            toms.append((pad, name))
+            continue
+        if voice in ("kick", "kick2"):
+            kicks.append(pad)
+            continue
+        if voice:
+            found.setdefault(voice, []).append(pad)
+
+    # 0. kicks, before anything else, because the kick is the voice that decides whether the kit can be
+    # normalized at all. The registry is right that "Kick2" means a rumble — its Rumble type claims the
+    # phrase, and narrow types sit above broad ones on purpose — but a KIT's lowest kick-family pad is its
+    # kick whatever it is called. F9's Townhouse ships one kick, named "Townhouse Kick2"; reading that as a
+    # rumble refused the whole kit for having no kick. So position decides here, and the name only decides
+    # which of two kicks is the deeper one.
+    if kicks:
+        found.setdefault("kick", []).append(kicks[0])
+        if len(kicks) > 1:
+            found.setdefault("kick2", []).append(kicks[1])
+            why.append("two kicks, the lower pad taken as the kick")
+
+    # 1. hats. A pad the registry typed outright as closed or open counts as named, and so does one whose
+    # name carries a word for it — Akai writes both "Hat-…ClHat" and "ClosedHat-…".
+    def says(pad, name, voice):
+        if voice == "chat" or _SAYS_CLOSED.search(name):
+            return "chat"
+        if voice == "ohat" or _SAYS_OPEN.search(name):
+            return "ohat"
+        return ""
+
+    named = [(p, says(p, n, v)) for p, n, v in hats if says(p, n, v)]
+    if named:
+        for pad, voice in named:
+            found.setdefault(voice, []).append(pad)
+        rest = sorted(p for p, n, v in hats if not says(p, n, v))
+        for voice in ("chat", "ohat"):                       # an unnamed hat fills whichever is still empty
+            if voice not in found and rest:
+                found.setdefault(voice, []).append(rest.pop(0))
+        why.append("hats from their names")
+    elif len(hats) >= 2:
+        order = sorted(p for p, _n, _v in hats)
+        found.setdefault("chat", []).append(order[0])
+        found.setdefault("ohat", []).append(order[1])
+        why.append("hats by pad order, lower pad closed")
+    elif hats:
+        found.setdefault("chat", []).append(hats[0][0])
+        why.append("one hat, taken as closed")
+
+    # 2. toms
+    placed = set()
+    for pad, name in toms:
+        for voice, rx in _PITCH:
+            if rx.search(name) and voice not in placed:
+                found.setdefault(voice, []).append(pad)
+                placed.add(voice)
+                break
+    rest = [p for p, n in toms if not any(p in v for v in found.values())]
+    for voice, pad in zip(("toml", "tomm", "tomh"), sorted(rest)):
+        if voice not in placed:
+            found.setdefault(voice, []).append(pad)
+            placed.add(voice)
+    if toms:
+        why.append("toms by pitch word, then low to high in pad order")
+
+    return {v: min(ps) for v, ps in found.items() if ps}, why
+
+
+# ------------------------------------------------------------------ planning the new map
+def notes_of_standard() -> dict[str, int]:
+    """voice -> note, from the standards registry, so Nigel's standards.json reaches this module."""
+    std = standards.load("").get(STANDARD) or standards.BUILT_IN[STANDARD]
+    return dict(std.get("places") or {})
+
+
+def plan_notes(by_voice: dict[str, int], current: list[int], pads: dict[int, str],
+               notes: dict[str, int] | None = None) -> tuple[list[int], list[str]]:
+    """(the 128 new notes indexed by pad-1, the voices parked silent).
+
+    Raises ValueError when there are not enough empty pads to park the missing voices — which cannot happen
+    with 128 pads and fourteen voices, but is checked rather than assumed.
+    """
+    notes = notes or notes_of_standard()
+    want = {pad: notes[v] for v, pad in by_voice.items() if v in notes}
+    missing = [v for v in notes if v not in by_voice]
+    empty = [p for p in range(128, 0, -1) if p not in pads and p not in want]
+    if len(empty) < len(missing):
+        raise ValueError("not enough empty pads to park the missing voices")
+    for voice, pad in zip(missing, empty):
+        want[pad] = notes[voice]
+
+    taken, new = set(want.values()), {}
+    for pad in range(1, 129):
+        if pad in want:
+            new[pad] = want[pad]
+            continue
+        mine = current[pad - 1]
+        if mine not in taken:                               # a pad keeps its own note when it still can
+            new[pad] = mine
+            taken.add(mine)
+    spare = sorted(set(range(128)) - set(new.values()))
+    for pad in range(1, 129):
+        if pad not in new:
+            new[pad] = spare.pop(0)
+    out = [new[p] for p in range(1, 129)]
+    if sorted(out) != list(range(128)):
+        raise ValueError("the new note map is not a bijection over 0-127")
+    return out, missing
+
+
+# ------------------------------------------------------------------ writing it
+def patch(body: str, notes: list[int], is_xml: bool) -> str:
+    """The body with its note map replaced and nothing else touched."""
+    if is_xml:
+        block = _XML_MAP.search(body)
+        if not block:
+            raise Unreadable("no <PadNoteMap>")
+        old = block.group(0)
+        if body.count(old) != 1:
+            raise Unreadable("<PadNoteMap> is not unique")
+        seen = []
+
+        def one_xml(m):
+            pad = int(m.group(2))
+            seen.append(pad)
+            return m.group(1) + str(notes[pad - 1]) + m.group(4)
+
+        new = _XML_PADNOTE.sub(one_xml, old)
+        if sorted(seen) != list(range(1, 129)):
+            raise Unreadable(f"patched {len(seen)} pads, expected 128")
+        return body.replace(old, new, 1)
+
+    block = _NOTE_FOR_PAD.search(body)
+    if not block:
+        raise Unreadable("no noteForPad block")
+    old = block.group(0)
+    if body.count(old) != 1:
+        raise Unreadable("the noteForPad block is not unique")
+    seen = []
+
+    def one_json(m):
+        i = int(m.group(1))
+        seen.append(i)
+        return '"value%d": %d' % (i, notes[i])
+
+    new = _VALUE.sub(one_json, old)
+    if sorted(seen) != list(range(128)):
+        raise Unreadable(f"patched {len(seen)} pads, expected 128")
+    return body.replace(old, new, 1)
+
+
+def _blank_map(body: str, is_xml: bool) -> str:
+    """The body with the map's contents removed, for the differ-only-here check."""
+    if is_xml:
+        return _XML_MAP.sub("<PadNoteMap/>", body)
+    return _NOTE_FOR_PAD.sub('"noteForPad": {}', body)
+
+
+def sha1(path: str) -> str:
+    h = hashlib.sha1()
+    with open(path, "rb") as fh:
+        for block in iter(lambda: fh.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()
+
+
+class Plan:
+    """What normalizing one program would do. Nothing is written until `write` is called."""
+
+    def __init__(self, path: str, pack: str = ""):
+        self.path = path
+        self.pack = pack or os.path.basename(os.path.dirname(path))
+        self.name = os.path.basename(path)
+        self.problem = ""
+        self.by_voice: dict[str, int] = {}
+        self.missing: list[str] = []
+        self.why: list[str] = []
+        self.notes: list[int] = []
+        self.pads: dict[int, str] = {}
+        try:
+            self.pads = pads_of(path)
+            current = current_notes(path)
+        except (Unreadable, OSError) as e:
+            self.problem = str(e)
+            return
+        self.by_voice, self.why = classify(self.pads)
+        for voice in standards.CRITICAL:
+            if voice not in self.by_voice:
+                self.problem = f"no {standards.VOICE_LABELS.get(voice, voice).lower()}"
+                return
+        try:
+            self.notes, self.missing = plan_notes(self.by_voice, current, self.pads)
+        except ValueError as e:
+            self.problem = str(e)
+
+    @property
+    def ok(self) -> bool:
+        return not self.problem and bool(self.notes)
+
+    @property
+    def filled(self) -> int:
+        return len(self.by_voice)
+
+    def map_of(self) -> dict[str, int]:
+        """voice -> pad, for the record and for the plan dialog."""
+        return dict(self.by_voice)
+
+    def write(self, dest: str = "") -> str:
+        """Write the normalized program, to `dest` or over the original. Returns the path written.
+
+        Every check is made against the built text before anything reaches the disk: the map must read back
+        as planned and be a bijection, and the file must differ from the original nowhere but inside the map.
+        """
+        if not self.ok:
+            raise ValueError(f"{self.name}: {self.problem or 'nothing to write'}")
+        head, body, is_xml = _read_text(self.path)
+        out = patch(body, self.notes, is_xml)
+        if _blank_map(out, is_xml) != _blank_map(body, is_xml):
+            raise ValueError(f"{self.name}: something outside the note map changed")
+        if is_xml:
+            before, after = _XML_INSTRS.search(body), _XML_INSTRS.search(out)
+            if (before and before.group(0)) != (after and after.group(0)):
+                raise ValueError(f"{self.name}: the <Instruments> section changed")
+        dest = dest or self.path
+        os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+        _write_text(dest, head, out, is_xml)
+        back = current_notes(dest)
+        if back != self.notes:
+            raise ValueError(f"{self.name}: the map read back differently from what was planned")
+        return dest
+
+
+def map_from_file(path: str) -> tuple[dict[str, int], list[str]]:
+    """(voice -> pad, the voices parked silent), read out of a program that is already normalized.
+
+    The opposite direction from `classify`: instead of asking what each pad's sample is, it asks which pad
+    answers each voice's note and whether that pad has a sample on it. That is the only honest way to read a
+    normalization back — a map written by an earlier version of the classifier placed different voices from
+    the ones this version would place, and re-planning the file would describe the current code rather than
+    the file in front of it.
+    """
+    notes, pads = current_notes(path), pads_of(path)
+    by_voice, silent = {}, []
+    for voice, note in notes_of_standard().items():
+        try:
+            pad = notes.index(note) + 1
+        except ValueError:                                  # the note is not in this map at all
+            silent.append(voice)
+            continue
+        if pad in pads:
+            by_voice[voice] = pad
+        else:
+            silent.append(voice)
+    return by_voice, silent
+
+
+def plan_folder(folder: str, recurse: bool = True) -> list[Plan]:
+    """A Plan for every drum program under `folder`, deepest name order, reading nothing else."""
+    out = []
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith("[") and not d.endswith("_[TrackData]")]
+        for name in sorted(files):
+            if is_program(os.path.join(here, name)):
+                out.append(Plan(os.path.join(here, name)))
+        if not recurse:
+            break
+    return out

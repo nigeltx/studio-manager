@@ -1,3 +1,38 @@
+Studio Manager. Version 1.33.0 — the MPC's drum kits, normalized.
+
+Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.
+
+The MPC is the studio's drum machine and sample player now, and the Deluge sends it notes. That only works if
+a note means the same thing on every kit — and Akai's kits agree on nothing, so one pattern plays the kick on
+one kit and a rim shot on the next.
+
+Kits ▸ MPC kits… fixes that, and then watches it.
+
+  Normalize   Rewrites only which note each pad answers, so the kit sounds exactly as it did. A voice the kit
+              hasn't got — no ride, no toms — is parked on an empty pad, so that row stays silent rather than
+              firing the wrong drum.
+  Revert      Puts Akai's original back. The originals are kept in the library, on Drive, not on the card:
+              a backup that lives on the card it protects dies with the card.
+  Check       Every kit is listed with its state, every time you open the dialog. "Overwritten — normalize
+              again" is the one that matters: an expansion reinstall or a save on the MPC puts Akai's map
+              back silently, and a kit like that still plays — it just plays the wrong drum on every row.
+
+Three program formats are read and written: the gzipped JSON .xtd, the same envelope as .xpm from MPC 3, and
+the plain XML .xpm the older expansions ship. Only the note map is touched; the file is identical everywhere
+else, Akai's own float spellings included.
+
+Which voice is on which pad comes from your own sample type list, so editing it in Settings ▸ Sample types…
+changes what the normalizer recognises. Three rules it keeps for itself, because they are about a kit rather
+than about a sample: a kit's lowest kick-family pad is the kick whatever it is called, two unnamed hats are
+closed then open by pad order, and an unlabelled cymbal is the ride.
+
+Also: a new mapping standard, MPC DRUMS-2, which is what a normalized kit answers. Thirteen of its fourteen
+notes are General MIDI's own, so a GM1 pattern plays a normalized kit too.
+
+Kits had been Deluge-only since 1.26. It has a second instrument again — but this one is a mapping the app
+can be checked on at a glance, not a sound it would have to judge, which is what 1.26 was really about.
+
+
 Studio Manager. Version 1.32.1 — Splice packs are filed under Splice.
 
 Download the StudioManager-Setup .exe below and run it, or use ? Help › Check for updates.

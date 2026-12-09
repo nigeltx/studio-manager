@@ -277,7 +277,36 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   song folder. `DEFAULT_SENDS` in `ui/mapping.py` is what a send writes when nothing is set. Additions only: `hooks` (a `sm.patchlinks.PatternHooks`), `reading` as a property that takes and
   gives the Deluge, the song line under the header, no Settings button when hooked. **Sending patterns stays in
   this section: the card never writes.**
-- **`sm/kits/`** — **Deluge only since 1.26.** `library/delugekit.py` is the kit file format
+- **`sm/kits/`** — the Deluge, and **the MPC's own drum programs since 1.33**.
+  **The MPC side changes Akai's files in place and brings nothing into the library** (1.33, Nigel, 8 Dec 2026:
+  *the MPC is a drum machine (no sequencing) and sample player*, and *the feature should go under the kits
+  section*). `library/mpcnorm.py` reads and writes all three program formats — gzipped JSON `.xtd`, the same
+  envelope as `.xpm` from MPC 3, and the plain XML `.xpm` of the older expansions — and rewrites **only the
+  pad-to-note map**: the JSON is patched as TEXT and never re-serialised, because `json.dumps` rewrites Akai's
+  `0.49900054931640625` as `...627` and a re-encoded program differs in thousands of places that have nothing
+  to do with the map. Pads are zero-based in the JSON (`value0` is pad 1) and one-based in the XML. Reading
+  parses; only writing is surgical. A voice the kit hasn't got has its note **parked on an empty pad** so the
+  row is silent rather than wrong, and the map always stays a bijection over 0–127. **A kit with no kick is
+  refused** (`standards.CRITICAL`), never guessed. Which pad is which voice comes from **Nigel's sample type
+  registry**, not a word list in this module; three rules stay here because they are about a kit rather than a
+  sample — a kit's **lowest kick-family pad is the kick** whatever it is called (F9's Townhouse ships one
+  kick named "Kick2", which the registry rightly reads as a rumble, and reading it that way refused the whole
+  kit), two unnamed hats are closed then open **by pad order** (27 of 27 kits whose names said so agree), and
+  an unlabelled cymbal is the **ride** (Nigel, 8 Dec 2026). `library/mpcrecord.py` keeps
+  `_Studio Manager/mpc-normalized.json` with **two** fingerprints per kit — the file's hash and the map — so
+  `rewritten` (something saved the file, the map still holds) is told apart from `lost` (an update put Akai's
+  map back); only `lost` calls for action, and bench check 38 is why the distinction exists. **Originals are
+  kept in the library, never on the card** (Nigel, 8 Dec 2026), under `Kits\_Studio Manager\MPC originals\`.
+  `mpcrecord.adopt` takes in work done before the feature existed and **reads the map out of the file rather
+  than re-planning it** — this version's classifier places more voices than the 8 Dec by-hand run did, so a
+  re-plan would record voices the files never had and every adopted kit would read as `lost`. `ui/mpcnorm_ui.py`
+  is the window side (a mixin). The MPC's internal drive is reachable **only** at `Expansions`, only for files
+  that already exist, and only when the setting points at it; `Features`, `MPC Documents`, `Synths` and
+  `Splice` are never touched. The standard a normalized kit answers is **`MPC DRUMS-2`** in
+  `sm/patterns/standards.py`: thirteen of its fourteen notes are General MIDI's own, the rumble takes 35 which
+  GM1 leaves free, and **perc takes 56** — the number already written into 441 kits, so changing it means
+  rewriting them, not editing the line.
+  The Deluge side is as it was: `library/delugekit.py` is the kit file format
   (root `<kit>`; settings and a row's name and `fileName` live in an ATTRIBUTE or a CHILD ELEMENT depending on
   who wrote the file — Community Firmware 1.3 or the factory kits — so both are read; `<soundSources>` is one
   element per row, BOTTOM ROW FIRST, each `<sound>` or `<midiOutput channel note>` with channel counting from
