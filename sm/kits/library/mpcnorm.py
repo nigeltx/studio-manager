@@ -629,6 +629,26 @@ def program_paths(folder: str) -> dict:
     return out
 
 
+def program_keys(folder: str) -> dict:
+    """`{record key: path}` for every drum program under `folder` — the pack resolved, nothing parsed.
+
+    1.36. `program_paths` keys on the file NAME, and 32 of Nigel's kits are the same name in two packs, so
+    one of each pair is lost to `setdefault`. The rename has to find the exact file an entry means, and the
+    record's key (`<pack identifier>/<name>`) is the only thing that tells them apart. `pack_for` caches each
+    manifest, so this still costs a directory walk and twenty small reads, not a pass over 453 programs.
+    """
+    out, cache = {}, {}
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith("[")
+                   and not any(d.endswith(x) for x in DATA_FOLDERS)
+                   and d.lower() not in marker.SKIP]
+        for name in sorted(files):
+            full = os.path.join(here, name)
+            if is_program(full):
+                out.setdefault(pack_for(full, folder, cache).pid + "/" + name, full)
+    return out
+
+
 def plan_folder(folder: str, recurse: bool = True) -> list[Plan]:
     """A Plan for every drum program under `folder`, deepest name order, reading nothing else.
 

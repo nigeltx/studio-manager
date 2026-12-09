@@ -28,6 +28,7 @@ from .kitview import KitView
 from .mpcnorm_ui import MpcNormMixin
 from .mpcgenres_ui import MpcGenresMixin
 from .mpcids_ui import MpcIdsMixin
+from .mpcrename_ui import MpcRenameMixin
 
 log = logging.getLogger("sm.kits")
 
@@ -42,7 +43,7 @@ APP = "Kits"
 COLUMNS = ("ID", "Name", "Song", "Genre", "Source")
 
 
-class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, QMainWindow):
+class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMainWindow):
     def __init__(self, root: str, session=None, hooks=None):
         super().__init__()
         self.root = root or ""                 # Studio\Kits
@@ -86,6 +87,13 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, QMainWindow):
                                     "and renames nothing on the card.")
         self.mpc_ids_act.triggered.connect(lambda: self.mpc_ids())
         tb.addAction(self.mpc_ids_act)
+        # 1.36 step 4: the one MPC action that touches the card's own layout, so it sits last and carries
+        # its own plan, journal and undo.
+        self.mpc_rename_act = QAction("Rename MPC kits\u2026", self)
+        self.mpc_rename_act.setToolTip("Rename each MPC kit to its ID, with its _[TrackData] folder. "
+                                       "Shows the plan first, and Undo puts it back.")
+        self.mpc_rename_act.triggered.connect(lambda: self.mpc_rename())
+        tb.addAction(self.mpc_rename_act)
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, song or genre")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)

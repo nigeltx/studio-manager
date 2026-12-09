@@ -1,3 +1,32 @@
+Studio Manager 1.37.0
+
+Kits > Rename MPC kits... - step 4, and the only MPC operation that touches the card's own layout.
+Everything before it either patched a pad map inside a file or wrote bookkeeping on Drive. So it shows
+the whole plan first, keeps a journal, and has an Undo of its own.
+
+Kit-SFM 808 Classy 124.xtd becomes KEMP001 SFM 808 Classy 124.xtd. 400 of the 453 are .xtd, where the
+MPC 3 track format keeps the audio in a <program name>_[TrackData] folder beside the file - the two are
+bound by name, so renaming one without the other is a kit that loads silent. That is bench check 39,
+learned when two clones played nothing. The folder moves first and is put back if the file will not
+move, so a kit is either fully renamed or untouched, never half. The other 53 are .xpm, a file alone.
+
+Anything that cannot be renamed is listed WITH its reason rather than dropped quietly: a missing
+_[TrackData] folder, a name already taken, a kit that belongs to another card. A kit with no ID is not
+in the plan at all, so Multi-F9 Neptune Kick and anything with no genre are never touched.
+
+Undo puts the newest run back - file and folder - and never writes over something that is there again
+under the old name; the newer file wins, the same rule Undo keeps everywhere in the app. Note that
+Revert in MPC kits... does NOT undo a rename: it restores a program's contents from Akai's original and
+knows nothing about what the file is called. The two are separate on purpose.
+
+Deliberately not done: Akai's per-pack .cache-mpc3.json is left to go stale and the MPC rebuilds it, and
+nothing re-points a project - an MPC project embeds the whole program inside itself, and there are zero
+.xtd or .xpm path references across all eight of Nigel's.
+
+Driven end to end on a 454-file card built from his own record before release: 453 renamed, every audio
+folder following its program, the record re-keyed, then all 453 put back by Undo with nothing orphaned.
+
+
 Studio Manager 1.36.0
 
 Kits > MPC kit IDs... - step 3 of the plan. It shows the whole plan first: every kit, its genre, the ID it

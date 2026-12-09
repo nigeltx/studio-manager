@@ -472,6 +472,21 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   program) and keeps a hyphen inside the kit's own name (`split(sep, 2)`, never more). The 32 kits Akai
   ships in two packs get **an ID each** — the ID goes into the file name, and one name cannot sit in two
   folders. Minting renames nothing; a test reads `mint` for it.
+  **The rename is the one MPC operation that touches the card's own layout** (1.36/1.37,
+  `library/mpcrename.py` + `ui/mpcrename_ui.py`, Kits › Rename MPC kits…), so it carries a plan, a journal
+  (`_Studio Manager/mpc-renames.json`) and an Undo, like the Deluge path rewrites. **A `.xtd` is a file AND
+  a folder**: the MPC 3 track format keeps the audio in `<program name>_[TrackData]` beside it, bound by
+  NAME, so renaming one without the other is a kit that loads silent (bench check 39, two clones that
+  played nothing). 400 of Nigel's 453 are `.xtd`. **The folder moves first and is put back if the file will
+  not move**, so a kit is either fully renamed or untouched, never half. A kit that cannot be renamed is
+  listed WITH its reason, never dropped; a kit with no ID is not in the plan at all.
+  **Revert does not undo a rename** — `mpcrecord.revert` restores a program's CONTENTS from Akai's
+  original and knows nothing about what the file is called, which is why `mpcrename.undo` exists. Undo
+  never writes over something that is there again under the old name: the newer file wins, as everywhere
+  else. `mpcnorm.program_keys` is what finds the file an entry means — `program_paths` keys on the NAME and
+  32 of his kits are the same name in two packs, so one of each pair is lost to `setdefault`.
+  Akai's `.cache-mpc3.json` is left to go stale (the MPC rebuilds it) and no project is re-pointed: an MPC
+  project embeds the whole program under `tracks[].program`, with zero path references in any of his eight.
   **Akai's name convention is `<genre>-<type>-<name>` with the pack's declared `<separator>`**, so
   `Pack.genre_of` reads the genre off the name rather than guessing: 360 of Nigel's 432 have one, 29 distinct
   values, and the 72 that start with a type word (`Kit-SFM 808 Classy 124`) get nothing rather than a guess. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
