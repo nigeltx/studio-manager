@@ -656,3 +656,42 @@ Three releases in one evening, and two of them came from Nigel reading a release
 from anything the tests could have caught. A rule that was right when written goes wrong quietly when the
 thing it was written for is removed, and nothing fails: 1.26 took the Syntakt out and left this behind for
 seven versions.
+
+## 1.33.4 — the app did not recognise its own handwriting (9 December 2026)
+
+> *the brickwall pattern says its blocked*
+
+Six words again, and this time they found a bug that had been in the app since 1.25 and would have gone on
+hiding. The evidence was all on Nigel's PC: `history.json` recorded two Brickwall files written to his card,
+and the plain one — `DBDR001 Brickwall Breaks.XML`, hash `4513acb0…` — matched none of the four hashes the
+library can compute for that pattern today.
+
+The pattern had not changed; its `.pmpat` mtime is 85 seconds *before* that send. **DRUMS-2 changed.** The
+file went to the card on 1 December, when DRUMS-2 was fourteen rows. 1.25 made it sixteen on 3 December,
+moving TRIG from 14 to 16 and adding Vocal at 15. Same notes, different row numbers in the written file,
+different hash. So `ours_hashes` — built from each library pattern's hash in every standard, plus the
+Archive revisions — could not account for it, and the plan reported the app's own output as *"a file of
+yours with that name; it is left alone."*
+
+The rule that produced that is a good one: never overwrite something Nigel saved on the Deluge. The failure
+was that the app had the proof and did not look at it. `history.json` is its own signed record of writing
+exactly that hash to exactly that path, kept for the History view and read by nothing else. It is now folded
+into `ours_hashes`, so Brickwall reads *"replace — an older revision, in place"* and the stale file goes to
+`SM_TRASH` like any replacement.
+
+Three things worth keeping.
+
+**Trusting the history cannot make the app less safe.** Every hash in it was produced by this app. For one
+of Nigel's own files to match, he would have had to write a byte-identical one — in which case overwriting
+it changes nothing. That is why undone runs and failed lines count too, and why only `WROTE` kinds do:
+`blocked` recorded a hash it never wrote, and letting that count would make the next run willing to
+overwrite whatever is actually sitting there. There is a test for exactly that.
+
+**This was never about the MPC, and it predates the release that surfaced it.** A plain DRUMS-2 re-send
+would have hit the same wall any time since 1.25. 1.33.3 pointed the MPC send at the plain name, which is
+the only reason it was walked into tonight rather than next month.
+
+**A standard changing shape silently invalidates every card file written in it.** 1.25 widened DRUMS-2
+and nothing failed, because nothing compared old output to new definitions until a send tried to replace
+one. The history is the only record that survives a change like that, which is an argument for not letting
+anything else become the sole proof of authorship.

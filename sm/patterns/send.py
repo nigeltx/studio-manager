@@ -20,7 +20,7 @@ from dataclasses import asdict, dataclass, field
 
 from sm.patterns import deluge as dl
 from sm.patterns import model as m
-from sm import trash
+from sm import marker, trash
 from sm.patterns import standards as S    # 1.22: 'standards' is make_plan's parameter, so the registry is S
 
 log = logging.getLogger("sm.patterns.send")
@@ -124,7 +124,7 @@ def make_plan(patterns: list, files: list[dict], lib, standards=("",)) -> Plan:
     # standard here too and do not put a suffix on a send that writes a single file.
     many = len(stds) > 1
     by_path = {f["path"].lower(): f for f in files}
-    ours_hashes = set(lib.old_hashes)
+    ours_hashes = set(lib.old_hashes) | written_hashes(lib.root)      # 1.33.4: what the app recorded writing
     for q in lib.patterns():
         ours_hashes |= set(m.all_translated_hashes(q))
     claimed: set = set()
@@ -426,6 +426,38 @@ def record(plan: Plan, when: float | None = None) -> dict:
             d.pop("data")
             lines.append(d)
     return {"when": when or time.time(), "how": plan.how, "lines": lines}
+
+
+WROTE = ("new", "replace", "rename")       # the plan kinds that put content on the card
+
+
+def written_hashes(root: str) -> set:
+    """1.33.4: every content hash the app has RECORDED writing to the card, read from the send history.
+
+    `ours_hashes` in `make_plan` is built from the library as it stands - each pattern's hash in every
+    standard, plus the Archive revisions in `lib.old_hashes`. Neither covers a file the app wrote under an
+    OLDER SHAPE OF A STANDARD. Nigel's DBDR001 was sent on 1 Dec 2026, when DRUMS-2 was fourteen rows; 1.25
+    made it sixteen two days later. The pattern never changed and the card file is the app's own output, but
+    its hash is no longer any hash the library can compute, so the plan called it "a file of yours with that
+    name" and blocked the send - and `history.json`, the app's own record of writing exactly that hash to
+    exactly that path, was sitting there unread.
+
+    Every hash here was produced by this app, so trusting it can never overwrite something Nigel made by
+    hand: for his file to match, he would have had to write a byte-identical one. Undone runs count too - the
+    content was still the app's - and so do lines that failed, because a half-written file is the app's to
+    replace. Only kinds that put content on the card are taken (`WROTE`); `blocked` wrote nothing and
+    `uptodate` found a hash that was already ours by another route."""
+    try:
+        with open(os.path.join(root, marker.NAME, "history.json"), encoding="utf-8") as f:
+            hist = json.load(f)
+    except (OSError, ValueError):
+        return set()                       # no history yet, or it is unreadable: fall back to the library
+    out = set()
+    for rec in hist if isinstance(hist, list) else []:
+        for ln in (rec.get("lines") or []) if isinstance(rec, dict) else []:
+            if isinstance(ln, dict) and ln.get("kind") in WROTE and ln.get("hash"):
+                out.add(ln["hash"])
+    return out
 
 
 def save_history(path: str, rec: dict):

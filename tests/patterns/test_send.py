@@ -5,7 +5,7 @@ import json
 import os
 import shutil
 
-from sm import trash
+from sm import marker, trash
 from sm.patterns import deluge as dl
 from sm.patterns import library as L
 from sm.patterns import model as m
@@ -84,6 +84,58 @@ def test_a_file_of_yours_is_never_overwritten(tmp_path, db):
     assert plan.counts()["blocked"] == 1
     sd.apply(plan, t)
     assert open(p, "rb").read() == before
+
+
+def test_a_file_the_app_recorded_writing_is_replaced_not_blocked(tmp_path, db):
+    """1.33.4, from Nigel's card on 9 December 2026. His DBDR001 was sent on 1 Dec, when DRUMS-2 was fourteen
+    rows; 1.25 made it sixteen two days later. The pattern never changed, but the file on the card no longer
+    hashes to anything the library can compute - not its hash in any standard, and not an Archive revision -
+    so the plan called the app's own output "a file of yours with that name" and blocked the send.
+
+    `history.json` had recorded writing exactly that hash to exactly that path and was never read. It is now
+    part of `ours_hashes`, so the app recognises what it wrote under a since-changed standard."""
+    root, card, lib = lib_and_card(tmp_path, db)
+    where = os.path.join(card, "PATTERNS", "RHYTHMIC", "KIT", "Psy", "Chill", "PCDR002 Velvet Drop.XML")
+    os.makedirs(os.path.dirname(where))
+    shutil.copy(os.path.join(DATA, "bench", "Test Kit.XML"), where)
+    t = sd.CardTarget(card)
+    files = t.read_all()
+    stale = next(f["hash"] for f in files if f["path"].endswith("PCDR002 Velvet Drop.XML"))
+
+    # unaccounted for, so it is left alone - the rule that protects a pattern Nigel saved on the Deluge
+    assert sd.make_plan(lib.claude, files, lib).counts()["blocked"] == 1
+
+    hist = os.path.join(root, marker.NAME, "history.json")
+    os.makedirs(os.path.dirname(hist), exist_ok=True)
+    with open(hist, "w", encoding="utf-8") as f:
+        json.dump([{"when": 1.0, "how": "card", "lines": [
+            {"kind": "new", "path": "PATTERNS/RHYTHMIC/KIT/Psy/Chill/PCDR002 Velvet Drop.XML",
+             "label": "PCDR002 Velvet Drop", "hash": stale, "result": "done"}]}], f)
+
+    plan = sd.make_plan(lib.claude, files, lib)
+    assert plan.counts().get("blocked", 0) == 0, "the app wrote it, so it is the app's to replace"
+    line = [ln for ln in plan.lines if ln.path.endswith("PCDR002 Velvet Drop.XML")][0]
+    assert line.kind == "replace" and "an older revision" in line.note
+    assert line.old == line.path, "the stale file is named, so it goes to the card's trash"
+
+
+def test_only_a_hash_the_history_says_was_WRITTEN_counts(tmp_path, db):
+    """A blocked line records the hash the app WOULD have written and never did, so it must not make the
+    next run willing to overwrite whatever is sitting there."""
+    root, card, lib = lib_and_card(tmp_path, db)
+    where = os.path.join(card, "PATTERNS", "RHYTHMIC", "KIT", "Psy", "Chill", "PCDR002 Velvet Drop.XML")
+    os.makedirs(os.path.dirname(where))
+    shutil.copy(os.path.join(DATA, "bench", "Test Kit.XML"), where)
+    t = sd.CardTarget(card)
+    files = t.read_all()
+    stale = next(f["hash"] for f in files if f["path"].endswith("PCDR002 Velvet Drop.XML"))
+    hist = os.path.join(root, marker.NAME, "history.json")
+    os.makedirs(os.path.dirname(hist), exist_ok=True)
+    with open(hist, "w", encoding="utf-8") as f:
+        json.dump([{"when": 1.0, "how": "card", "lines": [
+            {"kind": "blocked", "path": "x", "label": "y", "hash": stale, "result": ""}]}], f)
+    assert sd.written_hashes(root) == set(), "blocked wrote nothing"
+    assert sd.make_plan(lib.claude, files, lib).counts()["blocked"] == 1
 
 
 def test_a_bad_read_back_replaces_nothing(tmp_path, db):

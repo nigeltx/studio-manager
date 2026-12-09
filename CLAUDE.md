@@ -289,7 +289,16 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   is that table; `library.translated_index()` and `library._remember_old` put it behind `deluge.match()` and old
   revisions, and `Line.hash` carries it so Undo still recognises what it wrote. Comparing a card file against
   `p.hash` is what made 1.20 call a GM1 send "up to date" and write nothing, and `tests/test_rules_1_23.py`
-  now reads the source for it. **What a pattern suits is derived, not stored**: `model.fits(p)` answers it from
+  now reads the source for it. **`ours_hashes` includes what the send history records writing**
+  (1.33.4, `send.written_hashes(lib.root)` reading `_Studio Manager/history.json`): the library can only
+  compute a pattern's hash in the standards **as they are now**, so a file the app wrote under an OLDER
+  SHAPE of a standard matches nothing and read as "a file of yours with that name" — Nigel's DBDR001 was
+  sent on 1 Dec 2026 when DRUMS-2 was fourteen rows, 1.25 made it sixteen on 3 Dec, and the send was blocked
+  on the app's own output. Every hash in the history was produced by this app, so trusting it can never
+  overwrite something Nigel made by hand; only `WROTE` kinds (new, replace, rename) count, because `blocked`
+  wrote nothing. **A standard changing shape silently invalidates every card file written in it** — the
+  history is the only record that survives that, so do not let anything else become the sole proof of
+  authorship. **What a pattern suits is derived, not stored**: `model.fits(p)` answers it from
   the registry as it stands (the `standards` field in a `.pmpat` is Claude's claim, checked by `check_pattern`
   when the pattern was saved), and the inspector's "Plays on" line shows it. **Search knows about the second
   file**: `search.run` takes `deluge_standards` and `sending`, so `missing` finds a pattern that is on the card
