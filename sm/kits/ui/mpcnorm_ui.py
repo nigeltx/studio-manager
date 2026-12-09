@@ -260,17 +260,33 @@ class MpcNormMixin:
         stale = [k for k, e in record.entries.items() if not e.get("pack_id")]
         if not stale:
             return True
-        # An entry can only be re-filed if its program is still somewhere the app looks. 1.33.9: testing
-        # "has no pack_id" alone kept offering the rebuild for ever on entries no rebuild can reach -
-        # Nigel's ten programs inside Akai demo projects, which `plan_folder` skips from 1.33.6 by design.
-        # `program_names` opens nothing, so this costs a directory walk, not a pass over 432 programs.
+        # 1.33.9. A rebuild can only help an entry whose program it can still find AND whose key names
+        # the wrong pack, so that is what is tested - against the disk, not against the shape of a key.
+        # "This entry has no pack_id" offered the rebuild for ever on thirteen of Nigel's: ten are
+        # programs inside Akai demo projects, which `plan_folder` skips by design from 1.33.6 and no
+        # rebuild will ever reach, and three came from `adopt`, whose keys were right all along.
+        # `program_paths` opens nothing, so this is a directory walk plus one `Expansion.xml` lookup per
+        # stale entry - not a pass over 432 programs.
+        here: dict = {}
         try:
-            here = set()
             for _label, root in found:
-                here |= N.program_names(root)
+                for name, path in N.program_paths(root).items():
+                    here.setdefault(name, path)
+            seen_here = [k for k in stale if k.rpartition("/")[2] in here]
+            worth = [k for k in seen_here
+                     if k.rpartition("/")[0] != R.pack_id_for(here[k.rpartition("/")[2]])]
         except OSError:
-            here = None                                     # cannot tell - ask rather than skip silently
-        if here is not None and not any(k.rpartition("/")[2] in here for k in stale):
+            seen_here, worth = [], stale                    # cannot tell - ask rather than skip silently
+        # Where the disk confirms the key is already right, the entry only lacks the field: fill it in so
+        # the card is not walked for it on every open. Only for entries whose program was actually found -
+        # an absent one proves nothing, and writing a pack identifier nobody confirmed is how the record
+        # went wrong in the first place. The key stays the authority; it is what every lookup uses.
+        fixed = [k for k in seen_here if k not in worth]
+        if fixed:
+            for k in fixed:
+                record.entries[k]["pack_id"] = k.rpartition("/")[0]
+            record.save()
+        if not worth:
             return True
         self.statusBar().showMessage("Checking the MPC kit record…")
         try:

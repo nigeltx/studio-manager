@@ -605,23 +605,27 @@ def map_from_file(path: str) -> tuple[dict[str, int], list[str]]:
     return by_voice, silent
 
 
-def program_names(folder: str) -> set:
-    """Just the file names of the drum programs under `folder` — no pack resolution, nothing opened.
+def program_paths(folder: str) -> dict:
+    """`{file name: path}` for every drum program under `folder` — no pack resolution, nothing opened.
 
     1.33.9. `_rekey_record` needs to know whether a rebuild could actually do anything before it offers one,
-    and the only entries it can re-file are those whose program it can still find. Ten of Nigel's entries are
-    programs inside Akai demo projects, which `plan_folder` rightly skips from 1.33.6 — so no rebuild will
-    ever give them a pack identifier, and testing "has no pack_id" alone made the window offer the rebuild on
-    every open, for ever. Same skips as `plan_folder`, so the two agree on what a kit is.
+    and the only entry it can re-file is one whose program it can still find AND whose key names the wrong
+    pack. Testing "this entry has no pack_id" instead offered the rebuild for ever on thirteen of Nigel's:
+    ten are programs inside Akai demo projects, which `plan_folder` rightly skips from 1.33.6, so no rebuild
+    will ever reach them; three came from `adopt`, whose keys were right all along.
+
+    The paths are what makes the test exact rather than a guess at the shape of a key — the caller asks the
+    disk for each one's identifier. Same skips as `plan_folder`, so the two agree on what a kit is.
     """
-    out = set()
+    out = {}
     for here, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith("[")
                    and not any(d.endswith(x) for x in DATA_FOLDERS)
                    and d.lower() not in marker.SKIP]
         for name in files:
-            if is_program(os.path.join(here, name)):
-                out.add(name)
+            full = os.path.join(here, name)
+            if is_program(full):
+                out.setdefault(name, full)
     return out
 
 

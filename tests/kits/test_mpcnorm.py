@@ -643,25 +643,28 @@ def test_revert_is_given_the_pack_identifier(tmp_path):
 
 
 def test_the_rebuild_is_not_offered_for_entries_no_rebuild_can_reach(tmp_path):
-    """1.33.9. An entry whose program the app does not list can never be given a pack identifier, so testing
-    "has no pack_id" alone offered the rebuild on every open, for ever. Nigel's ten were drum programs inside
-    Akai demo projects, which `plan_folder` skips by design from 1.33.6."""
+    """1.33.9. The rebuild is worth offering only for an entry whose program the app can still find AND
+    whose key names the wrong pack. Testing "has no pack_id" alone offered it on every open, for ever, on
+    thirteen of Nigel's: ten programs inside Akai demo projects, which `plan_folder` skips by design from
+    1.33.6 and no rebuild can reach, and three from `adopt`, whose keys were right all along."""
     import inspect
     from sm.kits.ui import mpcnorm_ui as U
     src = inspect.getsource(U.MpcNormMixin._rekey_record)
-    assert "program_names" in src, "gate the offer on the programs the app can actually see"
+    assert "program_paths" in src, "gate the offer on the programs the app can actually see"
+    assert "pack_id_for(here[" in src, "and on what the DISK says the pack is, not the shape of the key"
 
     card = tmp_path / "card"
     (card / "Demo Project_[ProjectData]").mkdir(parents=True)
     write_xtd(str(card / "Demo Project_[ProjectData]" / "Kit.xtd"), FULL)
-    assert N.program_names(str(card)) == set(), "a program inside a project is not a kit the app lists"
+    assert N.program_paths(str(card)) == {}, "a program inside a project is not a kit the app lists"
 
     (card / "Techno Pack").mkdir()
-    write_xtd(str(card / "Techno Pack" / "Live.xtd"), FULL)
-    assert N.program_names(str(card)) == {"Live.xtd"}
+    live = write_xtd(str(card / "Techno Pack" / "Live.xtd"), FULL)
+    assert set(N.program_paths(str(card))) == {"Live.xtd"}
+    assert N.program_paths(str(card))["Live.xtd"] == live, "the path, so the caller can ask the disk"
 
 
-def test_program_names_skips_the_apps_own_folder(tmp_path):
+def test_program_paths_skips_the_apps_own_folder(tmp_path):
     """Same rule as plan_folder: the kept originals are not kits."""
     from sm import marker
     card = tmp_path / "card"
@@ -670,4 +673,19 @@ def test_program_names_skips_the_apps_own_folder(tmp_path):
     write_xtd(str(keep / "Backup.xtd"), FULL)
     (card / "Techno Pack").mkdir(parents=True)
     write_xtd(str(card / "Techno Pack" / "Live.xtd"), FULL)
-    assert N.program_names(str(card)) == {"Live.xtd"}
+    assert set(N.program_paths(str(card))) == {"Live.xtd"}
+
+
+def test_an_entry_already_keyed_right_is_not_a_reason_to_rebuild(tmp_path):
+    """The three kits `adopt` took in had the identifier in their KEY and only lacked the field, so the
+    record was already correct and a rebuild had nothing to do. The gate asks the disk, so it says so."""
+    card = tmp_path / "card" / "Techno Pack"
+    card.mkdir(parents=True)
+    (card / "Expansion.xml").write_text(
+        '<?xml version="1.0"?><expansion version="1.0">'
+        '<identifier>com.akaipro.mpc.expansion.techno</identifier><title>Techno</title>'
+        '<manufacturer>Akai</manufacturer><separator>-</separator></expansion>', encoding="utf-8")
+    live = write_xtd(str(card / "Kit.xtd"), FULL)
+    assert R.pack_id_for(live) == "com.akaipro.mpc.expansion.techno"
+    key = R.key_of("com.akaipro.mpc.expansion.techno", "Kit.xtd")
+    assert key.rpartition("/")[0] == R.pack_id_for(live), "nothing for a rebuild to re-file"

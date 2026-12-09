@@ -1,3 +1,26 @@
+Studio Manager 1.33.10
+
+1.33.9 stopped the rebuild offering itself for entries no rebuild can reach, by asking whether the
+app can still see each one's program. That covered ten of the thirteen - the drum programs inside
+Akai's demo projects - and missed the other three, which are real kits sitting on the card in MPC
+Factory Kits. Their keys were right all along; they only lacked the field the test was reading.
+
+So the test now asks the disk rather than the shape of a key: an entry is worth a rebuild only if its
+program can be found AND the pack identifier in its key differs from the one Akai's own Expansion.xml
+declares for that program. Nothing else counts as evidence.
+
+Where the disk confirms a key is already right, the field is filled in and saved, so the card is not
+walked for that entry again. Only for entries whose program was actually found - an absent one proves
+nothing, and writing a pack identifier nobody confirmed is how the record went wrong to begin with.
+
+Also done outside the app, by hand and verified byte for byte: the ten drum programs inside the Prog
+Techno and Techno demo projects are back to Akai's own pad maps, and their ten entries are out of the
+record. Each kept original was checked first - it carried Akai's untouched chromatic map, and each
+live file still matched what the app recorded writing, so nothing else had touched them.
+
+Record state: 454 entries for 422 kits in 12 packs, every key agreeing with its pack identifier.
+
+
 Studio Manager 1.33.9
 
 Two fixes in the MPC kit record, both found by reading the code after the rebuild in 1.33.8 finished
