@@ -385,6 +385,23 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   One for a name the card does not have is somewhere else — another card, a drive not plugged in, a second
   PC — and `rekey` reports it as `absent` and keeps it. Retiring those would quietly delete bookkeeping for
   kits that still exist; a test asserts a second PC's entry survives a rebuild.
+  **Whether a rebuild is worth offering is asked of the DISK, never of the shape of a key** (1.33.10,
+  `_rekey_record` + `mpcnorm.program_paths`). `stale` is entries with no `pack_id`, but that field only
+  records what the key already says, so thirteen of Nigel's entries kept the offer alive for ever after the
+  rebuild had finished: ten are programs inside Akai's demo projects, which `plan_folder` skips by design and
+  no rebuild can reach, and three came from `adopt`, whose keys were right all along (1.33.9 writes
+  `pack_id` there too). An entry is worth a rebuild only if its program is FOUND and the identifier in its
+  key differs from the one `Expansion.xml` declares for that program; where the disk confirms the key, the
+  missing field is written so the card is not walked for it again — and only there, because an absent
+  program proves nothing and writing an unconfirmed identifier is the original bug. `program_paths` opens
+  nothing, so this costs a directory walk, not a pass over 432 programs.
+  **Revert is given the pack's IDENTIFIER, not its title** (1.33.9). `_revert`'s enable check used
+  `pack_id` and the call itself passed `pack`, so the button lit from a lookup that worked and every revert
+  then raised `FileNotFoundError` — Revert, the one thing that makes normalizing reversible, was dead from
+  the 1.33.6 re-key until it was read for. A test reads the call site as well as exercising the round trip.
+  Nigel's ten project programs were put back by hand on 9 Dec 2026 and their entries dropped: each kept
+  original was checked to carry Akai's untouched chromatic map first, and each live file still matched its
+  recorded `written_sha1`, so nothing else had touched them. Record: 454 entries, 422 kits, 12 packs.
   **Akai's name convention is `<genre>-<type>-<name>` with the pack's declared `<separator>`**, so
   `Pack.genre_of` reads the genre off the name rather than guessing: 360 of Nigel's 432 have one, 29 distinct
   values, and the 72 that start with a type word (`Kit-SFM 808 Classy 124`) get nothing rather than a guess. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
