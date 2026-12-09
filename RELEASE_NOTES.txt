@@ -1,23 +1,24 @@
-Studio Manager 1.33.4
+Studio Manager 1.33.5
 
-Fixes a send that said "blocked" on a file the app wrote itself.
+Kits > MPC kits... can now find your card.
 
-If a pattern was sent to the Deluge before a standard changed shape, the app could no longer recognise the
-file it had written. It reported it as one of yours and refused to touch it, so the pattern could not be
-re-sent at all.
+It reported "No MPC found" even with the card mounted, claimed and in use from Samples. The card was being
+looked for by the Deluge's test - a drive with both a SAMPLES and a KITS folder - and an MPC card has no
+KITS folder at all. It is now recognised by the app's own marker, which is what the marker is for.
 
-DBDR001 Brickwall Breaks is the real case. It went to the card on 1 December, when DRUMS-2 was fourteen
-rows. Version 1.25 made DRUMS-2 sixteen rows two days later - TRIG moved from 14 to 16, Vocal arrived at 15.
-The pattern itself never changed, but the file on the card was written in the older shape, so nothing the
-library can work out today matches it.
+The MPC's internal drive is no longer written to at all.
 
-The app's own send history had recorded writing that exact file. It is now consulted, so a file the app
-wrote is recognised as the app's to replace:
+Version 1.33 could rewrite kits in one folder there. You have moved every expansion onto the SD card, so
+that exception is removed rather than left switched off: there is no setting that could point the app at
+that drive again. Reading is unaffected - Samples' Get from the MPC still imports from anywhere, because
+reading is not writing.
 
-  - A pattern sent before a standard changed now reads "replace - an older revision, in place" instead of
-    "blocked", and the stale file goes to the card's trash like any replacement.
-  - A file you saved on the Deluge yourself is still never overwritten. Nothing about that rule changed -
-    the app simply stopped mistaking its own output for yours.
+Moving the expansions changed nothing else. A normalized kit is recorded by its pack and file name, never
+by its path, so all 441 are still recognised at their new home on the card.
 
-This is not specific to the MPC and is older than this week: any pattern on your card from before 3
-December is in the same position, and will now re-send cleanly.
+Also fixed: your originals were being offered as kits to normalize.
+
+"MPC originals" holds the untouched copy of every program the app has rewritten, and on your card it sits
+inside the app's own folder. The kit list walked into it and listed each backup as a kit - and normalizing a
+backup would have overwritten the only thing Revert depends on. The app's own folders are now skipped, as
+they are everywhere else. Nothing was lost: the dialog could not open until now.

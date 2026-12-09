@@ -134,10 +134,30 @@ def looks_like_mpc(root: str) -> bool:
     return False
 
 
+def drives() -> list[str]:
+    """Every mounted drive root.
+
+    1.33.5: this used to be `deluge_card.find_cards()`, which returns only drives carrying BOTH a SAMPLES and
+    a KITS folder - the Deluge card's signature. An MPC card has neither: Akai imposes no layout, the app's
+    own samples live in `Samples/` and there is no KITS folder at all. So Nigel's claimed card could never be
+    a candidate, `is_ours` was never even asked, and Kits' MPC kits… reported "No MPC found" with the card
+    mounted, claimed and in daily use from Samples (9 December 2026). Samples itself survived only because
+    `_mpc_open` tries the remembered `mpc_card` setting before falling back to this.
+
+    An MPC card is identified by our marker, so there is nothing to pre-filter on and nothing to gain by
+    trying: every drive is cheap to ask (`is_ours` is one `isfile`).
+    """
+    try:
+        import psutil
+        return [p.mountpoint for p in psutil.disk_partitions(all=False)]
+    except Exception:  # noqa: BLE001                       # no psutil, or the platform will not say
+        return []
+
+
 def candidates() -> list[str]:
     """Drives that might be the MPC's card: ours first, then anything that looks like an MPC's."""
     ours, maybe = [], []
-    for root in deluge_card.find_cards():
+    for root in drives():
         (ours if is_ours(root) else maybe).append(root)
     return ours + [r for r in maybe if looks_like_mpc(r)]
 

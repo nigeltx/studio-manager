@@ -695,3 +695,47 @@ the only reason it was walked into tonight rather than next month.
 and nothing failed, because nothing compared old output to new definitions until a send tried to replace
 one. The history is the only record that survives a change like that, which is an argument for not letting
 anything else become the sole proof of authorship.
+
+## 1.33.5 — the card was there all along (9 December 2026)
+
+> *when i click on mpc kits in kits, a message comes up saying no mpc found*
+
+Then, after a first diagnosis that got the central fact wrong:
+
+> *E: is mounted*
+
+It was. It was also claimed — `E:\Samples\_Studio Manager\card.json`, written days earlier — and in daily
+use from Samples. The app simply could not see it.
+
+`candidates()` found MPC cards by walking `deluge_card.find_cards()`, which returns only drives carrying
+**both** a `SAMPLES` and a `KITS` folder. That is the Deluge card's signature. An MPC card has no `KITS`
+folder at all: Akai imposes no layout, and the app's own samples live in `Samples/`. So E: was never a
+candidate, `is_ours` — which would have said yes immediately — was never asked, and the one function that
+knew how to recognise an MPC card was never reached. Samples survived this only by accident of order:
+`_mpc_open` tries the remembered `mpc_card` setting first and falls back to `candidates()`, so it had never
+needed the discovery to work. Kits copied the discovery half and not the remembering half.
+
+The lesson is the specific one, not a general one about copying: **a device is recognised by its own marks.**
+The marker exists precisely so a drive letter and a folder layout do not have to be trusted, and then the
+code reached past it for a layout check belonging to a different instrument.
+
+Two more things came out of the same hour.
+
+**The internal drive exception was withdrawn before it was ever used.** 1.33 could write to one folder there,
+`Expansions`, behind a `mpc_expansions` setting — a setting with no UI anywhere, read in one line and written
+nowhere, so the dialog told Nigel to go to a Settings page that did not exist. Before that could be built he
+said: *remove the exception for writing to the internal drive. I just moved all the expansions from there to
+the SD Card.* So the setting is gone rather than fixed, and `places()` now takes no arguments at all —
+nothing can point the app at that drive again. A capability nothing needs is better removed than left
+switched off.
+
+Moving the expansions cost nothing, which was luck earned earlier: the record keys a program by
+`key_of(pack, name)` rather than by its path, because *the same card is D: one day and E: the next, and the
+same pack sits on the card and on the internal drive*. All 441 entries still match at their new home.
+
+**And walking the whole card found the backups.** `MPC originals` holds the un-normalized copy of every
+program the app has rewritten, and on Nigel's card it sits under `Samples\_Studio Manager\`. `plan_folder`
+skipped `[Previews]` and `_[TrackData]` and nothing else, so every backup was listed as a kit to normalize —
+and normalizing a backup overwrites the one thing Revert depends on. It now skips `marker.SKIP`, the rule the
+rest of the app has always followed. That bug shipped in 1.33 and was only ever harmless because the dialog
+it lived behind could not open.

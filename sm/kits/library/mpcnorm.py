@@ -48,6 +48,7 @@ import json
 import os
 import re
 
+from sm import marker
 from sm.patterns import standards
 from sm.samples.library import types as stypes, typereg
 
@@ -499,10 +500,18 @@ def map_from_file(path: str) -> tuple[dict[str, int], list[str]]:
 
 
 def plan_folder(folder: str, recurse: bool = True) -> list[Plan]:
-    """A Plan for every drum program under `folder`, deepest name order, reading nothing else."""
+    """A Plan for every drum program under `folder`, deepest name order, reading nothing else.
+
+    **The app's own folder is skipped** (`marker.SKIP`, 1.33.5), and that is not housekeeping: `MPC
+    originals` lives inside it, holding the un-normalized copy of every program the app has rewritten.
+    Walking into it offers each BACKUP as a kit to normalize, and normalizing a backup overwrites the one
+    thing Revert depends on. The old marker names are skipped too, for the reason they always are - a folder
+    left by a PC that has not updated must never be read as a source.
+    """
     out = []
     for here, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if not d.startswith("[") and not d.endswith("_[TrackData]")]
+        dirs[:] = [d for d in dirs if not d.startswith("[") and not d.endswith("_[TrackData]")
+                   and d.lower() not in marker.SKIP]
         for name in sorted(files):
             if is_program(os.path.join(here, name)):
                 out.append(Plan(os.path.join(here, name)))

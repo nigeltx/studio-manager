@@ -333,9 +333,19 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `mpcrecord.adopt` takes in work done before the feature existed and **reads the map out of the file rather
   than re-planning it** — this version's classifier places more voices than the 8 Dec by-hand run did, so a
   re-plan would record voices the files never had and every adopted kit would read as `lost`. `ui/mpcnorm_ui.py`
-  is the window side (a mixin). The MPC's internal drive is reachable **only** at `Expansions`, only for files
-  that already exist, and only when the setting points at it; `Features`, `MPC Documents`, `Synths` and
-  `Splice` are never touched. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
+  is the window side (a mixin). **The internal drive is never written to** (1.33.5, Nigel: *remove the
+  exception for writing to the internal drive. I just moved all the expansions from there to the SD Card*).
+  1.33 allowed one folder there, `Expansions`, pointed at by a `mpc_expansions` setting; the setting is gone
+  rather than merely unset, so nothing can put the drive back — `places()` takes no arguments, and
+  `tests/kits/test_mpcnorm.py` reads its signature. Reading is untouched: Samples' Get from the MPC still
+  imports from any folder, because reading is not writing. **An MPC card is found by our marker, not by the
+  Deluge's layout** (1.33.5): `card.candidates()` walks `card.drives()` (every mountpoint) and asks
+  `is_ours`; it used to filter through `deluge_card.find_cards()`, which wants a SAMPLES **and** a KITS
+  folder — an MPC card has no KITS at all, so Nigel's claimed, mounted, daily-used card was never a candidate
+  and Kits reported "No MPC found". Samples hid it by trying its remembered `mpc_card` first.
+  **`plan_folder` skips `marker.SKIP`**: `MPC originals` lives under the app's own folder, so walking into it
+  offered every BACKUP as a kit to normalize — and normalizing a backup overwrites the one thing Revert
+  depends on. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
   `sm/patterns/standards.py`: thirteen of its fourteen notes are General MIDI's own, the rumble takes 35 which
   GM1 leaves free, and **perc takes 56** — the number already written into 441 kits, so changing it means
   rewriting them, not editing the line.

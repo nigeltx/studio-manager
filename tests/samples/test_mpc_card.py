@@ -230,3 +230,29 @@ def test_a_card_set_up_by_an_earlier_version_is_adopted(blank):
     assert c.cid == "abc123"
     assert os.path.isfile(c.abs(M.MARKER))                    # moved to where it lives now
     assert not os.path.isfile(os.path.join(blank, "MPC", marker.NAME, "card.json"))
+
+
+def test_a_claimed_card_with_no_KITS_folder_is_still_found(blank, monkeypatch):
+    """1.33.5, from Nigel's E: drive on 9 December 2026.
+
+    `candidates()` used to filter every drive through `deluge_card.find_cards()`, which returns only drives
+    carrying BOTH a SAMPLES and a KITS folder - the Deluge card's signature. An MPC card has no KITS folder
+    at all. So a claimed, mounted, in-daily-use MPC card was never a candidate and `is_ours` was never asked,
+    and Kits' MPC kits… reported "No MPC found". Samples hid it by trying its remembered `mpc_card` first.
+    """
+    os.makedirs(os.path.join(blank, "Samples"))      # what an MPC card really looks like: no KITS
+    os.makedirs(os.path.join(blank, "Expansions"))
+    M.claim(blank)
+    monkeypatch.setattr(M, "drives", lambda: [blank])
+    assert M.candidates() == [blank], "ours, found by our marker rather than by the Deluge's layout"
+
+
+def test_an_unclaimed_drive_is_offered_only_if_it_looks_like_an_mpc(blank, tmp_path, monkeypatch):
+    """The wider scan must not start offering every drive on the PC: claiming is still asked for, and the
+    picker should not list the system disk."""
+    os.makedirs(os.path.join(blank, "Expansions"))   # looks like an MPC's, never claimed
+    plain = str(tmp_path / "plain")
+    os.makedirs(plain)
+    monkeypatch.setattr(M, "drives", lambda: [plain, blank])
+    assert M.candidates() == [blank]
+    assert not M.is_ours(blank), "offered to the picker, not treated as ours"

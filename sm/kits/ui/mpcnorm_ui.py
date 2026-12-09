@@ -7,11 +7,15 @@ screens: every drum program the app can see, what state it is in, and what can b
 Nothing is written until he presses Normalize, and the plan is built by reading only — so opening the dialog
 on a card is always safe, including on a card that has never been touched.
 
-**Where it looks.** The marked MPC card, which `sm/samples/mpc/card.py` identifies by the app's own marker
-rather than by a drive letter, plus one named folder on the MPC's internal drive. The internal drive is
-otherwise off limits and stays that way: `Expansions` is the single exception Nigel granted (8 December 2026),
-existing programs there may be rewritten, and nothing may be created or deleted. `Features`, `MPC Documents`,
-`Synths` and `Splice` are not reachable from here at all.
+**Where it looks.** The marked MPC card, and nothing else. `sm/samples/mpc/card.py` identifies it by the
+app's own marker rather than by a drive letter.
+
+1.33 could also write to one named folder on the MPC's internal drive - `Expansions`, the single exception
+Nigel granted on 8 December 2026. **That exception was withdrawn on 9 December**, in his words: *remove the
+exception for writing to the internal drive. I just moved all the expansions from there to the SD Card.*
+So the internal drive is now never written to at all, by anything, and there is no setting that could point
+at it. Reading is untouched - Samples' Get from the MPC still imports from any folder, because reading is
+not writing.
 """
 from __future__ import annotations
 
@@ -27,18 +31,13 @@ from sm.kits.library import mpcnorm as N, mpcrecord as R
 
 COLUMNS = ("Pack", "Kit", "Where", "State", "Voices", "Silent")
 
-# The one folder on the internal drive the app may write to, and the ones it may not. Spelled out rather
-# than implied, because the whole drive is otherwise out of bounds and a typo here would be expensive.
-INTERNAL_OK = "Expansions"
-INTERNAL_NEVER = ("Features", "MPC Documents", "Synths", "Splice")
+def places() -> list[tuple[str, str]]:
+    """[(label, folder)] the app may read programs from and write them back to: the marked card, and only it.
 
-
-def places(settings=None) -> list[tuple[str, str]]:
-    """[(label, folder)] the app may read programs from and write them back to.
-
-    The card first, because that is the one the app owns. The internal drive's Expansions folder only when
-    Nigel has pointed the setting at it — it is never discovered by guessing a drive letter, since guessing
-    wrong here means writing into somebody else's instrument.
+    1.33.5: the internal drive is gone from this list and there is no setting that could put it back. It
+    carried one writable folder until Nigel moved every expansion onto the card and withdrew the exception,
+    and a capability nothing needs is better removed than left switched off - a setting pointing at a drive
+    the app must not write to is a loaded gun with the safety on.
     """
     out = []
     try:
@@ -49,12 +48,6 @@ def places(settings=None) -> list[tuple[str, str]]:
                 break
     except Exception:                                       # Samples not built yet, or no drive
         pass
-    folder = ((settings or {}).get("mpc_expansions") or "").strip()
-    if folder and os.path.isdir(folder):
-        if os.path.basename(os.path.normpath(folder)).lower() != INTERNAL_OK.lower():
-            folder = os.path.join(folder, INTERNAL_OK)
-        if os.path.isdir(folder):
-            out.append(("Internal drive", folder))
     return out
 
 
@@ -204,17 +197,15 @@ class MpcNormMixin:
 
     def mpc_kits(self):
         """MPC kits… — survey every place, then show the dialog."""
-        found = places(getattr(self, "settings", None) or
-                       (self.hooks.settings() if self.hooks and hasattr(self.hooks, "settings") else {}))
+        found = places()
         if not found:
             QMessageBox.information(
                 self, "MPC kits",
-                "No MPC found.\n\n"
+                "No MPC card found.\n\n"
                 "Put the SD card in the PC, or on the MPC press MENU, the Controller Mode icon, then "
-                "Controller Mode. The card has to be one this app has claimed — Samples ▸ TARGETS ▸ MPC "
-                "claims it the first time you send to it.\n\n"
-                "To include the kits on the MPC's internal drive, point Settings ▸ MPC Expansions at its "
-                "Expansions folder.")
+                "Controller Mode.\n\n"
+                "The card also has to be one this app has set up: in Samples, right-click MPC under TARGETS "
+                "and choose Set up a card…")
             return
 
         self.statusBar().showMessage("Reading the MPC's drum programs…")

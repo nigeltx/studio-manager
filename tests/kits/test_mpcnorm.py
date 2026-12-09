@@ -366,3 +366,57 @@ def test_adopt_reads_the_map_off_the_file_so_nothing_reads_as_lost(tmp_path):
     assert entry["by"] == "hand"
     assert rec.state_of(p)[0] == R.OK, "adopted, not immediately reported as overwritten"
     assert entry["map"], "and the map it recorded came out of the file"
+
+
+def test_the_internal_drive_is_not_a_place_and_no_setting_can_make_it_one(tmp_path, monkeypatch):
+    """1.33.5, Nigel: *remove the exception for writing to the internal drive. I just moved all the
+    expansions from there to the SD Card.*
+
+    1.33 could write to one named folder on the internal drive, pointed at by `mpc_expansions`. The
+    exception is withdrawn, so `places()` takes no settings at all - there is nothing to pass it that could
+    put the drive back, which is the point. Reading is untouched; this is only about what may be WRITTEN.
+    """
+    import inspect
+    from sm.kits.ui import mpcnorm_ui as U
+    assert list(inspect.signature(U.places).parameters) == [], \
+        "places() takes no settings: a setting that could re-enable the drive is the thing being removed"
+    src = inspect.getsource(U)
+    assert "mpc_expansions" not in src, "the setting is gone, not merely unread"
+    assert "INTERNAL_OK" not in src and "INTERNAL_NEVER" not in src
+
+    from sm.samples.mpc import card as mpccard
+    internal = tmp_path / "internal"                        # what the internal drive looks like
+    (internal / "Expansions" / "A Pack").mkdir(parents=True)
+    (internal / "MPC Documents").mkdir()
+    monkeypatch.setattr(mpccard, "drives", lambda: [str(internal)])
+    assert U.places() == [], "it looks like an MPC, but it is not ours and is never written to"
+
+
+def test_a_claimed_card_is_the_one_place(tmp_path, monkeypatch):
+    """The regression Nigel hit: the card is mounted and claimed, and Kits could not see it."""
+    from sm.kits.ui import mpcnorm_ui as U
+    from sm.samples.mpc import card as mpccard
+    card = tmp_path / "card"
+    (card / "Samples").mkdir(parents=True)                  # no KITS folder: an MPC card never has one
+    (card / "Expansions").mkdir()
+    mpccard.claim(str(card))
+    monkeypatch.setattr(mpccard, "drives", lambda: [str(card)])
+    assert U.places() == [("MPC card", str(card))]
+
+
+def test_the_originals_backup_is_never_offered_as_a_kit(tmp_path):
+    """1.33.5. `MPC originals` holds the un-normalized copy of every program the app rewrote, and on Nigel's
+    card it sits under `Samples/_Studio Manager/`. Before this, walking the card listed each BACKUP as a kit
+    to normalize - and normalizing a backup overwrites the one thing Revert depends on."""
+    from sm import marker
+    root = tmp_path / "card"
+    (root / "Expansions" / "A Pack").mkdir(parents=True)
+    backup = root / "Samples" / marker.NAME / R.ORIGINALS / "A Pack"
+    backup.mkdir(parents=True)
+    stale = root / "Samples" / marker.OLD[0] / R.ORIGINALS       # a PC that never updated
+    stale.mkdir(parents=True)
+    for d in (root / "Expansions" / "A Pack", backup, stale):
+        write_xpm(d / "Kit.xpm", {i + 1: 36 + i for i in range(128)})
+    found = [p.path for p in N.plan_folder(str(root))]
+    assert len(found) == 1 and "Expansions" in found[0], found
+    assert not any(R.ORIGINALS in f for f in found), "a backup is not a kit"
