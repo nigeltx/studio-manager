@@ -325,6 +325,15 @@ class MpcNormMixin:
                 legacy.append(cand)
         if not legacy:
             return 0
+        # Where the live programs are. 1.33.8: this used a raw `os.walk`, which walks the app's OWN folder
+        # too — so for a kit whose pack folder had been renamed it found the BACKUP inside
+        # `Samples\_Studio Manager\MPC originals` and adopted that as the live program, keyed off the
+        # originals folder. 411 of Nigel's kits were recorded twice that way. `plan_folder` already skips
+        # `marker.SKIP`, `_[TrackData]` and `_[ProjectData]`, and it resolves each program's real pack.
+        live: dict[str, str] = {}
+        for _label, root in found:
+            for plan in N.plan_folder(root):
+                live.setdefault(plan.name, plan.path)
         wanted = {}
         for cand in legacy:
             for pack in sorted(os.listdir(cand)):
@@ -332,18 +341,8 @@ class MpcNormMixin:
                 if not os.path.isdir(pdir):
                     continue
                 for name in sorted(os.listdir(pdir)):
-                    if not N.is_program(name):
-                        continue
-                    key = R.key_of(pack, name)
-                    if key in record.entries:
-                        continue
-                    for _label, root in found:                   # where does the live program sit?
-                        for here, _dirs, files in os.walk(root):
-                            if name in files:
-                                wanted[key] = os.path.join(here, name)
-                                break
-                        if key in wanted:
-                            break
+                    if N.is_program(name) and name in live:
+                        wanted[R.key_of(pack, name)] = live[name]
         if not wanted:
             return 0
         ask = QMessageBox.question(

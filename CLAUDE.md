@@ -374,6 +374,13 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   open, for ever. `save(drop=keys)` retires keys explicitly (1.33.7); the merge still protects a second PC's
   work, which is what it is for. `apply_rekey` returns `retire` = the orphans **plus the old key of every
   entry that moved**, because a move leaves its old key behind and that is just as stale.
+  **`_adopt_by_hand` finds live programs with `plan_folder`, and `adopt` knows its own work by CONTENT**
+  (1.33.8). It used a raw `os.walk` of the card, which walks the app's own folder too, so for a kit whose
+  pack folder had been renamed it found the BACKUP under `Samples\_Studio Manager\MPC originals` and
+  adopted that as the live program — the same mistake `plan_folder` made in 1.33.5, in a second place. And it
+  asked "is this KEY in the record?", so the 1.33.6 re-key made it stop recognising kits it had adopted
+  itself: 411 of Nigel's were recorded twice. A file's hash is the one thing a re-key or a rename cannot
+  change, so that is what `adopt` compares.
   **An unmatched entry is only superseded when this run re-keyed another entry for the same file name.**
   One for a name the card does not have is somewhere else — another card, a drive not plugged in, a second
   PC — and `rekey` reports it as `absent` and keeps it. Retiring those would quietly delete bookkeeping for

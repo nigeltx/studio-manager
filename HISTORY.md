@@ -839,3 +839,32 @@ between one message and the next.
 Three releases in a row where the bug was in the *bookkeeping* rather than in anything that touches a kit —
 the maps on the MPC have been right throughout. Worth noticing: the risky operation is well guarded, and the
 record that describes it has been where every mistake landed.
+
+## 1.33.8 — the same mistake, in a second place (9 December 2026)
+
+> *I just ran it*
+
+The 1.33.7 rebuild did what it said: 1,110 entries down to the right ones, the ten demo-project entries
+correctly kept because those kits are not on the card. Then the step that runs straight after it put 411
+kits back under a second set of keys, and the record was double again.
+
+`_adopt_by_hand` searched for each live program with a raw `os.walk` of the whole card — **including the
+app's own folder**. For a kit whose pack folder had since been renamed, the first match it found was the
+BACKUP in `Samples\_Studio Manager\MPC originals`, and it adopted that as though it were the kit on the
+card, keyed off the originals folder name.
+
+That is exactly the bug fixed in 1.33.5, in a different function. `plan_folder` was taught to skip
+`marker.SKIP` then, and the rule is written down — but writing a rule down does not find the second place it
+applies. The fix is not another skip list: `_adopt_by_hand` now gets its live programs from `plan_folder`,
+which already skips the app's folders, `_[TrackData]` and `_[ProjectData]`, and resolves each program's real
+pack. One place decides where kits live.
+
+The second half was subtler. Adopt asked *"is this KEY in the record?"* to avoid adopting twice — which was
+true until something re-keyed the record, and then it stopped recognising work it had done itself. It asks
+the file now. A content hash survives a re-key, a pack rename, and a drive letter; a key survives none of
+them, which is the whole reason the key was being rebuilt in the first place.
+
+Four releases in a row on the same afternoon, every one of them in the bookkeeping rather than in anything
+that touches a kit. The pattern is worth naming: **the dangerous operation was designed carefully and has
+never gone wrong, while the record describing it was changed casually four times.** Identity, idempotence
+and what counts as "already done" turn out to be where the difficulty actually lives.

@@ -379,14 +379,19 @@ def adopt(root: str, originals_root: str, found: dict[str, str], where: str = ""
     """
     rec = Record(root)
     taken = skipped = 0
+    # 1.33.8: what counts as "already adopted" is the FILE, not the key. Checking the key made adopt stop
+    # recognising its own work the moment the record was re-keyed, so it re-added 411 of Nigel's kits under
+    # a second set of keys. A content hash cannot be fooled by a re-key or by a pack being renamed.
+    recorded = {e.get("written_sha1") for e in rec.entries.values() if e.get("written_sha1")}
     for filed_as, path in sorted(found.items()):
         pack, _, name = filed_as.rpartition("/")
-        key = key_of(pack_id_for(path), name) if os.path.exists(path) else filed_as
-        if key in rec.entries:                              # idempotent: adopting twice changes nothing
-            skipped += 1
-            continue
         kept = os.path.join(originals_root, pack, name)
         if not os.path.exists(kept) or not os.path.exists(path):
+            skipped += 1
+            continue
+        here_sha = mpcnorm.sha1(path)
+        key = key_of(pack_id_for(path), name)
+        if key in rec.entries or here_sha in recorded:      # idempotent: adopting twice changes nothing
             skipped += 1
             continue
         # Read the map out of the file, never re-plan it: this version's classifier places more voices than
@@ -401,7 +406,7 @@ def adopt(root: str, originals_root: str, found: dict[str, str], where: str = ""
             "pack": pack, "name": name, "where": where,
             "normalized": time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(path))),
             "by": "hand", "standard": mpcnorm.STANDARD,
-            "written_sha1": mpcnorm.sha1(path),
+            "written_sha1": here_sha,
             "map": by_voice,
             "silent": silent,
             "original": rec.keep_original(kept, pack),

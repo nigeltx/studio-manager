@@ -559,3 +559,38 @@ def test_the_rebuild_runs_before_adopting(tmp_path):
     src = inspect.getsource(U.MpcNormMixin.mpc_kits)
     assert src.index("_rekey_record") < src.index("_adopt_by_hand"), \
         "rebuild first, then adopt whatever is still missing"
+
+
+def test_adopt_knows_its_own_work_after_a_rekey(tmp_path):
+    """1.33.8, from Nigel's record at 10:47. Adopt asked 'is this KEY in the record?', so the moment the
+    rebuild re-keyed everything it stopped recognising kits it had adopted itself and added 411 of them a
+    second time. The file's contents are the only thing a re-key cannot change."""
+    root = str(tmp_path / "Kits")
+    dev = tmp_path / "dev" / "Techno"
+    dev.mkdir(parents=True)
+    hand = tmp_path / "hand" / "Techno"
+    hand.mkdir(parents=True)
+    p = write_xtd(str(dev / "Kit.xtd"), FULL)
+    write_xtd(str(hand / "Kit.xtd"), FULL)
+    N.Plan(p).write()
+
+    assert R.adopt(root, str(tmp_path / "hand"), {"Techno/Kit.xtd": p}, where="card") == (1, 0)
+    rec = R.Record(root)
+    # the rebuild re-keys it under a real pack identifier, as it would on the card
+    entry = rec.entries.pop("folder:Techno/Kit.xtd")
+    rec.entries["com.akaipro.mpc.expansion.techno/Kit.xtd"] = entry
+    rec.save(drop=["folder:Techno/Kit.xtd"])
+
+    taken, skipped = R.adopt(root, str(tmp_path / "hand"), {"Techno/Kit.xtd": p}, where="card")
+    assert (taken, skipped) == (0, 1), "already adopted - its contents are in the record under another key"
+    assert len(R.Record(root).entries) == 1, "and it must not appear twice"
+
+
+def test_adopt_never_mistakes_a_kept_original_for_the_live_program(tmp_path):
+    """The backups live under the app's own folder ON the card. A raw walk finds them, and adopting one
+    records a backup as though it were the kit."""
+    import inspect
+    from sm.kits.ui import mpcnorm_ui as U
+    src = inspect.getsource(U.MpcNormMixin._adopt_by_hand)
+    assert "os.walk(" not in src, "use plan_folder, which skips marker.SKIP and the data folders"
+    assert "plan_folder" in src

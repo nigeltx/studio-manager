@@ -1,3 +1,24 @@
+Studio Manager 1.33.8
+
+Stops the record filling up again after a rebuild.
+
+The 1.33.7 rebuild worked - your record went from 1,110 entries to the right ones - and then the step that
+adopts kits normalized by hand put 411 of them straight back under a second set of keys.
+
+Two reasons, both now fixed:
+
+  - That step searched the whole card for each program, including the app's own folder. For a kit whose pack
+    had been renamed it found the BACKUP in "MPC originals" and recorded that as though it were the kit on
+    the card. It now looks only where kits actually live, skipping the app's folders, track data and project
+    data - the same rule the rest of the feature follows.
+  - It decided whether a kit was already in the record by looking up its key. The rebuild changes keys, so
+    the moment it ran this step stopped recognising work it had done itself. It now compares the file's
+    contents, which a re-key cannot change.
+
+Open Kits > MPC kits... and take the rebuild once more. It will clear the 411 duplicates, and after that the
+adopt step will recognise everything and add nothing.
+
+
 Studio Manager 1.33.7
 
 The rebuild in 1.33.6 did not stick. This makes it stick.
