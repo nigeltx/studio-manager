@@ -38,13 +38,24 @@ def safe(name: str) -> str:
     return re.sub(r'[<>:"/\\|?*]', "_", name).strip().rstrip(".")
 
 
-def translated_name(p, standard: str = "") -> bool:
+def translated_name(p, standard: str = "", many: bool = True) -> bool:
     """1.21: whether the file this send writes is a translation, and so carries the standard in its name. A pattern
-    written to its own standard keeps the name it has always had, so nothing already on the card is renamed."""
-    return bool(standard) and p.kind in ("kit", "drum") and standard != p.kit_layout
+    written to its own standard keeps the name it has always had, so nothing already on the card is renamed.
+
+    1.33.3: `many` is whether this send writes MORE THAN ONE standard, and with one it is False and nothing
+    carries a suffix. The suffix exists so two files can sit on the card at once - 1.21 wrote it for DRUMS-2 on
+    the Syntakt beside GM1 on the MPC. The Syntakt kit side went in 1.26 and `DEFAULT_SENDS` is one standard,
+    so with one ticked the suffix only buys a second file per pattern, the other of them stale. One standard
+    therefore writes the plain name whatever it is in, and a send lands on the file already there as a new
+    revision; tick a second and the suffix comes back, because then it is telling two files apart.
+
+    The name no longer says which standard a file holds, which is fine because it never decided that: a file
+    is matched by `model.translated_hash(p, std)`, the hash of what was written (1.21). Only a person reading
+    the Deluge's screen loses the label, and with one standard there is nothing there to tell apart."""
+    return bool(standard) and many and p.kind in ("kit", "drum") and standard != p.kit_layout
 
 
-def target_path(p, lib, standard: str = "") -> str:
+def target_path(p, lib, standard: str = "", many: bool = True) -> str:
     """Where Send puts a pattern (spec Table 11.7): a library pattern in its genre's folder, a song copy in its song's
     folder, an imported or kept pattern in Imported or User; always named by its ID.
 
@@ -60,7 +71,7 @@ def target_path(p, lib, standard: str = "") -> str:
     top = "PATTERNS/MELODIC" if p.kind == "melodic" else \
         "PATTERNS/RHYTHMIC/DRUM" if p.kind == "drum" else "PATTERNS/RHYTHMIC/KIT"
     where = "/".join(safe(x) for x in str(folder).replace("\\", "/").split("/") if x)
-    name = safe(p.label) + (f" {safe(standard)}" if translated_name(p, standard) else "")
+    name = safe(p.label) + (f" {safe(standard)}" if translated_name(p, standard, many) else "")
     return f"{top}/{where}/{name}.XML"
 
 
@@ -109,6 +120,9 @@ def make_plan(patterns: list, files: list[dict], lib, standards=("",)) -> Plan:
     # otherwise a stale tick would translate correctly and then write "<pattern> MPC Factory.XML".
     seen_std: set = set()
     stds = [x for x in (m.standards.resolve(x) for x in stds) if not (x in seen_std or seen_std.add(x))]
+    # 1.33.3: worked out AFTER resolving and de-duplicating, so two old names for one standard are one
+    # standard here too and do not put a suffix on a send that writes a single file.
+    many = len(stds) > 1
     by_path = {f["path"].lower(): f for f in files}
     ours_hashes = set(lib.old_hashes)
     for q in lib.patterns():
@@ -123,7 +137,7 @@ def make_plan(patterns: list, files: list[dict], lib, standards=("",)) -> Plan:
     seen: set = set()
     for p in patterns:
         for standard in stds:
-            path = target_path(p, lib, standard)
+            path = target_path(p, lib, standard, many)
             if path.lower() in seen:                  # the pattern's own standard named twice: one file, one job
                 continue
             seen.add(path.lower())

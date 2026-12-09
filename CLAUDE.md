@@ -278,7 +278,13 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   did before 1.20. One send writes every ticked standard, one file each, and two ticks that name the same file
   are one job. `make_plan`'s parameter is `standards`, so inside it the registry module is `S`. **A pattern can be on the card in two standards at once** (1.21, for the MPC): a translation
   is named after its standard — `PCDR014 Drums GM1.XML` beside `PCDR014 Drums.XML`, while a pattern sent in its
-  own standard keeps the name it has always had — and a pattern's identity on the card is
+  own standard keeps the name it has always had. **The suffix appears only when a send writes more than one
+  standard** (1.33.3, `send.translated_name`'s `many`, worked out in `make_plan` AFTER resolving and
+  de-duplicating so two old names for one standard are one): the suffix exists to tell two files apart, and
+  1.21 wrote it for DRUMS-2 on the Syntakt beside GM1 on the MPC. The Syntakt kit side went in 1.26 and
+  `DEFAULT_SENDS` is one standard, so with one ticked it only bought a second file per pattern with the other
+  stale. One ticked now takes the plain name whatever standard it is in, so a send **replaces** the file
+  already there instead of writing beside it. The name never decided which standard a file holds — and a pattern's identity on the card is
   `model.translated_hash(p, std)`, the hash of the **file being written**, never `p.hash`. `all_translated_hashes`
   is that table; `library.translated_index()` and `library._remember_old` put it behind `deluge.match()` and old
   revisions, and `Line.hash` carries it so Undo still recognises what it wrote. Comparing a card file against

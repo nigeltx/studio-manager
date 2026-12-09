@@ -623,3 +623,36 @@ Nothing had to be migrated. `mpc-normalized.json` stores `"standard"` per kit, 4
 writes it: `state_of` compares the recorded notes against `notes_of_standard()`, never the name. And
 `load_pattern` does not run the checker, so a pattern claiming `MPC Factory` still loads. A rename is cheap
 exactly when names are not load-bearing, which is worth knowing before the next one.
+
+## 1.33.3 — the suffix was for two files (9 December 2026)
+
+Of the release note for 1.33.2, which said a send would now write `PCDR014 Drums MPC.XML` beside the existing
+`PCDR014 Drums.XML` and that the old ones could go afterwards:
+
+> *Is this necessary?*
+
+No — and the answer was in the rule's own docstring, written in 1.21: *so the same pattern can sit on the card
+in DRUMS-2 for the Syntakt and in GM1 for the MPC at the same time.* Two devices, two layouts, two files. The
+Syntakt kit side went in 1.26, and from 1.33.1 `DEFAULT_SENDS` is a single standard. So the suffix had stopped
+telling two files apart and started doing the only other thing it can do: give every pattern a second file,
+with the first one stale.
+
+The rule now matches what it is for. `translated_name` takes `many` — whether this send writes more than one
+standard — and `make_plan` works it out **after** resolving and de-duplicating the ticked names, so the two
+old names for the MPC standard count as one and do not conjure a suffix onto a send that writes one file.
+With one ticked, a pattern takes the plain name whatever standard it holds, and a send replaces the file
+already there; the old one goes to the card's trash like any replacement. Tick a second and the suffix comes
+back, because then it is doing its job.
+
+What is given up is small and worth saying: the file name no longer says which standard a file is in. But it
+never decided that — a file is matched by `model.translated_hash(p, std)`, the hash of what was written
+(1.21), so the app always knew. Only a person reading the Deluge's screen loses the label, and with one
+standard there is nothing there to tell apart.
+
+The timing was the whole value of the question. Asked after the first MPC send, this would have been a
+change plus seventeen duplicate files to clear off the card. Asked before it, the card never grows them.
+
+Three releases in one evening, and two of them came from Nigel reading a release note closely rather than
+from anything the tests could have caught. A rule that was right when written goes wrong quietly when the
+thing it was written for is removed, and nothing fails: 1.26 took the Syntakt out and left this behind for
+seven versions.

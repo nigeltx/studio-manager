@@ -186,15 +186,20 @@ class MappingCard(QDialog):
         if not picked:
             self.naming.setText("<b>Nothing ticked</b> — a send would write no drum patterns. Tick at least one.")
             return
-        # the example only makes sense for a standard the library is not already written in: a DRUMS-2 pattern
-        # sent as DRUMS-2 keeps its plain name, so naming that one would say the opposite of what happens.
+        # 1.33.3: the suffix appears only when a send writes more than one standard, because that is the only
+        # time it is telling two files apart. The example only makes sense for a standard the library is not
+        # already written in: a DRUMS-2 pattern sent as DRUMS-2 keeps its plain name either way.
         extra = [n for n in picked if n and n != S.WRITTEN_IN]
         words = ", ".join(n or "each pattern's own" for n in picked)
         note = f"A send writes {style.plural(len(picked), 'file')} per drum pattern: {words}."
-        if extra:
-            note += (f' A standard that is not the pattern\'s own goes on the end of the file name — '
-                     f'"PCDR014 Drums {extra[0]}.XML" beside "PCDR014 Drums.XML" — so they sit on the card '
-                     "together rather than replacing each other.")
+        if len(picked) > 1 and extra:
+            note += (f' With more than one ticked, a standard that is not the pattern\'s own goes on the end '
+                     f'of the file name — "PCDR014 Drums {extra[0]}.XML" beside "PCDR014 Drums.XML" — so they '
+                     "sit on the card together rather than replacing each other.")
+        elif extra:
+            note += (' It keeps the plain name — "PCDR014 Drums.XML" — so a send replaces the file already '
+                     "there rather than leaving a second one beside it. Tick a second standard and each one "
+                     "takes its own name.")
         self.naming.setText(note)
 
     # ------------------------------------------------------------------ the grid

@@ -1,22 +1,25 @@
-Studio Manager 1.33.2
+Studio Manager 1.33.3
 
-One MPC standard, called MPC.
+One standard, one file.
 
-MPC Factory is gone and MPC DRUMS-2 is now just MPC.
+A send used to write the standard into the file name whenever it was not the pattern's own -
+"PCDR014 Drums MPC.XML" beside "PCDR014 Drums.XML". That was built in 1.21 so one pattern could sit on the
+card twice at once: in DRUMS-2 for the Syntakt and in GM1 for the MPC. The Syntakt side went in 1.26 and
+sends now write one standard, so all the suffix was doing was giving every pattern a second file with the
+first one left stale.
 
-MPC Factory was built before the kits were normalized. Akai's factory kits agree on six pads, so it placed
-six voices - kick, snare, closed hat, open hat, clap and a cymbal - and reported the other twelve as
-unplayable. 1.33 rewrote all 441 kits so every voice has a note, which leaves nothing for a guess at six
-pads to do. And with no sibling to tell it apart from, the remaining standard needs no qualifier: DRUMS-2 is
-what the app writes in, and MPC is what the MPC answers.
+Now the suffix appears only when it has something to do:
 
-Nothing you have breaks:
+  - One standard ticked: the pattern keeps its plain name, "PCDR014 Drums.XML", whatever standard it holds.
+    A send REPLACES the file already on the card instead of writing another one next to it, and the file it
+    replaces goes to the card's trash as usual.
+  - Two or more ticked: each takes its own name, exactly as before.
 
-  - A pattern that lists MPC DRUMS-2 or MPC Factory among the standards it suits still reads, and still
-    sends. Both names resolve to MPC.
-  - If you had either ticked on the mapping card, the tick still works and now shows as MPC. Ticking both
-    is one job, not two.
-  - A send writes the name as it is called now, so you get "PCDR014 Drums MPC.XML". Any older file on the
-    card is left exactly where it is - nothing is renamed or removed.
+If you have not sent anything to the MPC yet, this is the moment it matters: your card keeps one file per
+pattern instead of growing a second set.
 
-Patterns > Mapping... now shows four standards: DRUMS-2, DRUMS-1, GM1 and MPC.
+One thing to know: with one standard the file name no longer tells you which standard a file is in. The app
+has never used the name for that - it matches a file by its contents - so nothing changes for the app; only
+the Deluge's own screen is less specific, and with one standard there is nothing there to tell apart.
+
+Patterns > Mapping... spells out which of the two you are getting, under the tick boxes.

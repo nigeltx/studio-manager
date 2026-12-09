@@ -383,40 +383,68 @@ def test_a_melodic_pattern_is_never_renamed_by_the_send_standard():
 
 
 def test_sending_as_gm1_writes_its_own_file_instead_of_calling_the_drums_2_one_up_to_date():
+    """1.21's bug was that a GM1 send over a DRUMS-2 file compared the library's hash against the file's,
+    called it up to date and wrote NOTHING. What it writes changed in 1.33.3 - one ticked standard takes the
+    plain name, so this is a replace rather than a second file - but it must still write."""
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
-    d2, gm = send.target_path(p, lib, "DRUMS-2"), send.target_path(p, lib, "GM1")
-    card = [_file(d2, m.translated_hash(p, "DRUMS-2"))]
+    plain = send.target_path(p, lib, "DRUMS-2")
+    card = [_file(plain, m.translated_hash(p, "DRUMS-2"))]
     line = send.make_plan([p], card, lib, "GM1").lines[0]
-    assert line.kind == "new" and line.path == gm
+    assert line.kind == "replace" and line.path == plain, "one standard: the GM1 file takes the plain name"
+    assert line.hash == m.translated_hash(p, "GM1"), "and it is the GM1 file that gets written"
     assert send.make_plan([p], card, lib, "DRUMS-2").lines[0].kind == "uptodate"
 
 
-def test_both_files_live_on_the_card_at_once_and_each_is_recognised():
+def test_two_ticked_standards_still_put_two_files_on_the_card():
+    """1.33.3: the suffix is for telling two files apart, so it appears exactly when there are two. This is
+    the arrangement 1.21 was written for, and it has to keep working the moment a second standard is ticked."""
     from sm.patterns import deluge as dl
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
-    card = [_file(send.target_path(p, lib, s), m.translated_hash(p, s)) for s in ("DRUMS-2", "GM1")]
-    for s in ("DRUMS-2", "GM1"):
-        assert send.make_plan([p], card, lib, s).lines[0].kind == "uptodate", s
+    both = ["DRUMS-2", "GM1"]
+    paths = [ln.path for ln in send.make_plan([p], [], lib, both).lines]
+    assert sorted(os.path.basename(x) for x in paths) == [f"{p.label} GM1.XML", f"{p.label}.XML"]
+    card = [_file(send.target_path(p, lib, s, many=True), m.translated_hash(p, s)) for s in both]
+    assert [ln.kind for ln in send.make_plan([p], card, lib, both).lines] == ["uptodate", "uptodate"]
     states = dl.match(card, lib)
     assert [v[0] for v in states.values()] == ["current", "current"]
     assert all(v[1].pid == p.pid for v in states.values()), "both files are named as that pattern, not as yours"
     assert dl.states_by_pattern(card, lib) == {p.pid: "current"}
 
 
+def test_one_ticked_standard_lands_on_the_file_already_there():
+    """The point of 1.33.3, in the situation Nigel is actually in on 9 Dec 2026: a card holding plain-named
+    DRUMS-2 files, one standard ticked. The send replaces them in place instead of writing a second set
+    beside them, and the old file goes to the card's trash rather than being lost."""
+    from sm.patterns import send
+    p = _drum()
+    lib = _lib([p])
+    plain = send.target_path(p, lib, "DRUMS-2")
+    card = [_file(plain, m.translated_hash(p, "DRUMS-2"))]
+    plan = send.make_plan([p], card, lib, ["MPC"])
+    assert len(plan.lines) == 1, "one standard, one file - not one beside another"
+    line = plan.lines[0]
+    assert line.kind == "replace" and line.path == plain
+    assert line.old == plain, "the DRUMS-2 file it replaces is named, so it can go to the trash"
+
+
 def test_a_translated_file_left_at_the_plain_name_by_1_20_is_moved_to_its_own_name():
+    """The 1.20 migration only has work to do when two standards are ticked: with one, the plain name IS
+    where that file belongs now, so there is nothing to rename."""
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
     stray = [_file(send.target_path(p, lib, "DRUMS-2"), m.translated_hash(p, "GM1"))]
-    line = send.make_plan([p], stray, lib, "GM1").lines[0]
+    line = send.make_plan([p], stray, lib, ["DRUMS-2", "GM1"]).lines[1]
     assert line.kind == "rename" and line.path.endswith(f"{p.label} GM1.XML")
-    back = send.make_plan([p], stray, lib, "DRUMS-2").lines[0]
+    back = send.make_plan([p], stray, lib, ["DRUMS-2", "GM1"]).lines[0]
     assert back.kind == "replace" and "the same pattern in GM1" in back.note, \
         "it is not an older revision, and the plan says so"
+    alone = send.make_plan([p], stray, lib, "GM1").lines[0]
+    assert alone.kind == "uptodate", "one standard: that file is already at the name this send would use"
 
 
 def test_the_plan_line_holds_the_written_files_hash_so_undo_still_matches():
@@ -560,7 +588,9 @@ def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_pa
     card = mapping.MappingCard(None, str(tmp_path), None, [_drum()])
     assert set(card.sends) == {"", "DRUMS-2", "DRUMS-1", "GM1", "MPC"}
     assert [n for n, b in card.sends.items() if b.isChecked()] == ["GM1"]
-    assert "GM1.XML" in card.naming.text() and "writes 1 file" in card.naming.text()
+    # 1.33.3: with one ticked there is no suffix, so the footer must not promise one
+    assert "writes 1 file" in card.naming.text() and "plain name" in card.naming.text()
+    assert "GM1.XML" not in card.naming.text(), "one standard writes PCDR014 Drums.XML, not a GM1 file"
     card.sends["DRUMS-2"].setChecked(True)
     assert sorted(store["send_standards"]) == ["DRUMS-2", "GM1"]
     assert "writes 2 files" in card.naming.text()
@@ -754,9 +784,11 @@ def test_a_name_a_standard_used_to_go_by_still_reads():
     rows_old, _ = m.translated_rows(p, "MPC DRUMS-2")
     rows_new, _ = m.translated_rows(p, "MPC")
     assert rows_old == rows_new and rows_old, "the old name translates as the new one"
-    plan = send.make_plan([p], [], _lib([p]), ["MPC Factory"])
-    assert [os.path.basename(ln.path) for ln in plan.lines] == [f"{p.label} MPC.XML"], \
+    plan = send.make_plan([p], [], _lib([p]), ["DRUMS-2", "MPC Factory"])
+    assert sorted(os.path.basename(ln.path) for ln in plan.lines) == [f"{p.label} MPC.XML", f"{p.label}.XML"], \
         "planned under the old name, written under the new one"
+    assert send.make_plan([p], [], _lib([p]), ["MPC DRUMS-2", "MPC Factory"]).lines[0].path.endswith(
+        f"{p.label}.XML"), "two old names for one standard are one standard, so one file and no suffix"
 
 
 def test_every_voice_the_normalizer_places_reaches_the_mpc():
