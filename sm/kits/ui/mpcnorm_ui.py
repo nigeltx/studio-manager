@@ -181,7 +181,10 @@ class MpcKitsDialog(QDialog):
         done, failed = 0, []
         for r in picked:
             try:
-                self.record.revert(r["path"], r["pack"], r["name"])
+                # 1.33.9: the IDENTIFIER, not the title. `original_for` above is given `pack_id`, so the
+                # button enabled correctly and then every revert raised FileNotFoundError - Revert has
+                # been dead since the 1.33.6 re-key, in the one feature that makes normalizing reversible.
+                self.record.revert(r["path"], r["pack_id"], r["name"])
                 done += 1
             except (OSError, FileNotFoundError) as e:
                 failed.append(f"{r['name']}: {e}")
@@ -256,6 +259,18 @@ class MpcNormMixin:
         """
         stale = [k for k, e in record.entries.items() if not e.get("pack_id")]
         if not stale:
+            return True
+        # An entry can only be re-filed if its program is still somewhere the app looks. 1.33.9: testing
+        # "has no pack_id" alone kept offering the rebuild for ever on entries no rebuild can reach -
+        # Nigel's ten programs inside Akai demo projects, which `plan_folder` skips from 1.33.6 by design.
+        # `program_names` opens nothing, so this costs a directory walk, not a pass over 432 programs.
+        try:
+            here = set()
+            for _label, root in found:
+                here |= N.program_names(root)
+        except OSError:
+            here = None                                     # cannot tell - ask rather than skip silently
+        if here is not None and not any(k.rpartition("/")[2] in here for k in stale):
             return True
         self.statusBar().showMessage("Checking the MPC kit record…")
         try:

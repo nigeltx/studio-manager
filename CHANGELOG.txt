@@ -1,3 +1,24 @@
+Studio Manager 1.33.9
+
+Two fixes in the MPC kit record, both found by reading the code after the rebuild in 1.33.8 finished
+cleanly. Neither can damage a kit: one refused to act, the other asked a question too often.
+
+Revert works again. The button checked whether Akai's original had been kept using the pack's
+identifier, and then the revert itself passed the pack's title - so Revert enabled correctly and
+failed on every kit it was given. It has been dead since the identities were fixed in 1.33.6, in the
+one feature that makes normalizing reversible.
+
+The rebuild stops offering itself. It decided there was work to do by looking for entries with no
+pack identifier, and thirteen of them can never get one: ten are drum programs inside Akai's demo
+projects, which the app skips on purpose from 1.33.6 because rewriting one changes a song rather than
+a kit, and three were taken in by the adopt step, which recorded the pack's title and not its
+identifier. The offer is now gated on the programs the app can actually see, and adopt records the
+identifier. A rebuild that cannot reach an entry is not a reason to ask.
+
+Record state after this release: 464 entries for 432 kits, no duplicates. The 32 entries beyond 432
+are kit names that exist in two packs at once, which is what keying on Akai's own identifier is for.
+
+
 Studio Manager 1.33.8
 
 Stops the record filling up again after a rebuild.

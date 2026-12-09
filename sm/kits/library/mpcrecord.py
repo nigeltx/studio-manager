@@ -390,7 +390,8 @@ def adopt(root: str, originals_root: str, found: dict[str, str], where: str = ""
             skipped += 1
             continue
         here_sha = mpcnorm.sha1(path)
-        key = key_of(pack_id_for(path), name)
+        pid = pack_id_for(path)
+        key = key_of(pid, name)
         if key in rec.entries or here_sha in recorded:      # idempotent: adopting twice changes nothing
             skipped += 1
             continue
@@ -403,7 +404,9 @@ def adopt(root: str, originals_root: str, found: dict[str, str], where: str = ""
             skipped += 1
             continue
         rec.entries[key] = {
-            "pack": pack, "name": name, "where": where,
+            # 1.33.9: `pack_id` as well as the title. Without it an adopted entry read as never re-keyed,
+            # which is what `_rekey_record` tests, so three of Nigel's kits kept the rebuild offer alive.
+            "pack": pack, "pack_id": pid, "name": name, "where": where,
             "normalized": time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(path))),
             "by": "hand", "standard": mpcnorm.STANDARD,
             "written_sha1": here_sha,

@@ -605,6 +605,26 @@ def map_from_file(path: str) -> tuple[dict[str, int], list[str]]:
     return by_voice, silent
 
 
+def program_names(folder: str) -> set:
+    """Just the file names of the drum programs under `folder` — no pack resolution, nothing opened.
+
+    1.33.9. `_rekey_record` needs to know whether a rebuild could actually do anything before it offers one,
+    and the only entries it can re-file are those whose program it can still find. Ten of Nigel's entries are
+    programs inside Akai demo projects, which `plan_folder` rightly skips from 1.33.6 — so no rebuild will
+    ever give them a pack identifier, and testing "has no pack_id" alone made the window offer the rebuild on
+    every open, for ever. Same skips as `plan_folder`, so the two agree on what a kit is.
+    """
+    out = set()
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith("[")
+                   and not any(d.endswith(x) for x in DATA_FOLDERS)
+                   and d.lower() not in marker.SKIP]
+        for name in files:
+            if is_program(os.path.join(here, name)):
+                out.add(name)
+    return out
+
+
 def plan_folder(folder: str, recurse: bool = True) -> list[Plan]:
     """A Plan for every drum program under `folder`, deepest name order, reading nothing else.
 

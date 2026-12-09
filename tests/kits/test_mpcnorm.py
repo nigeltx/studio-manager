@@ -594,3 +594,80 @@ def test_adopt_never_mistakes_a_kept_original_for_the_live_program(tmp_path):
     src = inspect.getsource(U.MpcNormMixin._adopt_by_hand)
     assert "os.walk(" not in src, "use plan_folder, which skips marker.SKIP and the data folders"
     assert "plan_folder" in src
+
+
+def test_adopt_records_the_pack_identifier_not_only_the_title(tmp_path):
+    """1.33.9. `_rekey_record` asks "has this entry a pack_id?" to decide whether the record predates the
+    re-key. An adopted entry had only the title, so three of Nigel's kits kept the rebuild offer alive for
+    ever after the rebuild had finished."""
+    root = str(tmp_path / "Kits")
+    dev = tmp_path / "dev" / "Techno"
+    dev.mkdir(parents=True)
+    hand = tmp_path / "hand" / "Techno"
+    hand.mkdir(parents=True)
+    p = write_xtd(str(dev / "Kit.xtd"), FULL)
+    write_xtd(str(hand / "Kit.xtd"), FULL)
+    N.Plan(p).write()
+
+    assert R.adopt(root, str(tmp_path / "hand"), {"Techno/Kit.xtd": p}, where="card") == (1, 0)
+    entry = next(iter(R.Record(root).entries.values()))
+    assert entry["pack_id"], "an adopted entry carries the identifier its key is made of"
+    assert entry["pack"] == "Techno", "and still the title, which names the originals folder"
+
+
+def test_revert_is_given_the_pack_identifier(tmp_path):
+    """The call site passed `pack` — the TITLE — where `revert` wants the identifier, so the button enabled
+    itself from a lookup that worked and then every revert raised FileNotFoundError. Revert is the only
+    thing that makes normalizing reversible, so it is tested at the call site as well as here."""
+    import inspect
+    from sm.kits.ui import mpcnorm_ui as U
+    src = inspect.getsource(U.MpcKitsDialog._revert)
+    assert 'r["pack_id"]' in src and 'self.record.revert(r["path"], r["pack"],' not in src
+
+    # and the round trip itself
+    root = str(tmp_path / "Kits")
+    dev = tmp_path / "Techno Pack"
+    dev.mkdir(parents=True)
+    p = write_xtd(str(dev / "Kit.xtd"), FULL)
+    before = open(p, "rb").read()
+    rec = R.Record(root)
+    plan = N.Plan(p, "Techno Pack", "com.akaipro.mpc.expansion.techno")
+    kept = rec.keep_original(p, plan.pack)
+    plan.write()
+    rec.put(plan, p, where="card", original=kept)
+    rec.save()
+    assert open(p, "rb").read() != before, "normalizing changed the file"
+
+    R.Record(root).revert(p, "com.akaipro.mpc.expansion.techno", "Kit.xtd")
+    assert open(p, "rb").read() == before, "Akai's original is back, byte for byte"
+
+
+def test_the_rebuild_is_not_offered_for_entries_no_rebuild_can_reach(tmp_path):
+    """1.33.9. An entry whose program the app does not list can never be given a pack identifier, so testing
+    "has no pack_id" alone offered the rebuild on every open, for ever. Nigel's ten were drum programs inside
+    Akai demo projects, which `plan_folder` skips by design from 1.33.6."""
+    import inspect
+    from sm.kits.ui import mpcnorm_ui as U
+    src = inspect.getsource(U.MpcNormMixin._rekey_record)
+    assert "program_names" in src, "gate the offer on the programs the app can actually see"
+
+    card = tmp_path / "card"
+    (card / "Demo Project_[ProjectData]").mkdir(parents=True)
+    write_xtd(str(card / "Demo Project_[ProjectData]" / "Kit.xtd"), FULL)
+    assert N.program_names(str(card)) == set(), "a program inside a project is not a kit the app lists"
+
+    (card / "Techno Pack").mkdir()
+    write_xtd(str(card / "Techno Pack" / "Live.xtd"), FULL)
+    assert N.program_names(str(card)) == {"Live.xtd"}
+
+
+def test_program_names_skips_the_apps_own_folder(tmp_path):
+    """Same rule as plan_folder: the kept originals are not kits."""
+    from sm import marker
+    card = tmp_path / "card"
+    keep = card / "Samples" / marker.NAME / R.ORIGINALS / "Techno Pack"
+    keep.mkdir(parents=True)
+    write_xtd(str(keep / "Backup.xtd"), FULL)
+    (card / "Techno Pack").mkdir(parents=True)
+    write_xtd(str(card / "Techno Pack" / "Live.xtd"), FULL)
+    assert N.program_names(str(card)) == {"Live.xtd"}
