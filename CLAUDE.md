@@ -457,6 +457,21 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   letters**: he asked for `YR80`, then `Y8`, and about a dozen regexes across every section read song,
   pattern and kit IDs as `[A-Z]{2}` + digits, so `Y804` would be unparseable to all of them. 453 of 454
   kits place; the leftover is `Multi-F9 Neptune Kick`, left undecided on his say-so.
+  **MPC kit IDs are `<sub-genre>MP<nnn>`** (1.36, `library/mpcids.py` + `ui/mpcids_ui.py`, Kits › MPC kit
+  IDs…): `KEMP001`, the same shape as a Deluge kit's `PGDL001` (Nigel, 9 Dec 2026: *same as deluge:
+  TMMP001 F9 Argon Kit 118. Sub-genre+device+name*). `ids.SYNTH_CODE` gained `mpc: MP`. Numbers go
+  **alphabetically by the kit's own name** within a code, so the same library mints the same answer twice
+  and a pack bought later appends rather than renumbering; a number is never handed out twice and never
+  reused. **An MPC program is Akai's file, not a folder of ours**, so unlike a Deluge kit there is nowhere
+  inside it to put an ID: it lives on the record entry (`id`) and, after the rename, in the FILE NAME,
+  which is what lets a second PC read it back once ids.json's key has gone stale.
+  **The genre comes from the ID once a kit has one** — after the rename the name is `KEMP001 SFM 808
+  Classy 124.xtd` with Akai's genre field gone, so resolving from the name would drop the kit out of the
+  plan and stop reserving its number. A test caught that in the first draft. `card_name` strips Akai's
+  `<genre>-<type>-` because the ID already says the genre, keeps `.Drum` (Akai's own suffix on an MPC 3
+  program) and keeps a hyphen inside the kit's own name (`split(sep, 2)`, never more). The 32 kits Akai
+  ships in two packs get **an ID each** — the ID goes into the file name, and one name cannot sit in two
+  folders. Minting renames nothing; a test reads `mint` for it.
   **Akai's name convention is `<genre>-<type>-<name>` with the pack's declared `<separator>`**, so
   `Pack.genre_of` reads the genre off the name rather than guessing: 360 of Nigel's 432 have one, 29 distinct
   values, and the 72 that start with a type word (`Kit-SFM 808 Classy 124`) get nothing rather than a guess. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in

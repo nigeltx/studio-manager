@@ -1,3 +1,32 @@
+Studio Manager 1.36.0
+
+Kits > MPC kit IDs... - step 3 of the plan. It shows the whole plan first: every kit, its genre, the ID it
+would take and the name it would carry after the rename. Nothing is written until you press Mint, and
+nothing on the MPC is touched either way. On Nigel's library that is 453 kits across 27 genres.
+
+The ID is sub-genre + MP + number, the same shape a Deluge kit's PGDL001 takes: KEMP001, TMMP070. After
+the rename pass the file reads KEMP001 SFM 808 Classy 124.xtd - the ID, then the kit's own name, with
+Akai's genre and type fields dropped because the ID already says the genre. A kit whose own name contains
+a hyphen keeps all of it, and Akai's .Drum suffix on an MPC 3 program stays.
+
+Numbers go alphabetically by the kit's own name within each genre, so minting the same library twice
+gives the same answer and a pack bought later appends rather than renumbering. A number is never handed
+out twice and never reused - the rule songs have always had. Minting again changes nothing: a kit that
+already carries an ID keeps it, and its number is reserved before any new one is given.
+
+The genre comes from the ID once a kit has one. That matters after the rename: the name is then
+KEMP001 SFM 808 Classy 124.xtd with no genre field left, so asking the name again would drop the kit out
+of the plan and stop holding its number. A test caught that before it shipped.
+
+32 of Nigel's kits are the same file in two packs - Akai ships them in MPC Factory Kits as well as in the
+pack of their own - and they get an ID each, because the ID goes into the file name and one name cannot
+sit in two folders at once. The one kit with no genre, Multi-F9 Neptune Kick, takes no ID and is never
+renamed, which is his decision rather than a gap filled with UN.
+
+The rename itself is the next step, with its own plan, journal and undo. It is the riskiest operation in
+the feature and does not belong folded into this one.
+
+
 Studio Manager 1.35.0
 
 The MPC genre mapping, settled with Nigel word by word on 9 December against his own genre list. Kits >

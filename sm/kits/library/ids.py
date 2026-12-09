@@ -24,10 +24,11 @@ from sm import idfile
 
 log = logging.getLogger("sm.kits")
 
-# 1.26: only DL is handed out now. SY stays in the table so an existing PCSY001 in ids.json still
-# reads as a kit ID and its number is never given to anything else.
-SYNTH_CODE = {"syntakt": "SY", "deluge": "DL"}
-GIVEN_OUT = ("deluge",)
+# 1.26: SY is no longer handed out, but it stays in the table so an existing PCSY001 in ids.json still
+# reads as a kit ID and its number is never given to anything else. MP joined in 1.36 for the MPC's own
+# drum programs, which are Akai's files rather than kit folders - see `mpcids.py`.
+SYNTH_CODE = {"syntakt": "SY", "deluge": "DL", "mpc": "MP"}
+GIVEN_OUT = ("deluge", "mpc")
 UNKNOWN = "UN"                                  # no genre yet
 ID_RX = re.compile(r"^([A-Z]{2})([A-Z]{2})(\d{3,})$")
 FILE = "ids.json"

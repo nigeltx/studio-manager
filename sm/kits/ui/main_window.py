@@ -27,6 +27,7 @@ from ..library import layout as L
 from .kitview import KitView
 from .mpcnorm_ui import MpcNormMixin
 from .mpcgenres_ui import MpcGenresMixin
+from .mpcids_ui import MpcIdsMixin
 
 log = logging.getLogger("sm.kits")
 
@@ -41,7 +42,7 @@ APP = "Kits"
 COLUMNS = ("ID", "Name", "Song", "Genre", "Source")
 
 
-class MainWindow(MpcNormMixin, MpcGenresMixin, QMainWindow):
+class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, QMainWindow):
     def __init__(self, root: str, session=None, hooks=None):
         super().__init__()
         self.root = root or ""                 # Studio\Kits
@@ -78,6 +79,13 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, QMainWindow):
                                        "one list; no kit is renamed and no ID is minted.")
         self.mpc_genres_act.triggered.connect(lambda: self.mpc_genres())
         tb.addAction(self.mpc_genres_act)
+        # 1.36: step 3 of the plan. The IDs come from the genres, so this sits after them on the toolbar
+        # and refuses to run before they are set.
+        self.mpc_ids_act = QAction("MPC kit IDs\u2026", self)
+        self.mpc_ids_act.setToolTip("Give each MPC kit an ID from its genre. Shows the whole plan first, "
+                                    "and renames nothing on the card.")
+        self.mpc_ids_act.triggered.connect(lambda: self.mpc_ids())
+        tb.addAction(self.mpc_ids_act)
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, song or genre")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
