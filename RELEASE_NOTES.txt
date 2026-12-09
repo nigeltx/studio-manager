@@ -1,21 +1,30 @@
-Studio Manager 1.33.10
+Studio Manager 1.34
 
-1.33.9 stopped the rebuild offering itself for entries no rebuild can reach, by asking whether the
-app can still see each one's program. That covered ten of the thirteen - the drum programs inside
-Akai's demo projects - and missed the other three, which are real kits sitting on the card in MPC
-Factory Kits. Their keys were right all along; they only lacked the field the test was reading.
+MPC genres — step 2 of bringing the MPC's kits into the library. Kits gains "MPC genres…": every genre
+word Akai actually used on your card, how many kits carry it, and which of your genres it means.
+Saving writes one list and nothing else. No kit is renamed and no ID is minted; that is the next step,
+and the point of doing this first is that a correction now is free.
 
-So the test now asks the disk rather than the shape of a key: an entry is worth a rebuild only if its
-program can be found AND the pack identifier in its key differs from the one Akai's own Expansion.xml
-declares for that program. Nothing else counts as evidence.
+Akai names a program <genre>-<type>-<name> with the separator its own Expansion.xml declares, so the
+genre is stated rather than guessed. But the word names a family at best: 70 of your kits say only
+"Techno", and you have eight Techno sub-genres. So the mapping is 28 decisions, not 454, and the
+sub-genre is yours to pick rather than mine to assume.
 
-Where the disk confirms a key is already right, the field is filled in and saved, so the card is not
-walked for that entry again. Only for entries whose program was actually found - an absent one proves
-nothing, and writing a pack identifier nobody confirmed is how the record went wrong to begin with.
+Three states, and the third is the one that matters: a word can mean one of your genres, or mean no
+genre deliberately, or be undecided. "I looked at Acoustic and it is not one of my genres" is recorded
+and never asked again, while a word from a pack bought next month is asked the first time it is seen.
+Near-duplicate spellings fold into one decision, so Lofi and LoFi are asked about once.
 
-Also done outside the app, by hand and verified byte for byte: the ten drum programs inside the Prog
-Techno and Techno demo projects are back to Akai's own pad maps, and their ten entries are out of the
-record. Each kept original was checked first - it carried Akai's untouched chromatic map, and each
-live file still matched what the app recorded writing, so nothing else had touched them.
+The Rap family. 165 of your kits are hip-hop genres your scheme had no family for, and H was already
+House, so the dialog offers to add Rap (R) with Boom Bap, Trap, Hip Hop, RnB, Drill, Jersey, Phonk,
+Neo Soul and Hyphy. It adds them through Settings' own genre path, which checks the list against the
+codes your IDs already use, saves it and journals the change — Kits never writes genres.json itself.
+A genre code locks the moment an ID uses it, so the dialog says so before it adds them.
 
-Record state: 454 entries for 422 kits in 12 packs, every key agreeing with its pack identifier.
+Pre-filled where the family is not in doubt: Techno, House, and the nine hip-hop words. Left for you:
+Acoustic, 80s, 90s, Lofi, Disco, Garage, Latin, Funk, Multi and the seven House variants — 86 kits
+across 16 words, which you asked to see rather than have guessed. A default that names a genre this
+install has not got reads as undecided rather than filing a kit somewhere the app cannot show it.
+
+Mapping lives in Kits\_Studio Manager\mpc-genres.json: the defaults are only a start, and once the
+file exists it is the list — the same arrangement as genres.json, standards.json and sample-types.json.

@@ -26,6 +26,7 @@ from ..library import kits as K
 from ..library import layout as L
 from .kitview import KitView
 from .mpcnorm_ui import MpcNormMixin
+from .mpcgenres_ui import MpcGenresMixin
 
 log = logging.getLogger("sm.kits")
 
@@ -40,7 +41,7 @@ APP = "Kits"
 COLUMNS = ("ID", "Name", "Song", "Genre", "Source")
 
 
-class MainWindow(MpcNormMixin, QMainWindow):
+class MainWindow(MpcNormMixin, MpcGenresMixin, QMainWindow):
     def __init__(self, root: str, session=None, hooks=None):
         super().__init__()
         self.root = root or ""                 # Studio\Kits
@@ -70,6 +71,13 @@ class MainWindow(MpcNormMixin, QMainWindow):
                                 "you say so.")
         self.mpc_act.triggered.connect(lambda: self.mpc_kits())
         tb.addAction(self.mpc_act)
+        # 1.34: Akai's genre word mapped onto Nigel's own genres, one decision per word rather than per kit.
+        # Deliberately before anything is minted or renamed - a correction here is free, a renamed kit is not.
+        self.mpc_genres_act = QAction("MPC genres\u2026", self)
+        self.mpc_genres_act.setToolTip("Say what Akai's genre words mean in your scheme. Saving this writes "
+                                       "one list; no kit is renamed and no ID is minted.")
+        self.mpc_genres_act.triggered.connect(lambda: self.mpc_genres())
+        tb.addAction(self.mpc_genres_act)
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, song or genre")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
