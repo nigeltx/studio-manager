@@ -441,6 +441,22 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   which a wrong method name sails straight through. Three faults shipped in an hour this way —
   `pack.genre_sep()` on a property, `seps_for` on the UI thread, `set_genres` — and **none could have
   survived one real run**. A source-text assertion is not a test of behaviour.
+  **A kit with no genre word goes by its PACK** (1.35, `DEFAULT_PACKS`, `code_for_kit`, the `packs`
+  section of mpc-genres.json). 82 of Nigel's 454 are Sample From Mars' Classic Drum Machines, named by
+  MACHINE rather than genre (`Kit-SFM 808 Classy 124`, 24 machines 1966-1990), so the first field is
+  Akai's type slot and the pack is all that is left. **Word first, pack second, nothing third** - one pack
+  can hold both kinds and MPC Factory Kits does, so the order is load-bearing, not tidiness. Packs carry
+  the same three states as words, and `save(packs=None)` KEEPS what is on disk rather than dropping the
+  section: these 82 are the one group a kit's name cannot recover.
+  **The mapping Nigel settled on 9 Dec 2026**, word by word with the counts in front of him: bare Techno
+  (70) -> Techno Classic TL; Acoustic (32) -> Kit Acoustic KA, chosen over reading the second word in 25
+  of them (Funk 9, Pop 5, Hip Hop 3, Smooth Jazz 3...) which would have cost six codes for 13 kits; 80s
+  (23) -> Year 80s YE; the seven House variants each to their own code; the Classic Drum Machines packs ->
+  Kit Electronic KE. `NEEDED` holds the fourteen codes the mapping may have to add (the Rap nine, TL, YE,
+  YN, KE, KA) and `tests/kits/test_mpcgenres.py` freezes every one, because **a genre code is two capital
+  letters**: he asked for `YR80`, then `Y8`, and about a dozen regexes across every section read song,
+  pattern and kit IDs as `[A-Z]{2}` + digits, so `Y804` would be unparseable to all of them. 453 of 454
+  kits place; the leftover is `Multi-F9 Neptune Kick`, left undecided on his say-so.
   **Akai's name convention is `<genre>-<type>-<name>` with the pack's declared `<separator>`**, so
   `Pack.genre_of` reads the genre off the name rather than guessing: 360 of Nigel's 432 have one, 29 distinct
   values, and the 72 that start with a type word (`Kit-SFM 808 Classy 124`) get nothing rather than a guess. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
