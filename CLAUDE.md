@@ -423,6 +423,16 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   race with Settings › Genres…, which holds the list in memory while open (the `ui.json` trap, which cost
   Nigel a close-and-reopen on 9 Dec). A test reads the source for it. **Saving mints nothing and renames
   nothing**: that is steps 3 and 4 of the plan, and a correction before the mint is free.
+  **`seps_for` reads the manifests, off the UI thread, and a test RUNS it** (1.34.2, two faults in one
+  function, both only reachable with a real card). It called `pack.genre_sep()` and `genre_sep` is a
+  `@property`, so opening the dialog raised `TypeError: 'str' object is not callable`; and it reached the
+  packs through `plan_folder`, which visits every program to resolve one separator per pack — 454 programs
+  for 20 answers, inline, so `sm.stuck` logged the window as stuck and wrote `frozen.txt`. It now walks for
+  `Expansion.xml` (`pack_at`) behind `run_job`. **Nothing caught either, because every test and the
+  screenshot harness passed their own `seps` dict**, so the one function that touches the card was never
+  executed — the same shape as 1.31.0, where a UI harness with an empty library proved nothing about a loop
+  over library rows. The rule that follows: **a UI harness must drive the function that reads the device,
+  not be handed its answer.**
   **Akai's name convention is `<genre>-<type>-<name>` with the pack's declared `<separator>`**, so
   `Pack.genre_of` reads the genre off the name rather than guessing: 360 of Nigel's 432 have one, 29 distinct
   values, and the 72 that start with a type word (`Kit-SFM 808 Classy 124`) get nothing rather than a guess. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
