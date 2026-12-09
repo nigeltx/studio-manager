@@ -1,3 +1,34 @@
+Studio Manager 1.35.0
+
+The MPC genre mapping, settled with Nigel word by word on 9 December against his own genre list. Kits >
+MPC genres... now places 453 of his 454 kits. Still nothing minted and nothing renamed - that is the next
+step, and the point of doing this first is that a correction now is free.
+
+A kit with no genre word now goes by its PACK. 82 of them are Sample From Mars' Classic Drum Machines,
+named by machine rather than genre - Kit-SFM 808 Classy 124, 24 machines from 1966 to 1990 - so the word
+is Akai's type slot and the pack is the only thing left. The dialog gained a row per such pack, and the
+lookup is word first, pack second, nothing third: one pack can hold both kinds, and MPC Factory Kits
+does. Saved alongside the words in mpc-genres.json, with the same three states, so a pack decided to
+have no genre is never asked about again.
+
+Five genres the mapping needs, offered by one button: Techno Classic (TL), Year 80s (YE), Year 90s (YN),
+Kit Electronic (KE), Kit Acoustic (KA). Added through Settings' own genre path, which checks them against
+the IDs already in use, saves and journals. A genre code locks the moment an ID uses one, so the button
+names all of them and asks first. Nigel asked for YR80 and then Y8: a code is two capital letters, and
+about a dozen regexes across every section read song, pattern and kit IDs on that shape, so Y804 would be
+unparseable to all of them. YE and YN group the same kits and leave ID handling alone.
+
+Where the kits land: Kit Electronic 82, Techno Classic 70, House Tech 51, Boom Bap 43, Trap 40, Hip Hop
+38, Kit Acoustic 32, RnB 23, Year 80s 23, Rap LoFi 8, Disco 7, Drill 6, Jersey 5, Phonk 5, Neo Soul 3,
+then ones and twos across the House variants, Latin, Funk, Year 90s and Techno Progressive. The one left
+is Multi-F9 Neptune Kick, a single multi-sampled kick rather than a kit, left undecided on his say-so.
+
+Two smaller things. Multi is Akai's program type, not a genre, and only reached the dialog because this
+module's type-word list and mpcnorm's disagreed; they are one list now. And saving without touching the
+packs keeps the ones on disk rather than dropping the section - the 82 kits it covers are the one group a
+kit's name cannot recover.
+
+
 Studio Manager 1.34.3
 
 "Add the Rap family…" raised AttributeError: 'Studio' object has no attribute 'set_genres'. The method

@@ -5,6 +5,7 @@ genre word, 82 without, 28 distinct words once near-duplicates fold together.
 """
 from __future__ import annotations
 
+import re
 import json
 
 import pytest
@@ -75,27 +76,41 @@ def test_the_file_wins_over_the_defaults(tmp_path):
     """Same arrangement as genres.json, standards.json and sample-types.json: the defaults are only a start,
     so a default can be corrected without a release."""
     root = str(tmp_path / "Kits")
-    assert G.DEFAULTS["techno"] == "TM"
+    assert G.DEFAULTS["techno"] == "TL"
     G.save(root, {"techno": "TN"}, {"techno": "Techno"})
     assert G.table_for(root)["techno"] == "TN"
     assert G.table_for(root)["trap"] == "RT", "and everything the file does not mention still comes from them"
 
 
-def test_an_era_or_a_texture_is_left_undecided():
-    """Nigel, 9 Dec 2026, asked to be shown each of these rather than have one guessed: Acoustic, 80s, Lofi,
-    Disco, Garage, Latin, Funk, Multi and every House variant. A default here would file 86 kits under a
-    guess, which is exactly what he said not to do."""
-    for word in ("acoustic", "80s", "90s", "lofi", "disco", "garage", "latin", "funk", "multi",
-                 "deephouse", "techhouse", "afrohouse", "basshouse", "classichouse", "futurehouse",
-                 "lofihouse"):
-        assert word not in G.DEFAULTS, f"{word} must arrive undecided"
+def test_acoustic_is_kit_acoustic():
+    """Settled with Nigel on 9 Dec 2026 with the counts in front of him. 25 of the 32 carry a second word
+    (Funk 9, Pop 5, Hip Hop 3, Smooth Jazz 3, Latin 2, Drum And Bass, Metal, Rock) that would have needed six
+    more codes for 13 kits; he chose one genre for all of them instead — *for the Acoustic side, Kit
+    Acoustic*."""
+    assert G.DEFAULTS["acoustic"] == "KA"
 
 
-def test_the_words_whose_family_is_not_in_doubt_are_pre_filled():
-    for word, code in (("techno", "TM"), ("house", "HT"), ("boombap", "RB"), ("trap", "RT"),
-                       ("hiphop", "RH"), ("rnb", "RR"), ("drill", "RD"), ("jersey", "RJ"),
-                       ("phonk", "RP"), ("neosoul", "RN"), ("hyphy", "RY")):
-        assert G.DEFAULTS[word] == code
+def test_the_agreed_mapping_is_what_ships():
+    """Nigel's own decisions, 9 Dec 2026, against his own genre list. Frozen because a changed default
+    silently re-files kits — and after the mint it would re-file their IDs."""
+    assert G.DEFAULTS == {
+        "techno": "TL", "progtechno": "TP", "prog techno": "TP",
+        "house": "HT", "techhouse": "HT", "deephouse": "HD", "afrohouse": "HA", "basshouse": "HB",
+        "classichouse": "HC", "futurehouse": "HF", "lofihouse": "HL", "garage": "HG",
+        "boombap": "RB", "trap": "RT", "hiphop": "RH", "rnb": "RR", "drill": "RD", "jersey": "RJ",
+        "phonk": "RP", "neosoul": "RN", "hyphy": "RY", "lofi": "RL",
+        "disco": "DD", "latin": "LL", "funk": "FC", "80s": "YE", "90s": "YN",
+        "acoustic": "KA",
+    }
+
+
+def test_multi_is_a_type_word_not_a_genre():
+    """`Multi-F9 Neptune Kick` reached Nigel as a genre to decide. `Multi` is Akai's program TYPE, and
+    `mpcnorm.Pack.genre_of` had always known that — the two lists simply disagreed."""
+    from sm.kits.library import mpcnorm as N
+    assert set(N.TYPE_WORDS) <= set(G.TYPE_WORDS), "one list, not two answers to the same question"
+    assert G.word_of("Multi-F9 Neptune Kick.xpm") == ""
+    assert G.word_of("Kit-SFM 808 Classy 124.xtd") == ""
 
 
 # ---------------------------------------------------------------- the survey
@@ -108,14 +123,15 @@ def test_the_survey_counts_words_and_the_kits_with_none():
     }
     counts, spelled, none = G.survey(programs)
     assert counts == {"techno": 2, "trap": 1}
-    assert none == 1
+    assert none == {"com.akaipro.b": 1}, "the wordless are counted BY PACK — the pack is all they have"
     assert spelled["techno"] == "Techno-Kit-One.xtd".split("-")[0]
 
 
 def test_the_survey_uses_each_packs_declared_separator():
     programs = {"com.akaipro.a/Techno_Kit_One.xtd": {"name": "Techno_Kit_One.xtd"}}
     assert G.survey(programs, {"com.akaipro.a": "_"})[0] == {"techno": 1}
-    assert G.survey(programs, {"com.akaipro.a": "-"})[2] == 1, "the wrong separator reads as no word"
+    assert G.survey(programs, {"com.akaipro.a": "-"})[2] == {"com.akaipro.a": 1}, \
+        "the wrong separator reads as no word"
 
 
 def test_undecided_is_biggest_first():
@@ -123,46 +139,53 @@ def test_undecided_is_biggest_first():
     assert G.undecided(counts, {"a": "TM"}) == ["b", "c"]
 
 
-# ---------------------------------------------------------------- the Rap family
-def test_the_rap_codes_are_frozen():
-    """These lock the moment an ID uses one — `RBMP001` is written into a file name on the card. A code that
-    changed hands would repoint IDs already minted, the same reason `tests/samples/test_typereg.py` freezes
-    every sample type code."""
-    assert G.RAP_FAMILY == ("R", "Rap")
-    assert G.RAP_SUBS == {"RB": "Boom Bap", "RT": "Trap", "RH": "Hip Hop", "RR": "RnB", "RD": "Drill",
-                          "RJ": "Jersey", "RP": "Phonk", "RN": "Neo Soul", "RY": "Hyphy"}
-    assert all(c[0] == "R" for c in G.RAP_SUBS), "every sub-genre sits in the family whose letter is R"
-    assert len(set(G.RAP_SUBS)) == 9, "and nine distinct second letters, so none is a fudge"
+# ---------------------------------------------------------------- the genres the mapping needs
+def test_the_codes_are_frozen():
+    """Every one of these locks the moment an ID uses it — `RBMP001` goes into a file name on the card. All
+    were agreed with Nigel before anything was minted, which is the only reason they can be frozen here."""
+    assert G.NEEDED == {
+        "RB": ("Rap", "Boom Bap"), "RT": ("Rap", "Trap"), "RH": ("Rap", "Hip Hop"), "RR": ("Rap", "RnB"),
+        "RD": ("Rap", "Drill"), "RJ": ("Rap", "Jersey"), "RP": ("Rap", "Phonk"), "RN": ("Rap", "Neo Soul"),
+        "RY": ("Rap", "Hyphy"),
+        "TL": ("Techno", "Classic"),
+        "YE": ("Year", "80s"), "YN": ("Year", "90s"),
+        "KE": ("Kit", "Electronic"), "KA": ("Kit", "Acoustic"),
+    }
+    for code in G.NEEDED:
+        assert re.fullmatch(r"[A-Z]{2}", code), f"{code} is not a genre code"
 
 
-def test_rap_is_reported_missing_until_it_is_in_the_list():
-    assert len(G.rap_missing(genres.SUBS)) == 9
+def test_a_genre_code_is_two_capital_letters():
+    """Nigel asked for `YR80`, then `Y8`. Neither is a code: about a dozen regexes across every section read
+    song, pattern and kit IDs as `[A-Z]{2}` + digits, so `Y804` would be unparseable to all of them. YE and
+    YN group the same kits and leave ID handling alone."""
+    assert genres.CODE_RX.pattern == r"^[A-Z]{2}$"
+    for bad in ("YR80", "Y8", "Y", "y8"):
+        assert not genres.CODE_RX.match(bad)
+
+
+def test_missing_genres_until_they_are_in_the_list():
+    assert len(G.missing_genres(genres.SUBS)) == len(G.NEEDED)
     genres.apply({**{c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS},
-                  **{c: ("Rap", n) for c, n in G.RAP_SUBS.items()}})
-    assert G.rap_missing(genres.SUBS) == {}
-    assert genres.FAMILIES["R"] == "Rap"
+                  **G.NEEDED})
+    assert G.missing_genres(genres.SUBS) == {}
+    assert genres.FAMILIES["R"] == "Rap" and genres.FAMILIES["Y"] == "Year"
+    assert genres.sub_of("TL") == "Classic"
 
 
-def test_a_default_naming_a_genre_this_install_lacks_reads_as_undecided(tmp_path):
-    """`HT` (House › Tech) is in Nigel's own genres.json and in no built-in list, and the nine Rap codes do
-    not exist until he adds them. Filing a kit into a genre the app cannot show would be worse than asking,
-    so such a default is dropped and the dialog asks."""
-    root = str(tmp_path / "Kits")
-    plain = G.table_for(root, genres.SUBS)
-    assert "trap" not in plain, "RT does not exist yet, so Trap is still a question"
-    assert plain["techno"] == "TM", "and a default that does name a real genre is kept"
-
+def test_every_default_names_a_genre_once_they_are_added():
+    """A default pointing at a code that does not exist would put a kit in a genre the app cannot show. The
+    ones Nigel added himself (TP, HD, HA, HB, HC, HF, HL, HG, RL, DD, LL, FC) are not in NEEDED, so this also
+    says plainly which codes the mapping expects HIM to have."""
     genres.apply({**{c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS},
-                  **{c: ("Rap", n) for c, n in G.RAP_SUBS.items()}})
-    with_rap = G.table_for(root, genres.SUBS)
-    assert with_rap["trap"] == "RT", "once the family is there the default applies"
-    for word, code in with_rap.items():
-        assert not code or code in genres.SUBS, f"{word} -> {code} is not a genre"
-
-
-def test_a_decision_of_no_genre_is_never_filtered_out():
-    """`usable` drops a code the list has not got, but NONE names no code at all."""
-    assert G.usable({"acoustic": G.NONE, "trap": "RT"}, {}) == {"acoustic": G.NONE}
+                  **G.NEEDED,
+                  **{"HT": ("House", "Tech"),      # Nigel's too: House is in no built-in list at all
+                     "TP": ("Techno", "Progressive"), "HD": ("House", "Deep"), "HA": ("House", "Afro"),
+                     "HB": ("House", "Bass"), "HC": ("House", "Classic"), "HF": ("House", "Future"),
+                     "HL": ("House", "LoFi"), "HG": ("House", "Garage"), "RL": ("Rap", "LoFi"),
+                     "DD": ("Dance", "Disco"), "LL": ("Latin", "Classic"), "FC": ("Funk", "Classic")}})
+    for word, code in G.DEFAULTS.items():
+        assert code in genres.SUBS, f"{word} -> {code} is not a genre"
 
 
 # ---------------------------------------------------------------- the one path that may change genres.json
@@ -175,7 +198,7 @@ def test_kits_never_writes_the_genre_list_itself():
     code = "\n".join(l.split("#")[0] for l in inspect.getsource(U).split("\n")
                       if not l.strip().startswith(("#", '"', "*")))
     assert "genres.save(" not in code and "genres.apply(" not in code
-    assert "add_genres" in inspect.getsource(U.MpcGenresMixin._add_rap_family)
+    assert "add_genres" in inspect.getsource(U.MpcGenresMixin._add_missing_genres)
 
 
 def test_saving_the_mapping_writes_one_file_and_nothing_else(tmp_path):
@@ -295,8 +318,8 @@ def test_the_hook_calls_methods_that_exist_on_studio():
         assert hasattr(Studio, name), f"the Kits hook calls Studio.{name}, which does not exist"
 
 
-def test_adding_the_rap_family_really_adds_it(tmp_path):
-    """The whole path the button runs, against a real Studio: nine genres in, genres.json out, and the list
+def test_adding_the_missing_genres_really_adds_them(tmp_path):
+    """The whole path the button runs, against a real Studio: the genres in, genres.json out, and the list
     in force everywhere. Nothing in 1.34 or 1.34.2 executed this — both tests read source text."""
     from tests.conftest import make_studio
     from sm.studio import open_studio
@@ -304,15 +327,15 @@ def test_adding_the_rap_family_really_adds_it(tmp_path):
     st = open_studio(root)
 
     table = {c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS}
-    for code, sub in G.RAP_SUBS.items():
-        table[code] = ("Rap", sub)
+    table.update(G.NEEDED)
     problems = st.save_genres(table)
     assert problems == [], problems
 
-    assert G.rap_missing(genres.SUBS) == {}, "all nine are in the list in force"
-    assert genres.FAMILIES["R"] == "Rap"
+    assert G.missing_genres(genres.SUBS) == {}, "every one is in the list in force"
+    assert genres.FAMILIES["R"] == "Rap" and genres.FAMILIES["Y"] == "Year"
     on_disk = genres.read(st.genres_path)
     assert on_disk["RB"] == ("Rap", "Boom Bap"), "and written to genres.json, not only applied in memory"
+    assert on_disk["YE"] == ("Year", "80s") and on_disk["TL"] == ("Techno", "Classic")
 
     # and now the defaults that were dropped for naming a genre this install lacked come back
     assert G.table_for(str(tmp_path / "Kits"), genres.SUBS)["trap"] == "RT"
@@ -357,11 +380,9 @@ def test_the_whole_action_runs_against_a_card(tmp_path, monkeypatch):
     monkeypatch.setattr(MN, "places", lambda: [("MPC card", str(card))])
 
     class Hooks:                                 # what sm/ui/main_window.py builds, on the real Studio
-        def add_genres(self, family, subs):
-            letter, name = family
+        def add_genres(self, items):
             table = {c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS}
-            for code, sub in subs.items():
-                table[code] = (name if code[:1] == letter else genres.family_of(code), sub)
+            table.update(items)
             return st.save_genres(table) or []
 
     seen = {}
@@ -379,14 +400,73 @@ def test_the_whole_action_runs_against_a_card(tmp_path, monkeypatch):
     assert "warn" not in seen, seen.get("warn")
     d = seen.get("dialog")
     assert d is not None, "the action never reached the dialog"
-    assert "2 words across 2 kits" in d.sub.text(), d.sub.text()
-    assert "1 kits carry no genre word" in d.sub.text(), "the Kit- one is counted as having none"
+    assert "2 words" in d.sub.text() and "1 pack with no word" in d.sub.text(), d.sub.text()
+    assert "3 kits in all" in d.sub.text(), "the Kit- one is a pack row, not dropped"
 
-    d._rap()                                     # the button whose hook called a method that did not exist
-    assert G.rap_missing(genres.SUBS) == {}
+    d._add_genres()                              # the button whose hook called a method that did not exist
+    assert G.missing_genres(genres.SUBS) == {}
     assert genres.read(st.genres_path)["RT"] == ("Rap", "Trap"), "written to genres.json, not just applied"
+    assert genres.read(st.genres_path)["TL"] == ("Techno", "Classic")
+
+    # the pack row, the thing 1.35 exists for: a kit with no genre word of its own
+    packrow = next(b for (kind, _k), b in d.boxes.items() if kind == "Pack")
+    packrow.setCurrentIndex(next(i for i in range(packrow.count()) if packrow.itemData(i) == "KE"))
 
     d._save()
-    saved = json.load(open(G.path(str(kroot)), encoding="utf-8"))["genres"]
-    assert saved == {"Techno": "TM", "Trap": "RT"}
+    body = json.load(open(G.path(str(kroot)), encoding="utf-8"))
+    assert body["genres"] == {"Techno": "TL", "Trap": "RT"}
+    assert body["packs"] == {"com.akaipro.mpc.expansion.techno": "KE"}
+
+    words = G.table_for(str(kroot), genres.SUBS)
+    packs = G.packs_table_for(str(kroot), genres.SUBS)
+    assert G.code_for_kit("Techno-Kit-One.xtd", "com.akaipro.mpc.expansion.techno", words, packs) == "TL"
+    assert G.code_for_kit("Kit-Plain.xtd", "com.akaipro.mpc.expansion.techno", words, packs) == "KE", \
+        "word first, pack second — one pack can hold both kinds"
     w.close()
+
+
+# ---------------------------------------------------------------- the pack fallback (1.35)
+def test_word_first_then_pack_then_nothing():
+    """82 of Nigel's kits are Sample From Mars' Classic Drum Machines, named by MACHINE — `Kit-SFM 808
+    Classy 124` — so the word is a type word and the pack is all that is left. MPC Factory Kits holds both
+    kinds, which is why the order matters rather than being a tidy preference."""
+    words, packs = {"techno": "TL"}, {"com.akaipro.a": "KE"}
+    assert G.code_for_kit("Techno-Kit-One.xtd", "com.akaipro.a", words, packs) == "TL"
+    assert G.code_for_kit("Kit-SFM 808 Classy 124.xtd", "com.akaipro.a", words, packs) == "KE"
+    assert G.code_for_kit("Kit-SFM 808 Classy 124.xtd", "com.akaipro.b", words, packs) is None
+    assert G.code_for_kit("House-Kit-Two.xtd", "com.akaipro.a", words, packs) is None, \
+        "a word the mapping has not got is undecided, NOT the pack's answer"
+
+
+def test_a_pack_decided_to_have_no_genre_stays_decided(tmp_path):
+    """Same three states as a word, and for the same reason: so it is never asked about twice."""
+    root = str(tmp_path / "Kits")
+    G.save(root, {}, {}, packs={"com.akaipro.a": G.NONE})
+    back = G.read_packs(root)
+    assert back == {"com.akaipro.a": G.NONE}
+    assert G.code_for_kit("Kit-X.xtd", "com.akaipro.a", {}, back) == G.NONE
+    assert G.code_for_kit("Kit-X.xtd", "com.akaipro.b", {}, back) is None
+
+
+def test_the_pack_defaults_are_nigels_two(tmp_path):
+    """Classic Drum Machines and the eleven of its kits that also sit in MPC Factory Kits. Both are the same
+    SFM files, and both are Kit Electronic."""
+    assert G.DEFAULT_PACKS == {"com.akaipro.mpc.expansion.classicdrummachines": "KE",
+                               "com.akaipro.mpc.expansion.mpcfactorykits": "KE"}
+    root = str(tmp_path / "Kits")
+    assert G.packs_table_for(root) == G.DEFAULT_PACKS
+    assert G.packs_table_for(root, {}) == {}, "a code this install lacks reads as undecided, as for a word"
+    G.save(root, {}, {}, packs={"com.akaipro.mpc.expansion.classicdrummachines": "KA"})
+    assert G.packs_table_for(root)["com.akaipro.mpc.expansion.classicdrummachines"] == "KA", "the file wins"
+
+
+def test_saving_without_packs_keeps_the_ones_on_disk(tmp_path):
+    """`packs=None` means "nothing to say about packs", not "forget them". Wiping the section would lose the
+    mapping for the 82 kits that have no genre word — the one group a kit's name cannot recover."""
+    root = str(tmp_path / "Kits")
+    G.save(root, {"techno": "TL"}, {}, packs={"com.akaipro.a": "KE"})
+    G.save(root, {"techno": "TN"}, {})
+    assert G.read_packs(root) == {"com.akaipro.a": "KE"}, "kept"
+    assert G.read(root) == {"techno": "TN"}
+    G.save(root, {"techno": "TN"}, {}, packs={})
+    assert G.read_packs(root) == {}, "and {} clears it deliberately"

@@ -1231,8 +1231,11 @@ class MainWindow(QMainWindow):
                         and (p.part or "").lower() in ("drums", "perc")]
                 return [(p.pid, p.name, p.path) for p in sorted(pats, key=lambda p: p.pid, reverse=True)]
 
-            def add_genres(self, family, subs):
-                """Add sub-genres to the genre list, through Studio's own path (1.34, for MPC genres).
+            def add_genres(self, items):
+                """Add genres to the list, through Studio's own path (1.34, for MPC genres).
+
+                `items` is `{code: (genre, sub-genre)}` and may span several families — 1.35 adds Techno ›
+                Classic and the Year family alongside Rap, so one button covers everything the mapping needs.
 
                 `Studio.save_genres` is the only thing that may change this list: it checks the new table
                 against the codes IDs already use, applies it everywhere, saves genres.json and journals
@@ -1242,10 +1245,9 @@ class MainWindow(QMainWindow):
                 st = self.win.studio
                 if st is None:
                     return ["No Studio folder is open."]
-                letter, name = family
                 table = {c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS}
-                for code, sub in subs.items():
-                    table[code] = (name if code[:1] == letter else genres.family_of(code), sub)
+                for code, (fam, sub) in items.items():
+                    table[code] = (fam, sub)
                 return st.save_genres(table) or []
 
         return Hooks(self)
