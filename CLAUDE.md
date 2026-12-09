@@ -402,6 +402,27 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   Nigel's ten project programs were put back by hand on 9 Dec 2026 and their entries dropped: each kept
   original was checked to carry Akai's untouched chromatic map first, and each live file still matched its
   recorded `written_sha1`, so nothing else had touched them. Record: 454 entries, 422 kits, 12 packs.
+  **Akai's genre word is mapped onto Nigel's genres once per WORD, not per kit** (1.34,
+  `library/mpcgenres.py` + `ui/mpcgenres_ui.py`, Kits › MPC genres…). Akai states the genre, but the word
+  names a FAMILY at best — 70 of his 454 kits say only "Techno" against eight Techno sub-genres, and a kit ID
+  is sub-genre + `MP` + number — so the sub-genre is his decision, 28 of them instead of 454. Same
+  arrangement as genres.json, standards.json and sample-types.json: `DEFAULTS` is only a start and
+  `Kits\_Studio Manager\mpc-genres.json` wins once it exists. **Three states, and the third is the point**:
+  a word maps to a code, or to `NONE` (decided: no genre, so no ID and no rename), or is absent (undecided,
+  and the dialog asks). A decision of "none" survives a save, so a word is never asked about twice — the
+  for-ever loop that cost four releases in the kit record. `norm()` is the key, so `Lofi`/`LoFi` and
+  `Afro House`/`AfroHouse` are one decision. `usable()` drops a default whose code this install has not got:
+  `HT` is in Nigel's list and in no built-in one, and the Rap codes do not exist until he adds them, so such
+  a word reads as undecided rather than filing a kit into a genre the app cannot show.
+  **The Rap family (R) was agreed on 9 Dec 2026 and its nine codes LOCK** — `RB` Boom Bap, `RT` Trap, `RH`
+  Hip Hop, `RR` RnB, `RD` Drill, `RJ` Jersey, `RP` Phonk, `RN` Neo Soul, `RY` Hyphy — because 165 kits are
+  hip-hop genres his scheme had no family for and `H` was already House. `tests/kits/test_mpcgenres.py`
+  freezes them, like the sample type codes. **Kits never writes `genres.json`**: the dialog goes through the
+  `add_genres` hook to `Studio.set_genres`, the one path that checks the new list against the codes IDs
+  already use, applies it everywhere, saves and journals — and writing the file directly would also lose the
+  race with Settings › Genres…, which holds the list in memory while open (the `ui.json` trap, which cost
+  Nigel a close-and-reopen on 9 Dec). A test reads the source for it. **Saving mints nothing and renames
+  nothing**: that is steps 3 and 4 of the plan, and a correction before the mint is free.
   **Akai's name convention is `<genre>-<type>-<name>` with the pack's declared `<separator>`**, so
   `Pack.genre_of` reads the genre off the name rather than guessing: 360 of Nigel's 432 have one, 29 distinct
   values, and the 72 that start with a type word (`Kit-SFM 808 Classy 124`) get nothing rather than a guess. The standard a normalized kit answers is **`MPC`** (named `MPC DRUMS-2` until 1.33.2) in
