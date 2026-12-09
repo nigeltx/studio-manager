@@ -42,8 +42,19 @@ class Update:
 
 
 def parse_version(v: str) -> tuple:
-    m = re.search(r"(\d+)\.(\d+)\.(\d+)", v or "")
-    return tuple(int(x) for x in m.groups()) if m else (0, 0, 0)
+    """"1.33.10" -> (1, 33, 10). A two-part version is padded: "1.34" -> (1, 34, 0).
+
+    1.34.1. It used to demand three parts and return (0, 0, 0) for anything else, so shipping `__version__`
+    as "1.34" made 1.34 look OLDER than 1.33.10 to every installed copy — the asset name is where the new
+    version comes from, so the release was invisible and the check said "1.33.10 is the latest version".
+    Padding is what a reader expects of a version number, and `tests/test_version.py` now also refuses a
+    two-part `__version__`, because an old copy of this app has the old parser and only the ASSET NAME can
+    reach it.
+    """
+    m = re.search(r"(\d+)\.(\d+)(?:\.(\d+))?", v or "")
+    if not m:
+        return (0, 0, 0)
+    return tuple(int(x) if x is not None else 0 for x in m.groups())
 
 
 def first_notes(body: str, limit=1400) -> str:

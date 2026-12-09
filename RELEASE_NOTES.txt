@@ -1,30 +1,15 @@
-Studio Manager 1.34
+Studio Manager 1.34.1
 
-MPC genres — step 2 of bringing the MPC's kits into the library. Kits gains "MPC genres…": every genre
-word Akai actually used on your card, how many kits carry it, and which of your genres it means.
-Saving writes one list and nothing else. No kit is renamed and no ID is minted; that is the next step,
-and the point of doing this first is that a correction now is free.
+1.34 could not be installed. Its version number was "1.34" — two parts — and the update check reads the
+new version out of the installer's file name with a parser that demanded three. Anything else came back
+as 0.0.0, which sorts below every real version, so 1.34 looked OLDER than 1.33.10 to every copy already
+installed and the check reported "1.33.10 is the latest version". Nothing failed on the way: the build
+was green, the installer was published, every test passed. The release was simply invisible.
 
-Akai names a program <genre>-<type>-<name> with the separator its own Expansion.xml declares, so the
-genre is stated rather than guessed. But the word names a family at best: 70 of your kits say only
-"Techno", and you have eight Techno sub-genres. So the mapping is 28 decisions, not 454, and the
-sub-genre is yours to pick rather than mine to assume.
+This is 1.34.1, which is three parts and can be seen. It carries 1.34's MPC genres unchanged.
 
-Three states, and the third is the one that matters: a word can mean one of your genres, or mean no
-genre deliberately, or be undecided. "I looked at Acoustic and it is not one of my genres" is recorded
-and never asked again, while a word from a pack bought next month is asked the first time it is seen.
-Near-duplicate spellings fold into one decision, so Lofi and LoFi are asked about once.
-
-The Rap family. 165 of your kits are hip-hop genres your scheme had no family for, and H was already
-House, so the dialog offers to add Rap (R) with Boom Bap, Trap, Hip Hop, RnB, Drill, Jersey, Phonk,
-Neo Soul and Hyphy. It adds them through Settings' own genre path, which checks the list against the
-codes your IDs already use, saves it and journals the change — Kits never writes genres.json itself.
-A genre code locks the moment an ID uses it, so the dialog says so before it adds them.
-
-Pre-filled where the family is not in doubt: Techno, House, and the nine hip-hop words. Left for you:
-Acoustic, 80s, 90s, Lofi, Disco, Garage, Latin, Funk, Multi and the seven House variants — 86 kits
-across 16 words, which you asked to see rather than have guessed. A default that names a genre this
-install has not got reads as undecided rather than filing a kit somewhere the app cannot show it.
-
-Mapping lives in Kits\_Studio Manager\mpc-genres.json: the defaults are only a start, and once the
-file exists it is the list — the same arrangement as genres.json, standards.json and sample-types.json.
+The parser now pads a two-part version instead of discarding it, so "1.34" would read as 1.34.0. That
+does not rescue the next mistake on its own, because a copy already installed carries the parser it
+shipped with and the only thing a new release can put in front of it is the installer's file name — so
+tests/test_version.py also refuses a two-part __version__ outright, and checks that someone on the
+previous release would actually be offered this one.
