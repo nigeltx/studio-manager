@@ -36,15 +36,26 @@ the Syntakt and is now just a short label.
 **Drum mapping standards** — `sm/patterns/standards.py` (1.20). A pattern's drum rows are named *voices*
 (kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
 bottom), `notes` (GM), `tracks` (the Syntakt), `pads`. Built in: DRUMS-2 (what the library is written
-in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too) and **MPC**.
-A name a standard used to go by lives in `standards.OLD_NAMES` and **stays for ever**, like `marker.OLD` and
-`trash.OLD`: the name is written into a `.pmpat`'s `standards` claim, a saved `send_standards` tick and the
-file name a send gives a translation on the card, so `standards.resolve(name)` is the only way to read one.
-`MPC DRUMS-2` and `MPC Factory` both resolve to `MPC` (1.33.2). **Syntakt Kits went in 1.26** with the rest of the Syntakt side: its only writer was Send demo.
-`model.SYNTAKT` is kept as an empty table so nothing that still looks one up has to guard the attribute. **DRUMS-2 is sixteen rows since 1.25** (Nigel, 3 Dec 2026: *we simply standardize on
-drums-2 for the app and the deluge, and i will make sure the kits align with that*; plus *add a vocal voice to
-DRUMS-2 on 14 and move trig to 16*): Vocal at index 14, TRIG at 15, rows 1–14 unmoved. Sixteen rows is exactly
-one MPC bank, so a row and a pad line up — A01 is the kick on note 36, A16 is TRIG on note 51.
+in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too), **MPC** and
+**TR-8S**.
+**The Roland TR-8S arrived 10 Dec 2026 and is a `notes` standard with `base` 35, so it sends** (1.44).
+**Nothing is changed on the instrument** (Nigel: *i don't want to change anything on the tr-8s if i can avoid
+it*), so all eleven notes are Roland's own factory numbers and the standard is purely a description of a stock
+machine. **Roland ship it speaking General MIDI**: the implementation chart (v1.10) gives BD 36, SD 38, RS 37,
+HC 39, CH 42, OH 46, LT 43, MT 47, HT 50, CC 49, RC 51 on channel 10, every one GM1's note for the same
+DRUMS-2 voice — so no number here was a decision, only which voice goes on which track. Eleven tracks against
+sixteen voices means five are given up, and Nigel chose (10 Dec: *i will use tom 1 for tom, tom 2 for shaker,
+and tom 3 for fx*, with MT as the tom — DRUMS-1's precedent for a single tom row). LT and HT keep their
+factory notes and carry a shaker and an FX sample, which is the one place this standard **departs from GM1's
+meaning rather than its numbers**: 43 and 50 are GM's low and high toms and here they are the shaker and the
+FX. Which track takes which sample is his to swap; the standard records the note, not the track.
+**The cost of leaving it stock, written down so nobody re-derives it**: the MPC answers shaker on 70 and perc
+on 56, so this is NOT a subset of MPC. Nine of eleven voices land on the same Deluge kit row for both machines
+and two do not, which means **the TR-8S wants a Deluge kit of its own** — shaker on row 9 and the FX on row
+16, where the MPC's kit has them on 36 and 22. Re-pointing LT and HT at `UTILITY:MIDI:Inst Note` to 70 and 56
+is the only thing standing between one kit and two; it was offered and declined. **Roland's ALT notes are not
+in `accepts`** — a stock machine sends none of them unless ALT is switched on. It joins the registry
+**unticked**; `DEFAULT_SENDS` is unchanged.
 
 **The MPC is a `notes` standard, not a `pads` one** (1.24). Akai's current default is *chromatic C1* — pad A01
 is note 36 and the pads run chromatically up — so on a modern MPC a pad and a note are the same thing, and the

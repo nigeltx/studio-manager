@@ -1,26 +1,30 @@
-Studio Manager 1.43.1
+Studio Manager 1.44.0
 
-Sample IDs past 9,999
+The Roland TR-8S
 
-Percussion crossed ten thousand on 10 December. 126 of your samples now have seven-character IDs like
-PC10125, all of them from the MPC import, and Synth is about a thousand away with twelve packs still to
-bring in.
+It arrived today, so it is in the registry as a drum mapping standard and patterns can be sent to it.
+Nothing has to be changed on the machine — every note this standard uses is one Roland already ships.
 
-Minting them was never the problem — the number is formatted with a minimum width of four digits, not a
-maximum, so PC10000 has always been written and filed correctly. But three places that read an ID back
-off a name assumed exactly four digits, and all three were wrong from the moment Percussion rolled over.
+The useful surprise is that they ship it speaking General MIDI. The implementation chart gives BD 36,
+SD 38, RS 37, HC 39, CH 42, OH 46, LT 43, MT 47, HT 50, CC 49, RC 51 on channel 10, and every one of those
+is the note GM1 already uses for the same DRUMS-2 voice. So none of the eleven numbers was a decision; the
+only decisions were which voice goes on which track.
 
-Two of them simply lost the ID: a card file named after one of these samples gave nothing up, so a song
-card's sample line came back blank, and the Samples window's Used in read "no song" for them while a song
-copy of one was made without its ID in the name.
+Eleven tracks against DRUMS-2's sixteen voices means five have to go. MT keeps the tom, which is what
+DRUMS-1 does with a single tom row. The other two tom tracks carry a shaker and an FX sample and keep their
+factory notes, so on the TR-8S 43 and 50 mean the shaker and the FX rather than General MIDI's low and high
+toms. Which of the two takes which sample is yours to swap — the standard records the note, not the track.
 
-The third answered wrongly instead of failing, which is worse. Reducing a card file name to something
-comparable against the library stripped the first four digits only, so PC10125_FUN_PERC.WAV became
-"5 FUN PERC" rather than "FUN PERC" — matching no library file, and giving no hint why.
+Rumble, kick click, the high and low toms, the second and third Perc/FX, vocal and TRIG have no track, and
+each says so with its reason on the send's plan line. A missing kick still blocks a send; nothing else does.
 
-All four readers now take four digits or more, and the MPC card reader went from a fixed ceiling of five
-to no ceiling at all, so there is no second width to outgrow. Nothing already minted changes: four is
-still the minimum, so KK0046 is still KK0046.
+One thing worth knowing. Your normalized MPC kits answer the shaker on 70 and the FX on 56, which a stock
+TR-8S cannot. Nine of the eleven voices land on the same Deluge kit row for both machines, but the shaker
+and the FX do not, so the TR-8S wants a kit of its own — shaker on row 9 and FX on row 16, where the MPC's
+kit has them on 36 and 22. If you ever decide to set those two tracks' Inst Note to 70 and 56 on the
+machine, the two collapse into a single kit that drives both.
 
-The tests drive all four with a real five-digit ID, and check they still refuse a song ID, a pattern ID
-and a song copy — widening the digits must not let PG04 or PCDR014 be read as a sample.
+Roland's alternate note numbers are not read when importing a MIDI file, because a stock machine does not
+send them unless ALT is switched on.
+
+The standard joins the list unticked. Tick it on the mapping card when you want sends to write it.
