@@ -4,10 +4,9 @@ A pattern's drum rows are named voices — kick, chat, tomm — and a *standard*
 lives on a device. DRUMS-2 is the one the library is written in and what every kit is aligned to; GM1 is
 General MIDI's drum map; MPC is what an Akai MPC answers once this app has normalized its kits.
 
-1.26 removed **Syntakt Kits**, the twelve-track arrangement, along with the rest of the Syntakt side: its only
-writer was Send demo, so what was left would have been a mapping that could be printed and nothing else. A pattern declares the standard it was written in and the others it is good
-for, and the send translates on the way out (Nigel, 3 December 2026: *each pattern has one or more translation
-standards*).
+A pattern declares the standard it was written in and the others it is good for, and the send translates on
+the way out (Nigel, 3 December 2026: *each pattern has one or more translation standards*). The standards for
+machines Nigel no longer owns went in 1.26 (Syntakt Kits) and 1.46 (TR-8S); HISTORY.md says what they held.
 
 Three things this module is careful about, because they are the whole point:
 
@@ -58,9 +57,11 @@ CRITICAL = ("kick",)            # a voice whose loss stops a send rather than wa
 # ---------------------------------------------------------------- how a standard addresses a device
 # rows   — a position in a Deluge kit, counted from the bottom row
 # notes  — a MIDI note number
-# tracks — a track and a note, for a machine with one voice per track (the Syntakt)
 # pads   — a pad, given as its bank letter and number (an MPC drum program)
-KINDS = ("rows", "notes", "tracks", "pads")
+# 1.46 dropped **tracks** (a track and a note, for a machine with one voice per track). The Syntakt was its
+# only device and Send demo its only writer; both went in 1.26, so for three releases a tracks standard could
+# be created and then do nothing at all. Re-add it with its writer, not before.
+KINDS = ("rows", "notes", "pads")
 
 BUILT_IN: dict = {
     "DRUMS-2": {
@@ -149,54 +150,6 @@ BUILT_IN: dict = {
                  "perc3": "not placed; one perc note is written, on 56",
                  "vocal": "not placed; no kit was normalized with a vocal pad",
                  "trig": "TRIG is not a drum voice"},
-    },
-    "TR-8S": {
-        "kind": "notes", "device": "Roland TR-8S", "positions": 11,
-        # 1.44, the day the machine arrived (Nigel, 10 Dec 2026). **Nothing is changed on the instrument**
-        # (*i don't want to change anything on the tr-8s if i can avoid it*), so every note below is Roland's
-        # own factory number and this standard is purely a description of a stock TR-8S.
-        #
-        # **Roland ship it speaking General MIDI.** The MIDI Implementation Chart (TR-8S_MIDIImpleChart_
-        # eng02_W.pdf, v1.10) gives BD 36, SD 38, RS 37, HC 39, CH 42, OH 46, LT 43, MT 47, HT 50, CC 49,
-        # RC 51 on channel 10, and every one is the note GM1 uses for the same DRUMS-2 voice. So none of the
-        # eleven numbers here is a decision; the only decisions were which voices to put on which track.
-        #
-        # **Eleven tracks against sixteen voices**, so five are given up. Nigel chose which (10 Dec: *i will
-        # use tom 1 for tom, tom 2 for shaker, and tom 3 for fx*, and MT for the tom - DRUMS-1's precedent for
-        # a single tom row, and the note the MPC uses for one). LT and HT therefore carry a shaker and an FX
-        # sample while keeping their factory notes, which is the one place this standard **departs from GM1's
-        # meaning rather than its numbers**: 43 and 50 are GM's low and high toms, and here they are the
-        # shaker and the FX. Which of the two tracks takes which sample is his to swap - the standard records
-        # the note, not the track.
-        #
-        # **The cost, recorded so nobody re-derives it**: leaving the machine stock means this is NOT a subset
-        # of `MPC`, which answers shaker on 70 and perc on 56. Nine voices land on the same Deluge kit row for
-        # both machines and two do not, so **the TR-8S wants a Deluge kit of its own** - shaker on row 9 and
-        # the FX on row 16, where the MPC's kit has them on 36 and 22. Re-pointing LT and HT at
-        # UTILITY:MIDI:Inst Note to 70 and 56 would collapse the two into one kit; that was offered and
-        # declined, and it is the only thing standing between them.
-        "base": 35,
-        "about": "A stock Roland TR-8S, nothing changed on the instrument. All eleven notes are Roland's "
-                 "factory numbers, which are General MIDI's own; the difference is that the two tom tracks "
-                 "not used for the tom carry a shaker and an FX sample, so 43 and 50 mean those here rather "
-                 "than the low and high toms. Channel 10 unless you have moved it.",
-        "places": {"kick": 36, "snare": 38, "rim": 37, "clap": 39, "chat": 42, "ohat": 46,
-                   "tomm": 47, "shaker": 43, "perc": 50, "crash": 49, "ride": 51},
-        "cant": {"kick2": "the TR-8S has eleven tracks and no spare for a sustained sub; on this machine a "
-                          "rumble is a bass part, as it is on a GM kit",
-                 "click": "no kick click track - a click belongs in the BD sample",
-                 "tomh": "the HT track carries the FX sample, so MT is the tom",
-                 "toml": "the LT track carries the shaker, so MT is the tom",
-                 "perc2": "one FX track, on 50",
-                 "perc3": "one FX track, on 50",
-                 "vocal": "none of the eleven tracks is a voice",
-                 "trig": "TRIG is not a drum voice, and the TR-8S's TRIGGER OUT is off by default"},
-        # For reading a MIDI file recorded off the machine, in THIS standard's terms: 43 and 50 are the
-        # shaker and the FX here, whatever GM1 calls them. **Roland's ALT notes are deliberately absent** -
-        # the chart gives every instrument a second number (BD 35, SD 40, LT 41, MT 45, HT 48, RS 56, HC 54,
-        # CH 44, OH 58, CC 61, RC 63) and nothing on a stock machine sends them unless ALT is switched on.
-        "accepts": {36: "kick", 38: "snare", 37: "rim", 39: "clap", 42: "chat", 46: "ohat",
-                    47: "tomm", 43: "shaker", 50: "perc", 49: "crash", 51: "ride"},
     },
 }
 WRITTEN_IN = "DRUMS-2"          # what a pattern is written in when it doesn't say
@@ -300,9 +253,6 @@ def text(std: dict, voice: str) -> str:
         return f"row {at + 1}"
     if kind == "notes":
         return f"note {at}"
-    if kind == "tracks":
-        trk, note = at
-        return f"track {trk}" + (f" · note {note}" if note != 60 else "")
     if kind == "pads":
         return f"pad {at}"
     return str(at)
@@ -366,7 +316,7 @@ def suits(voices, to_std: dict) -> bool:
 def row_for(std: dict, voice: str):
     """The Deluge kit row this voice lands on in this standard, or None when it has no place in it. A notes
     standard can be a Deluge kit too — a GM kit has its rows in GM's order — so its note becomes a row by its
-    distance from the standard's bottom note. A tracks or pads standard is not a Deluge kit at all."""
+    distance from the standard's bottom note. A pads standard is not a Deluge kit at all."""
     at = place(std, voice)
     if at is None:
         return None
@@ -394,8 +344,6 @@ def parse(std: dict, said: str):
         return max(0, nums[0] - 1)                      # the card counts rows from 1, as the Deluge does
     if kind == "notes":
         return nums[0]
-    if kind == "tracks":
-        return [nums[0], nums[1] if len(nums) > 1 else 60]
     if kind == "pads":
         return nums[0]
     return nums[0]

@@ -95,11 +95,9 @@ def test_drums2_rows():
     r = m.rows("DRUMS-2")
     assert r[:8] == ["kick", "kick2", "snare", "rim", "clap", "chat", "ohat", "shaker"]   # the first screen
     assert r.index("vocal") == 14 and r.index("trig") == 15 and len(r) == 16   # 1.25: Vocal added, TRIG to 16
-    # 1.20: the voice vocabulary is wider than any one layout, so the Syntakt standard places
-    # voices DRUMS-2 has no row for (DRUMS-1's extra Perc / FX rows). Every DRUMS-2 row must have
-    # somewhere to play, which is what this was always checking.
-    # 1.26: SYNTAKT held where each row played on the Syntakt; it went with the Syntakt side and is empty.
-    assert m.SYNTAKT == {}
+    # 1.20: the voice vocabulary is wider than any one layout, because a standard may place voices DRUMS-2
+    # has no row for (DRUMS-1's extra Perc / FX rows). 1.26 removed SYNTAKT, the table that said where each
+    # row played on the Syntakt, and 1.46 removed the empty stub it had been left as.
 
 
 def test_old_sets_stay_drums1():

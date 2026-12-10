@@ -1,12 +1,12 @@
 """The Kits library on Drive (1.14, Nigel 1 Dec 2026: "make Kits a separate item at the same level as samples
-and patches. Kits need to cover both Syntakt and Deluge").
+and patches"). It covered the Syntakt and the Deluge then; it is the Deluge and the MPC now.
 
 A kit is a named set of slots, each one a sample, a patch, or a sound written into the kit itself. Because a kit
 can draw on either library, it is not part of either: Kits is its own section with its own folder, laid out the
 same way Patches is, so the rules you already know hold here too.
 
     Studio\\Kits\\
-      Syntakt\\
+      Deluge\\
         Sources\\Factory\\            what came with the instrument
         Sources\\Paid\\<pack>\\
         Sources\\Free\\<pack>\\
@@ -14,8 +14,9 @@ same way Patches is, so the rules you already know hold here too.
         Sources\\AI\\Claude\\         kits Claude designed — the genre kits and their guides
         Songs\\<song>\\               a song's own kits
         Backups\\                     dated dumps; never a source, never scanned
-      Deluge\\                        the same (1.16)
-      _Kit Manager\\ids.json          the kit IDs, kept beside the library so another PC agrees
+      MPC\\                            Sources\\{Factory,Paid,Free,User} and Backups only (1.38) — an MPC kit is
+                                     Akai's own program file, so there is no AI or Songs folder here
+      _Studio Manager\\ids.json       the kit IDs, kept beside the library so another PC agrees
 
 Sources is never written except by new reads — Get from synth saving into User, and Claude writing into AI —
 exactly as in Patches.
@@ -33,8 +34,10 @@ from sm import marker
 import os
 
 ROOT = "Kits"
-# 1.26: the Syntakt side is gone (see kits.py for why). The names stay in SYNTH_DIR and SYNTH_LABEL so
-# an old path still resolves to a readable label, but nothing scans or writes a Syntakt folder.
+# 1.26: the Syntakt side is gone (see kits.py for why). The name stays in SYNTH_DIR and SYNTH_LABEL, and
+# **stays for ever**, like `marker.OLD` and `ids.SYNTH_CODE["syntakt"]`: a Syntakt folder is still on his
+# Drive, and a path out of it has to resolve to a readable label rather than to nothing. Nothing scans or
+# writes one.
 SYNTHS = ("deluge", "mpc")
 # 1.38: the instruments the section covers (SYNTHS) and the ones whose Sources holds kit FOLDERS to walk
 # (SCANNED) are not the same list any more. An MPC kit is Akai's single program file, not a folder with a
@@ -131,7 +134,7 @@ def make_library(root: str) -> str:
 
 
 def where(root: str, folder: str) -> tuple:
-    """(synth, kind, who) for a kit's folder — ('syntakt', 'ai', 'Claude'), ('syntakt', 'songs', 'PG04') — or
+    """(synth, kind, who) for a kit's folder — ('deluge', 'ai', 'Claude'), ('deluge', 'songs', 'PG04') — or
     ('', '', '') when the folder isn't under a synth's Sources or Songs."""
     try:
         rel = os.path.relpath(folder, root).split(os.sep)

@@ -405,7 +405,7 @@ class MainWindow(SendMixin, QMainWindow):
 
     def deluge_files_for(self, p) -> list[tuple]:
         """-> [(file, standard)] — every file on the Deluge holding this pattern, in each standard it has been
-        sent in. 1.22: a pattern can be on the card more than once (DRUMS-2 for the Syntakt, GM1 for the MPC),
+        sent in. 1.22: a pattern can be on the card more than once (in two standards, one per machine),
         and matching on p.hash alone found only the one written in the pattern's own rows — so the others were
         invisible here, and a pattern sent only in GM1 read as "Not on the Deluge"."""
         hashes = m.all_translated_hashes(p)

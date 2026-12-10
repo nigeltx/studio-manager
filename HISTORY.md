@@ -868,3 +868,97 @@ Four releases in a row on the same afternoon, every one of them in the bookkeepi
 that touches a kit. The pattern is worth naming: **the dangerous operation was designed carefully and has
 never gone wrong, while the record describing it was changed casually four times.** Identity, idempotence
 and what counts as "already done" turn out to be where the difficulty actually lives.
+
+## 1.46 — one drum machine (10 December 2026)
+
+> *time to streamline the code. remove everything from the app that applies to the syntakt and the roland. I
+> have finally landed on the only drum machine I'm going to use - the MPC*
+
+> *also check for dead code*
+
+> *also clean out any unnecessary test cases*
+
+The TR-8S had arrived that morning and been mapped the same day (1.44), and TARGETS › TR-8S for samples
+shipped in 1.45. Both went the same evening. That is not waste: 1.44 and 1.45 are what made the decision
+possible, because mapping the machine is what showed what keeping it would cost — **the TR-8S wanted a Deluge
+kit of its own**, and the cost of leaving it stock was a second kit to keep in step for ever.
+
+### What the removal took
+
+About 3,100 lines across sixteen whole files — the Syntakt's Elektron SysEx protocol and `+Drive` sample
+transfer, its patch driver and bank-H slot writes, TARGETS › SYNTAKT and TARGETS › TR-8S, the TR-8S card
+module — plus 268 KB of SysEx bench captures and edits in another fifty-odd files. Twenty test functions and
+six test files went with them.
+
+### The three things that were kept, and why
+
+**His files on Drive were not touched**, by his instruction when asked. `Studio\Patches\Syntakt\`,
+`Samples\Factory\Syntakt\` and the backups are all still there. `Factory\Syntakt` is still *scanned*, because
+whether a folder is read comes from `SOURCE_TYPES` and not from a list of device names — so the samples in it
+are still in his library. What changed is that `make_library` no longer *creates* those folders for a new
+library: an empty folder is a promise.
+
+**Three recognition points stay for ever**, the same rule as `marker.OLD` and `trash.OLD`: the
+`studio-manager-syntakt-kit` format string, so a kit.json left on Drive is listed with its reason rather than
+half-read; `ids.SYNTH_CODE["syntakt"] = "SY"`, so an existing `PCSY001` still reads as an ID and its number
+is never handed to anything else; and `SYNTH_DIR`/`SYNTH_LABEL`, so a path out of a Syntakt folder resolves
+to a readable label instead of to nothing. Removing recognition is how a stray file gets misread.
+
+**Two bench captures named after the instrument stay too**, and this is the one that looks like an
+oversight. `tests/data/kits/Syntakt.XML` and `tests/patterns/data/bench/Test Syntakt.XML` are captures of
+what **his Deluge** wrote — Deluge kit and pattern format evidence, with nothing Elektron inside them. The
+first is one of the five files the whole kit reader was proven against and the only one with fourteen MIDI
+rows, which is also the only place two rows sending the same note is exercised. Renaming a bench capture
+would stop it being one. They were deleted and then put back during this release, which is why it is written
+down here.
+
+### The song cards
+
+He chose to have the Syntakt's **sound lines stripped** from the song cards rather than left in place unread,
+which is the opposite of what 1.26 did with the old `syntakt` kit block — and that block is still in the
+files, still unread, because a kit is not a sound line.
+
+So `migrations._syntakt_sound_lines` is the first migration that edits a song card. A card is the only record
+of which sound a song used on which synth, so **what it removes is written to
+`Songs\_Studio Manager\syntakt-sounds-removed.json` before any card is saved**, keyed by song ID and holding
+the lines exactly as they were. A card with nothing to change is not rewritten; a card that will not parse is
+listed with its reason and left alone.
+
+The patch database got the same treatment from the other side: `DB._drop_syntakt` replaces 0.7.1's
+`_migrate_identity` (which re-hashed Syntakt sounds so their identity left out the pool slot — there is
+nothing left to re-hash). It is safe to delete from because the database is *derived* from the files that are
+staying on Drive. The journal is not touched, because it is the record of what the app did to his synths and
+a record is not edited because the instrument left; and `pid_last` is not touched, so a Syntakt patch ID can
+never come to mean a Take 5 sound.
+
+### What the dead-code check found
+
+Less than expected, and the one thing it looked like it had found was wrong. A first crude pass listed twenty
+modules as never imported; a proper dotted-path search narrowed it to ten, and checking each one showed **all
+ten are imported** — deferred imports inside functions, `from .readkits import ReadKitsDialog` and the like.
+**There are no orphan modules.** Worth remembering as a method note: "grep for the module name" and "find out
+whether anything imports it" are not the same question.
+
+What was real: `genres.SYNTAKT_KITS`, `GENRE_KIT`, `kit_for`, `kit_label`, `set_kits` and `MOVED_KITS` had no
+callers anywhere outside their own module — dead since 1.26. `layout.DEVICES` in Samples had no reader at
+all. `model.SYNTAKT` and `SYNTAKT_KITS` were empty compatibility stubs that only the tests still looked at.
+The **`tracks`** standard kind went too, and it is the clearest case: the Syntakt was its only device and Send
+demo its only writer, both gone in 1.26, so for three releases a `tracks` standard could be created in the
+dialog and then do nothing whatever. The `"demo"` reach went with it. Re-add that kind with its writer, not
+before.
+
+Separately, 56 unused imports and five unused locals were measured and **deliberately left** for a release of
+their own: the removal was large enough that a regression needed to be attributable to one half or the other.
+
+### The one thing that was nearly got wrong
+
+`on:syntakt` was a search filter in Samples, so the obvious move was to swap it for `on:mpc`. That was
+written, and then checked: the set those filters match against is built in `ui/tags_ui._ctx` and has only
+ever held `deluge` and `syntakt`. **`on:mpc` would have matched nothing, silently** — advertising a filter
+that does not work is worse than removing one. It accepts `deluge` and `any` now, with a comment saying why
+`mpc` is not there. Making it real is a two-line change in `_ctx` and belongs in a release that says so.
+
+A smaller version of the same thing: `PLAYS_ON` in `request.py` told Claude that drums play on "the SYNTAKT
+kit". That is a **Deluge kit named SYNTAKT**, on his card — the name is a string on the Deluge, not Syntakt
+code, and the app never writes it. It now says the MPC, which is the truth; renaming the kit itself is his to
+do on the instrument, and the app follows either way.

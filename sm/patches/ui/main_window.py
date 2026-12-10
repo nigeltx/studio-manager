@@ -35,9 +35,9 @@ from sm import __version__ as APP_VERSION
 from sm import genres as _genres
 from sm.ui import style
 VERSION = f"{APP_VERSION} (Sources, Patches, Backups · duplicates · Take 5 user slots)"   # 1.19: the app's version
-SYNTH_ORDER = ["take5", "sub37", "deluge", "syntakt"]
+SYNTH_ORDER = ["take5", "sub37", "deluge"]
 HELP = """<b>Search</b> — type words to match names, packs and notes, and add filters:<br>
-<code>synth:take5</code> &nbsp; <code>synth:sub37</code> &nbsp; <code>synth:deluge</code> &nbsp; <code>synth:syntakt</code><br>
+<code>synth:take5</code> &nbsp; <code>synth:sub37</code> &nbsp; <code>synth:deluge</code><br>
 <code>tag:pad tag:dark</code> (all must match) &nbsp; <code>rating:&gt;=4</code> &nbsp; <code>rating:0</code><br>
 <code>source:paid</code> / factory / free / user / unsorted / card &nbsp; <code>pack:audiotent</code> &nbsp; <code>crate:keepers</code><br>
 <code>unheard</code> &nbsp; <code>heard</code> &nbsp; <code>preview</code> &nbsp; <code>dupe</code> &nbsp; <code>unrated</code>
@@ -74,7 +74,7 @@ class MainWindow(QMainWindow):
     def __init__(self, db: DB, songs=None, read_on_connect=None, open_kits=None):
         super().__init__()
         self.db = db
-        self.open_kits = open_kits          # 1.14: Synths ▾ › Syntakt › Kits… goes to the Kits section
+        self.open_kits = open_kits          # 1.14: Synths ▾ › Kits… goes to the Kits section
         # Studio Manager 0.4 (spec 10.3, 10.4): the songs that use each patch, and whether to read a synth when it
         # connects (off unless Settings says so)
         self.songs = songs
@@ -132,7 +132,7 @@ class MainWindow(QMainWindow):
         sv.clicked.connect(self.save_smart); tb.addWidget(sv)
         tb.addWidget(style.spacer())
         self.pills = {}
-        for key, label in (("take5", "Take 5"), ("sub37", "Sub 37"), ("syntakt", "Syntakt"), ("deluge", "Deluge")):
+        for key, label in (("take5", "Take 5"), ("sub37", "Sub 37"), ("deluge", "Deluge")):
             b = QPushButton(f"○ {label}"); b.setFlat(True); b.setToolTip("Not connected to the PC")
             b.clicked.connect(lambda _=False, k=key: self.show_preflight(k))
             tb.addWidget(b); self.pills[key] = b
@@ -444,7 +444,7 @@ class MainWindow(QMainWindow):
         if not self.db.one("SELECT 1 FROM patch_file LIMIT 1"):
             self._type_section(lib)                  # until Patches has been built, by type across the library
         for r in self.db.q("SELECT kind, COUNT(*) n FROM patch WHERE kind!='sound' GROUP BY kind"):
-            label = {"project": "Syntakt projects", "backup": "Whole-synth backups"}.get(r["kind"], r["kind"])
+            label = {"backup": "Whole-synth backups"}.get(r["kind"], r["kind"])
             oi = QTreeWidgetItem([f"{label}  ({r['n']:,})"]); oi.setData(0, Qt.UserRole, {"kind": r["kind"]})
             lib.addChild(oi)
 
@@ -696,17 +696,14 @@ class MainWindow(QMainWindow):
                 return
 
     def _bank_initialize(self, synth, slots):
-        """Right-click › Initialize in the bank view: Take 5 slots to Basic Program, Syntakt H slots to empty."""
-        from . import syntaktslots as sy
+        """Right-click › Initialize in the bank view: Take 5 slots to Basic Program."""
         from . import userslots as us
         root = self._root_or_warn()
         if not root:
             return
-        if synth == "take5":
-            dlg = us.InitDialog(self, self.session, self.db, root, preselect=slots)
-        else:
-            dlg = sy.SyntaktEmptyDialog(self, self.session, self.db, root, [s for _b, s in slots])
-        dlg.exec()
+        if synth != "take5":
+            return                                        # the Take 5 is the only synth with slot writes
+        us.InitDialog(self, self.session, self.db, root, preselect=slots).exec()
         Scanner(self.db.path, [(root, "library")]).run()   # sounds kept from the slots join the library
         self.open_rebuild([synth], quiet=True)
         self.fill_tree(); self.refresh()
@@ -772,7 +769,7 @@ class MainWindow(QMainWindow):
         rows = self.selected_rows()
         self.details.show_row(rows[0] if rows else None)
         if len(rows) == 1 and self.aud.auto.isChecked() and self.session.ready(rows[0]["synth"]):
-            if self.aud.autoplay.isChecked() and rows[0]["synth"] != "syntakt":
+            if self.aud.autoplay.isChecked():
                 QTimer.singleShot(0, self.play_selected)
             else:
                 QTimer.singleShot(0, self.load_selected)
@@ -828,7 +825,7 @@ class MainWindow(QMainWindow):
         self.refresh_row(r["hash"])
 
     def make_song_copy(self, r, song: str = "") -> str:
-        """Make a song copy… (spec 15.3): the Take 5's and the Syntakt's copies are written renamed into
+        """Make a song copy… (spec 15.3): the Take 5's copies are written renamed into
         <Synth>\\Songs\\<song>; the Sub 37 can't be written, so it is loaded into the edit buffer to save on the synth.
         -> the copy's name, or ''."""
         from ..library import songcopy
@@ -903,12 +900,6 @@ class MainWindow(QMainWindow):
             return
         r = rows[0]
         drv = self.session.drivers.get(r["synth"])
-        if r["synth"] == "syntakt":                     # no note: the sound is heard with FUNC + YES on the Syntakt
-            if not drv.loaded or drv.loaded[0] != r["hash"]:
-                self.load_selected()
-            else:
-                self._loaded("syntakt", r["hash"], r["name"])
-            return
         if not drv.loaded or drv.loaded[0] != r["hash"]:
             self.load_selected()
             QTimer.singleShot(150, self.aud.play)          # let the synth take the new sound first
@@ -926,17 +917,10 @@ class MainWindow(QMainWindow):
         elif synth == "sub37":
             self.edit_lbl.setText(f"Sub 37 is playing '{name}' — saving on the panel now would store it in the "
                                   "selected preset")
-        else:
-            drv = self.session.drivers.get("syntakt")
-            if drv:
-                self.edit_lbl.setText(f"Syntakt: '{name}' is in {drv.bank}{drv.slot} — press FUNC + YES on the Syntakt "
-                                      f"(sound browser on {drv.bank}{drv.slot}) to hear it")
 
     def _verified(self, synth, h, same, got):
         if same:
-            d = self.session.drivers.get("syntakt")
-            where = f"scratch slot {d.bank}{d.slot}" if synth == "syntakt" and d else "edit buffer"
-            self.status_lbl.setText(f"{SYNTH_LABEL[synth]} confirmed: its {where} now holds '{got}'")
+            self.status_lbl.setText(f"{SYNTH_LABEL[synth]} confirmed: its edit buffer now holds '{got}'")
         else:
             self.status_lbl.setText(f"⚠ The {SYNTH_LABEL[synth]} did not take the patch — it reports '{got}'. "
                                     "Details are in session log.txt")
@@ -958,7 +942,7 @@ class MainWindow(QMainWindow):
                                  "ready": ("●", "#282828", "Connected and checked — click for details"),
                                  "problem": ("●", "#b91c1c", "Connected, but the check failed — click for details")}[st]
             b.setText(f"{mark} {label}"); b.setStyleSheet(f"color:{colour}; font-weight:600;"); b.setToolTip(tip)
-        if not any(state.get(k) in ("ready", "checking") for k in ("take5", "sub37", "syntakt")):
+        if not any(state.get(k) in ("ready", "checking") for k in ("take5", "sub37")):
             self.edit_lbl.setText("")
         if state.get("take5") == "absent":
             self.put_back_act.setEnabled(False); self.put_back_act.setVisible(False)
@@ -1003,8 +987,8 @@ class MainWindow(QMainWindow):
         elif box.clickedButton() is chan:
             drv = self.session.drivers.get(key)
             cur = drv.channel if drv else 1
-            hint = {"syntakt": "the Syntakt's AUTO CHANNEL (SETTINGS › MIDI CONFIG › CHANNELS)",
-                    "take5": "the Take 5's MIDI channel (GLOBAL 14)", "sub37": "the Sub 37's MIDI › 1.1 IN CHANNEL"}[key]
+            hint = {"take5": "the Take 5's MIDI channel (GLOBAL 14)",
+                    "sub37": "the Sub 37's MIDI › 1.1 IN CHANNEL"}[key]
             ch, ok = QInputDialog.getInt(self, f"{label} MIDI channel", f"Test phrases and the KeyLab use {hint}:",
                                          cur, 1, 16)
             if ok:
@@ -1036,17 +1020,9 @@ class MainWindow(QMainWindow):
                                   ("Undo the last write…", "UndoDialog")):
                     a = sub.addAction(text, lambda c=cls: self.open_user_slots(c))
                     a.setEnabled(ok or cls == "FillDialog")
-            if key == "syntakt":
-                sub.addSeparator()
-                st = [r for r in self.selected_rows() if r["synth"] == "syntakt" and r["kind"] == "sound"]
-                a = sub.addAction(f"Send {len(st)} selected to a bank H slot…" if st
-                                  else "Send to a bank H slot… (select Syntakt sounds)", lambda: self.open_send_syntakt())
-                a.setEnabled(ok and bool(st))
-                sub.addAction("Sync…", lambda: self.open_user_slots("SyntaktSyncDialog")).setEnabled(ok)
-                sub.addAction("Undo the last write…", lambda: self.open_user_slots("SyntaktUndoDialog")).setEnabled(ok)
-                sub.addSeparator()
-                a = sub.addAction("Kits…", lambda: self.open_kits and self.open_kits())
-                a.setEnabled(self.open_kits is not None)      # 1.14: kits are their own section
+            sub.addSeparator()
+            a = sub.addAction("Kits…", lambda: self.open_kits and self.open_kits())
+            a.setEnabled(self.open_kits is not None)           # 1.14: kits are their own section
             sub.addSeparator()
             when = time.strftime('%d %b %Y', time.localtime(init["run_at"])) if init else None
             info = sub.addAction(f"Initialized {when}: {init['marked_factory']} factory presets" if init
@@ -1063,25 +1039,13 @@ class MainWindow(QMainWindow):
                     "data": self.db.one("SELECT data FROM patch WHERE hash=?", (r["hash"],))} for r in rows]
         self.open_user_slots("SendDialog", patches)
 
-    def open_send_syntakt(self, rows=None):
-        """Send to a bank H slot (spec 7.4) for the selected Syntakt sounds."""
-        rows = [r for r in (rows or self.selected_rows()) if r["synth"] == "syntakt" and r["kind"] == "sound"]
-        if not rows:
-            QMessageBox.information(self, APP, "Select one or more Syntakt sounds in the list first.")
-            return
-        patches = [{"hash": r["hash"], "name": r["name"],
-                    "data": self.db.one("SELECT data FROM patch WHERE hash=?", (r["hash"],))} for r in rows]
-        self.open_user_slots("SyntaktSendDialog", patches)
-
     def open_user_slots(self, cls, patches=None):
-        """Slot writes: Take 5 user slots (spec 5.2, 7.1, 7.8–7.10) and Syntakt bank H (7.4)."""
+        """Slot writes: Take 5 user slots (spec 5.2, 7.1, 7.8–7.10)."""
         from . import userslots as us
         root = self._root_or_warn()
         if not root:
             return
-        from . import syntaktslots as sy
-        synth = "syntakt" if cls.startswith("Syntakt") else "take5"
-        mod = sy if synth == "syntakt" else us
+        synth, mod = "take5", us
         if not layout.is_new_layout(root, synth):
             QMessageBox.information(self, APP, "Reorganize the library first (Library ▾ › Reorganize library…).")
             return
@@ -1152,13 +1116,13 @@ class MainWindow(QMainWindow):
 
     def _next_banner(self):
         self.banner_synth = None if not self.banner.isVisible() else self.banner_synth
-        for key in ("take5", "sub37", "syntakt"):
+        for key in ("take5", "sub37"):
             if self.session.ready(key) and not self.db.last_init(key) and key not in self.banner_skip:
                 self._offer_init(key); return
 
     def background_refresh(self, key):
         """After a synth connects: read what is on it now, quietly, so the green rows are current (spec 4.8)."""
-        if key not in ("take5", "syntakt") or self.bg_thread is not None:
+        if key != "take5" or self.bg_thread is not None:
             return
         self.bg_thread = QThread(self)
         self.bg_worker = ReadWorker("refresh", key, self.session, self.db.path, self.db.setting("library_root"))
@@ -1295,17 +1259,7 @@ class MainWindow(QMainWindow):
             m.addAction(f"Add to '{uslots.FOR_CRATE}' (Sync sends it)",
                         lambda: (self.db.crate_add(uslots.for_crate(self.db), [r["hash"] for r in t5]),
                                  self.fill_tree_counts_only()))
-        sy = [r for r in sounds if r["synth"] == "syntakt"]
-        if sy:
-            from ..library import syntaktslots as sslots
-            m.addSeparator()
-            a = m.addAction(f"Send to a Syntakt bank H slot… ({len(sy)})" if len(sy) > 1 else "Send to a Syntakt bank H slot…",
-                            lambda: self.open_send_syntakt(sy))
-            a.setEnabled(self.session.ready("syntakt"))
-            m.addAction(f"Add to '{sslots.FOR_CRATE}' (Sync sends it)",
-                        lambda: (self.db.crate_add(sslots.for_crate(self.db), [r["hash"] for r in sy]),
-                                 self.fill_tree_counts_only()))
-        if len(sounds) == 1 and self.songs is not None and sounds[0]["synth"] in ("take5", "sub37", "syntakt"):
+        if len(sounds) == 1 and self.songs is not None and sounds[0]["synth"] in ("take5", "sub37"):
             m.addSeparator()
             m.addAction("Make a song copy…", lambda: self.make_song_copy(sounds[0]))
         rm = m.addMenu("Rate")

@@ -35,27 +35,15 @@ the Syntakt and is now just a short label.
 
 **Drum mapping standards** — `sm/patterns/standards.py` (1.20). A pattern's drum rows are named *voices*
 (kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
-bottom), `notes` (GM), `tracks` (the Syntakt), `pads`. Built in: DRUMS-2 (what the library is written
-in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too), **MPC** and
-**TR-8S**.
-**The Roland TR-8S arrived 10 Dec 2026 and is a `notes` standard with `base` 35, so it sends** (1.44).
-**Nothing is changed on the instrument** (Nigel: *i don't want to change anything on the tr-8s if i can avoid
-it*), so all eleven notes are Roland's own factory numbers and the standard is purely a description of a stock
-machine. **Roland ship it speaking General MIDI**: the implementation chart (v1.10) gives BD 36, SD 38, RS 37,
-HC 39, CH 42, OH 46, LT 43, MT 47, HT 50, CC 49, RC 51 on channel 10, every one GM1's note for the same
-DRUMS-2 voice — so no number here was a decision, only which voice goes on which track. Eleven tracks against
-sixteen voices means five are given up, and Nigel chose (10 Dec: *i will use tom 1 for tom, tom 2 for shaker,
-and tom 3 for fx*, with MT as the tom — DRUMS-1's precedent for a single tom row). LT and HT keep their
-factory notes and carry a shaker and an FX sample, which is the one place this standard **departs from GM1's
-meaning rather than its numbers**: 43 and 50 are GM's low and high toms and here they are the shaker and the
-FX. Which track takes which sample is his to swap; the standard records the note, not the track.
-**The cost of leaving it stock, written down so nobody re-derives it**: the MPC answers shaker on 70 and perc
-on 56, so this is NOT a subset of MPC. Nine of eleven voices land on the same Deluge kit row for both machines
-and two do not, which means **the TR-8S wants a Deluge kit of its own** — shaker on row 9 and the FX on row
-16, where the MPC's kit has them on 36 and 22. Re-pointing LT and HT at `UTILITY:MIDI:Inst Note` to 70 and 56
-is the only thing standing between one kit and two; it was offered and declined. **Roland's ALT notes are not
-in `accepts`** — a stock machine sends none of them unless ALT is switched on. It joins the registry
-**unticked**; `DEFAULT_SENDS` is unchanged.
+bottom), `notes` (GM), `pads` (an MPC drum program). Built in: DRUMS-2 (what the library is written
+in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too) and **MPC**.
+**1.46 dropped the `tracks` kind** (a track and a note, for a machine with one voice per track): the Syntakt
+was its only device and Send demo its only writer, both gone in 1.26, so for three releases such a standard
+could be created and then do nothing. Re-add it with its writer, not before.
+**The Roland TR-8S came and went on 10 Dec 2026** — mapped as a `notes` standard with `base` 35
+in 1.44, removed in 1.46 when Nigel settled on the MPC as his only drum machine. Its notes were all
+Roland's factory numbers, which are General MIDI's own; what mapping it proved is why it went, and
+HISTORY.md holds that.
 
 **The MPC is a `notes` standard, not a `pads` one** (1.24). Akai's current default is *chromatic C1* — pad A01
 is note 36 and the pads run chromatically up — so on a modern MPC a pad and a note are the same thing, and the
@@ -74,9 +62,9 @@ one layout, because an MPC drum program holds 128 pads. Three rules that are the
 **unable to express** a voice and says why (`cant`); two voices may **share** one place (DRUMS-1's three Perc /
 FX rows fold into DRUMS-2's one) and that is a place, not a gap; and **a pattern keeps voices, not positions** —
 the row index in a note is only an index into that pattern's own standard, so `standards` on a .pmpat is the
-list of others it is good for, checked when it was saved. `model.LAYOUTS`, `SYNTAKT` and `D1_TO_D2` are built
+list of others it is good for, checked when it was saved. `model.LAYOUTS` and `D1_TO_D2` are built
 from the registry (`rebuild_from_standards()` after an edit). The translation happens at exactly one seam since 1.26:
-`model.deluge_xml(p, to)` / `translated_rows` for the Deluge. (`demo.track_of` was the second, for the Syntakt.) A voice the
+`model.deluge_xml(p, to)` / `translated_rows` for the Deluge. (`demo.track_of` was a second seam until 1.26.) A voice the
 target can't express is **named on the plan's line**, and one that is `standards.CRITICAL` (the kick) blocks
 the send. `sm/patterns/ui/mapping.py` is the card and `sm/patterns/mapsheet.py` prints it.
 
@@ -180,7 +168,8 @@ thread in the app, the log included.
   open, so making it queue behind an open is the same deadlock reversed.
 - Lock order is always the object's own lock first, then `PORTS`.
 - `MainWindow.take_device` / `give_device` is a different thing and is not sufficient on its own: it stops two
-  sections using the *same* device, and the Deluge and the Syntakt are different devices.
+  sections using the *same* device, and the Deluge, the Take 5 and the Sub 37 are different devices on one
+  Windows MIDI stack.
 
 ### Finding out why the app has stopped — `sm/stuck.py`
 
@@ -203,7 +192,7 @@ The `format` strings inside every `.pmset` and `.pmpat` — `"pattern-manager-se
 Nigel owns. **Changing them would make the app reject his whole library.** They stay whatever the app is
 called.
 
-### The Syntakt — removed in 1.26
+### The Syntakt — removed in 1.26 and 1.46
 
 Nigel, 3 Dec 2026: *Remove the syntakt kits functionality and data from app completely. Because you
 can't hear, they are not turning out as expected.* A Syntakt kit was built by choosing machines and
@@ -213,8 +202,36 @@ bank scheme, every Elektron SysEx path, and the Syntakt Kits standard. **The ben
 not lost** — they are written up in the spec (section 18 of v1.25 and earlier) and in HISTORY.md, which
 is where to look before anyone considers doing this again.
 
-**Samples keeps its Syntakt support**: TARGETS › SYNTAKT and sending samples to the +Drive are samples,
-not kits, and the instrument is still in the studio.
+**1.46 took out the rest of it** (Nigel, 10 Dec 2026: *I have finally landed on the only drum machine I'm
+going to use - the MPC*): the Elektron protocol and +Drive sample transfer, TARGETS › SYNTAKT, the patch
+driver, bank-H slot writes, the audition scratch slot, the sample list's Syntakt column, the device sharing
+and the SysEx bench captures — with the TR-8S removed in the same release.
+
+**His files on Drive are untouched**, by his instruction: `Studio\Patches\Syntakt\`,
+`Samples\Factory\Syntakt\` and the backups are all still there, and `Factory\Syntakt`'s samples are still
+scanned, because whether a folder is read comes from `SOURCE_TYPES` and not from a list of device names.
+`layout.make_library` no longer *creates* those folders for a new library — an empty folder is a promise.
+
+**Three recognition points stay for ever**, the same rule as `marker.OLD` and `trash.OLD`: the
+`studio-manager-syntakt-kit` format string, `ids.SYNTH_CODE["syntakt"] = "SY"` (so an existing `PCSY001`
+still reads as an ID and its number is never handed out again) and `SYNTH_DIR`/`SYNTH_LABEL` in Kits (so a
+path out of a Syntakt folder resolves to a readable label). Removing recognition is how a stray file gets
+misread. `patchlinks.SAMPLE_CACHES` keeps `syntakt-cache` for the same reason.
+
+**Two bench captures keep their names**: `tests/data/kits/Syntakt.XML` and
+`tests/patterns/data/bench/Test Syntakt.XML` are captures of what **his Deluge** wrote, with nothing Elektron
+in them. The first is one of the five files the kit reader was proven against and the only one with fourteen
+MIDI rows — also the only place two rows sending the same note is exercised. Renaming a bench capture would
+stop it being one.
+
+**Two migrations do the clean-up, and both keep a record.** `migrations._syntakt_sound_lines` strips the
+Syntakt's sound lines from every song card (he chose stripped over left-in-place) and writes what it removed
+to `Songs\_Studio Manager\syntakt-sounds-removed.json` **before** any card is saved, keyed by song ID — a
+card is the only record of which sound a song used on which synth. It does not touch the old `syntakt` KIT
+block, which stays unread as it has since 1.26. `DB._drop_syntakt` takes the rows out of the patch database,
+replacing 0.7.1's `_migrate_identity`; it is safe because that database is derived from the files staying on
+Drive. **The journal is not touched** (a record is not edited because an instrument left) and neither is
+`pid_last`, so a Syntakt patch ID can never come to mean a Take 5 sound.
 
 ### The Sub 37 — `sm/patches/library/sub37*.py`
 
@@ -292,7 +309,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   own standard keeps the name it has always had. **The suffix appears only when a send writes more than one
   standard** (1.33.3, `send.translated_name`'s `many`, worked out in `make_plan` AFTER resolving and
   de-duplicating so two old names for one standard are one): the suffix exists to tell two files apart, and
-  1.21 wrote it for DRUMS-2 on the Syntakt beside GM1 on the MPC. The Syntakt kit side went in 1.26 and
+  1.21 wrote it for two machines at once, when Nigel had two. He has one since 1.46 and
   `DEFAULT_SENDS` is one standard, so with one ticked it only bought a second file per pattern with the other
   stale. One ticked now takes the plain name whatever standard it is in, so a send **replaces** the file
   already there instead of writing beside it. The name never decided which standard a file holds — and a pattern's identity on the card is
@@ -782,7 +799,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   the card** — fast on a big card, and it survives the MPC rewriting a file on load (bench check 38, open).
   `send()` copies beside the destination and renames into place, so a cable pulled mid-copy leaves no half file
   where the MPC would load it; `remove()` moves to `MPC/_Studio Manager/Trash/<date time>/` and never deletes.
-  `ui/mpc_ui.py` is the window side (a mixin, like syntakt_ui), with its own journal for Undo and no pending tray
+  `ui/mpc_ui.py` is the window side (a mixin), with its own journal for Undo and no pending tray
   — there are no preset paths to rewrite. A card file whose ID is not in the library falls back to Unknown, never
   an invented type label, or it vanishes from a tree built out of the real type list.
   **The card is listed whole** (1.31.2, Nigel: *the MPC says there are zero on the card*): `scan()` walks the
@@ -801,7 +818,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   footers are suppressed for MPC titles, because they read as a fault in the file.
 - **`sm/samples/mpc/getmpc.py`** — **Get from the MPC…** (1.32, Nigel: *on the MPC the sources are on the
   destination… would it make sense to keep the master copy in the app*, and then: all of it, so it can be used
-  on the Deluge and the Syntakt too). Same shape as the Deluge's factory import, with three differences the
+  on the Deluge too). Same shape as the Deluge's factory import, with three differences the
   MPC forces. **Reading is not writing**: most of Akai's content is on the internal drive, which must never be
   written to, so an import reads from *places* — any drives or folders, no marker needed — while send and
   remove stay bound to the marked card. **The record is the round-trip guard**: `Record` maps card path →
@@ -845,40 +862,19 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   arithmetic rather than a query. The tests count calls to `query()` rather than reading the source.
   **The MPC is looked for on its own** (1.42.2, Nigel: *The MPC target says not looked for yet*).
   `_refresh` had `self._mpc_open()` inside `if self.card or self.syn:`, so a target with its own drive and
-  its own marker was only sought when the DELUGE's card was in the reader or the SYNTAKT was connected —
+  its own marker was only sought when another instrument was there (the condition went in 1.46 with it) —
   with neither, the ordinary state, it never ran and TARGETS › MPC kept the words `_mpc_init` writes before
   anything has looked. `_mpc_open` is quiet and costs a stat per mountpoint when the card is absent, which
   is what it was built for, so it belongs outside every condition. `mpc_state` is only ever DISPLAYED in the
   no-card branch of `_mpc_tree`, which is why "not looked for yet" on screen means it never looked rather
   than that it looked and failed. `tests/samples/test_mpc_window.py` drives the real `_refresh` with
-  `card = None` and `syn = None`; nothing else could have caught it.
-- **`sm/samples/tr8s/`** — **TARGETS › TR-8S** (1.45, Nigel the day it arrived: *i also want to manage patches,
-  kits, and samples*; samples first, kits are their own job). Same shape as the MPC's card, and the four
-  differences are the whole of it. **Storage mode is a reboot, not a menu** (*It has a storage mode by holding
-  shift before i plug the usb cable into the computer*), so the card is absent most of the time and that is the
-  ordinary state, never an error — and while it IS mounted the TR-8S is a disk rather than an instrument, so it
-  answers no MIDI and Patterns cannot send to it at once. `_tr8s_open` runs on every refresh behind no
-  condition at all, which is 1.42.2 applied before it could be repeated. **Roland's own layout is PROOF, not a
-  hint**: they require the card to be formatted by the TR-8S and that is what creates `ROLAND\TR-8S\SAMPLE`,
-  so `looks_like_tr8s` is evidence where `looks_like_mpc` was only a suggestion — `claim()` is still asked for,
-  because what a drive IS and whether we may write to it are different questions. **The app's own folder sits
-  BESIDE `SAMPLE`, never inside it**: the instrument reads one level down from SAMPLE and no further, so a
-  Trash or marker folder in there would be offered on the machine as a folder of sounds; everything of ours is
-  under `ROLAND\TR-8S\_Studio Manager\`. **One level, 256 files to a folder** (Roland: a folder inside a
-  folder is not recognised): `DRUMS/KICK` flattens to `KICK` through `card.type_folder`, which is lossless only
-  because all 41 type folders have a distinct last segment — `tests/samples/test_tr8s_card.py` freezes that,
-  since a type added later with a colliding leaf would silently merge two types into one folder here. The same
-  uniqueness is what lets `_tr8s_match` map a folder back to a type name, so a sample put there by hand is
-  typed from its folder rather than guessed from its name. `_tr8s_send` checks the 256 ceiling against the plan
-  and writes nothing if it would cross it, because the instrument simply does not see the files past it — a
-  send that went over would look like it worked. Never format a card: only the TR-8S may, and one formatted by
-  Windows is one it will not read. **Its kits are `.t8p` export files** and a separate job; the format is being
-  read from the Roland Cloud packs on Drive, which ship a `.txt` index beside every file and so validate a
-  parser without the hardware.
-- **Device sharing** — the Deluge and the Syntakt are used by one section at a time: `MainWindow.holders`,
+  `card = None`; nothing else could have caught it.
+- **Device sharing** — the Deluge is used by one section at a time: `MainWindow.holders`,
   `take_device(dev, who)` / `give_device(dev, who)`. Taking pauses the Patches session's port; Samples holds
-  them while open and hands them over via `release()` unless changes are pending. Songs' Read Deluge reads
-  SONGS and then asks Patterns to read PATTERNS.
+  it while open and hands it over via `release()` unless changes are pending. Songs' Read Deluge reads
+  SONGS and then asks Patterns to read PATTERNS. The Syntakt was the second shared device until 1.46; the
+  `dev` argument stays because the Take 5 and the Sub 37 are on the same Windows MIDI stack
+  (see `sm/usb/driver.py`).
 
 ---
 
@@ -965,7 +961,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `Delete user source…` did (an rmtree leaning on Google Drive's trash) and was folded in at 1.30.
 - Each section writes its own library exactly as its old app did, under that app's rules: Patches writes
   `Studio\Patches` and the synths, Patterns writes the Deluge's PATTERNS and feedback.json, Samples writes
-  `Studio\Samples`, the Deluge's card and the Syntakt.
+  `Studio\Samples`, the Deluge's card and the MPC.
 - **The Sub 37 is written only through `sub37send.send_preset`**: it reads the slot first (so there is always a
   backup), sends, reads back and compares. Randomize and Audition use the edit buffer only and store nothing.
   The app never writes without naming the sound in the slot and asking.
@@ -974,7 +970,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   **by number** — there is nothing to have selected on the synth. It refuses a slot it could not read first, and
   refuses U16-16 (Basic Program) outright.
 - **A kit file's format string is the file's own name for itself**, like a pattern's. The Deluge's is
-  `studio-manager-deluge-kit`. `studio-manager-syntakt-kit` is still recognised in 1.26, only so a kit.json
+  `studio-manager-deluge-kit`. `studio-manager-syntakt-kit` is still recognised (1.26, kept in 1.46), only so a kit.json
   left on Drive is listed with a reason rather than half-read; nothing writes one.
 - **Kits writes into `Songs\<song ID>`** as well as its sources, which is what Read kits from the Deluge does.
   `layout.ADDED_TO` names the *sources* the app adds to, and a song's own kits are not a source. Nothing in a

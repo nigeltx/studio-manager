@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxL
 from ..library.formats import SYNTH_LABEL
 from ..midi.phrases import builtins, default_for, from_midi_file
 
-AUDITION_SYNTHS = ("take5", "sub37", "syntakt")
+AUDITION_SYNTHS = ("take5", "sub37")
 
 
 class AuditionPanel(QFrame):
@@ -101,8 +101,7 @@ class AuditionPanel(QFrame):
         if not row:
             self.safe.setText("")
         elif not can:
-            why = {"deluge": "Deluge audition over USB arrives with milestone M4.",
-                   "syntakt": "Syntakt projects go to the Syntakt with Elektron Transfer; only single sounds are auditioned."}
+            why = {"deluge": "Deluge audition over USB arrives with milestone M4."}
             self.safe.setText(why.get(syn, "This item is not a single sound, so it cannot be auditioned."))
             self.safe.setStyleSheet("color:#909090;")
         elif not ready:
@@ -112,13 +111,7 @@ class AuditionPanel(QFrame):
                               f"The {SYNTH_LABEL[syn]} failed its check — see the session details (click its pill in the toolbar).")
             self.safe.setStyleSheet("color:#c2410c;")
         else:
-            if syn == "syntakt":
-                drv = self.session.drivers.get("syntakt")
-                where = drv.scratch_label() if drv else "H128"
-                self.safe.setText(f"Goes to scratch slot {where} only. Leave the Syntakt's SOUND BROWSER on {where} "
-                                  "and press FUNC + YES there to hear it (Play here sends nothing to the Syntakt).")
-            else:
-                self.safe.setText("Saved programs on the synth are untouched: audition only fills the edit buffer.")
+            self.safe.setText("Saved programs on the synth are untouched: audition only fills the edit buffer.")
             self.safe.setStyleSheet("")
             tags = [t["name"] for t in self.db.tags_for(row["hash"])]
             key = default_for(tags)
@@ -186,8 +179,6 @@ class AuditionPanel(QFrame):
 
     def play(self):
         if not self.row or not self.session.ready(self.row["synth"]):
-            return
-        if self.row["synth"] == "syntakt":                 # heard with FUNC + YES in the Syntakt's browser
             return
         ph = self.current_phrase()
         if ph is None:

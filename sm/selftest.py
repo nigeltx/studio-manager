@@ -13,7 +13,7 @@ import traceback
 
 SONG = b"""<?xml version="1.0" encoding="UTF-8"?>
 <song firmwareVersion="c1.3.0"><instruments><midi channel="15" suffix="-1" />
-<kit presetName="SYNTAKT"><soundSources><sound name="HAT"><osc1 type="sample" fileName="SAMPLES/DRUMS/OPEN HAT/HO0046_FUN_HAT.WAV" /></sound></soundSources></kit>
+<kit presetName="DRUMS"><soundSources><sound name="HAT"><osc1 type="sample" fileName="SAMPLES/DRUMS/OPEN HAT/HO0046_FUN_HAT.WAV" /></sound></soundSources></kit>
 </instruments><sessionClips><instrumentClip midiChannel="15" midiSub="15" midiPGM="14" /></sessionClips></song>
 """
 
@@ -196,7 +196,7 @@ def run(where: str) -> int:
         rec = S37.Recipe({"name": "Self Test", "synth": "sub37", "values": {"Filter Cutoff": 4200}})
         msg, left = rec.preset()
         assert len(msg) == 756 and S37.checksum_ok(msg) and not left, "a built Sub 37 preset is not valid"
-        # 1.26: the thirteen Syntakt kit guides were checked here too. The app ships no kit data now.
+        # 1.26: thirteen kit guide PDFs were checked here too. The app ships no kit data now.
         return "Sub 37 Init Preset, a built preset"
     step("open every data file the app ships", shipped_data)
     lines.append("PASS" if not failed else "FAIL")

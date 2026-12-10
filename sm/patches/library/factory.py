@@ -15,7 +15,7 @@ import zlib
 from collections import Counter
 from dataclasses import dataclass, field
 
-from .formats import SYNTAKT_BANKS, SYNTH_LABEL
+from .formats import SYNTH_LABEL
 
 BLANK_REPEATS = 8          # the same sound in this many slots of one read is a blank fill, not a preset
 
@@ -23,14 +23,14 @@ BLANK_REPEATS = 8          # the same sound in this many slots of one read is a 
 @dataclass
 class SlotRead:
     synth: str
-    bank: int                       # Take 5 1–32 (17–32 = factory banks F1–F16), Sub 37 1–16, Syntakt 1–8 (A–H), Deluge 0
+    bank: int                       # Take 5 1–32 (17–32 = factory banks F1–F16), Sub 37 1–16, Deluge 0
     slot: int
     place: str                      # as the panel names it: U3-07, F12-01, 10-5, A:002, SYNTHS/…XML
     name: str
     data: bytes                     # what goes in the backup file for this slot
     hash: str
     blank: bool = False
-    info: str = ""                  # Syntakt name|size, Deluge size|date — to notice changes without reading again
+    info: str = ""                  # Deluge size|date — to notice changes without reading again
 
 
 @dataclass
@@ -48,7 +48,7 @@ def deluge_slot(path: str) -> int:
 
 # ---------------------------------------------------------------- factory banks setting
 def parse_banks(synth: str, text: str) -> set[int]:
-    """'F1-F16' / 'U1-U4, F1-F16' (Take 5), '1-9' (Sub 37), 'A' or 'A-B' (Syntakt) → internal bank numbers.
+    """'F1-F16' / 'U1-U4, F1-F16' (Take 5), '1-9' (Sub 37) → internal bank numbers.
     Raises ValueError with a plain reason."""
     out = set()
     for part in [p.strip() for p in (text or "").replace(";", ",").split(",") if p.strip()]:
@@ -62,10 +62,6 @@ def parse_banks(synth: str, text: str) -> set[int]:
 
 def _bank(synth, tok, prefix=""):
     t = tok.upper()
-    if synth == "syntakt":
-        if len(t) == 1 and t in SYNTAKT_BANKS:
-            return SYNTAKT_BANKS.index(t) + 1
-        raise ValueError(f"'{tok}' is not a Syntakt sound bank (A to H)")
     if synth == "take5":
         m = re.fullmatch(r"([UF]?)(\d{1,2})", t)
         if not m:
@@ -85,8 +81,6 @@ def _bank(synth, tok, prefix=""):
 def bank_label(synth: str, bank: int) -> str:
     if synth == "take5":
         return f"U{bank}" if bank <= 16 else f"F{bank - 16}"
-    if synth == "syntakt":
-        return SYNTAKT_BANKS[bank - 1]
     if synth == "deluge":
         return "SYNTHS"
     return str(bank)
@@ -125,8 +119,8 @@ def backup_folder(library_root: str, synth: str, label: str, when=None) -> str:
 
 def write_backup(folder: str, synth: str, reads: list[SlotRead], whole: bytes | None = None) -> list[str]:
     """Write a read as library files the scanner reads back as a backup source. Returns the files written.
-    Take 5: one file per bank (U01.syx … F16.syx). Sub 37: the ALL PRESETS dump as it came. Syntakt: one .stsnd per
-    slot. Deluge: each preset file under its own path."""
+    Take 5: one file per bank (U01.syx … F16.syx). Sub 37: the ALL PRESETS dump as it came.
+    Deluge: each preset file under its own path."""
     os.makedirs(folder, exist_ok=True)
     written = []
 
@@ -151,9 +145,6 @@ def write_backup(folder: str, synth: str, reads: list[SlotRead], whole: bytes | 
         else:
             for r in reads:
                 put(f"{r.bank:02d}-{r.slot:02d} {safe(r.name)}.syx", r.data)
-    elif synth == "syntakt":
-        for r in reads:
-            put(f"{r.place.replace(':', '')} {safe(r.name)}.stsnd", r.data)
     else:
         for r in reads:
             put(r.place, r.data)
@@ -191,7 +182,7 @@ def sound_file_name(synth: str, place: str, name: str) -> str:
     if synth == "deluge":
         return os.path.basename(place.replace("\\", "/")) or f"{safe(name)}.XML"
     place = os.path.basename(place.replace("\\", "/")).replace(":", "")
-    if place.lower().endswith(EXT[synth].lower()):          # already a file name, e.g. "H127 BASS SLAP MY B.stsnd"
+    if place.lower().endswith(EXT[synth].lower()):          # already a file name, e.g. "10-05 BASS SLAP.syx"
         return place
     return f"{place} {safe(name)}{EXT[synth]}"
 

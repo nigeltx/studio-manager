@@ -38,7 +38,8 @@ def _marker(root: str) -> list[str]:
 def _kits(root: str) -> list[str]:
     """1.14 moved the Syntakt kits out of the patch library and into Studio\\Kits. 1.26 removed the Syntakt
     side altogether, so moving any left behind would put back exactly what was taken out. The step stays in
-    the list and does nothing, because dropping it would renumber the migrations that follow it."""
+    the list and does nothing, because dropping it would renumber the migrations that follow it. (1.46 took
+    the instrument out of the rest of the app; this step is still a no-op and still has to stay.)"""
     return []
 
 
@@ -146,6 +147,70 @@ def _mpc_packs(root: str) -> list[str]:
                        f"{now[2] if len(now) > 2 else want_rel} ({fixed} kits)")
     return out
 
+
+def _syntakt_sound_lines(root: str) -> list[str]:
+    """1.46: take the Syntakt's sound lines out of every song card (Nigel, 10 Dec 2026, asked for them to be
+    stripped rather than left in place).
+
+    This is the one migration that edits a song card, so it is the one that has to be careful. **What it
+    removes is written down first**, to `Songs\\_Studio Manager\\syntakt-sounds-removed.json`, before any
+    card is saved - a card is the only record of which sound a song used on which synth, and the instrument
+    leaving the app is no reason for that to stop being recoverable. The file is keyed by song ID and holds
+    the lines exactly as they were, so a line can be put back by hand.
+
+    It does not touch the card's old `syntakt` KIT block. That key has been left in the file unread since
+    1.26 on purpose (`sm/song.py`), and a kit is not a sound line.
+
+    Idempotent: a card with no Syntakt sound line is not rewritten, so a second run saves nothing and adds
+    nothing to the record. A card that cannot be read is left alone and said so in the log, never
+    half-written - the same rule the rest of the app follows for a file it does not understand.
+    """
+    import json
+    from sm import marker, song as S
+    songs = os.path.join(root, "Songs")
+    if not os.path.isdir(songs):
+        return []
+    out, taken = [], {}
+    for name in sorted(os.listdir(songs)):
+        folder = os.path.join(songs, name)
+        if not os.path.isdir(folder) or name.lower() in marker.SKIP:
+            continue
+        for f in sorted(os.listdir(folder)):
+            if not f.lower().endswith(".song"):
+                continue
+            path = os.path.join(folder, f)
+            try:
+                card = S.load(path)
+            except S.SongError as e:
+                out.append(f"{f} left alone ({e})")
+                continue
+            lines = card.sounds()
+            gone = [x for x in lines if (x.get("synth") or "").lower() == "syntakt"]
+            if not gone:
+                continue
+            taken[card.sid] = gone
+            lines[:] = [x for x in lines if (x.get("synth") or "").lower() != "syntakt"]
+            card.save()
+            out.append(f"{card.label}: {len(gone)} sound line{'' if len(gone) == 1 else 's'} removed")
+    if taken:
+        own = os.path.join(songs, marker.NAME)
+        os.makedirs(own, exist_ok=True)
+        rec = os.path.join(own, "syntakt-sounds-removed.json")
+        was = {}
+        if os.path.isfile(rec):
+            try:
+                was = json.load(open(rec, encoding="utf-8")) or {}
+            except (OSError, ValueError):
+                was = {}
+        was.update(taken)
+        tmp = rec + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as fh:
+            json.dump(was, fh, indent=1, ensure_ascii=False)
+        os.replace(tmp, rec)
+        out.append(f"what was removed is in Songs\\{marker.NAME}\\syntakt-sounds-removed.json")
+    return out
+
+
 # (what it is called in the log, the function). Order matters: the marker folders are renamed first, because
 # everything after it writes into one, and the kits move must happen before any kit is read.
 STEPS = (
@@ -155,6 +220,7 @@ STEPS = (
     ("the genre folders into genre and sub-genre", _patterns_genres),
     ("the pattern sets retired", _patterns_sets),
     ("the MPC originals into the right tier", _mpc_packs),
+    ("the Syntakt's sound lines out of the song cards", _syntakt_sound_lines),
 )
 
 LEVEL = len(STEPS)

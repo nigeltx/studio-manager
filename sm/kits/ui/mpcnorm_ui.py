@@ -1,6 +1,6 @@
 """MPC kits — the window side of normalizing, reverting and checking (1.33).
 
-A mixin of the Kits MainWindow, the way `syntakt_ui` and `mpc_ui` are mixins in Samples. One dialog is the
+A mixin of the Kits MainWindow, the way `mpc_ui` is a mixin in Samples. One dialog is the
 whole feature, because the three things Nigel asked for are three columns of one list rather than three
 screens: every drum program the app can see, what state it is in, and what can be done about it.
 

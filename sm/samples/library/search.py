@@ -27,7 +27,7 @@ HELP = [  # (filter, example, matches) — the table shown by the ? button
     ("bpm", "bpm:145   bpm:140-150", "a tempo or a range"),
     ("key", "key:F#m   key:Gbm", "a key, spelled any way"),
     ("length", "len:<1s   len:>4s   len:1-2s", "duration"),
-    ("device", "on:deluge   on:syntakt   on:any   -on:any", "where copies are"),
+    ("device", "on:deluge   on:any   -on:any", "where copies are"),
     ("source", 'src:paid   src:factory   pack:"dark mass"', "where it came from"),
     ("state", "dupe   wontplay   untagged", "more than one copy in the library; won't play on the Deluge as it is; "
                                             "no confirmed tag"),
@@ -121,7 +121,10 @@ def parse(text: str) -> tuple[list[Term], list[str]]:
             elif k == "len":
                 val = _range(v, "s")
             elif k == "on":
-                val = v.lower() if v.lower() in ("deluge", "syntakt", "any") else None
+                # 1.46: "syntakt" was the other value. "mpc" is deliberately NOT accepted here:
+                # the set this is matched against is built in ui/tags_ui._ctx and has never had the MPC in
+                # it, so accepting the word would advertise a filter that silently matches nothing.
+                val = v.lower() if v.lower() in ("deluge", "any") else None
             elif k == "src":
                 val = v.lower() if v.lower() in ("factory", "paid", "free", "user") else None
             elif k in ("pack", "id"):

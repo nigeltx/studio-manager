@@ -43,8 +43,8 @@ def translated_name(p, standard: str = "", many: bool = True) -> bool:
     written to its own standard keeps the name it has always had, so nothing already on the card is renamed.
 
     1.33.3: `many` is whether this send writes MORE THAN ONE standard, and with one it is False and nothing
-    carries a suffix. The suffix exists so two files can sit on the card at once - 1.21 wrote it for DRUMS-2 on
-    the Syntakt beside GM1 on the MPC. The Syntakt kit side went in 1.26 and `DEFAULT_SENDS` is one standard,
+    carries a suffix. The suffix exists so two files can sit on the card at once - 1.21 wrote it for two
+    machines at once, when Nigel had two. He has one since 1.46 and `DEFAULT_SENDS` is one standard,
     so with one ticked the suffix only buys a second file per pattern, the other of them stale. One standard
     therefore writes the plain name whatever it is in, and a send lands on the file already there as a new
     revision; tick a second and the suffix comes back, because then it is telling two files apart.
@@ -60,8 +60,8 @@ def target_path(p, lib, standard: str = "", many: bool = True) -> str:
     folder, an imported or kept pattern in Imported or User; always named by its ID.
 
     1.21: a pattern sent in a standard that is not its own gets that standard on the end of the name —
-    "PCDR014 Drums GM1.XML" beside "PCDR014 Drums.XML" — so the same pattern can sit on the card in DRUMS-2 for the
-    Syntakt and in GM1 for the MPC at the same time, and each send knows which file is its own."""
+    "PCDR014 Drums GM1.XML" beside "PCDR014 Drums.XML" — so the same pattern can sit on the card in two
+    standards at the same time, one per machine, and each send knows which file is its own."""
     if p.source == "song":
         folder = os.path.basename(lib.song_folders.get(p.song, "")) or p.song
     elif p.source == "claude":
@@ -110,8 +110,8 @@ class Plan:
 def make_plan(patterns: list, files: list[dict], lib, standards=("",)) -> Plan:
     """files: the Deluge as just read (deluge.read). Pairs each pattern with the file that already holds it, if any.
 
-    1.22: `standards` is every standard this send writes, so one send can put a pattern on the card in DRUMS-2
-    for the Syntakt and in GM1 for the MPC at once. "" means each pattern's own. A string is still accepted.
+    1.22: `standards` is every standard this send writes, so one send can put a pattern on the card in
+    DRUMS-2 and in GM1 at once. "" means each pattern's own. A string is still accepted.
     Two standards that would write one pattern to the same file (its own and the one it is written in) are the
     same job, so the pattern is planned once."""
     stds = [standards] if isinstance(standards, str) else list(standards) or [""]

@@ -60,7 +60,7 @@ class ImportDialog(QDialog):
         v = QVBoxLayout(self)
         v.addWidget(style.title(QLabel("Get from the MPC"), big=True))
         lead = QLabel("Reads the MPC's own samples into the library, so they can be typed, searched and sent to "
-                      "the Deluge and the Syntakt like anything else. <b>Nothing on the MPC is changed</b> — "
+                      "the Deluge like anything else. <b>Nothing on the MPC is changed</b> — "
                       "these places are only read, and the internal drive is never written to.")
         lead.setWordWrap(True)
         v.addWidget(style.muted(lead))

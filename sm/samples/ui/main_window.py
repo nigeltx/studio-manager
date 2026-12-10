@@ -41,8 +41,6 @@ from sm.samples.ui.health_dialog import HealthDialog
 from sm.samples.ui.import_dialog import ImportDialog
 from sm.samples.ui.library_dialogs import AlertsDialog, GetDialog, ReorganizeDialog
 from sm.samples.ui.mpc_ui import MpcMixin
-from sm.samples.ui.tr8s_ui import Tr8sMixin
-from sm.samples.ui.syntakt_ui import SyntaktMixin
 from sm.samples.ui.tags_ui import TagsMixin
 from sm.samples.ui.type_dialog import TypeDialog
 from sm.samples.ui.typereg_dialog import SampleTypesDialog
@@ -74,14 +72,14 @@ def human_size(n: int) -> str:
     return f"{n:.1f} PB"
 
 
-class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
+class MainWindow(TagsMixin, MpcMixin, QMainWindow):
     def __init__(self, settings: Settings, hooks=None):
         super().__init__()
         self.settings = settings
-        # Studio Manager 0.6 (spec 12.3, 12.4): the Deluge and the Syntakt handed between sections, and the songs that
-        # use each sample. None when run on its own (the tests).
+        # Studio Manager 0.6 (spec 12.3, 12.4): the Deluge handed between sections, and the songs that use
+        # each sample. None when run on its own (the tests).
         self.hooks = hooks
-        self._handed_over = set()        # "deluge", "syntakt": let go for another section; taken back when shown
+        self._handed_over = set()        # "deluge": let go for another section; taken back when shown
         self.card: Card | None = None
         self.index = None
         self.health = None
@@ -103,9 +101,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         self.origin_by_audio: dict[str, str] = {} # audio identity → Factory/Paid/Free/User of the copy that counts
         self.pack_by_audio: dict[str, str] = {}   # audio identity → its pack in the library
         self._offered_reorganize = False
-        self._syn_init()
         self._mpc_init()                      # 1.31: TARGETS › MPC
-        self._tr8s_init()                     # 1.45: TARGETS › TR-8S
         self._tags_init()
         self.setAcceptDrops(True)
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
@@ -256,7 +252,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         # and sortable indicator"): Kind is that column. One-shot or loop was only a word tacked on
         # the end of Type before, which could not be sorted on and was easy to miss.
         self.table.setHorizontalHeaderLabels(["Name", "Pack", "Source", "Deluge", "Length", "kHz/bit", "Used", "Plays",
-                                              "Type", "Syntakt", "BPM", "Key", "Tags", "Kind"])
+                                              "Type", "BPM", "Key", "Tags", "Kind"])
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -269,16 +265,19 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         self.table.setColumnWidth(0, 240)
         hh.setSectionResizeMode(1, QHeaderView.Interactive)
         self.table.setColumnWidth(1, 150)
-        for c in range(2, 12):
+        for c in range(2, 11):
             hh.setSectionResizeMode(c, QHeaderView.ResizeToContents)
-        hh.setSectionResizeMode(12, QHeaderView.Interactive)
-        self.table.setColumnWidth(12, 150)
-        hh.setSectionResizeMode(13, QHeaderView.ResizeToContents)
+        hh.setSectionResizeMode(11, QHeaderView.Interactive)
+        self.table.setColumnWidth(11, 150)
+        hh.setSectionResizeMode(12, QHeaderView.ResizeToContents)
         hh.moveSection(8, 1)                    # Type shows next to Name
-        hh.moveSection(9, 5)                    # Syntakt after Deluge
-        for k, col in enumerate((10, 11, 12)):  # BPM, Key, Tags after Syntakt (0.13)
-            hh.moveSection(hh.visualIndex(col), 6 + k)
-        hh.moveSection(hh.visualIndex(13), 2)   # 1.28: Kind right after Type
+        # 1.46: a Syntakt column used to sit at visual 5, right after Deluge, with BPM/Key/Tags at 6-8
+        # behind it. With it gone they take 5-7, so the order is the old one minus that column — put them
+        # at 6-8 and Length slides in front of BPM, which is NOT where it was. `style.remember_columns`
+        # ignores a saved layout whose column count differs, so his widths and order fall back to these once.
+        for k, col in enumerate((9, 10, 11)):   # BPM, Key, Tags after Deluge (0.13)
+            hh.moveSection(hh.visualIndex(col), 5 + k)
+        hh.moveSection(hh.visualIndex(12), 2)   # 1.28: Kind right after Type
         style.remember_columns(self.table, "samples.list")     # 1.2: your widths, order and sort are kept
         self.table.currentCellChanged.connect(lambda r, *_: self._row_select(r))
         self.table.installEventFilter(self)
@@ -379,7 +378,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         self._startup_devices()
 
     def _startup_devices(self):
-        """The usual start once settings are known: library scan, the Deluge, the Syntakt."""
+        """The usual start once settings are known: library scan and the Deluge."""
         self._fill_card_box()
         self._build_library_root()
         QTimer.singleShot(200, lambda: self._scan_library(quiet=True))
@@ -393,7 +392,6 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         else:
             self.status_lbl.setText("No Deluge card found. Put the card in the reader and press Refresh, "
                                     "or choose a folder from the Card list.")
-        QTimer.singleShot(1500, self._syn_connect)
 
     def _fill_card_box(self):
         self.card_box.clear()
@@ -424,17 +422,12 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
 
     def _refresh(self):
         self._fill_card_box()
-        if self.card or self.syn:
-            self._syn_connect()
         # The MPC is a target of its own and is looked for whatever else is plugged in (1.42.2, Nigel:
-        # *The MPC target says not looked for yet*). It sat inside the condition above, so with no Deluge
-        # card in the reader and no Syntakt connected `_mpc_open` never ran at all and TARGETS › MPC kept
-        # the words `_mpc_init` gives it before anything has looked. `_mpc_open` is quiet and costs a stat
-        # per mountpoint when the card is absent, which is the normal state — that is what it is built for.
+        # *The MPC target says not looked for yet*). It used to sit behind a condition on the Deluge's card
+        # or the Syntakt being there, so in the ordinary case `_mpc_open` never ran at all and TARGETS › MPC
+        # kept the words `_mpc_init` gives it before anything has looked. `_mpc_open` is quiet and costs a
+        # stat per mountpoint when the card is absent, which is the normal state — that is what it is for.
         self._mpc_open()
-        # Looked for on every refresh too, and for the same reason (1.42.2): storage mode is a reboot, so
-        # an absent card is the ordinary case and must not be mistaken for never having looked.
-        self._tr8s_open()
         if self.card and self.card.is_usb:
             self._open_usb(reuse=True)
         elif self.card and os.path.isdir(self.card.root):
@@ -694,9 +687,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
             dv.setData(0, Qt.UserRole, ("devroot", None))
             dv.setForeground(0, GREY)
             tg.addChild(dv)
-        self._syn_tree(tg)
         self._mpc_tree(tg)
-        self._tr8s_tree(tg)
         tg.setExpanded(True)
         hdr = QTreeWidgetItem(["SMART LISTS"])
         hdr.setData(0, Qt.UserRole, ("libsmarthdr", None))
@@ -735,9 +726,8 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         self.tree.blockSignals(False)
         # 1.19.2: "samplesroot" (LIBRARY, every sample) was missing, so the one list that shows a retyped sample
         # before and after the change was the one list that never refilled itself.
-        if sel and sel[0] in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot",
-                              "mpctype", "mpcroot", "tr8stype", "tr8sroot",
-                              "saved", "songcopies"):
+        if sel and sel[0] in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot",
+                              "mpctype", "mpcroot", "saved", "songcopies"):
             it = self._find_tree_item(sel)
             if it:
                 self.tree.setCurrentItem(it)
@@ -956,16 +946,6 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
             folders = set(layout.DRUM_FOLDERS) if val == "Drums" else {val}
             self._list_card(sorted((r for r, f in self.card_types.items() if f in folders), key=str.lower),
                             f"Deluge › {stypes.label(val)}")
-        elif kind == "synroot" and val:
-            self._syn_list(None, "Syntakt")
-        elif kind == "syntype":
-            folders = set(layout.DRUM_FOLDERS) if val == "Drums" else {val}
-            self._syn_list(folders, f"Syntakt › {stypes.label(val)}")
-        elif kind == "tr8sroot" and val:
-            self._tr8s_list(None, "TR-8S")
-        elif kind == "tr8stype":
-            folders = [val] if isinstance(val, str) else val
-            self._tr8s_list(folders, f"TR-8S › {stypes.label(val)}")
         elif kind == "mpcroot" and val:
             self._mpc_list(None, "MPC")
         elif kind == "mpctype":
@@ -1174,8 +1154,8 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         kind = (cur.data(0, Qt.UserRole) or (None,))[0] if cur else None
         q = self.search.text().strip()
         self._build_library_root()              # reselecting a library item lists it again
-        if kind in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot",
-                    "mpctype", "mpcroot", "tr8stype", "tr8sroot", "saved"):
+        if kind in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot",
+                    "mpctype", "mpcroot", "saved"):
             if q:                                # …and the search on it again
                 self.search.blockSignals(True)
                 self.search.setText(q)
@@ -1256,14 +1236,6 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
             if not row["type_by_user"]:
                 ty.setForeground(GREY)
             self.table.setItem(i, 8, ty)
-            sy = getattr(self, "on_syntakt", {}).get(row.get("audio")) if row["where"] != "syntakt" else row["slot"]
-            si = QTableWidgetItem()
-            if sy:
-                si.setData(Qt.DisplayRole, sy)
-                si.setToolTip(f"On the Syntakt, slot {sy}")
-            si.setForeground(GREEN)
-            si.setTextAlignment(Qt.AlignCenter)
-            self.table.setItem(i, 9, si)
             kd = QTableWidgetItem("Loop" if row["is_loop"] else "One-shot")
             if row["is_loop"]:
                 kd.setForeground(AMBER)
@@ -1389,8 +1361,6 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         if row["where"] == "mpc" and row.get("factory"):     # 1.31.2: the MPC's own content, locked like ours
             return "Factory"
         rel = row.get("librel", "")
-        if row["where"] == "syntakt" and not rel:
-            return "Syntakt"
         if row["where"] == "mpc" and not rel:
             return "MPC"
         top = rel.split("/")[0].title() if "/" in rel else ""
@@ -1438,10 +1408,8 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         self._load_audio(row)
 
     def _load_audio(self, row, then_play=False):
-        self.wave.set_data(None, message="Fetching from the Syntakt…" if row["where"] == "syntakt" else
-                           "Loading…" if row["where"] != "card" or self.card is None or not self.card.is_usb
-                           else "Fetching from the Deluge over USB…")
-        syn, slot = self.syn, (self.syn.slot(row["slot"]) if row["where"] == "syntakt" and self.syn else None)
+        self.wave.set_data(None, message="Loading…" if row["where"] != "card" or self.card is None
+                           or not self.card.is_usb else "Fetching from the Deluge over USB…")
         path, card = row["abs"], self.card
         rel = row.get("rel")
 
@@ -1449,11 +1417,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         librel = row.get("librel") if row.get("in_zip") else None
 
         def work():
-            if row["where"] == "syntakt":   # read from the Syntakt once, then from the PC cache
-                if slot is None:
-                    raise RuntimeError("the Syntakt isn't connected")
-                src = syn.wav(slot)
-            elif librel:                    # a sample inside a zip: unpacked once to the audition cache (spec 2.2)
+            if librel:                    # a sample inside a zip: unpacked once to the audition cache (spec 2.2)
                 src = lsrc.materialize(root, librel, os.path.join(app_dir(), "cache"))
             else:
                 src = card.read_for_playback(rel) if row["where"] == "card" and card is not None and card.is_usb \
@@ -1549,12 +1513,6 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
                 self.used.addItem(it)
             if not refs:
                 self.used.addItem("On the card, but nothing there uses it yet.")
-        elif row["where"] == "syntakt":
-            self.used_lbl.setText("On the Syntakt")
-            self.used.addItem(f"Slot {row['slot']} · {row['file_name']}")
-            self.used.addItem(f"Matched to the library: {row['how']}" if row.get("how") else
-                              "Not in the library — right-click SYNTAKT › Get from Syntakt… to keep it")
-            self.used.addItem("Samples are global on the Syntakt; the app can't see which projects use one.")
         else:
             self.used_lbl.setText("Used by")
             self.used.addItem("Library file — not on the card.")
@@ -1786,9 +1744,6 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
                             + (f" (+{len(others) - 3} more)" if len(others) > 3 else ""))
         on = self.on_deluge.get(a)
         bits.append(f"On the Deluge: {on}" if on else ("Deluge: not there" if self.card else "Deluge: no card open"))
-        if self.syn:
-            sl = self.on_syntakt.get(a) if a else (row.get("slot") if row["where"] == "syntakt" else None)
-            bits.append(f"On the Syntakt: slot {sl}" if sl else "Syntakt: not there")
         return "\n".join(bits)
 
     def _import_files_dialog(self):
@@ -1816,7 +1771,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
         all_lib = [r for r in lib_rows if r.get("audio")]
         if all_lib:
             acts[m.addAction(f"Set type… ({len(all_lib):,})" if len(all_lib) > 1 else "Set type…")] = "type"
-        tag_rows = [r for r in rows if r and r.get("audio") and r["where"] in ("lib", "syntakt", "card")]
+        tag_rows = [r for r in rows if r and r.get("audio") and r["where"] in ("lib", "card")]
         if tag_rows:
             acts[m.addAction(f"Tags… ({len(tag_rows):,})" if len(tag_rows) > 1 else "Tags…")] = "tags"
         if all_lib or tag_rows:
@@ -1864,14 +1819,6 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
             unused = [r for r in card_rows if not self.index.uses(r["rel"])]
             if unused:
                 acts[m.addAction(f"Move {len(unused)} unused to the card trash")] = "trash"
-        syn_rows = [r for r in rows if r and r["where"] == "syntakt"]
-        if self.syn:                             # factory library samples can be sent too (0.12.1)
-            to_syn = [r for r in rows if r and r["where"] == "lib" and r.get("audio") and
-                      r.get("audio") not in self.on_syntakt]
-            if to_syn:
-                acts[m.addAction(f"Send {len(to_syn)} to the Syntakt…")] = "syn-send"
-            if syn_rows:
-                acts[m.addAction(f"Remove {len(syn_rows)} from the Syntakt…")] = "syn-remove"
         if not acts:
             return
         what = acts.get(m.exec(self.table.viewport().mapToGlobal(pos)))
@@ -1885,10 +1832,6 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
             self._send_copies([r["copy"] for r in copy_rows])
         elif what == "copy-retire":
             self._retire_copies([r["copy"] for r in copy_rows])
-        if what == "syn-send":
-            self._syn_send(to_syn)
-        elif what == "syn-remove":
-            self._syn_remove(syn_rows)
         if what == "tags":
             self._tags_dialog(tag_rows)
         if what == "type":
@@ -1945,12 +1888,6 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
                 self._rename_to_ids(folders)
             elif got is srt:
                 self._sort_card(folders)
-            return
-        if d and d[0] in ("synroot", "syntype"):
-            self._syn_tree_menu(d, pos)
-            return
-        if d and d[0] in ("tr8sroot", "tr8stype"):
-            self._tr8s_tree_menu(d, pos)
             return
         if d and d[0] in ("mpcroot", "mpctype"):
             self._mpc_tree_menu(d, pos)
@@ -2619,11 +2556,10 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
     def shutdown(self):
         self._stop()
         self._close_usb()
-        self._syn_close()
         self.settings.save()
 
     def release(self, dev: str) -> bool:
-        """Another section asks for the Deluge or the Syntakt (spec 12.3). Let go unless changes are waiting or a
+        """Another section asks for the Deluge (spec 12.3). Let go unless changes are waiting or a
         job is using it; it is taken back when this section is shown again (take_back)."""
         if dev == "deluge":
             if self.card is None or not self.card.is_usb:
@@ -2634,23 +2570,12 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
             self._handed_over.add("deluge")
             self.status_lbl.setText("The Deluge was handed to another section. It opens again when you come back here.")
             return True
-        if dev == "syntakt":
-            if self._syn_busy:
-                return False
-            if self.syn is not None:
-                self._syn_close()
-                self._handed_over.add("syntakt")
-                self.syn_state = "handed to another section — back when you return here"
-            return True
         return True
 
     def take_back(self):
         """This section is on screen again: reopen what it handed over."""
         if "deluge" in self._handed_over:
             self._open_usb()
-        if "syntakt" in self._handed_over:
-            self._handed_over.discard("syntakt")
-            self._syn_connect()
 
     def show_sample(self, sid: str, path: str = "") -> bool:
         """A song card's sample: list it on its own and select it (spec 12.4). By its ID in the library — the copy

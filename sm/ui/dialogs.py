@@ -55,7 +55,7 @@ class SettingsDialog(QDialog):
         mode = settings.get("update_check") or "start_and_every"
         self.upd.setCurrentIndex(max(0, list(MODES).index(mode) if mode in MODES else 0))
         form.addRow("Check for updates", self.upd)
-        self.read_on = QCheckBox("Read the Take 5 and Syntakt when they connect")
+        self.read_on = QCheckBox("Read the Take 5 when it connects")
         self.read_on.setToolTip("Patches: a quiet read (about 80 seconds for the Take 5) that keeps the green rows "
                                 "current. Off: they show the last Get from synth, Back up or Read again.")
         self.read_on.setChecked(bool(settings.get("read_synths_on_connect")))
@@ -132,7 +132,7 @@ class GenresDialog(QDialog):
                     "(PC01) and pattern ID (PCBS001). A sub-genre's letter only has to be unlike the others in its "
                     "own genre, so Techno can have both Melodic (M) and Minimal (N). A genre that IDs already use is "
                     "locked: it can't be renamed or removed. The short name (PSYCHILL) is what its kit pattern is "
-                    "called on the Syntakt and can always be changed. The order here is the order of every genre "
+                    "is only a label and can always be changed. The order here is the order of every genre "
                     "list in the app.")
         lb.setWordWrap(True)
         v.addWidget(lb)
@@ -141,7 +141,7 @@ class GenresDialog(QDialog):
         self.table.horizontalHeaderItem(1).setToolTip("The genre, shared by every sub-genre whose abbreviation "
                                                       "starts with the same letter. Renaming it here renames it "
                                                       "for all of them.")
-        self.table.horizontalHeaderItem(3).setToolTip("1.3: the name the genre's kit pattern has on the Syntakt "
+        self.table.horizontalHeaderItem(3).setToolTip("1.3: the genre's short label "
                                                       "(PSYCHILL): capitals, 15 at most. It can always be changed.")
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.setColumnWidth(0, 100)

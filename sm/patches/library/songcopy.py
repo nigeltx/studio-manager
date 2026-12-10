@@ -5,25 +5,22 @@ and outside the Patches rebuild. Two routes lead there:
 
 - On the synth (as Nigel works): audition, tweak, save it there as PG04A; Get from synth › Keep puts every sound whose
   name starts with a song ID in that song's folder (factory.keep_in_sources, song_folder_of).
-- In the app: Make a song copy… writes a copy of a patch, renamed PG04A, into the song's folder — for the Take 5 and
-  the Syntakt, whose files the app can rename. The Sub 37 can't be written: its copy is made on the synth.
+- In the app: Make a song copy… writes a copy of a patch, renamed PG04A, into the song's folder — for the
+  Take 5, whose files the app can rename. The Sub 37 can't be written: its copy is made on the synth.
 
 The folder is a source of type "songs" to the scanner, so the copy is a patch like any other, with its own ID.
 """
 from __future__ import annotations
 
-import io
-import json
 import os
 import re
-import zipfile
 
 from .formats import T5_NAME_AT, T5_NAME_LEN, T5_PROGRAM, pack_ms, t5_payload, unpack_ms
 from .layout import synth_dir
 
 SONGS = "Songs"
 SONG_ID = re.compile(r"^([A-Z]{2}\d{2})([A-Z]?)$")
-RENAMEABLE = ("take5", "syntakt")
+RENAMEABLE = ("take5",)
 
 
 def songs_dir(root: str, synth: str) -> str:
@@ -74,25 +71,11 @@ def rename(synth: str, data: bytes, name: str) -> bytes | None:
         old = len(t5_payload(data))
         body = body[:old] + bytes(max(0, old - len(body)))
         return head + body + b"\xF7"
-    if synth == "syntakt":
-        try:
-            z = zipfile.ZipFile(io.BytesIO(data))
-            names = [n for n in sorted(z.namelist()) if n != "manifest.json"]
-            body = b"".join(z.read(n) for n in names)
-            man = json.loads(z.read("manifest.json").decode("utf-8-sig"))
-        except (zipfile.BadZipFile, KeyError, ValueError):
-            return None
-        man["Payload"] = name
-        b = io.BytesIO()
-        with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as out:
-            out.writestr("manifest.json", json.dumps(man, indent=1))
-            out.writestr(name, body)
-        return b.getvalue()
     return None
 
 
 def file_name(synth: str, name: str) -> str:
-    ext = {"take5": ".syx", "sub37": ".syx", "syntakt": ".stsnd", "deluge": ".XML"}[synth]
+    ext = {"take5": ".syx", "sub37": ".syx", "deluge": ".XML"}[synth]
     return re.sub(r'[<>:"/\\|?*]', "_", name) + ext
 
 

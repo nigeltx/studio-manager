@@ -2,24 +2,23 @@
 
   Take 5   U1–U16 then F1–F16, 16 programs each (32 rows)
   Sub 37   banks 1–16, 16 presets each
-  Syntakt  one sound bank at a time (A–H, chosen above the grid), 128 slots as 8 rows of 16
 
 What each slot holds comes from the last read of the synth (slot_state). Colours: green — a patch in your library;
 amber — a sound in no source yet (Get from synth keeps it); grey text — a factory bank; blank — empty or not read.
 Clicking a slot holding a library patch selects it, as if it were picked in the list. Right-click initializes the
-selected slots (Nigel, 27 Nov 2026): Take 5 user slots to Basic Program, Syntakt bank H slots to empty. Factory banks,
-H128 (audition) and the Sub 37 (until its writes arrive) are not offered.
+selected slots (Nigel, 27 Nov 2026): Take 5 user slots to Basic Program. Factory banks and the Sub 37 (until
+its writes arrive) are not offered.
 """
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QColor, QFont
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QHBoxLayout, QHeaderView, QLabel, QMenu, QTableWidget,
+from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QMenu, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..library import factory
 from .theme import is_dark, paint
-from ..library.formats import SYNTAKT_BANKS, place
+from ..library.formats import place
 
 IN_LIB, AMBER, FACTORY_BG = "#dfdfdf", "#fde8c8", "#f1f1f1"
 
@@ -40,12 +39,10 @@ def layout_for(synth: str, syn_bank: int = 1):
             for c in range(16):
                 cells.append((r, c, r + 1, c + 1))
         return rows, [str(c + 1) for c in range(16)], cells
-    letter = SYNTAKT_BANKS[syn_bank - 1]
-    rows = [f"{letter}{r * 16 + 1:03d}" for r in range(8)]
-    for s in range(1, 129):
-        r, c = divmod(s - 1, 16)
-        cells.append((r, c, syn_bank, s))
-    return rows, [f"+{c + 1}" for c in range(16)], cells
+    # 1.46: the Syntakt's one-bank-at-a-time grid was the fall-through here. Only the two synths above reach
+    # this function (a Presets node is built for the ones with an "onsynth" target), so an unknown synth is a
+    # mistake and says so rather than being drawn as somebody else's bank.
+    raise ValueError(f"no bank layout for '{synth}'")
 
 
 class BankView(QWidget):
@@ -59,10 +56,6 @@ class BankView(QWidget):
         top = QHBoxLayout()
         self.title = QLabel(); self.title.setTextFormat(Qt.RichText)
         top.addWidget(self.title, 1)
-        self.bank_lbl = QLabel("Sound bank:")
-        self.bank = QComboBox(); self.bank.addItems(list(SYNTAKT_BANKS))
-        self.bank.currentIndexChanged.connect(lambda _: self.fill())
-        top.addWidget(self.bank_lbl); top.addWidget(self.bank)
         v.addLayout(top)
         self.grid = QTableWidget()
         self.grid.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -86,18 +79,13 @@ class BankView(QWidget):
 
     def show_synth(self, synth: str, label: str, library_hashes: set[str]):
         self.synth, self.label, self.library = synth, label, library_hashes
-        is_st = synth == "syntakt"
-        self.bank_lbl.setVisible(is_st); self.bank.setVisible(is_st)
-        if is_st:
-            first = self.db.one("SELECT MIN(bank) FROM slot_state WHERE synth='syntakt' AND bank=8")
-            self.bank.blockSignals(True); self.bank.setCurrentIndex((first or 8) - 1); self.bank.blockSignals(False)
         self.fill()
 
     def fill(self):
         synth = self.synth
         if not synth:
             return
-        rows, cols, cells = layout_for(synth, self.bank.currentIndex() + 1)
+        rows, cols, cells = layout_for(synth)
         state = {(r["bank"], r["slot"]): r for r in self.db.q(
             "SELECT s.bank, s.slot, s.name, s.hash, s.read_at, CASE WHEN pi.code IS NULL THEN '' ELSE "
             "printf('%s%03d', pi.code, pi.num) END AS pid FROM slot_state s LEFT JOIN pid pi ON pi.hash=s.hash "
@@ -135,8 +123,7 @@ class BankView(QWidget):
         when = self.db.one("SELECT MAX(read_at) FROM slot_state WHERE synth=?", (synth,))
         import time
         stamp = time.strftime("%d %b %Y %H:%M", time.localtime(when)) if when else "never"
-        bank_note = f" · bank {SYNTAKT_BANKS[self.bank.currentIndex()]}" if synth == "syntakt" else ""
-        self.title.setText(f"<b>{self.label} › Targets › Presets</b>{bank_note} — {n_on} slots hold a sound "
+        self.title.setText(f"<b>{self.label} › Targets › Presets</b> — {n_on} slots hold a sound "
                            f"<span style='color:#909090'>(last read {stamp})</span>")
 
     def _clicked(self, r, c):
@@ -148,8 +135,6 @@ class BankView(QWidget):
     def writable(self, bank, slot) -> bool:
         if self.synth == "take5":
             return 1 <= bank <= 16
-        if self.synth == "syntakt":
-            return bank == 8 and slot < 128
         return False
 
     def _menu(self, pos):
@@ -160,7 +145,7 @@ class BankView(QWidget):
         picked = sorted({self.where[(i.row(), i.column())] for i in self.grid.selectedIndexes()})
         ok = [p for p in picked if self.writable(*p)]
         m = QMenu(self)
-        what = {"take5": "Basic Program", "syntakt": "empty"}.get(self.synth)
+        what = {"take5": "Basic Program"}.get(self.synth)
         if not what:
             a = m.addAction("Initialize… (Sub 37 slot writes come with milestone M5)")
             a.setEnabled(False)

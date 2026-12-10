@@ -133,8 +133,7 @@ class PatchModel(QAbstractTableModel):
                 sugg = [t[:-1] for t in (r["tags"] or "").split() if t.endswith("?")]
                 return ("Suggested (not yet confirmed): " + ", ".join(sugg)) if sugg else None
             if c == 2 and r["kind"] != "sound":
-                return {"project": "A Syntakt project — sent with Elektron Transfer",
-                        "backup": "A whole-synth backup, kept as one item"}.get(r["kind"])
+                return {"backup": "A whole-synth backup, kept as one item"}.get(r["kind"])
         if role == Qt.FontRole and c == C_TYPE and r["kind"] == "sound" and not r.get("ptype_user"):
             f = QFont(); f.setItalic(True); return f
         if role == Qt.FontRole and c == 2 and r["kind"] != "sound":

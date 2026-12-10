@@ -10,7 +10,7 @@ Steps
   rename     Factory\\Digitakt II → Deluge, if it is still there (they are the Deluge's factory samples)
   flatten    move each folder in Sources up one level (Sources\\Paid → Paid); the database follows, so nothing is
              read again; the empty Sources goes on the Studio Cleanup list
-  folders    make Factory\\Deluge and \\Syntakt, Backups\\Deluge and \\Syntakt, _Sample Manager
+  folders    make Factory\\Deluge, Backups\\Deluge, _Sample Manager
   appfolder  move _DSM's files into _Sample Manager; the empty _DSM goes on the Studio Cleanup list
   samples    0.9.0's Samples folder held copies: a file in it whose audio is nowhere else in the library is moved to
              User\\Added by hand first; then Samples goes on the Studio Cleanup list (Clean up Studio.cmd moves it to
@@ -58,8 +58,8 @@ def _real(root, *parts):
 
 def _wanted_folders(root):
     return [os.path.join(root, *p) for p in
-            (("Factory",), ("Factory", "Deluge"), ("Factory", "Syntakt"), ("Paid",), ("Free",), ("User",),
-             (layout.BACKUPS,), (layout.BACKUPS, "Deluge"), (layout.BACKUPS, "Syntakt"), (layout.APP_FOLDER,))]
+            (("Factory",), ("Factory", "Deluge"), ("Paid",), ("Free",), ("User",),
+             (layout.BACKUPS,), (layout.BACKUPS, "Deluge"), (layout.APP_FOLDER,))]
 
 
 def _files_by_name(root) -> dict[str, list[str]]:

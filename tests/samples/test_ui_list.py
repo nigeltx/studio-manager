@@ -41,5 +41,8 @@ def test_make_library(tmp_path):
     from sm.samples.library import layout
     new = tmp_path / "Studio" / "Samples"
     made = layout.make_library(str(new))
-    assert {os.path.basename(p) for p in made} >= {"Deluge", "Syntakt", "Paid", "Free", "User", marker.NAME}
+    assert {os.path.basename(p) for p in made} >= {"Deluge", "Paid", "Free", "User", marker.NAME}
+    # 1.46: Factory\Syntakt and Backups\Syntakt were made here too. A new library gets no folder for an
+    # instrument the app does not cover; one that already holds samples is untouched and still scanned.
+    assert "Syntakt" not in {os.path.basename(p) for p in made}
     assert layout.make_library(str(new)) == []

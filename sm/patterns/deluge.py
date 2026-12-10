@@ -159,7 +159,7 @@ def states_by_pattern(files: list[dict], lib) -> dict:
 
 def standards_by_pattern(files: list[dict], lib) -> dict:
     """1.22: {pattern id: [standard, …]} — which standards each pattern is on the Deluge in, so the list can say
-    that a pattern is there twice (DRUMS-2 for the Syntakt, GM1 for the MPC) instead of showing one dot for both.
+    that a pattern is there twice (in two standards, one per machine) instead of showing one dot for both.
     A pattern's own standard is named by its layout, not by "". Sorted with its own first."""
     trans = lib.translated_index() if hasattr(lib, "translated_index") else {}
     out: dict = {}

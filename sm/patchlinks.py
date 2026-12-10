@@ -240,7 +240,9 @@ class PatternHooks:
 
 
 # ---------------------------------------------------------------------------------------------- Samples (0.6)
-SAMPLE_CACHES = {"cache", "usbcache", "syntakt-cache", "logs"}     # fill again as needed: not copied (spec 12.2)
+# "syntakt-cache" stays in this list for ever, like marker.OLD: the folder may still be on a PC that ran an
+# older app, and a stale cache must never be copied into the new library's folder (spec 12.2).
+SAMPLE_CACHES = {"cache", "usbcache", "syntakt-cache", "logs"}     # fill again as needed: not copied
 
 
 def old_samples_dir() -> str:
@@ -264,7 +266,7 @@ def samples_need_copy(new_dir=None, old_dir=None) -> bool:
 
 def copy_samples(new_dir=None, old_dir=None) -> list:
     """Spec 12.2: copy %LOCALAPPDATA%\\SampleManager — database (with SQLite's backup), settings, journal (Undo),
-    Syntakt record, mapping, backups — leaving the caches and logs behind. -> the names copied."""
+    mapping, backups and any device record — leaving the caches and logs behind. -> the names copied."""
     import shutil
     from sm.samples.settings import app_dir
     new_dir, old_dir = new_dir or app_dir(), old_dir or old_samples_dir()

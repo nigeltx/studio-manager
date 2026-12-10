@@ -41,7 +41,7 @@ def _verdict(kit):
     from ..library import delugekit as dk
     return dk.check(kit.rows)
 APP = "Kits"
-# 1.26: Slot and Instrument went with the Syntakt side — a Deluge kit has no slot, and there is only one
+# 1.26: Slot and Instrument went with the Syntakt kits — a Deluge kit has no slot, and there is only one
 # instrument left. Song is what a kit is actually filed by now.
 # 1.39: State joins them, because an MPC kit's useful fact is whether it was normalized and
 # how many voices it had no pad for. A Deluge kit has no such state and leaves the cell empty.
@@ -341,7 +341,7 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
                 si.addChild(ti)
             si.setExpanded(True)
 
-        # 1.26: TARGETS was the Syntakt's eight banks of sixteen slots. A Deluge kit has no slot and belongs
+        # 1.26: TARGETS was eight banks of sixteen slots. A Deluge kit has no slot and belongs
         # to a song, so what hangs under DELUGE is the songs the kits were read for — which is how they are
         # filed on Drive, and still answers the question TARGETS asks in every section: what is on the device.
         by_song = K.by_song(self.kits)

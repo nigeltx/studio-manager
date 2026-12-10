@@ -11,7 +11,7 @@ where they go.
 Two things worth knowing before changing anything here:
 
 * **The raw file is always kept**, in the kit's `Read` folder with a `reads.json` beside it, exactly as Get from
-  Syntakt keeps its SysEx dumps. That is what makes a wrong guess cheap: if a row is read badly, the file it was
+  the raw XML is kept beside it. That is what makes a wrong guess cheap: if a row is read badly, the file it was
   read from is still on Drive and the parse can be fixed without going back to the Deluge.
 * **A kit is only filed when its name is a song ID.** Anything else is listed with the reason and left alone —
   the Deluge's card holds forty-odd factory kits, and sweeping those into the library would be worse than

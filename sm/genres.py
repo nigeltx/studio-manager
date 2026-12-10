@@ -1,4 +1,4 @@
-"""Genres, sub-genres and their codes, the Syntakt genre kits, and the instruments (spec 3.2, 3.6).
+"""Genres, sub-genres and their codes, and the instruments (spec 3.2, 3.6).
 
 1.12 (Nigel, 1 Dec 2026: "The genres need to be split into genre and sub-genre... Psychill with PC becomes Psy
 with P, and Chill with C"). A code is still two capital letters and every ID is unchanged in shape — what
@@ -33,7 +33,9 @@ RENAMED = {"PB": "PA",          # Psybient — the sub-genre is Ambient, and Amb
            "TK": "TR"}          # Hard Techno — K is in no part of the name; R is, and TR fell free
 FOLDED = {"TR_OLD": "PT"}       # plain Trance could not be split (T is Techno); it is Psy › Trance
 
-# 1.3 (Nigel, 30 Nov 2026): the name a genre's kit pattern has on the Syntakt (PSYCHILL), 15 characters at most.
+# 1.3 (Nigel, 30 Nov 2026): a genre's short label (PSYCHILL), 15 characters at most. It began as the name
+# the genre's kit pattern carried on the Syntakt; since 1.26 it is only a label, and the length is what his
+# genres.json already holds.
 DEFAULT_SHORTS = {"PD": "PSYDUB", "PA": "PSYAMB", "PC": "PSYCHILL", "PP": "PSYPROG", "PG": "PSYGOA",
                   "PT": "PSYTRANCE", "TD": "TECDET", "TN": "TECMIN", "TB": "TECDUB", "TC": "TECACID",
                   "TR": "TECHARD", "TM": "TECMEL", "TH": "TECHYP", "TA": "TECAMB", "IB": "IDMBRAIN",
@@ -109,8 +111,8 @@ def split_old(code: str, name: str) -> tuple:
     return fam, (rest[:1].upper() + rest[1:]) if rest else text
 
 
-SHORTS = dict(DEFAULT_SHORTS)          # code -> the name its kit pattern has on the Syntakt
-SHORT_RX = re.compile(r"^[A-Z0-9][A-Z0-9 \-]{0,14}$")      # what a Syntakt pattern name can hold, 15 characters
+SHORTS = dict(DEFAULT_SHORTS)          # code -> its short label
+SHORT_RX = re.compile(r"^[A-Z0-9][A-Z0-9 \-]{0,14}$")      # 15 characters, as his genres.json holds
 # The list in use: code -> the whole name, "Psy Chill". Kept for everything that only wants a name; the split
 # itself lives in FAMILIES and SUBS, and apply() keeps all three in step.
 GENRES = {c: f"{DEFAULT_FAMILIES[c[0]]} {n}" for c, n in DEFAULT_SUBS.items()}
@@ -121,30 +123,6 @@ LETTER_RX = re.compile(r"^[A-Z]$")
 LISTENERS = []                         # functions called after apply(), to refresh tables made from GENRES
 # older series that keep their IDs (spec 3.2): PS01 Fractal Dawn was written before the codes
 EXTRA_SERIES = {"PS": "Psy Trance"}
-# The Syntakt's kit patterns, all in the project "Kits": bank A psy, B IDM, C techno (Nigel, 30 Nov 2026). 1.3: these
-# two tables are only the start — set_kits() replaces them with the kits found in Studio\Patches\Syntakt\Kits.
-SYNTAKT_KITS = {"A01": "Psy Dub", "A02": "Psy Ambient", "A03": "Psy Chill", "A04": "Psy Prog", "A05": "Psy Goa",
-                "A06": "Psy Trance", "B01": "IDM Ambient"}
-GENRE_KIT = {"psy dub": "A01", "psy ambient": "A02", "psy chill": "A03", "psy prog": "A04", "psy goa": "A05",
-             "psy trance": "A06", "idm ambient": "B01"}
-MOVED_KITS = {"A09": "B01"}            # 1.2.1 had IDM Ambient in A09; a card that still says A09 means B01
-
-
-def set_kits(names: dict, by_genre: dict):
-    """Use the kits found in the library: {slot: name} and {genre: slot}. The older genre names keep working."""
-    if not names:
-        return
-    SYNTAKT_KITS.clear()
-    SYNTAKT_KITS.update(dict(sorted(names.items())))
-    GENRE_KIT.clear()
-    GENRE_KIT.update(by_genre)
-    for old, new in OLD_GENRE_NAMES.items():
-        if new in by_genre:
-            GENRE_KIT.setdefault(old, by_genre[new])
-    for fn in LISTENERS:
-        fn()
-
-
 def read(path: str):
     """genres.json -> {code: (genre name, sub-genre name)} in its order, or None when there is no usable file.
 
@@ -348,25 +326,10 @@ def genre_for(code: str) -> str:
     return GENRES.get(code) or EXTRA_SERIES.get(code, "")
 
 
-def kit_for(genre: str) -> str:
-    """The genre's Syntakt kit. An older whole name ('psychill') finds it through its code, so a song card or
-    a pattern written before 1.12 still names the right kit."""
-    g = (genre or "").strip().lower()
-    if g in GENRE_KIT:
-        return GENRE_KIT[g]
-    code = code_for(genre)
-    return GENRE_KIT.get(GENRES.get(code, "").lower(), "") if code else ""
-
-
-def kit_label(kit: str) -> str:
-    return f"{kit} {SYNTAKT_KITS[kit]}" if kit in SYNTAKT_KITS else (kit or "")
-
-
 # The instruments a sound line can be on (spec Table 3.4). Channel = the MIDI channel the Deluge plays it on.
 SYNTHS = {"sub37": {"label": "Sub 37", "channel": 15, "clip": "SUB 37", "copies": True},
           "take5": {"label": "Take 5", "channel": 16, "clip": "TAKE 5", "copies": True},
-          "deluge": {"label": "Deluge", "channel": None, "clip": "", "copies": False},
-          "syntakt": {"label": "Syntakt", "channel": None, "clip": "", "copies": False}}
+          "deluge": {"label": "Deluge", "channel": None, "clip": "", "copies": False}}
 
 
 def synth_label(key: str) -> str:

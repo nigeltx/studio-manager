@@ -113,10 +113,6 @@ class TagsMixin:
         on = set()
         if a and a in self.on_deluge:
             on.add("deluge")
-        if a and a in getattr(self, "on_syntakt", {}):
-            on.add("syntakt")
-        if row.get("where") == "syntakt":
-            on.add("syntakt")
         if row.get("where") == "card":
             on.add("deluge")
         path = self._path_of(row)
@@ -505,7 +501,7 @@ class TagsMixin:
         """Every listed library sample with its search context. The rows are kept until the library changes; the
         contexts until the devices change, and a changed sample's context is worked out again on its own."""
         rkey = self._rows_gen
-        ckey = (self._data_gen, len(self.on_deluge), len(getattr(self, "on_syntakt", {})))
+        ckey = (self._data_gen, len(self.on_deluge))
         if not self._all_cache or self._all_cache[0] != rkey:
             rows = self._lib_rows(self.libdb.query(listed=True, limit=10 ** 7))
             for r in rows:

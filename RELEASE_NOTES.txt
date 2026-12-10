@@ -1,33 +1,53 @@
-Studio Manager 1.45.0
+Studio Manager 1.46.0
 
-TARGETS › TR-8S, and the two freezes from Tuesday afternoon
+One drum machine
 
-Samples now has a fourth target. Put the TR-8S in storage mode — hold SHIFT while plugging the USB cable in —
-and its card appears under TARGETS, listed by type, with Send, Remove and Undo like the MPC's.
+The Syntakt and the TR-8S are out of the app. About 3,100 lines across sixteen files, 268 KB of bench
+captures, and edits in another fifty — the Elektron protocol and +Drive sample transfer, TARGETS › SYNTAKT
+and TARGETS › TR-8S, the Syntakt's patch driver, its bank-H slot writes, its audition scratch slot, the
+sample list's Syntakt column, and the TR-8S card module from Tuesday.
 
-Samples go to ROLAND\TR-8S\SAMPLE\<TYPE>\, one folder per type, named by their ID. Three of Roland's rules
-shape that and all three are built in. A folder inside a folder is not recognised, so the library's
-DRUMS/KICK becomes just KICK — which works because every one of your 41 sample types has a distinct last
-word, and a test now freezes that, because a type added later that collided would quietly merge two types
-into one folder on the card. A folder holds 256 files and the instrument simply does not see the rest, so a
-send that would cross the limit writes nothing and tells you, rather than looking like it worked. And the
-card must be formatted by the TR-8S itself, so the app never formats one.
+Nothing on your Drive was touched. Patches\Syntakt, Samples\Factory\Syntakt and both Backups folders are
+exactly where they were, and the samples in Factory\Syntakt are still in your library and still listed —
+whether a folder is read has never depended on a list of device names. What changed is that a brand-new
+library no longer gets those folders made for it.
 
-Everything the app keeps sits beside SAMPLE rather than inside it. The TR-8S reads one level down from
-SAMPLE, so a Trash folder in there would show up on the machine as a folder of sounds to import. Removals go
-to ROLAND\TR-8S\_Studio Manager\Trash, which it never looks in, and nothing is deleted.
+Your song cards lose their Syntakt sound lines, which is what you asked for rather than leaving them in
+place. Before any card is saved, what came out is written to Songs\_Studio Manager\syntakt-sounds-removed.json,
+keyed by song, holding the lines exactly as they were — a card is the only record of which sound a song used
+on which synth, so that stays recoverable by hand. The old Syntakt kit block in each card is untouched: it
+has been sitting there unread since 1.26, and a kit is not a sound line. A card with nothing to change is not
+rewritten, and one that will not parse is listed with its reason and left alone.
 
-Samples you loaded by hand are listed and never touched, typed from the folder they are in — which on this
-card is a type name, so it is a better clue than the MPC gets.
+The patch database drops its Syntakt rows, along with their ratings, tags and crate memberships. It is safe
+to drop because it is built from the files that are staying on Drive. The write journal is not touched — it
+is the record of what the app did to your synths, and that is not edited because an instrument left — and no
+ID number is freed, so a Syntakt patch ID can never come to mean a Take 5 sound.
 
-Unlike the MPC, the card is normally absent, because storage mode is a reboot you choose rather than a menu.
-That is the ordinary state and the tree says so. It is also looked for on every refresh whatever else is
-plugged in, which was the bug fixed in 1.42.2 and is not repeated here.
+Three things were kept on purpose. A Syntakt kit.json left on Drive is still recognised and listed with its
+reason rather than half-read. An existing PCSY001 still reads as an ID and its number is never handed out
+again. And a path out of a Syntakt folder still resolves to a readable name. Removing recognition is how a
+stray file gets misread.
 
-The second half of this release is the two freezes your logs caught on Tuesday. Both were full-library
-reads happening on the window thread: the map of samples by ID was rebuilt on every click of a target's tree
-node, and the left pane re-ran three whole-library queries every time it was rebuilt — which right-clicking a
-target does. Neither mattered at 66,552 sounds. At 88,564, after the MPC import, both stopped the window long
-enough for the watchdog to write frozen.txt. They are now read once per library change instead, keyed on the
-counter the app already keeps for that. The "In a song" count is deliberately left out of the cache, because
-a song can start using a sample without the library changing at all.
+Two test files keep their names, which looks like an oversight and is not: tests/data/kits/Syntakt.XML and
+Test Syntakt.XML are captures of what your Deluge wrote, not Elektron data. The first is one of the five
+files the kit reader was proven against and the only one with fourteen MIDI rows.
+
+The dead-code check found less than it looked like it had. Twenty modules appeared to be unimported; all
+twenty turned out to be imported inside functions. There are no unused modules. What was real: six dead
+functions and tables in the genre module, left over from 1.26, a list in Samples with no reader at all, two
+empty stubs in the pattern model, and the "tracks" kind of drum standard — the Syntakt was its only device
+and Send demo its only writer, so for three releases you could create one and it would do nothing. The 56
+unused imports and five unused variables also found are deliberately left for a release of their own, so a
+regression from this one is easy to attribute.
+
+One near-miss worth telling you about. The search filter on:syntakt looked like it should become on:mpc. It
+was written that way and then checked: nothing has ever put the MPC into the set those filters match against,
+so on:mpc would have found nothing and said nothing. It accepts on:deluge and on:any for now. Making on:mpc
+real is a small change and will come with a release that says so.
+
+Finally, Request patterns told me that drums play on "the SYNTAKT kit". That is the name of a Deluge kit on
+your card, not Syntakt code, and the app has never written it — but it now says the MPC, which is the truth.
+Renaming the kit on the Deluge is yours to do, and the app follows either way.
+
+1,069 tests pass.

@@ -22,7 +22,7 @@ from .formats import FormatError, SYNTH_LABEL, read_file
 from .layout import (IGNORED_FILES, LIB_TYPES, SYNTH_ORDER, app_dir, find_child, patches_dir, sources_dir, stamp,
                      synth_dir, PATCHES)
 
-EXT = {"take5": ".syx", "sub37": ".syx", "syntakt": ".stsnd", "deluge": ".XML"}
+EXT = {"take5": ".syx", "sub37": ".syx", "deluge": ".XML"}
 PRIORITY = {t: i for i, t in enumerate(LIB_TYPES)}           # factory, paid, free, user
 BAD_CHARS = '<>:"/\\|?*'
 HAND_FOLDER = "Added by hand"

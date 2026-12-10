@@ -9,7 +9,7 @@ import shutil
 
 def copy_patch_copies(win, old, new) -> list[str]:
     """Every patch song copy of the old song (in <Synth>\\Songs\\<old song>) copied into the new song's folder, the
-    name's song ID changed (PG04A → PG05A). Take 5 and Syntakt copies are renamed inside; a Sub 37 copy can't be, so
+    name's song ID changed (PG04A → PG05A). A Take 5 copy is renamed inside; a Sub 37 copy can't be, so
     it is copied as it is and you save it on the synth under the new name. -> the new file names."""
     db = win._open_patch_db()
     if db is None:
@@ -64,7 +64,11 @@ COPY_DIRS = (("Patterns", os.path.join("Patterns", "Songs")),
              ("Samples", os.path.join("Samples", "Songs")),
              ("Kits", os.path.join("Kits", "{synth}", "Songs")),
              ("Patches", os.path.join("Patches", "{synth}", "Songs")))
-SYNTHS = ("Take 5", "Sub 37", "Syntakt", "Deluge")
+# 1.46: "Syntakt" was in this list. His Syntakt folders on Drive are left alone by his instruction, so a
+# song-copy folder under Patches\Syntakt\Songs keeps the ID it has when that song's genre changes, instead
+# of being renamed with the rest. That leaves an orphan, not an ambiguity: an ID is never freed anywhere in
+# the app, so PG04 can never come to mean a second song, and nothing reads Patches\Syntakt any more.
+SYNTHS = ("Take 5", "Sub 37", "Deluge")
 
 
 def names_song(name: str, sid: str) -> bool:

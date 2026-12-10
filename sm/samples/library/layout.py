@@ -2,9 +2,9 @@
 
     Studio\\Samples                      the library root (Settings)
         AI\\Claude                        1.10: what an AI made, one folder per AI — a source like the rest (spec 19)
-        Factory\\Deluge, Syntakt          each device's factory samples — complete (2.1)
+        Factory\\Deluge, MPC             each device's factory samples — complete (2.1)
         Paid, Free, User                 packs as they came, folders or zips; never changed by the app
-        Backups\\Deluge, Syntakt          dated dumps of a device — never read as samples
+        Backups\\Deluge                   dated dumps of a device — never read as samples
         _Sample Manager                  the app's own files: mapping, factory record, fingerprints, choices
 
 The sorting by type is a view in the app (db.py), not a folder. Version 0.9.0 had Sources\\… and a Samples folder
@@ -23,7 +23,9 @@ OLD_SOURCES, OLD_SAMPLES = "Sources", "Samples"     # 0.9.0's folders, taken awa
 BACKUPS = "Backups"
 AI = "AI"                             # 1.10: Samples\\AI\\<AI>\\… (spec 19.1)
 SOURCE_TYPES = ["AI", "Factory", "Paid", "Free", "User"]
-DEVICES = ["Deluge", "Syntakt"]
+# 1.46: DEVICES = ["Deluge", "Syntakt"] was here and had no reader anywhere in the app. What a device
+# folder under Factory is called comes from the import that writes it (Factory\\Deluge, Factory\\MPC), and
+# whether it is scanned comes from SOURCE_TYPES, so there was no list to keep.
 LOOPS = "Loops"
 ARCHIVE = "Archive"                   # Clean up Studio.cmd moves things here; never read
 SKIP_DIRS = {OLD_APP_FOLDER.lower(), ARCHIVE.lower(), BACKUPS.lower(), *marker.SKIP}
@@ -86,8 +88,11 @@ def make_library(root: str) -> list[str]:
     """Make the folders of a new, empty library (first-run guide, 1.0). Folders already there are left as they are;
     nothing is ever moved or deleted. Returns the folders made."""
     made = []
-    for rel in (os.path.join("Factory", "Deluge"), os.path.join("Factory", "Syntakt"), "Paid", "Free", "User",
-                os.path.join(BACKUPS, "Deluge"), os.path.join(BACKUPS, "Syntakt"), APP_FOLDER):
+    # 1.46: Factory\\Syntakt and Backups\\Syntakt were made here. They are not made for a new library any
+    # more — an empty folder is a promise — but one that already holds samples is untouched and still
+    # scanned, because Factory is a source type and the walk does not go by a list of device names.
+    for rel in (os.path.join("Factory", "Deluge"), "Paid", "Free", "User",
+                os.path.join(BACKUPS, "Deluge"), APP_FOLDER):
         top = rel.split(os.sep)[0]
         real = find_child(root, top) if os.path.isdir(root) else None
         path = os.path.join(root, real or top, *rel.split(os.sep)[1:])

@@ -1,7 +1,7 @@
 """A kit's page (1.26: a Deluge kit).
 
 Before 1.26 this was the Syntakt kit page — a guide PDF, twelve tracks of machines and values, Send kit, Send
-demo, Build from the recipe, and a slot and genre to retune. All of that went with the Syntakt side (see
+demo, Build from the recipe, and a slot and genre to retune. All of that went with that instrument (see
 `library/kits.py` for the reason). What a Deluge kit has instead is what was read off the card: its rows, what
 each one plays, and whether the kit is built the way DRUMS-2 says.
 

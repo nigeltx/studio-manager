@@ -4,7 +4,7 @@ the Deluge Sample Manager's BY TYPE.
 How a guess is made, in plain steps:
 1. The name is split into words: "LD_SuperSaw-02" → "ld super saw 02".
 2. The patch name is checked first. If it names a type, that is the answer.
-3. Then the tags that came with the file (Syntakt sounds carry tags such as "kick" or "bass").
+3. Then the tags that came with the file, where the format carries any.
 4. Then the folders, from the one holding the file upwards (pack folders such as ".../Basses/…").
    The synth folder and Free / Factory / Paid say nothing about type and are skipped.
 The user's own choice (Set type…) is kept apart from the guess and always wins (see db.py).
@@ -47,13 +47,13 @@ RULES = [
 _COMPILED = [(t, re.compile(rf"(?<![a-z0-9])(?:{p})(?![a-z])")) for t, p in RULES]
 _GENRES = re.compile(r"(?<![a-z])(drum (and |n )?bass|dnb|d n b|drumstep)(?![a-z])")      # genres, not types
 _BASS_DRUM = re.compile(r"(?<![a-z])bass ?drums?(?![a-z])")
-_SKIP_FOLDERS = {"free", "factory", "paid", "take 5", "sub 37", "syntakt", "deluge", "synths", "_patch manager",
+_SKIP_FOLDERS = {"free", "factory", "paid", "take 5", "sub 37", "deluge", "synths", "_patch manager",
                  "backups"}
 
 
 def words(text: str) -> str:
     """'LD_SuperSaw-02.syx' → 'ld super saw 02'."""
-    text = re.sub(r"\.(syx|xml|stsnd|stprj|mid)$", "", text, flags=re.I)
+    text = re.sub(r"\.(syx|xml|mid)$", "", text, flags=re.I)
     text = re.sub(r"([a-z])([A-Z])", r"\1 \2", text)           # camelCase → camel Case
     text = re.sub(r"([A-Za-z])(\d)", r"\1 \2", text)            # Bass01 → Bass 01
     text = re.sub(r"(\d)([A-Za-z])", r"\1 \2", text)

@@ -6,7 +6,9 @@ Read-only. Nothing in this module writes to the Deluge, and nothing writes to th
 
 **Everything below was proven against the five kit files on Nigel's own card on 3 Dec 2026**, kept in
 `tests/data/kits`: `Mpc.XML`, `Syntakt.XML`, `We01.XML`, `Template.XML` and `003 TR-909.XML`. Check this list
-before changing anything here.
+before changing anything here. **All five stay, `Syntakt.XML` included** (1.46): they are captures of what his
+Deluge wrote, not code for an instrument, and that one is the only one with fourteen MIDI rows and the only
+one where two rows send the same note. Renaming a bench capture would make it stop being one.
 
 * The root element is `<kit>`. A standalone kit file has no wrapper — unlike a song, where the very same element
   sits inside `<song>` with `presetName` and `presetFolder` attributes that a standalone file does not have.
@@ -288,7 +290,7 @@ def _midi_findings(rows: list, v: Verdict):
     """What can actually be checked about MIDI rows.
 
     A MIDI row carries no evidence of what it plays: the sound is on the other machine. So it is never compared
-    against a voice — doing that produced a complaint on every row of Nigel's MPC and Syntakt kits, which is
+    against a voice — doing that produced a complaint on every row of Nigel's MIDI kits, which is
     noise, not a finding. What *can* be checked is the shape of the kit: one channel, no two rows sending the
     same note, no rows left on the defaults, and whether the notes run chromatically.
     """

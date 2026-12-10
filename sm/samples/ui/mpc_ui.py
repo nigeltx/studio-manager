@@ -1,8 +1,8 @@
 """The MPC in the main window (1.31): TARGETS › MPC by type, Send, Remove, Undo and setting a card up.
 
-The card logic is in `sm/samples/mpc/card.py`; this is only the window's side, the same split as the Syntakt's.
+The card logic is in `sm/samples/mpc/card.py`; this is only the window's side.
 
-Like the Syntakt and unlike the Deluge's card, an MPC change is not queued in the pending tray. There is nothing
+Unlike the Deluge's card, an MPC change is not queued in the pending tray. There is nothing
 to queue against: no preset paths to rewrite, no index to keep consistent, no card health to recheck. Each Send
 or Remove says what it will do, does it, and goes in the MPC journal so Undo can put it back.
 
@@ -75,7 +75,7 @@ class MpcMixin:
         of a few hundred and not for fifty thousand on every refresh.
 
         **Cached per library generation** (1.45). This is library data, not the MPC's - every device target
-        wants the same map, and the TR-8S now asks for it too - but it was re-queried on every call, and
+        wants the same map - but it was re-queried on every call, and
         `_mpc_list` calls it every time one of its tree nodes is clicked. A `limit=10 ** 6` query against
         Nigel's 88,564 sounds, on the UI thread, once per click: `logs/frozen.txt` caught it on 10 Dec 2026.
         `_rows_gen` counts the times the library's rows change, so nothing here can go stale without it moving.

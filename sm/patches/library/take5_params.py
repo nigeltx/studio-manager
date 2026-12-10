@@ -18,7 +18,7 @@ Env2Amt stops at 127 where Env1Amt reaches 254, FXSelect is 1-12 where the manua
 rather than parameter changes.
 
 EXCLUDED holds the five the bench test could not establish. They are NOT written: a recipe naming one gets it
-listed in `left` rather than guessed at - the same decision as the Syntakt's CP Classic, HH Lab and SY Chip.
+listed in `left` rather than guessed at.
 
 Do not edit by hand: generated from "take5-parameter-map.json".
 """

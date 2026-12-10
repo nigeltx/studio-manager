@@ -121,7 +121,11 @@ class MainWindow(QMainWindow):
         self.samples = None               # the Samples section's window (0.6), the same
         self.sample_db = None
         self.kits = None                  # the Kits section's window (1.14)
-        self.holders = {"deluge": None, "syntakt": None}     # the section using each now (spec 11.3, 12.3)
+        self.holders = {"deluge": None}      # the section using each now (spec 11.3, 12.3). 1.46: the Syntakt
+        #                                      was the second entry; take_device/give_device still take a dev,
+        #                                      because the Deluge is not the last MIDI instrument the app will
+        #                                      share — the Take 5 and the Sub 37 are on the same Windows stack
+        #                                      (see sm/usb/driver.py).
         # 1.13.1: what each section's folder looked like when that section last read it, so opening a section
         # picks up what another one wrote (sm/freshness.py)
         self.watch = {k: freshness.Watch() for k in ("patches", "patterns", "kits", "samples")}
@@ -150,8 +154,8 @@ class MainWindow(QMainWindow):
             b.setSizePolicy(b.sizePolicy().horizontalPolicy(), b.sizePolicy().verticalPolicy())
             b.setFixedWidth(76)
             b.setToolTip({"songs": "Song cards",
-                          "kits": "The kit library: the Syntakt's genre kits, the ones you made, and a song's own",
-                          "samples": "The sample library, the Deluge's card and the Syntakt's samples",
+                          "kits": "The kit library: the Deluge's and the MPC's kits, and a song's own",
+                          "samples": "The sample library, the Deluge's card and the MPC's samples",
                           "patches": "The patch library, audition, Get from synth and the synths' slots",
                           "patterns": "The pattern library, Request patterns, Read and Send to the Deluge"}[key])
             b.clicked.connect(lambda _=False, k=key: self.show_section(k))
@@ -1170,8 +1174,8 @@ class MainWindow(QMainWindow):
                 self.mark_stale(who, why="a one-time move")
 
     def _kits_window(self):
-        """The Kits section (1.14). It shares the Patches session, because the Syntakt is one MIDI port and only
-        one section is on screen at a time, and it reads its folder straight from Drive — a kit.json is small."""
+        """The Kits section (1.14). It shares the Patches session, because only one section is on screen at a
+        time, and it reads its folder straight from Drive — a kit.json is small."""
         if self.kits is not None:
             return self.kits
         root = self.settings.get("studio_root")
@@ -1179,7 +1183,7 @@ class MainWindow(QMainWindow):
             return None
         from sm.kits.library import layout as KL
         from sm.kits.ui.main_window import MainWindow as KitsWindow
-        patches = self._patches_window()                   # for the Syntakt's port; None only if its db won't open
+        patches = self._patches_window()                   # for the shared session; None only if its db won't open
         kroot = KL.kits_root(root)
         try:
             KL.make_library(kroot)
@@ -1292,15 +1296,14 @@ class MainWindow(QMainWindow):
             self.sections.setCurrentWidget(w)
             self._rail(key)
             if key == "patches":
-                # the section on screen gets the instruments: Samples hands back the Syntakt and the Deluge
-                for dev in ("syntakt", "deluge"):
+                # the section on screen gets the instruments: Samples hands back the Deluge
+                for dev in ("deluge",):
                     if self.holders[dev] == "samples" and self.samples is not None and self.samples.release(dev):
                         self.give_device(dev, "samples")
                 w.fill_tree(); w.refresh()
             elif key == "kits":
-                # 1.14: the Syntakt is one port — Samples hands it back when Kits comes on screen
-                if self.holders["syntakt"] == "samples" and self.samples is not None and self.samples.release("syntakt"):
-                    self.give_device("syntakt", "samples")
+                # 1.14 had Samples hand the Syntakt back here; Kits needs no instrument of its own now (an MPC
+                # kit is a file on a drive and a Deluge kit is read in its own job).
                 w.scan()
             elif key == "samples":
                 w.take_back()
@@ -1481,7 +1484,7 @@ class MainWindow(QMainWindow):
             try:
                 names = patchlinks.copy_samples()
                 QMessageBox.information(self, APP_NAME, "Samples: the Sample Manager's library database, History "
-                                        "(for Undo), Syntakt record and backups were copied in "
+                                        "(for Undo) and backups were copied in "
                                         f"({len(names)} items). Its caches fill again as needed, so the first USB "
                                         "read of the card is slow once more. From now on use Samples here; the "
                                         "Sample Manager is kept only as a fallback.")
@@ -1516,14 +1519,14 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, APP_NAME, f"{sid or path} isn't in the sample library"
                                     + (" or on the open card." if path else "."))
 
-    # ------------------------------------------------------------------ the Deluge and the Syntakt (11.3, 12.3)
+    # ------------------------------------------------------------------ the Deluge (11.3, 12.3)
     @property
     def deluge_user(self):
         return self.holders["deluge"]
 
     def take_device(self, dev, who) -> bool:
-        """One section at a time. Samples, which keeps the Deluge and the Syntakt open, hands them over when it can;
-        the Patches session lets go while anyone else has them."""
+        """One section at a time. Samples, which keeps the Deluge open, hands it over when it can;
+        the Patches session lets go while anyone else has it."""
         h = self.holders[dev]
         if h not in (None, who):
             if h == "samples" and self.samples is not None and self.samples.release(dev):

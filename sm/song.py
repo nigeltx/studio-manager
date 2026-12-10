@@ -151,7 +151,7 @@ class Song:
     @property
     def kit(self) -> str:
         """The song's kit, as a Deluge kit ID — PGDL001 (1.26, Nigel: *the kit will now reference a Deluge
-        kit*). Before 1.26 this was a Syntakt pattern slot kept under a `syntakt` key; that key is left in the
+        kit*). Before 1.26 this was another machine's pattern slot under a `syntakt` key; that key is left in the
         file untouched and unread, the way every unknown field on a card is."""
         return str((self.d.get("kit") or {}).get("id", "") or "").strip().upper()
 

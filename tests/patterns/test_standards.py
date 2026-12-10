@@ -27,8 +27,8 @@ def _pat(notes, layout="DRUMS-2", suits=()):
 # ---------------------------------------------------------------- the registry
 def test_the_built_in_standards_are_the_ones_we_said():
     a = S.load()
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC", "TR-8S"}, \
-        "Syntakt Kits went in 1.26; MPC DRUMS-2 arrived in 1.33; TR-8S in 1.44"
+    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC"}, \
+        "Syntakt Kits went in 1.26; MPC DRUMS-2 arrived in 1.33; TR-8S went in 1.46 with the machine"
     assert a["DRUMS-2"]["written_in"] is True
     assert S.names(a)[0] == "DRUMS-2"                     # what the library is written in comes first
 
@@ -63,18 +63,20 @@ def test_a_voice_can_be_shared_and_that_is_not_a_gap():
     assert S.unplaced(["perc2"], d2) == {}
 
 
-TRACKS = {"kind": "tracks", "device": "a machine with one voice per track", "positions": 12,
-          "about": "A tracks standard of the tests' own: 1.26 removed the only built-in that used this kind.",
-          "places": {"kick": [9, 60], "snare": [10, 60], "tomm": [8, 55], "rim": [11, 60], "chat": [12, 60]},
-          "cant": {"trig": "a track takes no notes of its own"}}
+# 1.46: a TRACKS fixture lived here, for the "tracks" kind. The kind itself is gone — the Syntakt was its
+# only device and Send demo its only writer, both gone since 1.26 — so a standard of that kind can no longer
+# be built at all. PADS stands in wherever a not-a-Deluge-kit standard is what a test needs.
+PADS = {"kind": "pads", "device": "Akai MPC", "positions": 128,
+        "about": "A pads standard of the tests' own.",
+        "places": {"kick": 1, "snare": 2, "tomm": 8},
+        "cant": {"trig": "a pad takes no notes of its own"}}
 
 
 def test_each_standard_says_where_a_voice_lands_in_its_own_terms():
     a = S.load()
     assert S.text(a["DRUMS-2"], "kick") == "row 1"          # the card counts rows from 1, as the Deluge does
     assert S.text(a["GM1"], "chat") == "note 42"
-    assert S.text(TRACKS, "tomm") == "track 8 · note 55"
-    assert S.text(TRACKS, "kick") == "track 9"             # note 60 is the default and goes unsaid
+    assert S.text(PADS, "tomm") == "pad 8"
     assert S.text(a["GM1"], "kick2") == ""
 
 
@@ -93,10 +95,10 @@ def test_old_row_names_still_read():
     assert S.voice_of(d1, "kick") == "kick"
 
 
-def test_a_notes_standard_can_be_a_deluge_kit_and_a_tracks_one_cannot():
+def test_a_notes_standard_can_be_a_deluge_kit_and_a_pads_one_cannot():
     a = S.load()
     assert S.is_deluge_kit(a["DRUMS-2"]) and S.is_deluge_kit(a["GM1"])
-    assert not S.is_deluge_kit(TRACKS)
+    assert not S.is_deluge_kit(PADS)
     assert S.row_for(a["GM1"], "kick") == 1                 # base 35, so note 36 is the second row
     assert S.row_for(a["DRUMS-2"], "ride") == 13
 
@@ -109,7 +111,7 @@ def test_mine_is_kept_on_drive_and_wins(tmp_path):
     S.save(root, mine)
     a = S.load(root)
     assert "MPC Kit" in a and a["MPC Kit"]["mine"] is True
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC", "TR-8S"} | {"MPC Kit"}
+    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC"} | {"MPC Kit"}
     # a built-in corrected here is the one that counts, so a fix survives the next release
     S.save(root, {"GM1": {"kind": "notes", "device": "a General MIDI kit", "base": 36,
                           "places": {"kick": 36}, "cant": {}}})
@@ -120,8 +122,7 @@ def test_parse_reads_a_cell_in_the_standards_own_words():
     a = S.load()
     assert S.parse(a["DRUMS-2"], "row 3") == 2
     assert S.parse(a["GM1"], "note 42") == 42
-    assert S.parse(TRACKS, "track 8 · note 55") == [8, 55]
-    assert S.parse(TRACKS, "11") == [11, 60]
+    assert S.parse(PADS, "11") == 11
     assert S.parse(a["DRUMS-2"], "") is None
 
 
@@ -137,7 +138,7 @@ def test_set_place_takes_a_voice_out_with_its_reason():
 
 # ---------------------------------------------------------------- the model's tables
 def test_the_models_tables_are_built_from_the_registry():
-    """LAYOUTS, SYNTAKT and D1_TO_D2 are views over the standards now, and must still be exactly what they were."""
+    """LAYOUTS and D1_TO_D2 are views over the standards now, and must still be exactly what they were."""
     assert m.LAYOUTS["DRUMS-1"][0] == ["kick", "snare", "clap", "chat", "ohat", "tom", "ride", "shaker", "trig",
                                        "fx1", "fx2", "fx3", "click"]
     assert m.LAYOUTS["DRUMS-1"][1][5] == "Tom / zap"
@@ -146,12 +147,11 @@ def test_the_models_tables_are_built_from_the_registry():
     assert m.D1_TO_D2 == {"kick": "kick", "snare": "snare", "clap": "clap", "chat": "chat", "ohat": "ohat",
                           "tom": "tomm", "ride": "ride", "shaker": "shaker", "trig": "trig", "fx1": "perc",
                           "fx2": "perc", "fx3": "perc", "click": "kick"}
-    assert m.SYNTAKT == {}, "1.26: the Syntakt table went with the standard that filled it"
 
 
 def test_editing_a_standard_rebuilds_them():
-    """1.26: this used to prove the Syntakt demo followed the standard rather than a table in the code. With
-    that gone, what is left to prove is the same thing for the layouts: an edit reaches the built tables."""
+    """1.26: this used to prove Send demo followed the standard rather than a table in the code. With that
+    gone, what is left to prove is the same thing for the layouts: an edit reaches the built tables."""
     assert m.D1_TO_D2["tom"] == "tomm", "DRUMS-1's one tom row lands on DRUMS-2's mid tom"
     try:
         S.set_place(m.STANDARDS["DRUMS-2"], "tomm", 11)     # where the low tom is
@@ -221,16 +221,16 @@ def test_a_voice_with_no_place_is_left_out_and_named():
 
 
 def test_a_standard_that_is_not_a_deluge_kit_is_refused():
-    """1.26 left no built-in of the `tracks` kind, so the test registers one: the refusal is a rule about the
-    kind, not about any particular device."""
+    """No built-in addresses anything but Deluge kit rows and notes, so the test registers a pads standard
+    of its own: the refusal is a rule about the kind, not about any particular device."""
     p = m.pattern_from_dict(_pat(["kick"]))
-    m.STANDARDS["Test Tracks"] = dict(TRACKS)
+    m.STANDARDS["Test Pads"] = dict(PADS)
     try:
         with pytest.raises(m.PatternFileError) as e:
-            m.translated_rows(p, "Test Tracks")
+            m.translated_rows(p, "Test Pads")
         assert "not a Deluge kit" in str(e.value)
     finally:
-        m.STANDARDS.pop("Test Tracks", None)
+        m.STANDARDS.pop("Test Pads", None)
     with pytest.raises(m.PatternFileError):
         m.translated_rows(p, "nonsense")
 
@@ -356,8 +356,12 @@ def test_translated_hash_is_what_the_written_file_really_hashes_to():
 
 
 def test_only_a_deluge_kit_standard_can_be_sent():
-    assert sorted(m.kit_standards()) == ["DRUMS-1", "DRUMS-2", "GM1", "MPC", "TR-8S"]
-    assert "Syntakt Kits" not in m.kit_standards(), "the Syntakt's tracks are not Deluge kit rows"
+    assert sorted(m.kit_standards()) == ["DRUMS-1", "DRUMS-2", "GM1", "MPC"]
+    m.STANDARDS["Test Pads"] = dict(PADS)
+    try:
+        assert "Test Pads" not in m.kit_standards(), "a pads standard is not Deluge kit rows"
+    finally:
+        m.STANDARDS.pop("Test Pads", None)
 
 
 def test_a_translation_carries_the_standard_in_its_name_and_the_original_does_not():
@@ -487,8 +491,8 @@ def test_an_older_revision_is_remembered_in_every_standard():
 
 # ---------------------------------------------------------------- 1.22: several standards in one send
 #
-# Nigel, 3 December 2026: *make it multi-select and default to GM1*. One send keeps the Syntakt's file and the
-# MPC's both current, instead of two passes with the setting flipped between them.
+# Nigel, 3 December 2026: *make it multi-select and default to GM1*. One send keeps two machines' files both
+# current, instead of two passes with the setting flipped between them.
 def test_one_send_writes_a_pattern_in_several_standards():
     from sm.patterns import send
     p = _drum()
@@ -586,7 +590,7 @@ def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_pa
     monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
     card = mapping.MappingCard(None, str(tmp_path), None, [_drum()])
-    assert set(card.sends) == {"", "DRUMS-2", "DRUMS-1", "GM1", "MPC", "TR-8S"}
+    assert set(card.sends) == {"", "DRUMS-2", "DRUMS-1", "GM1", "MPC"}
     assert [n for n, b in card.sends.items() if b.isChecked()] == ["GM1"]
     # 1.33.3: with one ticked there is no suffix, so the footer must not promise one
     assert "writes 1 file" in card.naming.text() and "plain name" in card.naming.text()
@@ -743,7 +747,6 @@ def test_the_card_says_what_it_can_do_with_each_standard():
     from sm.patterns.ui import mapping
     assert mapping.reach(m.STANDARDS["DRUMS-2"]) == "deluge"
     assert mapping.reach(m.STANDARDS["GM1"]) == "deluge", "notes with a base note are a Deluge kit in GM order"
-    assert mapping.reach(TRACKS) == "demo", "no built-in has this reach since 1.26"
     assert mapping.reach({"kind": "pads", "device": "Akai MPC", "positions": 128, "places": {}}) == "card"
     assert mapping.reach({"kind": "notes", "device": "something", "positions": 10, "places": {}}) == "card", \
         "a notes standard with no base note cannot be written as a kit"
@@ -834,95 +837,5 @@ def test_a_send_to_the_mpc_writes_its_own_file():
         [f"{p.label} MPC.XML", f"{p.label}.XML"]
 
 
-# ---------------------------------------------------------------- 1.44: the Roland TR-8S
-#
-# It arrived on 10 December 2026 and Nigel wanted it mapped from DRUMS-2 the same day. Eleven tracks against
-# sixteen voices, so the interest is all in which five are given up and why.
-TR = "TR-8S"
 
 
-def test_every_note_is_rolands_own_factory_number():
-    """Nigel, 10 Dec 2026: *i don't want to change anything on the tr-8s if i can avoid it*. So this standard
-    describes a stock machine — nothing is set at UTILITY:MIDI:Inst Note — and every number below has to be
-    one Roland's implementation chart (v1.10) already gives."""
-    roland = {"BD": 36, "SD": 38, "RS": 37, "HC": 39, "CH": 42, "OH": 46,
-              "LT": 43, "MT": 47, "HT": 50, "CC": 49, "RC": 51}
-    assert set(S.BUILT_IN[TR]["places"].values()) == set(roland.values())
-
-
-def test_the_numbers_are_general_midis_but_two_of_the_meanings_are_not():
-    """Roland ship it speaking GM, so nine voices land on GM1's note for that very voice. The exception is
-    the two tom tracks not used for the tom: they keep their factory notes and carry a shaker and an FX
-    sample, so 43 and 50 mean those here rather than GM's low and high toms. That is the one place this
-    standard departs from GM1, and it departs in meaning rather than in numbers."""
-    tr, gm = S.BUILT_IN[TR]["places"], S.BUILT_IN["GM1"]["places"]
-    for voice in ("kick", "snare", "rim", "clap", "chat", "ohat", "tomm", "crash", "ride"):
-        assert tr[voice] == gm[voice], voice
-    assert tr["shaker"] == 43 and gm["toml"] == 43
-    assert tr["perc"] == 50 and gm["tomh"] == 50
-    assert tr["shaker"] != gm["shaker"] and tr["perc"] != gm["perc"]
-
-
-def test_leaving_the_machine_stock_costs_it_the_shared_kit_with_the_mpc():
-    """Recorded because it is the one real consequence and nobody should have to re-derive it. The MPC
-    answers shaker on 70 and perc on 56; a stock TR-8S cannot, so nine of eleven voices share a Deluge kit
-    row with the MPC and two do not — which means the TR-8S wants a kit of its own. Re-pointing those two
-    tracks would collapse them into one kit, and that was offered and declined."""
-    tr, mpc = S.BUILT_IN[TR], S.BUILT_IN["MPC"]
-    assert {v: n for v, n in tr["places"].items() if mpc["places"][v] != n} == {"shaker": 43, "perc": 50}
-    same = [v for v in tr["places"] if S.row_for(tr, v) == S.row_for(mpc, v)]
-    assert len(same) == 9 and "shaker" not in same and "perc" not in same
-    assert tr["base"] == mpc["base"], "the base is still shared; it is the two notes that differ"
-
-
-def test_a_send_can_write_it():
-    """`notes` with a `base` is a Deluge kit in note order, which is what `reach` calls sendable. Without the
-    base it would be describable and printable and nothing else."""
-    from sm.patterns.ui import mapping as MP
-    assert S.is_deluge_kit(S.BUILT_IN[TR])
-    assert MP.reach(S.BUILT_IN[TR]) == "deluge"
-
-
-def test_the_five_voices_it_cannot_play_each_say_why():
-    """Eleven tracks, sixteen voices. A voice with no place must carry its reason or the send line is silent
-    about what was dropped."""
-    std = S.BUILT_IN[TR]
-    for voice in ("kick2", "tomh", "toml", "perc2", "perc3", "vocal", "trig", "click"):
-        assert S.place(std, voice) is None, voice
-        assert S.why_not(std, voice), f"{voice} has no reason given"
-
-
-def test_the_mid_tom_is_the_tom_that_survives():
-    """Nigel, 10 Dec 2026: *i will use tom 1 for tom, tom 2 for shaker, and tom 3 for fx*, and he chose MT for
-    the tom — DRUMS-1's precedent for a single tom row, and the note the MPC uses for one."""
-    std = S.BUILT_IN[TR]
-    assert std["places"]["tomm"] == 47
-    assert S.place(std, "tomh") is None and S.place(std, "toml") is None
-    assert std["places"]["shaker"] == 43 and std["places"]["perc"] == 50, "the other two toms, as they ship"
-
-
-def test_a_kick_pattern_is_never_blocked_but_a_rumble_is_only_named():
-    """`CRITICAL` is the kick alone: losing a third tom is a choice, losing the kick is a broken pattern."""
-    std = S.BUILT_IN[TR]
-    assert S.blocked(["kick", "snare", "kick2", "vocal"], std) == []
-    missing = S.unplaced(["kick", "snare", "kick2", "vocal"], std)
-    assert set(missing) == {"kick2", "vocal"} and all(missing.values())
-    assert S.blocked(["kick"], S.BUILT_IN["DRUMS-2"]) == []
-
-
-def test_rolands_alternate_notes_are_deliberately_not_accepted():
-    """The chart gives every instrument a second number, and a stock machine sends none of them unless ALT is
-    switched on — which is exactly what this standard assumes is not the case. None of them collides with the
-    map as it stands, so this is about describing one machine honestly rather than dodging a clash."""
-    acc = S.BUILT_IN[TR]["accepts"]
-    for alt in (35, 40, 41, 45, 48, 44, 58, 61, 63, 54, 56):
-        assert alt not in acc, f"{alt} is an ALT note and a stock TR-8S does not send it"
-    assert acc[43] == "shaker" and acc[50] == "perc", "read in this standard's terms, not GM1's"
-    assert acc[47] == "tomm"
-
-
-def test_it_is_in_the_registry_but_not_sent_by_default():
-    """A new standard joins the list unticked — `DEFAULT_SENDS` is what an untouched install writes, and
-    changing it would start writing a second file per pattern for everyone."""
-    from sm.patterns.ui.mapping import DEFAULT_SENDS
-    assert TR in S.BUILT_IN and TR not in DEFAULT_SENDS

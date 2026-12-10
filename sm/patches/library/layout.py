@@ -27,7 +27,7 @@ LIB_TYPES = tuple(t.lower() for t in SOURCE_TYPES)            # source types tha
 LOCKED_TYPES = LIB_TYPES                                      # fingerprinted
 ADDED_TO = ("user", "ai")                                     # …but these two the app adds to, so a new file in
                                                               # them is not "the library changed under us"
-SYNTH_ORDER = ("take5", "sub37", "syntakt", "deluge")
+SYNTH_ORDER = ("take5", "sub37", "deluge")
 IGNORED_FILES = {"desktop.ini", "thumbs.db", ".ds_store"}
 
 

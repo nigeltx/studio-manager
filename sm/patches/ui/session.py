@@ -10,14 +10,12 @@ from PySide6.QtCore import QObject, QTimer, Signal
 
 from ..drivers.deluge import Deluge
 from ..drivers.sub37 import Sub37
-from ..drivers.syntakt import Syntakt
 from ..drivers.take5 import Take5
-from ..library import layout
 from ..midi import hub as midihub
 from ..midi.phrases import PhrasePlayer, Transport, all_notes_off
 
-DRIVERS = {"take5": Take5, "sub37": Sub37, "syntakt": Syntakt, "deluge": Deluge}
-SYNTHS = ("take5", "sub37", "syntakt", "deluge")
+DRIVERS = {"take5": Take5, "sub37": Sub37, "deluge": Deluge}
+SYNTHS = ("take5", "sub37", "deluge")
 THROUGH_TYPES = (0x80, 0x90, 0xA0, 0xB0, 0xD0, 0xE0)
 
 
@@ -38,8 +36,6 @@ class Session(QObject):
         self.hub = midihub.Hub()
         self.drivers = {}
         self.state = {k: "absent" for k in SYNTHS + ("keylab",)}
-        self.pending = {}
-        self.bg_lock = threading.Lock()                         # synth -> latest load request (Syntakt loads run in the background)
         self.player = PhrasePlayer()
         self.transport = Transport()
         self.restart_transport = False
@@ -90,19 +86,13 @@ class Session(QObject):
             return
         if dev is None:
             return
-        ch = int(self.db.setting(f"channel_{key}", {"take5": "16", "sub37": "15", "syntakt": "14"}[key]))
+        ch = int(self.db.setting(f"channel_{key}", {"take5": "16", "sub37": "15"}[key]))
         if key == "take5":
             drv = Take5(dev)
         elif key == "sub37":
             drv = Sub37(dev, ch)
         else:
-            import os
-            root = self.db.setting("library_root") or ""
-            scratch = self.db.setting("syntakt_scratch", "H128")
-            drv = Syntakt(dev, ch, (scratch[0].upper(), int(scratch[1:])),
-                          backup_dir=os.path.join(layout.backups_dir(root, "syntakt"), "Audition slot") if root else None,
-                          owned_name=self.db.setting("syntakt_owned"))
-            drv.on_owned = lambda name: self.db.set_setting("syntakt_owned", name)
+            raise ValueError(f"no audition driver for '{key}'")
         self.drivers[key] = drv
         self.state[key] = "checking"
         threading.Thread(target=self._preflight, args=(key, drv), daemon=True).start()
@@ -162,13 +152,6 @@ class Session(QObject):
             raise RuntimeError(f"The {synth} is not connected")
         if self.player.playing() and self.target is drv:
             self.player.stop()
-        if synth == "syntakt":
-            # Writing the scratch slot takes a few round trips; do it off the UI thread, and skip any request
-            # overtaken by a newer one while it waited (arrowing quickly through a pack).
-            self.pending[synth] = h
-            threading.Thread(target=self._load_bg, args=(synth, drv, h, name, data), daemon=True).start()
-            self.target = drv
-            return
         drv.load(data, h, name)
         if self.transport.running():
             if self.transport.device is not drv.dev:
@@ -181,22 +164,6 @@ class Session(QObject):
         self.loaded.emit(synth, h, name)
         if hasattr(drv, "read_edit"):
             threading.Thread(target=self._verify, args=(synth, drv, h, name, data), daemon=True).start()
-
-    def _load_bg(self, synth, drv, h, name, data):
-        with self.bg_lock:                           # one Syntakt load at a time, newest wins
-            if self.pending.get(synth) != h:
-                return
-            try:
-                drv.load(data, h, name)
-            except Exception as e:                   # noqa: BLE001
-                self.log(f"LOAD {synth} '{name}' FAILED: {e}")
-                self.message.emit(f"Could not send '{name}' to the Syntakt: {e}")
-                return
-            self.db.mark_heard(h)
-            self.log(f"LOAD {synth} '{name}' {h[:10]} into scratch slot {drv.bank}{drv.slot}")
-            self.loaded.emit(synth, h, name)
-            if self.pending.get(synth) == h:
-                self._verify(synth, drv, h, name, data)
 
     def _verify(self, synth, drv, h, name, data):
         """Read the edit buffer back after a load, so a sound that did not arrive is reported, not just assumed."""

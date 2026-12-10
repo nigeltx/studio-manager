@@ -12,12 +12,12 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QHBoxLayou
 
 from ..library import factory, layout
 from ..library.db import DB
-from ..library.formats import SYNTAKT_BANKS, SYNTH_LABEL
+from ..library.formats import SYNTH_LABEL
 from ..library.scanner import Scanner
 from .theme import paint
 from .models import AMBER, PICKED
 
-READ_SYNTHS = ("take5", "sub37", "syntakt", "deluge")
+READ_SYNTHS = ("take5", "sub37", "deluge")
 MODES = {"get": "Get from synth", "init": "Initialize factory presets", "backup": "Back up",
          "refresh": "Refresh what is on it"}
 
@@ -27,8 +27,6 @@ HOW = {
     "sub37": "The app reads all 256 presets, one by one, with nothing to do on the synth. About 4 minutes; nothing "
              "is written to the Sub 37. On older firmware that can't be asked, it falls back to telling you to "
              "press <b>SEND</b> on the SYSEX page's <b>ALL PRESETS</b>.",
-    "syntakt": "The app lists sound banks A–H and reads every sound in them over USB. Close Elektron Transfer first. "
-               "Nothing is written to the Syntakt.",
     "deluge": "The app reads every synth preset in the Deluge's SYNTHS folder over USB (about 30 s for 170 presets). "
               "The Deluge's own USB cable must be on the PC. Nothing is written to the card.",
 }
@@ -100,7 +98,7 @@ class ReadWorker(QObject):
                         raise RuntimeError("No ALL PRESETS dump arrived from the Sub 37")
                     reads = slots_from_all(whole)
             else:
-                reads = drv.read_banks(SYNTAKT_BANKS, self._p, self.cancelled, None if full else self._known(db))
+                raise RuntimeError(f"The app cannot read the {SYNTH_LABEL[self.synth]}")
         if self.stop:
             raise RuntimeError("Stopped — nothing was saved")
         folder = None
@@ -153,8 +151,7 @@ class ReadDialog(QDialog):
             h.addWidget(QLabel("Factory banks:"))
             self.banks = QLineEdit(db.factory_banks(synth)); self.banks.setMaximumWidth(180); h.addWidget(self.banks)
             hint = {"take5": "U1–U16 are user banks, F1–F16 factory banks — e.g. F1-F16, or U1-U8, F1-F16",
-                    "sub37": "e.g. 1-9 — banks after these are yours",
-                    "syntakt": "sound banks A-H, e.g. A-G — the factory sounds fill A to G"}[synth]
+                    "sub37": "e.g. 1-9 — banks after these are yours"}[synth]
             hl = QLabel(hint); hl.setStyleSheet("color:#909090;"); h.addWidget(hl); h.addStretch(1)
             v.addLayout(h)
             sub = QLabel("Presets in these banks are ticked as factory. So is any sound that matches a maker's file in "

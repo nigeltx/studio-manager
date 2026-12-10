@@ -6,7 +6,7 @@ half. Spec v1.30 Section 28 is the plan it follows.
 The MPC One cannot be written to directly. Its internal drive never appears on a computer, and of the two kinds
 of removable storage it takes, only an SD card mounts when the instrument is in controller mode — a USB stick
 does not. So the route is: card in the MPC, MPC in controller mode, card appears on the PC as a drive. There is
-no protocol here at all, unlike the Deluge's SysEx file commands or the Syntakt's Elektron messages. It is a
+no protocol here at all, unlike the Deluge's SysEx file commands. It is a
 drive with folders on it, which makes this the simplest target the app has.
 
 Three things this module is careful about.

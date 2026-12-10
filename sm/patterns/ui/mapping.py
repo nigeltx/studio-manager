@@ -1,7 +1,7 @@
 """The mapping card (1.20) — Nigel, 3 December 2026: *I would need a card to help make the mapping obvious and easy*.
 
 Voices down the left, one column per standard, each cell saying where that voice lands in that standard's own
-terms: a row for a Deluge kit, a note for GM, a track and note for the Syntakt, a pad for an MPC. A blank cell
+terms: a row for a Deluge kit, a note for GM, a pad for an MPC. A blank cell
 means the standard can't express that voice and carries the reason. With a pattern selected, the voices it
 actually uses are marked — amber where the standard would leave one out, rust where it would lose the kick — so
 a translation's cost is visible before anything is sent anywhere.
@@ -47,17 +47,16 @@ DEFAULT_SENDS = ["MPC"]
 def reach(std: dict) -> str:
     """1.23: what the app can actually DO with a standard, which is not the same as what it can describe.
     "deluge" — a send can write it (a kit's rows, or notes with a base note, which is a kit in GM order).
-    "demo"   — kept for a standard that can be played but not written. Nothing has this reach since 1.26,
-               when Send demo went with the Syntakt side; the branch stays so adding such a device again
-               needs no new vocabulary.
     "card"   — it can be described, edited and printed, and nothing can write to it yet.
-    The card says this per column, because KINDS has four entries and only one of them can be sent."""
+    1.46 dropped "demo", which was kept for a standard that could be played but not written: its only kind
+    was tracks and its only writer Send demo, and both were gone. The card still says this per column,
+    because a standard can be describable without being sendable."""
     if S.is_deluge_kit(std):
         return "deluge"
-    return "demo" if std.get("kind") == "tracks" else "card"      # no built-in is "tracks" since 1.26
+    return "card"
 
 
-REACH_WORDS = {"deluge": "sent to the Deluge", "demo": "played on the instrument it maps",
+REACH_WORDS = {"deluge": "sent to the Deluge",
                "card": "described and printed only — nothing can write to it yet"}
 
 
@@ -132,7 +131,7 @@ class MappingCard(QDialog):
         self.table.itemChanged.connect(self._edited)
         v.addWidget(self.table, 1)
 
-        # Which standards a send writes. Several at once since 1.22, so one send can keep the Syntakt's file and
+        # Which standards a send writes. Several at once since 1.22, so one send can keep one machine's file and
         # the MPC's both current; "" is each pattern's own.
         row = QHBoxLayout()
         row.addWidget(QLabel("Send drums to the Deluge as"))
@@ -296,12 +295,12 @@ class MappingCard(QDialog):
 
     @staticmethod
     def _rebuild_tables():
-        """The model's LAYOUTS, SYNTAKT and D1_TO_D2 are built from the registry, so an edit has to rebuild them
+        """The model's LAYOUTS and D1_TO_D2 are built from the registry, so an edit has to rebuild them
         before anything reads a row order again."""
         m.rebuild_from_standards()
 
     def _add(self):
-        name, ok = QInputDialog.getText(self, "Add a standard", "Name — GM2, MPC Kit, Rytm …")
+        name, ok = QInputDialog.getText(self, "Add a standard", "Name — GM2, MPC Kit …")
         name = (name or "").strip()
         if not ok or not name:
             return
@@ -314,12 +313,11 @@ class MappingCard(QDialog):
         kind = QComboBox()
         for k, text in (("rows", "rows — a Deluge kit, counted from the bottom row"),
                         ("notes", "notes — MIDI note numbers, like General MIDI"),
-                        ("tracks", "tracks — one voice per track, for a machine built that way"),
                         ("pads", "pads — a pad number, like an MPC drum program")):
             kind.addItem(text, k)
         f.addRow("Addressed by", kind)
         dev = QComboBox(); dev.setEditable(True)
-        dev.addItems(["Deluge kit", "a General MIDI kit", "Elektron Syntakt", "Akai MPC", "Elektron Rytm"])
+        dev.addItems(["Deluge kit", "a General MIDI kit", "Akai MPC"])
         f.addRow("Device", dev)
         pos = QSpinBox(); pos.setRange(1, 1024); pos.setValue(16)
         f.addRow("How many places", pos)
@@ -328,7 +326,7 @@ class MappingCard(QDialog):
 
         def say(*_):
             k = kind.currentData()
-            r = "deluge" if k == "rows" else ("demo" if k == "tracks" else "card")
+            r = "deluge" if k == "rows" else "card"
             extra = (" A notes standard becomes sendable once you give it a bottom note on the card, the way GM1 "
                      "has one." if k == "notes" else "")
             warn.setText(f"The app can have this {REACH_WORDS[r]}.{extra}")

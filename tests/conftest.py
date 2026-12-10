@@ -156,10 +156,9 @@ def _genre_table_restored():
     every test after. Since 1.12 more things read it — the folders a pattern lives in, a kit's two names —
     so it is put back after every test."""
     from sm import genres as G
-    was = (dict(G.FAMILIES), dict(G.SUBS), dict(G.GENRES), dict(G.SHORTS),
-           dict(G.SYNTAKT_KITS), dict(G.GENRE_KIT))
+    was = (dict(G.FAMILIES), dict(G.SUBS), dict(G.GENRES), dict(G.SHORTS))
     yield
-    for table, saved in zip((G.FAMILIES, G.SUBS, G.GENRES, G.SHORTS, G.SYNTAKT_KITS, G.GENRE_KIT), was):
+    for table, saved in zip((G.FAMILIES, G.SUBS, G.GENRES, G.SHORTS), was):
         table.clear()
         table.update(saved)
     for fn in G.LISTENERS:

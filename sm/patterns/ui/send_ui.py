@@ -1,5 +1,5 @@
 """The window side of Send to Deluge (spec section 13): the plan window, History with Undo, and the menus that
-start a send. A mixin of MainWindow, like the Sample Manager's syntakt_ui."""
+start a send. A mixin of MainWindow, like Samples' mpc_ui."""
 from __future__ import annotations
 from sm import marker
 

@@ -38,7 +38,7 @@ class FnWorker(QObject):
 
 class SlotsDialog(QDialog):
     """Table of steps + progress + one action button. Subclasses fill the steps. SYNTH / LABEL / OPS say which synth
-    and which module plans and runs the writes (userslots for the Take 5, syntaktslots for the Syntakt)."""
+    and which module plans and runs the writes (userslots for the Take 5)."""
     SYNTH, LABEL, OPS = "take5", "Take 5", userslots
 
     def __init__(self, parent, session, db, root, title, last_col="Now"):

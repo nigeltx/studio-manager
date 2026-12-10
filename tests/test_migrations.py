@@ -79,13 +79,14 @@ def test_a_studio_folder_that_is_not_there_is_not_a_problem():
 
 def test_the_real_steps_are_all_there_and_in_the_right_order():
     """The marker rename must come first — everything after it writes into that folder — and the kits move
-    before any kit is read. The MPC originals come last because the record they repoint lives IN the marker
-    folder, so that rename has to have happened."""
+    before any kit is read. The MPC originals need that rename to have happened, because the record they
+    repoint lives IN the marker folder; the song cards come after it for the same reason."""
     names = [w for w, _ in migrations.STEPS]
     assert "the library folders' one name" == names[0]
     assert "the kits into the Kits library" == names[1]
-    assert "the MPC originals into the right tier" == names[-1]
-    assert migrations.LEVEL == len(migrations.STEPS) == 6
+    assert "the MPC originals into the right tier" in names
+    assert "the Syntakt's sound lines out of the song cards" == names[-1]
+    assert migrations.LEVEL == len(migrations.STEPS) == 7
 
 
 def test_the_real_steps_run_on_a_real_studio(tmp_path):
@@ -236,3 +237,84 @@ def test_the_file_a_user_edited_decides_the_tier_not_the_built_in_table(tmp_path
 
 def test_no_kits_library_is_not_an_error(tmp_path):
     assert migrations._mpc_packs(str(tmp_path)) == []
+
+
+# ---------------------------------------------------------------- 1.46: the Syntakt's sound lines
+#
+# Nigel, 10 Dec 2026: *remove everything from the app that applies to the syntakt and the roland. I have
+# finally landed on the only drum machine I'm going to use - the MPC*, and he chose to have the sound lines
+# stripped from the song cards rather than left in place unread. So this is the one migration that edits a
+# song card, and what matters is that nothing is lost and that a second run does nothing.
+def _card(root, sid, name, sounds):
+    import json
+    folder = os.path.join(root, "Songs", f"{sid} {name}")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, f"{sid}.song")
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump({"format": "studio-manager-song", "schema": 1, "id": sid, "name": name,
+                   "genre": "Psy", "subgenre": "Goa", "sounds": sounds,
+                   "syntakt": {"kit": "A05", "note": "the old kit block"}}, f)
+    return path
+
+
+def _read(path):
+    import json
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def test_the_syntakt_sound_lines_go_and_the_others_stay(tmp_path):
+    root = str(tmp_path)
+    p = _card(root, "PG04", "Ember Gate",
+              [{"synth": "take5", "origin": "KK001"}, {"synth": "syntakt", "origin": "ST007"},
+               {"synth": "sub37", "origin": "BS002"}, {"synth": "Syntakt", "origin": "ST008"}])
+    said = migrations._syntakt_sound_lines(root)
+    got = _read(p)["sounds"]
+    assert [x["synth"] for x in got] == ["take5", "sub37"], "both Syntakt lines went, whatever their case"
+    assert any("2 sound lines removed" in x for x in said)
+
+
+def test_what_was_removed_is_written_down_before_the_card_is_saved(tmp_path):
+    """A card is the only record of which sound a song used on which synth. The instrument leaving the app is
+    no reason for that to stop being recoverable, so the lines go to a file in the Songs marker folder."""
+    from sm import marker
+    root = str(tmp_path)
+    _card(root, "PG04", "Ember Gate", [{"synth": "syntakt", "origin": "ST007", "name": "BASS SLAP"}])
+    migrations._syntakt_sound_lines(root)
+    rec = _read(os.path.join(root, "Songs", marker.NAME, "syntakt-sounds-removed.json"))
+    assert rec["PG04"] == [{"synth": "syntakt", "origin": "ST007", "name": "BASS SLAP"}]
+
+
+def test_the_old_syntakt_kit_block_is_not_touched(tmp_path):
+    """It has been left in the file unread since 1.26 on purpose (sm/song.py). A kit is not a sound line."""
+    root = str(tmp_path)
+    p = _card(root, "PG04", "Ember Gate", [{"synth": "syntakt", "origin": "ST007"}])
+    migrations._syntakt_sound_lines(root)
+    assert _read(p)["syntakt"] == {"kit": "A05", "note": "the old kit block"}
+
+
+def test_a_card_with_no_syntakt_line_is_not_rewritten_and_a_second_run_does_nothing(tmp_path):
+    root = str(tmp_path)
+    clean = _card(root, "PG05", "Other", [{"synth": "take5", "origin": "KK001"}])
+    was = os.path.getmtime(clean)
+    dirty = _card(root, "PG04", "Ember Gate", [{"synth": "syntakt", "origin": "ST007"}])
+    assert migrations._syntakt_sound_lines(root)
+    assert os.path.getmtime(clean) == was, "a card with nothing to change is not saved"
+    assert migrations._syntakt_sound_lines(root) == [], "idempotent"
+    assert _read(dirty)["sounds"] == []
+
+
+def test_a_card_that_cannot_be_read_is_left_alone_and_said_so(tmp_path):
+    """Never half-written: the same rule the rest of the app follows for a file it does not understand."""
+    root = str(tmp_path)
+    folder = os.path.join(root, "Songs", "PG06 Broken")
+    os.makedirs(folder)
+    bad = os.path.join(folder, "PG06.song")
+    open(bad, "w", encoding="utf-8").write("{ not json")
+    said = migrations._syntakt_sound_lines(root)
+    assert any("left alone" in x for x in said)
+    assert open(bad, encoding="utf-8").read() == "{ not json"
+
+
+def test_no_songs_folder_is_not_an_error(tmp_path):
+    assert migrations._syntakt_sound_lines(str(tmp_path)) == []

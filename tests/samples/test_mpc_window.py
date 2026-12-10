@@ -187,16 +187,15 @@ def test_a_sample_that_came_from_the_mpc_is_never_sent_back(win, monkeypatch):
     assert len(w.mpc.mine) == len(rows) - 1          # the imported one stayed behind
 
 
-def test_the_mpc_is_looked_for_with_no_deluge_card_and_no_syntakt(tmp_path, monkeypatch):
+def test_the_mpc_is_looked_for_with_no_deluge_card(tmp_path, monkeypatch):
     """1.42.2, and Nigel reported it as *The MPC target says not looked for yet*.
 
-    `_refresh` had `self._mpc_open()` inside `if self.card or self.syn:`, so the MPC — a target of its own,
-    on its own drive, with its own marker — was only ever looked for when the DELUGE's card was in the
-    reader or the SYNTAKT was connected. With neither (his normal state) `_mpc_open` never ran and
-    TARGETS › MPC kept the words `_mpc_init` writes before anything has looked.
-
-    The test drives the real `_refresh` with both of those absent, which is the only arrangement that could
-    have caught it.
+    `_refresh` had `self._mpc_open()` behind a condition on another instrument being there, so the MPC — a
+    target of its own, on its own drive, with its own marker — was only ever looked for when something else
+    was plugged in. With nothing else (his normal state) `_mpc_open` never ran and TARGETS › MPC kept the
+    words `_mpc_init` writes before anything has looked. The condition went in 1.46 with the instrument it
+    named, so there is nothing left to put the MPC behind; this still drives the real `_refresh` with no
+    Deluge card, which is the arrangement that caught it.
     """
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
     from PySide6.QtWidgets import QApplication, QMessageBox

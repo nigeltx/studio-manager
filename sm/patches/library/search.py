@@ -8,7 +8,7 @@ from . import ptypes
 from .db import FACTORY_SQL
 
 SYNTH_ALIASES = {"take5": "take5", "take 5": "take5", "t5": "take5", "sub37": "sub37", "sub 37": "sub37",
-                 "s37": "sub37", "moog": "sub37", "deluge": "deluge", "syntakt": "syntakt", "st": "syntakt"}
+                 "s37": "sub37", "moog": "sub37", "deluge": "deluge"}
 STATES = {"unheard", "heard", "onsynth", "preview", "dupe", "unrated", "problem", "factory", "blank"}
 
 BASE = """
@@ -90,7 +90,7 @@ def build(text: str, scope: dict | None = None) -> tuple[str, list]:
         if val and key == "synth":
             s = SYNTH_ALIASES.get(val.lower().replace("_", " "))
             if not s:
-                raise QueryError(f"unknown synth '{val}' (take5, sub37, deluge, syntakt)")
+                raise QueryError(f"unknown synth '{val}' (take5, sub37, deluge)")
             cond, a = "p.synth=?", [s]
         elif val and key == "tag":
             cond = ("EXISTS(SELECT 1 FROM patch_tag pt JOIN tag tg ON tg.id=pt.tag_id WHERE pt.hash=p.hash AND tg.name=?)")

@@ -9,7 +9,9 @@ reason and it is worth keeping written down: a Syntakt kit was built by choosing
 from a table swept at the bench, and nothing in that loop could judge the result as a sound. Designing one was
 guesswork dressed up as a recipe. What went with it: the thirteen generated genre kits and their guide PDFs,
 `recipe.py`, `syntaktkits.py`, `demo.py`, Grab from the Syntakt, Send kit, Send demo, the Elektron SysEx
-plumbing, the slot and bank scheme, and the Syntakt Kits drum-mapping standard.
+plumbing, the slot and bank scheme, and the Syntakt Kits drum-mapping standard. 1.46 took out what was left
+of the instrument everywhere else in the app; the two things below stay, because they are what makes a file
+left on Drive say so instead of being half-read.
 
 What is left is the Deluge, where a kit is something Nigel programs himself on the instrument and the app only
 reads (`delugekit.py`, `delugeread.py`). The app does not design kits any more, and that is the point.

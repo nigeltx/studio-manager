@@ -68,7 +68,7 @@ class Plan:
 
 
 def _renamed(name: str, old: str, new: str) -> str:
-    """'EL01 Elektron.WAV' -> 'HT01 Elektron.WAV'.
+    """'EL01 Ember Gate.WAV' -> 'HT01 Ember Gate.WAV'.
 
     The ID is matched whatever its case ('El01 2026-11-27.XML'), only at the start of the name, and with the
     letter a song's second and third sounds on one synth carry ('EL01A.syx' -> 'HT01A.syx'). What follows must

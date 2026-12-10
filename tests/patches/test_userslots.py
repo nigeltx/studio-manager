@@ -253,5 +253,7 @@ def test_bank_view_layouts_match_the_synths():
     assert (16, 0, 17, 1) in cells                                  # F1-01 is bank 17, program 1
     rows, cols, cells = layout_for("sub37")
     assert rows[9] == "Bank 10" and len(cells) == 256
-    rows, cols, cells = layout_for("syntakt", 8)
-    assert rows[0] == "H001" and rows[7] == "H113" and len(cells) == 128 and cells[-1] == (7, 15, 8, 128)
+    # 1.46: a Syntakt bank grid was the fall-through for any other synth. Only these two have a Presets
+    # node, so an unknown synth is a mistake now rather than being drawn as somebody else's bank.
+    with pytest.raises(ValueError):
+        layout_for("deluge")

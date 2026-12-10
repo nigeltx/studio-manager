@@ -18,7 +18,7 @@ def _refresh_genres():
 
 _genres.LISTENERS.append(_refresh_genres)
 PARTS = list(PART_TITLES.values())             # Drums, Bass, Chords, Lead, Perc, Arp, FX
-PLAYS_ON = {"Drums": "the SYNTAKT kit, DRUMS-2 rows", "Perc": "the SYNTAKT kit, DRUMS-2 rows",
+PLAYS_ON = {"Drums": "the MPC, DRUMS-2 rows", "Perc": "the MPC, DRUMS-2 rows",
             "Bass": "the SUB 37", "Chords": "the TAKE 5", "Lead": "the Deluge LEAD synth or the Take 5",
             "Arp": "the Take 5 or the Deluge", "FX": "the Deluge"}
 
@@ -54,8 +54,9 @@ def build(f: dict) -> str:
             lines.append(f"Style: {f['style'].strip()}.")
         lines.append(f"Plays on {PLAYS_ON.get(part, part)}.")
         if part in ("Drums", "Perc"):
-            # 1.26: drums played the Syntakt's genre kit, and the request asked for one to be designed with
-            # the pattern. The Syntakt side is gone, and kits are programmed on the Deluge by hand now.
+            # 1.26: drums played a genre kit on another machine, and the request asked for one to be
+            # designed with the pattern. That machine is gone; kits are MPC programs now, and the Deluge
+            # kit a send writes is rows in note order, which a plain Deluge MIDI kit already is.
             lines.append("Drums play on a Deluge kit built to DRUMS-2.")
         # 1.20: say which standards each pattern has to suit, so they arrive declaring them (Nigel, 3 Dec 2026)
         if part in ("Drums", "Perc"):

@@ -12,7 +12,7 @@ for part in ("Bass", "Chords", "Drums", "Lead"):
     folder = os.path.join(ROOT, "sm", "data", "patterns", part)
     datas += [(os.path.join(folder, n), os.path.join("sm", "data", "patterns", part)) for n in os.listdir(folder)]
 # 0.4: the Patches section plays samples (soundfile, sounddevice) and talks MIDI through mido as well
-# 1.26: sm/data/kits held the thirteen Syntakt kit guide PDFs. The Syntakt side is gone and so are they.
+# 1.26: sm/data/kits held thirteen kit guide PDFs for an instrument the app no longer covers; they went too.
 datas += collect_data_files("soundfile") + collect_data_files("sounddevice")
 binaries = collect_dynamic_libs("rtmidi") + collect_dynamic_libs("soundfile") + collect_dynamic_libs("sounddevice")
 

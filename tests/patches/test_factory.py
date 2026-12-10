@@ -11,8 +11,7 @@ from sm.patches.drivers.sub37 import Sub37, slots_from_all
 from sm.patches.drivers.take5 import Take5
 from sm.patches.library import factory, search
 from sm.patches.library.db import DB
-from sm.patches.library.formats import (make_stsnd, pack_ms, place, read_elektron, read_file, s37_name, s37_split_all,
-                                      unpack_ms)
+from sm.patches.library.formats import (pack_ms, place, read_file, s37_name, s37_split_all, unpack_ms)
 from sm.patches.library.scanner import Scanner
 from tests.patches.test_library import t5_program
 
@@ -114,9 +113,7 @@ def test_parse_banks():
     assert factory.parse_banks("take5", "F1-F16") == set(range(17, 33))
     assert factory.parse_banks("take5", "U1-U8, F1-F16") == set(range(1, 9)) | set(range(17, 33))
     assert factory.parse_banks("sub37", "1-9") == set(range(1, 10))
-    assert factory.parse_banks("syntakt", "A") == {1}
-    assert factory.parse_banks("syntakt", "A-B") == {1, 2}
-    for synth, bad in (("sub37", "17"), ("syntakt", "J"), ("take5", "U20"), ("sub37", "9-1")):
+    for synth, bad in (("sub37", "17"), ("take5", "U20"), ("sub37", "9-1")):
         with pytest.raises(ValueError):
             factory.parse_banks(synth, bad)
 
@@ -190,14 +187,6 @@ def test_old_library_gets_new_columns(tmp_path):
 
 
 # ---------------------------------------------------------------- Syntakt and Deluge
-def test_stsnd_from_the_pool_has_the_same_identity_as_a_pack_file():
-    payload = b"\xAC\x11\xD3\x03" + bytes(range(100))
-    a = read_elektron(make_stsnd("BLOMP", payload), "a.stsnd")[0]
-    b = read_elektron(make_stsnd("BLOMP", payload), "b.stsnd")[0]
-    assert a.sound_hash == b.sound_hash and a.name == "BLOMP"
-    assert place("syntakt", 1, 2) == "A:002"
-
-
 class FakeDeluge:
     """Answers the Deluge file protocol from an in-memory card."""
 
@@ -283,21 +272,6 @@ def test_read_worker_backs_up_and_remembers(tmp_path):
     assert db.one("SELECT COUNT(*) FROM patch WHERE synth='take5'") == 0        # a backup is not read into the library
 
 
-def test_syntakt_reads_banks_and_skips_unchanged_slots():
-    from sm.patches.drivers.syntakt import Syntakt
-    s = Syntakt(None)
-    pool = {"A": [{"name": "BLOMP", "slot": 2, "size": 198}, {"name": "JAB", "slot": 7, "size": 200}], "H": []}
-    reads_done = []
-    s.list = lambda path: pool.get(path.rsplit("/", 1)[1], [])
-    s.read = lambda path: (reads_done.append(path), b"\xAC\x11\xD3\x03" + path.encode())[1]
-    first = s.read_banks("ABH")
-    assert [r.place for r in first] == ["A:002", "A:007"] and len(reads_done) == 2
-    known = {(r.bank, r.slot): (r.info, r.hash, r.name) for r in first}
-    pool["A"][1] = {"name": "JAB 2", "slot": 7, "size": 201}
-    second = s.read_banks("ABH", known=known)
-    assert len(reads_done) == 3 and second[0].hash == first[0].hash and second[1].name == "JAB 2"
-
-
 def test_deluge_port_pairs_put_the_plain_ports_first():
     from sm.patches.drivers.deluge import port_pairs
     ins = ["KeyLab 61 mk3 MIDI", "MIDIIN2 (Deluge) 7", "Deluge 6", "MIDIIN3 (Deluge) 8"]
@@ -341,45 +315,6 @@ def test_deluge_preflight_finds_the_port_that_answers(monkeypatch):
     monkeypatch.setattr(midihub, "list_ports", lambda: (["Deluge"], ["Deluge"]))
     p = dl.Deluge(None, hub=Hub(), log=logs.append).preflight()
     assert not p.ok and "Tried: Deluge / Deluge: no answer" in p.lines[0][1]
-
-
-def test_syntakt_factory_banks_default_to_a_to_g(tmp_path):
-    db = DB(str(tmp_path / "l.db"))
-    assert factory.parse_banks("syntakt", db.factory_banks("syntakt")) == set(range(1, 8))
-    db.set_setting("factory_banks_syntakt", "A")              # saved by 0.4.0/0.4.1
-    assert db.factory_banks("syntakt") == "A-G"
-
-
-def test_syntakt_identity_ignores_the_slot_but_not_the_name():
-    """26 Nov: G020 and its copy in H127 differed only in bytes 23-24 (bank, slot − 1)."""
-    body = bytearray(b"\xAC\x11\xD3\x03" + bytes(range(60)))
-    g020 = bytes(body[:23]) + bytes([6, 19]) + bytes(body[25:])
-    h127 = bytes(body[:23]) + bytes([7, 126]) + bytes(body[25:])
-    a = read_elektron(make_stsnd("BASS SLAP MY B", g020), "a.stsnd")[0]
-    b = read_elektron(make_stsnd("BASS SLAP MY B", h127), "b.stsnd")[0]
-    c = read_elektron(make_stsnd("MY SLAP", h127), "c.stsnd")[0]
-    edited = bytearray(h127); edited[40] ^= 1
-    d = read_elektron(make_stsnd("BASS SLAP MY B", bytes(edited)), "d.stsnd")[0]
-    assert a.sound_hash == b.sound_hash                       # a copy in another slot: the same sound
-    assert c.sound_hash != a.sound_hash                       # renamed: yours
-    assert d.sound_hash != a.sound_hash                       # edited: yours
-
-
-def test_old_syntakt_identities_are_migrated(tmp_path):
-    p = str(tmp_path / "lib.db")
-    db = DB(p)
-    data = make_stsnd("BLOMP", b"\xAC\x11\xD3\x03" + bytes(range(60)))
-    db.con.execute("INSERT INTO patch(synth, name, hash, data, fmt, kind) VALUES('syntakt','BLOMP','oldhash',?, 'stsnd','sound')",
-                   (data,))
-    db.con.execute("INSERT INTO meta(hash, rating) VALUES('oldhash', 4)")
-    db.con.execute("INSERT INTO type_user(hash, types) VALUES('oldhash', ',Bass,')")
-    db.con.execute("UPDATE setting SET value='1' WHERE key='identity_syntakt'")
-    db.con.commit()
-    db2 = DB(p)
-    new = read_elektron(data, "x.stsnd")[0].sound_hash
-    assert db2.one("SELECT hash FROM patch WHERE name='BLOMP'") == new
-    assert db2.one("SELECT rating FROM meta WHERE hash=?", (new,)) == 4
-    assert db2.one("SELECT types FROM type_user WHERE hash=?", (new,)) == ",Bass,"
 
 
 def test_get_never_keeps_a_copy_of_a_factory_slot(tmp_path):

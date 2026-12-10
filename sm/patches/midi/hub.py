@@ -24,7 +24,6 @@ DEVICES = {
     "take5": ("take 5",),
     "sub37": ("moog sub 37", "subsequent 37", "sub 37"),
     "deluge": ("deluge",),
-    "syntakt": ("elektron syntakt", "syntakt"),
     "keylab": ("keylab 61 mk3 midi", "keylab 61 mk3", "keylab"),
 }
 NOT_IT = {"keylab": ("daw",), "deluge": ("midiin2", "midiin3", "midiout2", "midiout3")}

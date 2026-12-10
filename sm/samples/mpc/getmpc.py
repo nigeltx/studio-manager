@@ -2,7 +2,7 @@
 
 Nigel, 8 December 2026: *on the MPC the sources are on the destination. Would it make sense to keep the master
 copy in the app even though they are initially installed as packs on the MPC* — and then, asked what for:
-**so they can be used on the Deluge and the Syntakt too**, and **all of it**, from the card and the internal
+**so they can be used on the Deluge too**, and **all of it**, from the card and the internal
 drive.
 
 The app has done this shape once already. The Deluge arrives with its factory samples on its card; they are

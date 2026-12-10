@@ -6,11 +6,8 @@ FormatError with a plain reason. A file is never half-read: any problem rejects 
 from __future__ import annotations
 
 import hashlib
-import io
-import json
 import os
 import re
-import zipfile
 from dataclasses import dataclass, field
 
 # ---------------------------------------------------------------- shared
@@ -22,11 +19,11 @@ class FormatError(Exception):
 
 @dataclass
 class Patch:
-    synth: str                      # "take5" | "sub37" | "deluge" | "syntakt"
+    synth: str                      # "take5" | "sub37" | "deluge"
     name: str
     data: bytes                     # the bytes the app would send or copy, exactly as found
     sound_hash: str                 # identity: hash of the sound data alone (spec 4.3)
-    fmt: str                        # "program", "edit buffer", "preset", "all presets", "xml", "stsnd", "stprj"
+    fmt: str                        # "program", "edit buffer", "preset", "all presets", "xml"
     index: int = 0                  # position in the file
     bank: int | None = None         # original bank (1-based) where the file says
     slot: int | None = None         # original program/slot (1-based)
@@ -84,7 +81,7 @@ def pack_ms(b: bytes, pad: bool = False) -> bytes:
     """The reverse. pad=True fills the last group out to seven, which is what the Take 5 does: 4,096 bytes
     become 586 groups of 8 = 4,688, and that is what makes Sequential's two published message lengths agree
     (4,688 + F0 01 35 03 .. F7 = 4,693, + bank and program = 4,695). Left off by default because the Deluge
-    and Elektron paths pack data of their own lengths and must not gain trailing zeros."""
+    path packs data of its own length and must not gain trailing zeros."""
     out = bytearray()
     for k in range(0, len(b), 7):
         chunk = bytes(b[k:k + 7])
@@ -247,72 +244,22 @@ def read_deluge(data: bytes, path: str) -> list[Patch]:
     return [Patch("deluge", name_from_file(path), data, sha(b"deluge" + data), "xml", samples=samples)]
 
 
-# ---------------------------------------------------------------- Elektron Syntakt
-
-SYNTAKT_SLOT_BYTES = (23, 24)          # the pool bank (0–7 = A–H) and slot − 1 the sound was saved from
-
-
-def syntakt_identity(name: str, body: bytes) -> str:
-    """A Syntakt sound's identity: its name and its sound data, leaving out the two bytes that only record which
-    pool slot it was saved from — so G020 and a copy of it in H127 are the same sound, and a copy you renamed is
-    a sound of your own (Nigel, 26 Nov 2026)."""
-    b = bytearray(body)
-    for i in SYNTAKT_SLOT_BYTES:
-        if i < len(b):
-            b[i] = 0
-    return sha(b"syntakt2" + (name or "").encode("utf-8") + b"\x00" + bytes(b))
-
-
-def read_elektron(data: bytes, path: str) -> list[Patch]:
-    try:
-        z = zipfile.ZipFile(io.BytesIO(data))
-        man = json.loads(z.read("manifest.json").decode("utf-8-sig"))
-        names = z.namelist()
-    except (zipfile.BadZipFile, KeyError, ValueError) as e:
-        raise FormatError(f"not a readable Elektron file ({e.__class__.__name__}: {e})")
-    ftype = man.get("FileType", "")
-    payload = man.get("Payload") or name_from_file(path)
-    body = b"".join(z.read(n) for n in sorted(names) if n != "manifest.json")
-    tags = [t.title() for t in (man.get("MetaInfo") or {}).get("Tags", []) if isinstance(t, str)]
-    if ftype == "Sound":
-        return [Patch("syntakt", payload, data, syntakt_identity(payload, body), "stsnd", tags=tags)]
-    if ftype == "Project":
-        return [Patch("syntakt", name_from_file(path), data, sha(b"syntaktprj" + body), "stprj", kind="project")]
-    raise FormatError(f"an Elektron file of type '{ftype}', not a sound or project")
-
-
-def make_stsnd(name: str, payload: bytes) -> bytes:
-    """A .stsnd file for a sound read from the Syntakt's pool: the payload unchanged, named in the manifest, so it
-    has the same identity as the same sound in a pack (spec 4.3)."""
-    b = io.BytesIO()
-    with zipfile.ZipFile(b, "w", zipfile.ZIP_DEFLATED) as z:
-        z.writestr("manifest.json", json.dumps({"FileType": "Sound", "Payload": name, "ProductType": "Syntakt",
-                                                "MetaInfo": {"Tags": []}}, indent=1))
-        z.writestr(name, payload)
-    return b.getvalue()
-
-
 # ---------------------------------------------------------------- slots on a synth
 
-SYNTAKT_BANKS = "ABCDEFGH"
-
-
 def place(synth: str, bank: int, slot: int, path: str | None = None) -> str:
-    """How the synth's own panel names a slot: Take 5 U3-07 or F12-01, Sub 37 10-5, Syntakt A:002, Deluge a file."""
+    """How the synth's own panel names a slot: Take 5 U3-07 or F12-01, Sub 37 10-5, Deluge a file."""
     if synth == "take5":
         return f"U{bank}-{slot:02d}" if bank <= 16 else f"F{bank - 16}-{slot:02d}"
     if synth == "sub37":
         return f"{bank}-{slot}"
-    if synth == "syntakt":
-        return f"{SYNTAKT_BANKS[bank - 1]}:{slot:03d}"
     return path or f"{bank}-{slot}"
 
 
 # ---------------------------------------------------------------- dispatch
 
-SYNTH_FOLDERS = {"take 5": "take5", "sub 37": "sub37", "deluge": "deluge", "syntakt": "syntakt"}
-SYNTH_LABEL = {"take5": "Take 5", "sub37": "Sub 37", "deluge": "Deluge", "syntakt": "Syntakt"}
-PATCH_EXT = {".syx", ".xml", ".stsnd", ".stprj"}
+SYNTH_FOLDERS = {"take 5": "take5", "sub 37": "sub37", "deluge": "deluge"}
+SYNTH_LABEL = {"take5": "Take 5", "sub37": "Sub 37", "deluge": "Deluge"}
+PATCH_EXT = {".syx", ".xml"}
 AUDIO_EXT = {".wav", ".mp3", ".aif", ".aiff", ".flac"}
 
 
@@ -328,6 +275,4 @@ def read_file(data: bytes, path: str, synth_hint: str | None) -> list[Patch]:
         raise FormatError(f"SysEx for a synth the app does not know (starts {data[:4].hex(' ').upper()})")
     if ext == ".xml":
         return read_deluge(data, path)
-    if ext in (".stsnd", ".stprj"):
-        return read_elektron(data, path)
     raise FormatError("not a patch file")

@@ -9,7 +9,7 @@ from sm.patches.library import layout, rebuild
 from sm.patches.library.db import DB
 from sm.patches.library.formats import read_file
 from sm.patches.library.scanner import Scanner
-from tests.patches.test_library import s37_preset, stsnd, t5_program
+from tests.patches.test_library import s37_preset, t5_program
 from sm import marker
 
 
@@ -38,16 +38,16 @@ def old(tmp_path):
     (s37 / "Sources" / "Free" / "All_Sounds").mkdir(parents=True)
     (s37 / "Sources" / "Free" / "All_Sounds" / "PD Blonk.syx").write_bytes(s37_preset(5))
     (s37 / "Factory").mkdir(parents=True)
-    st = root / "Syntakt"
-    (st / "Factory" / "Twin Shot").mkdir(parents=True)
-    (st / "Factory" / "Twin Shot" / "01.wav").write_bytes(b"RIFF....WAVE")
-    (st / "Paid").mkdir()
+    # 1.46: the audio-out-of-Factory move and the zip-read-in-place both used to be set up on a Syntakt
+    # folder, with .stsnd members. Neither rule is about a particular synth, so they are on the Take 5 now.
+    (t5 / "Factory" / "Twin Shot").mkdir(parents=True)
+    (t5 / "Factory" / "Twin Shot" / "01.wav").write_bytes(b"RIFF....WAVE")
     zb = io.BytesIO()
     with zipfile.ZipFile(zb, "w") as z:
-        z.writestr("SkinTakt/KICK ONE.stsnd", stsnd("KICK ONE", ["kick"]))
-        z.writestr("SkinTakt/LEAD TWO.stsnd", stsnd("LEAD TWO", ["lead"]))
-        z.writestr("SkinTakt/demo.wav", b"RIFF")
-    (st / "Paid" / "SkinTakt.zip").write_bytes(zb.getvalue())
+        z.writestr("SkinPack/Kick One.syx", t5_program(0, 4, "Kick One"))
+        z.writestr("SkinPack/Lead Two.syx", t5_program(0, 5, "Lead Two"))
+        z.writestr("SkinPack/demo.wav", b"RIFF")
+    (t5 / "Paid" / "SkinPack.zip").write_bytes(zb.getvalue())
     bk = root / marker.NAME / "Backups" / "Take 5" / "2026-11-22 2122 Factory read"
     bk.mkdir(parents=True)
     (bk / "U01.syx").write_bytes(t5_program(0, 0, "Matterhorn Pad") + t5_program(0, 2, "My Own Lead"))
@@ -69,7 +69,7 @@ def test_reorganize_moves_once_and_lists_old_folders(old):
     j = os.path.join
     assert (j("Take 5", "Factory", "Set2 FACTORY.syx"), j("Take 5", "Sources", "Factory", "Set2 FACTORY.syx")) in moves
     assert (j("Take 5", "Paid", "Mountains"), j("Take 5", "Sources", "Paid", "Mountains")) in moves
-    assert (j("Syntakt", "Factory", "Twin Shot"), j("Syntakt", "Samples", "Twin Shot")) in moves
+    assert (j("Take 5", "Factory", "Twin Shot"), j("Take 5", "Samples", "Twin Shot")) in moves
     assert [os.path.basename(f) for _, f in plan.splits] == ["2026-11-22 2122 Factory read"]
     assert not any("All_Sounds" in s for s, _ in moves)                 # already moved by hand: left alone
     moved, errors, listed = layout.reorganize_apply(str(root), plan, db=db)
@@ -93,9 +93,9 @@ def test_zip_read_in_place_and_fingerprints(old, tmp_path):
     reorg(root, db_path)
     scan(db_path, root)
     db = DB(db_path)
-    names = {r["name"] for r in db.q("SELECT name FROM patch WHERE synth='syntakt'")}
-    assert names == {"KICK ONE", "LEAD TWO"}
-    z = root / "Syntakt" / "Sources" / "Paid" / "SkinTakt.zip"
+    names = {r["name"] for r in db.q("SELECT name FROM patch WHERE synth='take5'")}
+    assert {"Kick One", "Lead Two"} <= names, "the zip's members are read in place"
+    z = root / "Take 5" / "Sources" / "Paid" / "SkinPack.zip"
     assert db.one("SELECT sha1 FROM source_file WHERE path=?", (str(z),))
     assert (root / marker.NAME / "sources.json").is_file()
     # a pack file changed behind the app's back: flagged, old sounds kept
@@ -132,13 +132,11 @@ def test_rebuild_writes_each_sound_once_by_type(old, tmp_path):
     t5 = root / "Take 5" / "Patches"
     files = sorted(str(p.relative_to(t5)).replace(os.sep, "/") for p in t5.rglob("*.syx"))
     # Matterhorn Pad is in Paid and in the factory read: one file. Names come from the first of Factory, Paid …
-    assert files == ["Bass/Batian Bass.syx", "Lead/My Own Lead.syx", "Pad/Matterhorn Pad.syx",
-                     "Unknown/Dimension 5.syx", "Unknown/Rest Area 51.syx"]
+    assert files == ["Bass/Batian Bass.syx", "Kick/Kick One.syx", "Lead/Lead Two.syx", "Lead/My Own Lead.syx",
+                     "Pad/Matterhorn Pad.syx", "Unknown/Dimension 5.syx", "Unknown/Rest Area 51.syx"]
     one = read_file((t5 / "Pad" / "Matterhorn Pad.syx").read_bytes(), "x.syx", None)
     assert len(one) == 1 and len(one[0].data) == 4695
-    st = root / "Syntakt" / "Patches"
-    assert sorted(p.name for p in st.rglob("*.stsnd")) == ["KICK ONE.stsnd", "LEAD TWO.stsnd"]
-    assert (st / "Kick" / "KICK ONE.stsnd").is_file()
+    assert (t5 / "Kick" / "Kick One.syx").is_file(), "a sound read from inside a zip is rebuilt by its type"
     s37 = (root / "Sub 37" / "Patches" / "Unknown" / "PD Blonk.syx").read_bytes()
     assert len(s37) == 756 and s37[3] == 0x04
     assert rebuild.plan(db, str(root)).empty                         # rebuilding again changes nothing

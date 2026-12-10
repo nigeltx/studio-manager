@@ -23,10 +23,10 @@ def test_patch_names_and_renamed_copies():
     new = songcopy.rename("take5", t5, "PT01C")
     p = F.read_take5(new, "x.syx")[0]
     assert p.name == "PT01C" and len(new) == len(t5) and p.sound_hash != F.read_take5(t5, "x.syx")[0].sound_hash
-    st = F.make_stsnd("BASS SLAP", b"\x01\x02\x03" * 40)
-    q = F.read_elektron(songcopy.rename("syntakt", st, "PT01"), "x.stsnd")[0]
-    assert q.name == "PT01"
+    # 1.46: a Syntakt .stsnd rename was checked here too. The Take 5 is the only RENAMEABLE synth now.
+    assert songcopy.RENAMEABLE == ("take5",)
     assert songcopy.rename("sub37", b"\xF0", "PT01") is None
+    assert songcopy.rename("deluge", b"<kit/>", "PT01") is None
 
 
 def test_get_from_synth_keeps_song_sounds_as_song_copies(tmp_path):

@@ -114,7 +114,7 @@ def test_the_other_libraries_song_copies_move_too(studio):
     for rel, name in ((os.path.join("Patterns", "Songs", "EL01 Elektron"), "EL01 DR.pmpat"),
                       (os.path.join("Samples", "Songs", "EL01 Elektron"), "EL01 KK.wav"),
                       (os.path.join("Patches", "Take 5", "Songs", "EL01 Elektron"), "EL01A.syx"),
-                      (os.path.join("Kits", "Syntakt", "Songs", "EL01 Elektron"), "EL01 kit.json")):
+                      (os.path.join("Kits", "Deluge", "Songs", "EL01 Elektron"), "EL01 kit.json")):
         d = os.path.join(studio.root, rel)
         os.makedirs(d)
         open(os.path.join(d, name), "wb").write(b"x")

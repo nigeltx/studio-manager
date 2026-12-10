@@ -125,7 +125,7 @@ class Details(QScrollArea):
             self._fill_crates(); return
         h = row["hash"]
         self.title.setText(row["name"])
-        kind = {"project": " · Syntakt project", "backup": " · whole-synth backup"}.get(row["kind"], "")
+        kind = {"backup": " · whole-synth backup"}.get(row["kind"], "")
         pid = f"{row['pid']} · " if row.get("pid") else ""
         self.sub.setText(f"{pid}{SYNTH_LABEL.get(row['synth'], row['synth'])} · {row['fmt']}{kind}")
         m = self.db.meta(h)

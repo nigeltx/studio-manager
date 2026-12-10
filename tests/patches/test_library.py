@@ -1,10 +1,5 @@
 """Tests for the library core. Run:  python -m pytest tests   (from the App folder).
 They build small synthetic files, so they need no synth and no Drive access."""
-import io
-import json
-import os
-import zipfile
-
 import pytest
 
 from sm.patches.library import search
@@ -24,14 +19,6 @@ def t5_program(bank, prog, name):
 def s37_preset(seed):
     data = bytes((seed + i) % 128 for i in range(756 - 11))
     return b"\xF0\x04\x0C\x04\x07\x00\x00" + data + b"\x00\x00\x00\xF7"
-
-
-def stsnd(name, tags):
-    b = io.BytesIO()
-    with zipfile.ZipFile(b, "w") as z:
-        z.writestr("manifest.json", json.dumps({"FileType": "Sound", "Payload": name, "MetaInfo": {"Tags": tags}}))
-        z.writestr(name, b"\x01\x02" + name.encode())
-    return b.getvalue()
 
 
 def test_pack_roundtrip():
@@ -64,11 +51,6 @@ def test_problems_are_whole_file():
         split_sysex(b"\xF0\x01\x90\xF7")                                # status byte inside
 
 
-def test_syntakt_tags():
-    p = read_file(stsnd("RAINPAD", ["PAD", "DARK"]), "G003 RAINPAD.stsnd", None)[0]
-    assert p.name == "RAINPAD" and p.tags == ["Pad", "Dark"]
-
-
 def test_classify():
     assert classify(["Take 5", "Paid", "Mountains", "b1.syx"]) == ("take5", "paid", "Mountains")
     assert classify(["Sub 37", "Free", "x.syx"]) == ("sub37", "free", None)
@@ -81,7 +63,6 @@ def lib(tmp_path):
     (root / "Take 5" / "Paid" / "Mountains").mkdir(parents=True)
     (root / "Take 5" / "Factory" / "Set").mkdir(parents=True)
     (root / "Sub 37" / "Paid" / "Pack" / "WAV" / "Dry").mkdir(parents=True)
-    (root / "Syntakt" / "Paid" / "Skin").mkdir(parents=True)
     bank = t5_program(0, 0, "Matterhorn") + t5_program(0, 1, "Batian")
     (root / "Take 5" / "Paid" / "Mountains" / "Bank 1.syx").write_bytes(bank)
     (root / "Take 5" / "Factory" / "Set" / "All.syx").write_bytes(bank + t5_program(0, 2, "Talo"))
@@ -89,7 +70,6 @@ def lib(tmp_path):
     (root / "Sub 37" / "Paid" / "Pack" / "002 AT Lead - Moon.syx").write_bytes(s37_preset(2))
     (root / "Sub 37" / "Paid" / "Pack" / "WAV" / "Dry" / "001 AT Bass - Odds 122 g#m DRY.wav").write_bytes(b"RIFF")
     (root / "Sub 37" / "Paid" / "Pack" / "readme.pdf").write_bytes(b"%PDF")
-    (root / "Syntakt" / "Paid" / "Skin" / "G001 SHAKE.stsnd").write_bytes(stsnd("SHAKE", ["HI-HAT"]))
     (root / "Take 5" / "Paid" / "broken.syx").write_bytes(b"\xF0\x01\x35\x02")
     db_path = str(tmp_path / "t.db")
     Scanner(db_path, [(str(root), "library")]).run()
@@ -124,9 +104,10 @@ def test_user_data_survives_rescan_and_deletion(lib):
     assert len(db.origins(pid)) == 1                                                # Factory copy remains
 
 
-@pytest.mark.parametrize("q,n", [("", 6), ("synth:take5", 3), ("tag:bass", 1), ("preview", 1), ("dupe", 2),
-                                 ("source:factory", 3), ("-synth:take5", 3), ("odds", 1), ('pack:"pack"', 2),
-                                 ("rating:0", 6), ("unheard", 6)])
+# 1.46: the fixture had a sixth sound, a Syntakt one, so the totals were 6 and -synth:take5 was 3.
+@pytest.mark.parametrize("q,n", [("", 5), ("synth:take5", 3), ("tag:bass", 1), ("preview", 1), ("dupe", 2),
+                                 ("source:factory", 3), ("-synth:take5", 2), ("odds", 1), ('pack:"pack"', 2),
+                                 ("rating:0", 5), ("unheard", 5)])
 def test_search(lib, q, n):
     db, _, _ = lib
     sql, args = search.build(q)

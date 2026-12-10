@@ -62,7 +62,7 @@ MIGRATIONS = {
 }
 
 # Banks that hold factory presets, as the synth's panel numbers them (spec 4.7, 5.5). Take 5: U = user, F = factory.
-FACTORY_BANKS_DEFAULT = {"take5": "F1-F16", "sub37": "1-9", "syntakt": "A-G", "deluge": ""}
+FACTORY_BANKS_DEFAULT = {"take5": "F1-F16", "sub37": "1-9", "deluge": ""}
 
 # A patch is factory when Initialize marked it, or when it is in a Factory folder in Sources. A blank sound counts only
 # by the second route: the Take 5's Basic Program kept in Sources › Factory › Init program is a factory patch
@@ -113,39 +113,51 @@ class DB:
             for n in names:
                 self.con.execute("INSERT OR IGNORE INTO tag(name, grp) VALUES(?, ?)", (n, grp))
         self.con.commit()
-        self._migrate_identity()
+        self._drop_syntakt()
 
     # ---------------------------------------------------------------- identity changes (spec 4.3)
     HASH_TABLES = [("meta", "hash"), ("patch_tag", "hash"), ("crate_patch", "hash"), ("preview", "hash"),
                    ("slot_state", "hash"), ("type_guess", "hash"), ("type_user", "hash"), ("pid", "hash"), ("patch_file", "hash"),
                    ("journal", "before_hash"), ("journal", "after_hash")]
 
-    def _migrate_identity(self):
-        """0.7.1: a Syntakt sound's identity leaves out the pool slot it was saved from and includes its name.
-        Every Syntakt sound is re-identified from its stored data; ratings, tags, crates, types and green rows follow
-        it, and sounds that turn out to be the same are merged."""
-        if self.setting("identity_syntakt", "1") == "2":
+    def _drop_syntakt(self):
+        """1.46: the Syntakt is gone from the app (Nigel, 10 Dec 2026: *I have finally landed on the only drum
+        machine I'm going to use - the MPC*), so its rows are taken out of this database.
+
+        **His files on Drive are left alone** - `Studio\\Patches\\Syntakt\\` and its backups stay exactly as they
+        are, by his instruction. This database is derived from them and lives in %LOCALAPPDATA%, so dropping
+        these rows loses only the ratings, tags and crate memberships of sounds for an instrument he no longer
+        plays; nothing that was read off the synth is lost, because the .stsnd files are still on Drive.
+
+        It runs once, guarded by a setting, like the identity migration it replaces (0.7.1 re-hashed Syntakt
+        sounds to leave the pool slot out of their identity; there is nothing left to re-hash). The rows are
+        found by `synth='syntakt'`, which is what every one of them carries, and the hash-keyed side tables are
+        cleared for those patches too - otherwise a rating would sit in `patch_tag` for ever with no patch to
+        belong to, and `pid` would keep a patch ID reserved against a sound that is no longer listed.
+
+        `patch_origin` and `source_file` are left to `ON DELETE CASCADE`; `dup_aside` and the four tables with
+        a `synth` column of their own are not reachable that way and are deleted here. **`journal` is not
+        touched**: it is the record of what the app did to his synths, and a record is not edited because the
+        instrument left. `pid_last` is not touched either - the app never frees an ID number (`sm/deletion.py`
+        keeps the same rule), so a Syntakt patch ID can never come to mean a Take 5 sound."""
+        if self.setting("syntakt_gone", "") == "1":
             return
-        from .formats import FormatError, read_elektron
-        rows = self.q("SELECT id, hash, data FROM patch WHERE synth='syntakt' AND kind='sound'")
-        for r in rows:
-            try:
-                new = read_elektron(bytes(r["data"]), "x.stsnd")[0].sound_hash
-            except (FormatError, IndexError):
-                continue
-            if new == r["hash"]:
-                continue
-            keep = self.one("SELECT id FROM patch WHERE hash=?", (new,))
-            if keep is None:
-                self.con.execute("UPDATE patch SET hash=? WHERE id=?", (new, r["id"]))
-            else:                                   # the same sound under another slot: merge into it
-                self.con.execute("UPDATE OR IGNORE patch_origin SET patch_id=? WHERE patch_id=?", (keep, r["id"]))
-                self.con.execute("DELETE FROM patch WHERE id=?", (r["id"],))
+        hashes = [r["hash"] for r in self.q("SELECT hash FROM patch WHERE synth='syntakt'")]
+        if hashes:
+            marks = ",".join("?" * len(hashes))
             for table, col in self.HASH_TABLES:
-                self.con.execute(f"UPDATE OR IGNORE {table} SET {col}=? WHERE {col}=?", (new, r["hash"]))
-                if table != "journal":
-                    self.con.execute(f"DELETE FROM {table} WHERE {col}=?", (r["hash"],))
-        self.con.execute("INSERT OR REPLACE INTO setting(key, value) VALUES('identity_syntakt', '2')")
+                if table == "journal":
+                    continue                        # the journal is a record of what was done; it is never edited
+                self.con.execute(f"DELETE FROM {table} WHERE {col} IN ({marks})", hashes)
+            self.con.execute("DELETE FROM dup_aside WHERE hash IN (%s)" % marks, hashes)
+            self.con.execute("DELETE FROM patch WHERE synth='syntakt'")   # patch_origin cascades
+        # Tables with a synth column of their own, which no patch row reaches
+        self.con.execute("DELETE FROM slot_state WHERE synth='syntakt'")
+        self.con.execute("DELETE FROM patch_file WHERE synth='syntakt'")
+        self.con.execute("DELETE FROM synth_init WHERE synth='syntakt'")
+        self.con.execute("DELETE FROM source WHERE synth='syntakt'")      # source_file cascades
+        self.con.execute("DELETE FROM setting WHERE key IN ('factory_banks_syntakt', 'identity_syntakt')")
+        self.con.execute("INSERT OR REPLACE INTO setting(key, value) VALUES('syntakt_gone', '1')")
         self.con.commit()
 
     # ---------------------------------------------------------------- generic
@@ -284,10 +296,7 @@ class DB:
 
     # ---------------------------------------------------------------- factory presets (spec 4.7)
     def factory_banks(self, synth):
-        v = self.setting(f"factory_banks_{synth}", FACTORY_BANKS_DEFAULT.get(synth, ""))
-        if synth == "syntakt" and v == "A":          # the 0.4.0/0.4.1 default; Nigel's Syntakt has factory sounds in A-G
-            v = FACTORY_BANKS_DEFAULT["syntakt"]
-        return v
+        return self.setting(f"factory_banks_{synth}", FACTORY_BANKS_DEFAULT.get(synth, ""))
 
     def is_factory(self, patch_id):
         return bool(self.one(f"SELECT {FACTORY_SQL} FROM patch p WHERE p.id=?", (patch_id,)))

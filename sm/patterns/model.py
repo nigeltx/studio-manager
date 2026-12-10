@@ -25,7 +25,7 @@ STEP, BAR = 24, 384
 # Kit row layouts (spec Table 7.2): row index 0 = the kit's bottom row. A set names its layout ("layout"); sets
 # without one are DRUMS-1. DRUMS-2 (agreed 28 Nov 2026) is the universal layout: the eight most-played voices fill
 # the Deluge's first screen, TRIG on row 15.
-# The row layouts and the Syntakt's arrangement are standards now (1.20, sm/patterns/standards.py): a standard
+# The row layouts are standards now (1.20, sm/patterns/standards.py): a standard
 # says where each voice lives on a device, and a pattern declares which ones it is good for. These tables are
 # built from the registry so that every older code path — and every .pmpat already written — goes on working.
 STANDARDS: dict = standards.load()
@@ -42,10 +42,6 @@ def _layouts() -> dict:
 
 LAYOUTS = _layouts()
 DEFAULT_LAYOUT = standards.WRITTEN_IN      # for patterns that don't come from a set: Deluge files, imports
-# 1.26: SYNTAKT held where each DRUMS-2 row played on the Syntakt, read from the Syntakt Kits standard. Both
-# went with the Syntakt side. The name is kept as an empty table so anything that still asks gets "no place"
-# rather than a KeyError, and so a saved standards.json naming Syntakt Kits reads without blowing up.
-SYNTAKT: dict = {}
 # DRUMS-1 rows moved to DRUMS-2 (used to bring an old set across; extra Perc / FX rows fold into one)
 D1_TO_D2 = {n: (standards.row_names(STANDARDS["DRUMS-2"])[standards.place(STANDARDS["DRUMS-2"], v)]
                 if standards.place(STANDARDS["DRUMS-2"], v) is not None else "kick")
@@ -54,7 +50,7 @@ D1_TO_D2 = {n: (standards.row_names(STANDARDS["DRUMS-2"])[standards.place(STANDA
 
 
 def rebuild_from_standards() -> None:
-    """Build the tables older code reads — LAYOUTS, SYNTAKT, D1_TO_D2 — from STANDARDS as it stands now. Call
+    """Build the tables older code reads — LAYOUTS, D1_TO_D2 — from STANDARDS as it stands now. Call
     this after a standard is edited, before anything asks for a row order again (1.20)."""
     global LAYOUTS, D1_TO_D2
     LAYOUTS = _layouts()
@@ -98,11 +94,7 @@ PART_TITLES = {"drums": "Drums", "bass": "Bass", "chords": "Chords", "lead": "Le
 from sm import genres as _genres                                           # noqa: E402 — one table for the app
 GENRE_OF_CODE: dict = {}
 CODE_OF_GENRE: dict = {}
-# 1.3: both tables follow sm.genres (the kits found in Studio\Patches\Syntakt\Kits); see _refresh_genres below.
-# 1.26: SYNTAKT_KITS and GENRE_KIT named each genre's kit pattern on the Syntakt. Both went with the Syntakt
-# side; they are kept as empty tables so nothing that still looks one up has to guard the attribute.
-SYNTAKT_KITS: dict = {}
-GENRE_KIT: dict = {}
+# Both tables follow sm.genres; see _refresh_genres below.
 GENRES: dict = {}
 
 
@@ -120,14 +112,9 @@ _refresh_genres()
 _genres.LISTENERS.append(_refresh_genres)
 PATTERN_ID = re.compile(r"^([A-Z]{2})(DR|BS|CH|LD|PR|AR|FX)(\d{3,})$")
 COPY_ID = re.compile(r"^([A-Z]{2}\d{2}) (DR|BS|CH|LD|PR|AR|FX)(\d*)$")
-# 1.26: a .pmset's "drum_kit" named the Syntakt pattern its drums played on. The Syntakt side is gone, so the
-# field is read and carried but means nothing to the app — the archived sets still hold it and nothing should
-# silently drop a field it does not understand.
-
-
-def kit_for(d: dict) -> str:
-    """Whatever a set's drum_kit field says, or ''. No genre lookup since 1.26."""
-    return str(d.get("drum_kit") or "")
+# A .pmset's "drum_kit" named the kit pattern its drums played on, on a machine Nigel no longer owns (1.26).
+# The field is read and carried but means nothing to the app — the archived sets still hold it, and nothing
+# should silently drop a field it does not understand.
 FILL_WORDS = {None: 0, "": 0, "notfill": 1, "fill": 2}
 
 
@@ -297,7 +284,7 @@ class PatternSet:
     parts: list = field(default_factory=list)          # part dicts
     warnings: list = field(default_factory=list)
     layout: str = "DRUMS-1"
-    drum_kit: str = ""                                  # carried from an archived .pmset; unused since 1.26
+    drum_kit: str = ""                                  # carried from an archived .pmset; unread since 1.26
 
     @property
     def label(self) -> str:
@@ -349,7 +336,8 @@ def set_from_dict(d: dict, path: str = "") -> PatternSet:
     s = PatternSet(sid=d["id"], name=d["name"], genre=d["genre"], bpm=d["bpm"], swing=d.get("swing", 50),
                    root=d["key"]["root"], scale=d["key"]["scale"], revision=d.get("revision", 1), path=path, data=d,
                    sections=[(x["id"], x["name"], x.get("bars", 0)) for x in d["sections"]], parts=d["parts"],
-                   warnings=warns, layout=d.get("layout") or "DRUMS-1", drum_kit=kit_for(d))
+                   warnings=warns, layout=d.get("layout") or "DRUMS-1",
+                   drum_kit=str(d.get("drum_kit") or ""))
     parts = {p["id"]: p for p in d["parts"]}
     order = [x["id"] for x in d["sections"]]
     names = {x["id"]: x["name"] for x in d["sections"]}
@@ -389,8 +377,8 @@ def check(s: dict):
     if layout not in LAYOUTS:
         return [f"unknown kit layout '{layout}'"], []
     kit_rows = rows(layout)
-    # 1.26: drum_kit used to be checked against the Syntakt's kit patterns. There are none to check against
-    # now, and refusing a field the app no longer uses would reject the archived sets that still carry it.
+    # 1.26: drum_kit used to be checked against another machine's kit patterns. There are none to check
+    # against now, and refusing a field the app no longer uses would reject the archived sets that carry it.
     parts = {p["id"]: p for p in s["parts"]}
     sections = {x["id"] for x in s["sections"]}
     any_fill = False
@@ -556,7 +544,7 @@ def fits(p: Pattern) -> tuple:
 
 def kit_standards() -> list:
     """1.21: the standards a kit pattern can be written to the Deluge in — the ones that address Deluge kit rows.
-    A standard for another device (the Syntakt's tracks) is not one of them."""
+    A standard that addresses another device's pads is not one of them."""
     return [n for n, std in STANDARDS.items() if standards.is_deluge_kit(std)]
 
 

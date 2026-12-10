@@ -161,7 +161,7 @@ class Scanner:
                 dirnames[:] = [d for d in dirnames if d.lower() not in marker.SKIP]   # our own files: never read
             if kind == "library" and len(parts) == 1 and SYNTH_FOLDERS.get(parts[0].lower()):
                 # Patches is written by rebuild.py; Backups are dumps of the synth, not sources; Samples are audio
-                # 1.3: Kits are the Syntakt's genre kits (library/kits.py): guides, kit.json and dumps kept as a record
+                # 1.3: a Kits folder holds kit guides, kit.json and dumps kept as a record, not patches
                 dirnames[:] = [d for d in dirnames if d.lower() not in (PATCHES.lower(), SAMPLES.lower(), BACKUPS.lower(),
                                                                         "kits")]
             if kind == "card" and not parts:

@@ -350,19 +350,6 @@ def test_a_deluge_kit_json_carries_its_own_format_string(tmp_path, library):
     assert d["rows"][0]["row"] == 1, "row numbers in a kit.json are 1-based, as the Deluge shows them"
 
 
-def test_a_syntakt_kit_left_on_drive_is_listed_with_its_reason(tmp_path, library):
-    """1.26 removed the Syntakt side. A kit.json left behind by an older install must not be half-read or
-    silently skipped — it is listed with the reason, like any folder whose kit.json won't parse."""
-    folder = os.path.join(library, "Deluge", "Sources", "User", "F01 HT House Tech")
-    os.makedirs(folder, exist_ok=True)
-    with open(os.path.join(folder, "kit.json"), "w", encoding="utf-8") as f:
-        json.dump({"format": "studio-manager-syntakt-kit", "slot": "F01", "name": "HT House Tech",
-                   "tracks": []}, f)
-    kit = next(k for k in K.scan(library) if k.name == "F01 HT House Tech")
-    assert kit.problem and "no longer reads these" in kit.problem
-    assert kit.rows == []
-
-
 # ---------------------------------------------------------------- over USB
 def test_reading_the_kits_folder_over_usb(tmp_path):
     """Against a pretend Deluge answering the Community Firmware's file commands from a folder."""

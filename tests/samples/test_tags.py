@@ -129,7 +129,9 @@ def test_every_filter_finds_what_it_says():
     assert m("bpm:140-150", bpm=145.0) and not m("bpm:140-150", bpm=128.0) and not m("bpm:145")
     assert m("key:Gbm", key="F#m") and not m("key:F#", key="F#m")
     assert m("len:<1s") and not m("len:>4s") and m("len:1-2s", seconds=1.5)
-    assert m("-on:any") and m("on:syntakt", on={"syntakt"}) and m("on:any", on={"deluge"}) and not m("on:deluge")
+    # 1.46: on:syntakt was the other value accepted. "mpc" is deliberately not one — nothing puts it in
+    # the set this matches against, so accepting the word would be a filter that silently found nothing.
+    assert m("-on:any") and m("on:deluge", on={"deluge"}) and m("on:any", on={"deluge"}) and not m("on:deluge")
     assert m("src:paid") and not m("src:factory") and m('pack:"psychill pack"') and not m('pack:"dark mass"')
     assert m("dupe", dupe=True) and not m("dupe") and m("wontplay", plays=False) and not m("wontplay")
     assert m("untagged", tags=set()) and not m("untagged")
@@ -159,7 +161,6 @@ def test_window_tags_search_and_smart_lists(tmp_path, monkeypatch):
     app = QApplication.instance() or QApplication([])
     lib = _lib(tmp_path)
     monkeypatch.setattr(MainWindow, "_scan_library", lambda self, quiet=False, then=None: None)
-    monkeypatch.setattr(MainWindow, "_syn_connect", lambda self, *a, **k: None)
     w = MainWindow(Settings.load())
     w.settings["library_root"] = str(lib)
     scan(w.libdb, str(lib))

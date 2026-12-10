@@ -1,12 +1,13 @@
 """One lock for the whole Windows MIDI stack (1.18.7).
 
 Nigel's app froze solid, repeatedly, and the stack capture of 2 Dec 2026 named the cause exactly: one thread
-was sending to the Deluge (link.MidiTransport.send) while another was opening the Syntakt's input port
-(winmm_in.WinMMIn.__init__, from the Syntakt connect). Windows serialises opening a MIDI port against I/O on
+was sending to the Deluge (link.MidiTransport.send) while another was opening a second instrument's input
+port (winmm_in.WinMMIn.__init__). Windows serialises opening a MIDI port against I/O on
 any port — the whole stack sits behind one driver — so the two blocked each other.
 
 Two devices, one driver. The app's own device handover (MainWindow.take_device / give_device) stops two
-sections using the SAME device, and that is not enough: the Deluge and the Syntakt are different devices and
+sections using the SAME device, and that is not enough: the Deluge, the Take 5 and the Sub 37 are different
+devices on one Windows MIDI stack and
 were allowed to be opened and written at the same moment.
 
 It froze the WINDOW too, not just those threads, because python-rtmidi's send_message does not release the
