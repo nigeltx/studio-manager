@@ -937,9 +937,17 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `layout.ADDED_TO` names the *sources* the app adds to, and a song's own kits are not a source. Nothing in a
   Songs folder is ever overwritten: each read is stamped and kept, and a kit keeps the ID its kit.json holds.
 - Bump `sm/__init__.py` `__version__` for each release. **`RELEASE_NOTES.txt` holds only the release being made** — the whole file goes into the GitHub release body — and the same text is prepended to `CHANGELOG.txt`, which keeps every release newest first.
-- After each release, put the Setup .exe and a source zip (`git archive`, named
-  `Studio Manager X.Y.Z - source.zip`) in Google Drive at Studio → Software → Studio Manager, and move the
-  previous pair into its Archive subfolder.
+- After each release, put **a source zip only** (`git archive`, named `Studio Manager X.Y.Z - source.zip`) in
+  Google Drive at Studio → Software → Studio Manager, and move the previous one into its Archive subfolder.
+  **The Setup .exe does NOT go on Drive** (Nigel, 10 Dec 2026). It used to, and that rule alone built 126
+  installers and 5.56 GB across the five apps' archives — 96% of everything under `Studio\Software`, against
+  240 MB for all the source zips, spec PDFs and bench captures put together. Every one of the 126 was checked
+  against GitHub before they were deleted and every one was there, which is the point: **the GitHub release is
+  the installer's record**, the updater pulls from it, and a second copy on Drive was only ever a second copy.
+  It was also not a rule Claude could keep — the Drive connector caps an upload at about 7 MB and an installer
+  is 49 MB, so Drive's newest was stuck at 1.32.1 while the app was on 1.43.1. The source zip stays because it
+  is ~1 MB, it is the one artefact that is readable without a toolchain, and the archive of them is useful
+  history.
 - **Test the UI offscreen (`QT_QPA_PLATFORM=offscreen`) and look at the screenshots before pushing.**
 - **A test that waits on a background job waits on the CLOCK, not on a count of turns.** `tests/conftest.py`
   `pump_until(app, ready, seconds)` is the one way to do it. A bare `for _ in range(600): processEvents()`
