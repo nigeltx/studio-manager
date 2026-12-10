@@ -46,7 +46,12 @@ def mpc_program(path: str, inside: str, on_pads: dict | None = None, chromatic: 
                                          for i in range(128)]},
                 "padNoteMap": {"noteForPad": notes},
                 "level": 0.49900054931640625}
-        body = {"data": {"version": 1, "name": inside, "samples": [], "program": prog}}
+        body = {"data": {"version": 1, "name": inside, "samples": [], "program": prog,
+                         # Akai names the track's arrangement clip after the kit as well. It is a THIRD
+                         # `"name"` holding the same string and it must NOT be renamed — 1.42.0 renamed it
+                         # and the write was refused on 118-plus of Nigel's kits.
+                         "arrangementClipMap": [{"key": 0, "value": {"name": inside, "launch": 0,
+                                                                     "loop": True, "colour": 0}}]}}
         with gzip.GzipFile(path, "wb", mtime=0) as fh:
             fh.write((XTD_HEAD + json.dumps(body)).encode())
         return path

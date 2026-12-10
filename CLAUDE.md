@@ -548,6 +548,15 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `ZZ99 Bench Kit.xpm` carries `"name": "ZZ99 Bench Kit"`). `mpcnorm.program_name` / `set_program_name` are
   the read and the write — the same surgical TEXT patch as the pad map, never a re-serialise, and a
   `SerialisableTrackData` file carries **two** names (the track's and the program's) and both are set.
+  **A THIRD `"name"` can hold the same string and must not change** (1.42.1, after 1.42.0 renamed 118 kits
+  and refused the rest): Akai names the track's arrangement clip after the kit too,
+  `data.arrangementClipMap[0].value.name`, which is not what the MPC shows as the track name. So
+  `_patch_names` patches each field inside the object that owns it (`"program": {`, `"data": {`) and reads
+  nothing else in the body; the whole-body replace is only a fallback for a shape the anchors miss. Both
+  routes are **proved before the write** — parse, apply the intended change to the parsed copy, parse the
+  patched text, require equality — which is what caught the clip, and is why a wrong anchor can only refuse
+  a write, never corrupt a file. A position is a candidate the proof accepts or rejects, never evidence in
+  itself.
   **Either half can need doing alone**, so `plan` no longer skips a file that already carries its ID: every
   kit renamed before 1.42 needs only the name inside, which means it OPENS every program on the card and is
   therefore the read phase, with progress. **The name goes first, then the folder, then the file**, and all

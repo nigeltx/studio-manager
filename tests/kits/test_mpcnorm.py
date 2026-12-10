@@ -1125,7 +1125,8 @@ def _xtd_track(path, name, pads=None):
                                      for i in range(128)]},
             "padNoteMap": {"noteForPad": {f"value{i}": i + 36 if i + 36 < 128 else 0 for i in range(128)}},
             "level": 0.49900054931640625}
-    body = {"data": {"version": 1, "name": name, "samples": [], "program": prog}}
+    body = {"data": {"version": 1, "name": name, "samples": [], "program": prog,
+                     "arrangementClipMap": [{"key": 0, "value": {"name": name, "launch": 0}}]}}
     with _gz.GzipFile(path, "wb", mtime=0) as fh:
         fh.write((HEAD + json.dumps(body)).encode())
     return path
@@ -1234,3 +1235,56 @@ def test_the_name_is_found_by_parsing_not_by_position(tmp_path):
     d = json.loads(N._read_text(p)[1])["data"]
     assert d["program"]["name"] == "Renamed"
     assert d["samples"][0]["name"] == "A Sample", "the sample's name is untouched"
+
+
+def test_a_third_name_holding_the_same_string_is_left_alone(tmp_path):
+    """1.42.1, and it stopped the rename on at least 118 of Nigel's kits.
+
+    Akai names a track's arrangement clip after the kit, so `data.arrangementClipMap[0].value.name` holds
+    the same string as the two names that should change. 1.42.0 replaced every `"name"` carrying the old
+    string, which changed that clip too — the proof below caught it and refused the write, so nothing was
+    damaged, but nothing was renamed either. Each field is now patched where it lives.
+    """
+    p = str(tmp_path / "Kit-A.xtd")
+    _xtd_track(p, "Kit-A")
+    before = json.loads(N._read_text(p)[1])
+    assert before["data"]["arrangementClipMap"][0]["value"]["name"] == "Kit-A", "the shape under test"
+
+    N.set_program_name(p, "KEMP001 A")
+
+    after = json.loads(N._read_text(p)[1])
+    assert after["data"]["name"] == "KEMP001 A"
+    assert after["data"]["program"]["name"] == "KEMP001 A"
+    assert after["data"]["arrangementClipMap"][0]["value"]["name"] == "Kit-A", "the clip keeps its name"
+    before["data"]["name"] = before["data"]["program"]["name"] = "KEMP001 A"
+    assert after == before, "and nothing else moved at all"
+
+
+def test_the_fallback_still_covers_a_shape_the_anchors_miss(tmp_path, monkeypatch):
+    """`_patch_names` returning None must not fail the write: the whole-body replace is tried next, under
+    the same proof. Only if THAT changes something else is the write refused."""
+    p = str(tmp_path / "Kit-B.xtd")
+    _xtd_track(p, "Kit-B")
+    body = N._read_text(p)[1]
+    doc = json.loads(body)
+    del doc["data"]["arrangementClipMap"]                 # no third name, so a blunt replace is correct
+    import gzip as _gz
+    with _gz.GzipFile(p, "wb", mtime=0) as fh:
+        fh.write((HEAD + json.dumps(doc)).encode())
+
+    monkeypatch.setattr(N, "_patch_names", lambda *a, **k: None)
+    N.set_program_name(p, "KEMP002 B")
+    after = json.loads(N._read_text(p)[1])
+    assert after["data"]["name"] == after["data"]["program"]["name"] == "KEMP002 B"
+
+
+def test_the_write_is_refused_rather_than_wrong(tmp_path, monkeypatch):
+    """With the anchors defeated AND a third name present, neither route proves out, so nothing is
+    written. Over-strict rather than silently wrong is the whole design."""
+    p = str(tmp_path / "Kit-C.xtd")
+    _xtd_track(p, "Kit-C")
+    was = open(p, "rb").read()
+    monkeypatch.setattr(N, "_patch_names", lambda *a, **k: None)
+    with pytest.raises(N.Unreadable, match="changed something else"):
+        N.set_program_name(p, "KEMP003 C")
+    assert open(p, "rb").read() == was, "the file was not touched"

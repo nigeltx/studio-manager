@@ -649,14 +649,19 @@ def set_program_name(path: str, new_name: str) -> str:
     re-encoded program differs in thousands of places that have nothing to do with the change.
 
     Two names in a `SerialisableTrackData` file (the track's and the program's) and one in a
-    `SerialisableProgramData`, so this replaces **every** `"name"` holding the old string and then proves
-    the result: parse the file, apply the intended change to that parsed copy, parse the patched text, and
-    require the two to be equal. If some unrelated `"name"` happened to hold the same string it would be
-    caught here and the write refused — over-strict rather than silently wrong.
+    `SerialisableProgramData`. **A third `"name"` can hold the same string and must not change**: Akai
+    names the track's arrangement clip after the kit too (`data.arrangementClipMap[0].value.name`), which
+    1.42.0 renamed along with the other two and was refused by the check below on 118-plus of Nigel's kits.
+    So each field is patched where it lives — the first `"name"` inside the object that owns it — and the
+    rest of the body is not searched at all.
 
-    **Position is never the test.** The program's name is in fact the first `"name"` in the body, and the
-    only `<ProgramName>` in the XML, but trusting that is how 1.41.2 adopted 33 of Akai's own files: a
-    name, or an offset, is not evidence of what something is.
+    Whatever the patch does, the result is PROVED before anything is written: parse the file, apply the
+    intended change to that parsed copy, parse the patched text, and require the two to be equal. That is
+    what caught the clip, and it is why a wrong anchor can only refuse the write, never corrupt the file.
+    The whole-body replace is kept as a fallback for a shape the anchors miss, under the same proof.
+
+    **Position is never the test**, only a candidate the proof then accepts or rejects. Trusting an offset
+    or a name as evidence in itself is how 1.41.2 adopted 33 of Akai's own files.
     """
     head, body, is_xml = _read_text(path)
     was = program_name(path)
@@ -673,18 +678,49 @@ def set_program_name(path: str, new_name: str) -> str:
         if prog.get("name") != was:
             raise Unreadable("the program's name is not where it was read from")
         prog["name"] = new_name
+        owners = ['"program": {'] if prog is not data else ['"data": {']
         if data is not prog and data.get("name") == was:
             data["name"] = new_name                      # the track's own name, same string on all of Akai's
+            owners.append('"data": {')
         pat = '"name": "' + json.dumps(was)[1:-1] + '"'
         if pat not in body:
             raise Unreadable("the program's name is not written the way this patch expects")
-        out = body.replace(pat, '"name": "' + json.dumps(new_name)[1:-1] + '"')
-        if json.loads(out) != want:
-            raise Unreadable("patching the name changed something else")
+        rep = '"name": "' + json.dumps(new_name)[1:-1] + '"'
+        out = _patch_names(body, owners, pat, rep)
+        if out is None or json.loads(out) != want:
+            # The anchors missed this shape. Try the blunt instrument, under the same proof.
+            out = body.replace(pat, rep)
+            if json.loads(out) != want:
+                raise Unreadable("patching the name changed something else")
     _write_text(path, head, out, is_xml)
     if program_name(path) != new_name:                   # read it back off the disk, as a send does
         raise Unreadable("the name did not survive the write")
     return was
+
+
+def _patch_names(body: str, owners: list, pat: str, rep: str) -> str | None:
+    """Replace `pat` with `rep` once inside each object in `owners`, or None if any of them can't be found.
+
+    An owner is the literal key that opens the object the field belongs to — `"program": {` — and the field
+    is the first `pat` after it. Edits are applied from the end so earlier offsets stay valid. This looks
+    for nothing else in the body, which is the point: a kit's name can appear in `"name"` fields that have
+    nothing to do with what the MPC calls the track.
+    """
+    spots = []
+    for owner in owners:
+        at = body.find(owner)
+        if at < 0:
+            return None
+        found = body.find(pat, at)
+        if found < 0:
+            return None
+        spots.append(found)
+    if len(set(spots)) != len(spots):                    # two owners resolving to one field: not our shape
+        return None
+    out = body
+    for at in sorted(spots, reverse=True):
+        out = out[:at] + rep + out[at + len(pat):]
+    return out
 
 
 def _xml_escape(text: str) -> str:

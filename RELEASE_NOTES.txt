@@ -1,28 +1,20 @@
-Studio Manager 1.42.0
+Studio Manager 1.42.1
 
-Kits — the name inside an MPC program
+Kits — the rename finishes the job
 
-The MPC's track list shows a drum program's own name, not its file name. So after 1.36 renamed 453 files
-to their IDs, the instrument still showed Akai's names. Rename MPC kits… now sets both, and they are kept
-in step: the name inside matches the file name, which is what the MPC itself writes when it saves a
-program.
+1.42.0 renamed 118 kits and then refused the rest, saying "patching the name changed something else" on
+every one it stopped at. The check was right and nothing was damaged: those files were not written to at
+all.
 
-  - Every kit renamed before this release needs only the name inside, so the dialog has work to do on a
-    library 1.36 had finished with. The last column says what each row changes: the file, its
-    _[TrackData] folder, the name inside, or some combination.
-  - The name goes first, then the folder, then the file, and all of them come back if any one fails — so
-    a kit is either fully renamed or untouched. Undo puts the name back as well.
-  - Writing the name changes the file, so the record's fingerprint moves with it. Without that, every
-    renamed kit would read as "something else saved this" from now on.
-  - The plan opens each program to read the name inside it, so it now reports progress as it reads.
-  - A program that cannot be read is listed with its reason, as everything else in this dialog is.
+Akai names a track's arrangement clip after the kit as well, so a .xtd can carry the kit's name in three
+places — the track, the program, and that clip. 1.42.0 replaced every one of them, and the proof that runs
+before each write caught the third and refused. The clip is not what the MPC shows as the track name and
+it has no business changing, so each name is now patched where it lives rather than by searching the whole
+file.
 
-Akai's kept originals are untouched either way: this changes what the files are called and the name the
-MPC shows, not the pads or the samples.
+Run Rename MPC kits… again and it will pick up where it stopped. The 118 already done are left alone.
 
-Also in this release
-
-  - Tests that wait on a background job now wait on the clock rather than on a count of turns. Three of
-    them passed only because another test file ran ahead of them and lost that race on their behalf; run
-    on their own, they failed, and had done since they were written.
-  - The MPC tests build real program files instead of stubs, so they exercise the code that reads them.
+Checked against the real files off your card: the SFM track file that failed (two names changed, the clip
+untouched, nothing else moved at all), a Techno .xpm, and the kit the MPC saved itself. The write is still
+proved before anything is written and is still exactly reversible, so a shape neither route handles can
+only be refused, never written wrong.
