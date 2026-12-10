@@ -31,6 +31,7 @@ from .mpcnorm_ui import MpcNormMixin
 from .mpcgenres_ui import MpcGenresMixin
 from .mpcids_ui import MpcIdsMixin
 from .mpcrename_ui import MpcRenameMixin
+from .mpcprojects_ui import MpcProjectsMixin
 
 log = logging.getLogger("sm.kits")
 
@@ -47,7 +48,8 @@ APP = "Kits"
 COLUMNS = ("ID", "Name", "Song", "Genre", "Source", "State")
 
 
-class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMainWindow):
+class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcProjectsMixin,
+                 QMainWindow):
     def __init__(self, root: str, session=None, hooks=None):
         super().__init__()
         self.root = root or ""                 # Studio\Kits
@@ -98,6 +100,14 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
                                        "Shows the plan first, and Undo puts it back.")
         self.mpc_rename_act.triggered.connect(lambda: self.mpc_rename())
         tb.addAction(self.mpc_rename_act)
+        # 1.41, step 8 of the plan, and the only MPC action with nothing to press: a project embeds its own
+        # copy of the program, so a kit normalized afterwards never reaches it, and the fix is on the
+        # instrument. All this can do is say which project and which voices.
+        self.mpc_projects_act = QAction("Check MPC projects…", self)
+        self.mpc_projects_act.setToolTip("See which projects hold a kit saved before it was normalized. "
+                                         "Reads only — nothing on the MPC is written.")
+        self.mpc_projects_act.triggered.connect(lambda: self.check_projects())
+        tb.addAction(self.mpc_projects_act)
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, song or genre")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)

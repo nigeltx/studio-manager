@@ -920,3 +920,60 @@ def test_select_all_picks_every_row(tmp_path):
     assert len(dlg.picked()) == 2
     dlg.table.clearSelection()
     assert dlg.picked() == []
+
+
+# ---------------------------------------------------------------- 1.41: the envelope's fifth line
+def _xtd_with_head(path, head, pads=None):
+    import gzip as _gz
+    body = {"data": {"program": {
+        "drum": {"instruments": [{"layersv": [{"sampleName": (pads or {}).get(i + 1, "")}]}
+                                 for i in range(128)]},
+        "padNoteMap": {"noteForPad": {f"value{i}": i + 36 if i + 36 < 128 else 0 for i in range(128)}},
+        "level": 0.49900054931640625}}}
+    with _gz.GzipFile(path, "wb", mtime=0) as fh:
+        fh.write((head + json.dumps(body)).encode())
+    return path
+
+
+def test_a_program_the_mpc_itself_saved_is_readable(tmp_path):
+    """The fifth header line names the platform that WROTE the file. Akai builds the expansions on Windows;
+    the MPC One runs Linux, so everything the instrument saves says `Linux` — and splitting on the literal
+    word "Windows" made every one of those unreadable. That is the file a song kit will be."""
+    p = _xtd_with_head(str(tmp_path / "Mine.xtd"),
+                       "ACVS\n3.10.1.12\nSerialisableTrackData\njson\nLinux\n",
+                       {1: "Kick.wav", 2: "Snare.wav"})
+    head, body, is_xml = N._read_text(p)
+    assert head.endswith("Linux\n") and not is_xml
+    assert body.startswith("{")
+    assert N.pads_of(p) == {1: "Kick.wav", 2: "Snare.wav"}
+
+
+def test_the_head_is_carried_through_a_write_untouched(tmp_path):
+    """A Linux-written file stays Linux-written: the app never re-stamps someone else's envelope."""
+    head_in = "ACVS\n3.10.1.12\nSerialisableTrackData\njson\nLinux\n"
+    p = _xtd_with_head(str(tmp_path / "Mine.xtd"), head_in, {1: "Kick.wav"})
+    head, body, is_xml = N._read_text(p)
+    N._write_text(p, head, body, is_xml)
+    assert N._read_text(p)[0] == head_in
+
+
+def test_a_platform_name_nobody_has_shipped_yet_still_reads(tmp_path):
+    """Split on the envelope's shape, never on a list of platform names — otherwise Akai shipping on one
+    more platform is a release here."""
+    p = _xtd_with_head(str(tmp_path / "Mine.xtd"),
+                       "ACVS\n9.9.9.9\nSerialisableTrackData\njson\nPlan9\n", {1: "Kick.wav"})
+    assert N.pads_of(p) == {1: "Kick.wav"}
+
+
+def test_something_that_is_not_an_acvs_file_is_still_refused(tmp_path):
+    import gzip as _gz
+    p = str(tmp_path / "No.xtd")
+    with _gz.GzipFile(p, "wb", mtime=0) as fh:
+        fh.write(b'{"data": {}}')
+    with pytest.raises(N.Unreadable):
+        N._read_text(p)
+    p2 = str(tmp_path / "No2.xtd")
+    with _gz.GzipFile(p2, "wb", mtime=0) as fh:                      # ACVS, but not json
+        fh.write(b"ACVS\n1\nSerialisableTrackData\nbinary\nLinux\n{}")
+    with pytest.raises(N.Unreadable):
+        N._read_text(p2)

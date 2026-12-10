@@ -1,19 +1,24 @@
-Studio Manager 1.40.0
+Studio Manager 1.41.0
 
-Kits — MPC kits… no longer freezes the window, and the list sorts.
+Kits — Check MPC projects…, and a file format the app could not read.
 
-Opening MPC kits… used to go quiet for a long moment before the window appeared, and on a card like
-yours — which still has the 8 December "MPC originals" folder on it — that moment was all 454 drum
-programs being opened one after another, on the thread that draws the window. Windows will paint
-"Not Responding" over a wait like that even though nothing is wrong.
+A project does not point at its drum program; the MPC copies the whole program inside the project file. So
+normalizing a kit on the card does not reach a project you saved earlier — that project goes on playing the
+map that was copied into it, which means its rows fire the wrong drum rather than falling silent, and
+nothing on the instrument says so.
 
-The survey is now in two halves. The first walks the card for names only, which is quick and tells
-the app how many kits there are; the second opens them, with a progress bar that counts up through
-them and names the pack it is on. Both run off the window, so it stays alive throughout.
+The new button on the Kits toolbar reads every project on the MPC and says which ones need the kit loaded
+into them again, down to the voice and the sample behind it. It only reads. There is nothing to press,
+because the fix is on the MPC: load the kit into the project again there.
 
-In the list itself:
+On your machine right now it finds two, and they are not the four I told you about on 9 December — those
+four you have already re-saved, and the check proves it:
 
-  * Every column sorts. Click Voices to bring the thin kits to the top, or Pack to group a pack
-    together. Voices sorts by number, so "9 of 14" comes before "10 of 14" and not after it.
-  * Select all and Select none, which beats dragging down 454 rows.
-  * The list now opens sorted by pack.
+  * HT01 — "Prog Techno-Kit-Zion Am 126", 6 of 7 voices out. That kit is from Progressive Techno, the pack
+    that is on the PC and not in the record, so it was never normalized.
+  * Psychill — "Trap-Kit-Default", 6 of 7 voices out. Saved in early November.
+
+Also fixed, and it would have bitten the first time you saved your own kit on the MPC: the app only
+accepted a program whose header said "Windows". That line names the machine that wrote the file — Akai
+build the expansions on Windows, and the MPC One runs Linux — so every program the MPC itself saves was
+unreadable to the app. It now reads the envelope's shape instead of looking for one platform's name.

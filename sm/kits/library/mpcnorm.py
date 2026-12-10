@@ -62,7 +62,15 @@ XPM = ".xpm"
 PROGRAMS = (XTD, XPM)
 
 # ------------------------------------------------------------------ the containers
-_HEAD_END = "Windows\n"
+# The ACVS envelope: five lines, then the JSON. The fifth names the PLATFORM THAT WROTE THE FILE, so Akai's
+# expansions (built on Windows) say `Windows` and anything the MPC itself saves says `Linux` — the instrument
+# runs Linux. Splitting on the literal word "Windows" therefore made every file the MPC wrote unreadable,
+# which is exactly the file a song kit will be. Proven 9 Dec 2026: his projects read
+# `ACVS / 3.10.1.12 / SerialisableProjectData / json / Linux` and Akai's programs
+# `ACVS / 0.1.0.995 / SerialisableTrackData / json / Windows`. Split on the envelope's own shape instead, and
+# never on a list of platform names, which would need a release every time Akai ships on another one.
+_ACVS = "ACVS"
+_BODY_AT = "\n{"
 # Scoped to the block's own braces rather than to a newline: noteForPad holds nothing but scalars, and a
 # program whose JSON is written without indentation would otherwise read as having no map at all.
 _NOTE_FOR_PAD = re.compile(r'"noteForPad"\s*:\s*\{[^{}]*\}', re.S)
@@ -195,11 +203,16 @@ def _read_text(path: str) -> tuple[str, str, bool]:
         raw = gzip.open(path, "rb").read().decode("utf-8")
     except OSError as e:                                    # not gzip, and not the XML we recognise
         raise Unreadable(f"not a program this app can read ({e})") from e
-    at = raw.find(_HEAD_END)
+    if not raw.startswith(_ACVS):
+        raise Unreadable("no ACVS header")
+    at = raw.find(_BODY_AT)                                 # no header line holds a brace
     if at < 0:
         raise Unreadable("no Akai header line")
-    at += len(_HEAD_END)
-    return raw[:at], raw[at:], False
+    at += 1                                                 # the newline belongs to the head
+    head = raw[:at]
+    if "\njson\n" not in head:
+        raise Unreadable(f"the header does not say json ({head.splitlines()[2:4]})")
+    return head, raw[at:], False
 
 
 def _write_text(path: str, head: str, body: str, is_xml: bool) -> None:

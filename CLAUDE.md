@@ -575,6 +575,42 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   sorted by pack straight after, because enabling it draws an arrow on the first column whether or not
   anything was sorted. `picked()` reads each row's index out of the cell, so a sort cannot detach a row
   from its kit.
+  **The ACVS envelope's fifth line names the platform that WROTE the file** (1.41), not a format: Akai
+  build the expansions on Windows and the MPC One runs Linux, so his projects read
+  `ACVS / 3.10.1.12 / SerialisableProjectData / json / Linux` and Akai's programs
+  `ACVS / 0.1.0.995 / SerialisableTrackData / json / Windows`. `_read_text` split on the literal
+  `"Windows\n"`, so **every program the MPC itself saves was unreadable** — which is exactly what a song
+  kit will be, and `Kits\MPC\Sources\User\` is already laid down for one. It now splits on the
+  envelope's own shape (`ACVS` first, a brace-free header, `json` on line four) and never on a list of
+  platform names, which would need a release each time Akai ships on another. The head is still carried
+  through a write untouched, so a Linux-written file stays Linux-written.
+  **A project embeds its programs, so a project cannot be fixed from the PC** (1.41,
+  `library/mpcprojects.py` + `ui/mpcprojects_ui.py`, Kits › Check MPC projects…, step 8 of the plan). The
+  MPC copies the whole program into `data.tracks[].program`, so normalizing a kit on the card never
+  reaches a project already saved: its rows fire the OLD map, which means the wrong drum rather than
+  silence, and nothing on the instrument says so. **Reads only, and has no button that writes** — the fix
+  is to load the kit into the project again on the MPC, and projects live on the drive the app must never
+  write to. `places()` is therefore its OWN list, found by the layout the MPC writes
+  (`MPC Documents\Projects`) on any mountpoint, never by a drive letter: his projects are on `F:` and his
+  kits on `E:`, and which is "the internal one" is not something this module should claim to know.
+  `mpcnorm_ui.places()` stays what it has been since 1.33.5 — where the app may WRITE — and reading is not
+  writing, the same line Samples' Get from the MPC stands on.
+  **`program.type == 0` is the filter, not the presence of a map**: every one of a project's 29 tracks
+  carries a `padNoteMap`, submixes (8), returns (7) and outputs (9) included, so 28 of them would read as
+  kits. **Drift is asked of the pads, never of the record**: a project's embedded copy keeps the
+  program's INTERNAL name (`90s-Kit-SA Swat Em 103`), which the 1.37 rename never touched because it
+  renames files, so matching back to a record entry fails in both directions — and asking the pads works
+  on a kit that was never normalized at all, which is where both real hits came from. The cost is that a
+  misread pad reports a drift that isn't one, so **every finding carries the sample name behind it**.
+  An empty program is not a drifted one (the MPC puts `Drum 001` in every new project) and is kept out of
+  the denominator, or HT01 reads "Re-load 1 of 2" for one finding. The older **MPC-V XML projects embed
+  nothing** — `<ProgramName>` references, and all 29 in Akai's demo projects are mixer plumbing — so there
+  is nothing there to drift. Checked on his nine projects, 9 Dec 2026: the four this was built for
+  (IB01, IE01, PT02, WE01) had already been re-saved and now match; the two that are out are **HT01**
+  (`Prog Techno-Kit-Zion Am 126`, from the Progressive Techno pack that is on the PC and in no record, so
+  never normalized) and **Psychill** (`Trap-Kit-Default`, saved in early November). Akai's chromatic
+  default starts at 36, which IS the kick's note, so a drifted kit still plays its kick — reporting it
+  would send him after a fault that is not there.
   `library/layout.py` is `Studio\Kits` laid out like Patches (`<Synth>\Sources\{Factory,Paid,Free,User,
   AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`); there is no rebuilt view, because a kit is
   already a folder of its own. No database: a kit.json is small, so the library is read from Drive.
@@ -627,8 +663,9 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   list — LIBRARY is the one listing a retyped sample stays in, so it is the one that has to refill.
 - **`sm/samples/mpc/`** — **TARGETS › MPC** (1.31, Nigel: *would it be possible to add mpc samples and kits to
   sample manager*; spec v1.30 section 28 is the plan). The samples half only; kits wait on bench checks 35–40.
-  The MPC One's internal drive never appears on a PC, and of its two removable stores **only an SD card mounts
-  in controller mode**, so the card is the route — and it is a plain drive, with no protocol at all. `card.py`:
+  Of the MPC One's stores **only an SD card mounts writable in controller mode**, so the card is the route
+  (its internal drive does appear — on his PC it is `F:`, carrying `MPC Documents`, `Features` and
+  `Synths` — but it is never written to, and 1.41 reads projects from it) — and it is a plain drive, with no protocol at all. `card.py`:
   `MpcCard.open()` **refuses a drive without our marker** (`MPC/_Studio Manager/card.json`), because a drive
   letter in controller mode is no more proof than a ping was on the Deluge (`link.connect`); `claim()` writes it
   and is always asked for. **Everything the app writes is under `MPC/`**, so Akai's own projects and expansions
