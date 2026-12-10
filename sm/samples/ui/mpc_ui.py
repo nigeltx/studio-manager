@@ -72,7 +72,18 @@ class MpcMixin:
         Read off the database row by column, not through `_lib_rows`. Two reasons, and 1.31.0 was bitten by the
         first: a `sqlite3.Row` has no `.get()` and its `types` is a packed string, so a row cannot be treated as
         a plain dict — and `_lib_rows` calls `info_from_row` for every row it converts, which is fine for a list
-        of a few hundred and not for fifty thousand on every refresh."""
+        of a few hundred and not for fifty thousand on every refresh.
+
+        **Cached per library generation** (1.45). This is library data, not the MPC's - every device target
+        wants the same map, and the TR-8S now asks for it too - but it was re-queried on every call, and
+        `_mpc_list` calls it every time one of its tree nodes is clicked. A `limit=10 ** 6` query against
+        Nigel's 88,564 sounds, on the UI thread, once per click: `logs/frozen.txt` caught it on 10 Dec 2026.
+        `_rows_gen` counts the times the library's rows change, so nothing here can go stale without it moving.
+        """
+        gen = getattr(self, "_rows_gen", 0)
+        got = getattr(self, "_by_sid_cache", None)
+        if got and got[0] == gen:
+            return got[1]
         out = {}
         for r in self.libdb.query(listed=True, limit=10 ** 6):
             sid = r["sid"]
@@ -81,6 +92,7 @@ class MpcMixin:
             types = stypes.unpack(r["types"]) or [stypes.UNKNOWN]
             out[sid] = {"types": types, "audio": r["audio"], "rel": r["rel"], "name": r["name"],
                         "sid_name": r["sid_name"]}
+        self._by_sid_cache = (gen, out)
         return out
 
     def _mpc_match(self):

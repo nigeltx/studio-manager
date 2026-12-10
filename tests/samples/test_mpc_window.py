@@ -252,3 +252,81 @@ def test_the_mpc_still_says_so_when_there_is_no_card(tmp_path, monkeypatch):
     assert w.mpc_state != "not looked for yet"
     assert "set" in w.mpc_state or "not found" in w.mpc_state, w.mpc_state
     w.close()
+
+
+# ------------------------------------------------- 1.45: the full-library reads that froze the window
+def _counting(w, monkeypatch):
+    """Count the calls to the database's query(), which is what the two frozen stacks bottomed out in."""
+    calls = []
+    real = w.libdb.query
+    monkeypatch.setattr(w.libdb, "query", lambda *a, **k: (calls.append(k), real(*a, **k))[1])
+    return calls
+
+
+def test_the_by_sid_map_is_read_once_per_library_generation(win, monkeypatch):
+    """`_mpc_list` called this on every click of a tree node, and it is a `limit=10 ** 6` query. Against
+    Nigel's 88,564 sounds that is what `logs/frozen.txt` caught on the UI thread, 10 Dec 2026."""
+    w, root, _ = win
+    w._rows_gen = 1
+    calls = _counting(w, monkeypatch)
+    first = w._lib_by_sid()
+    n = len(calls)
+    assert n >= 1, "the first call has to read the database"
+    assert w._lib_by_sid() == first and len(calls) == n, "the second must not touch it again"
+    assert w._lib_by_sid() is first, "and it is the same object, not a rebuilt copy"
+
+
+def test_a_library_change_makes_it_read_again(win, monkeypatch):
+    """`_rows_gen` already counts the times the library's rows change — a scan, or Set type — so it is the key.
+    A cache that never expired would be worse than the freeze it fixes."""
+    w, root, _ = win
+    w._rows_gen = 1
+    w._lib_by_sid()
+    calls = _counting(w, monkeypatch)
+    w._rows_gen += 1                                  # a rescan, or a type set
+    w._lib_by_sid()
+    assert calls, "a changed library must be read again"
+
+
+def test_the_tree_counts_are_read_once_per_library_generation(win, monkeypatch):
+    """Three full-library reads happened on every rebuild of the left pane, and `_mpc_open` rebuilds it — so
+    right-clicking a target ran all three inline. That is the other stack in frozen.txt."""
+    w, root, _ = win
+    w._rows_gen = 5
+    first = w._lib_counts()
+    calls = _counting(w, monkeypatch)
+    again = w._lib_counts()
+    assert not calls, "the second rebuild must not re-read the library"
+    assert again is first
+    w._rows_gen += 1
+    w._lib_counts()
+    assert calls, "but a changed library must"
+
+
+def test_songs_using_a_sample_are_not_cached_with_the_library(win):
+    """A song can start using a sample without the library changing at all, so the sids are cached and the
+    intersection is recomputed each time. Caching the answer itself would leave "In a song" stale until the
+    next rescan — which is a wrong number on screen, worse than the freeze this came from."""
+    w, root, assigned = win
+    sids = [sid for sid, _ in assigned.values()]
+
+    class Hooks:                                   # only what _build_library_root asks of it
+        used = set()
+
+        def used_sample_ids(self):
+            return self.used
+
+        def __getattr__(self, _):                  # any other hook the tree reaches for
+            return lambda *a, **k: []
+
+    w.hooks = Hooks()
+    w._rows_gen = 9
+
+    def in_a_song():
+        w._build_library_root()
+        it = w._find_tree_item(("libsmart", "In a song"))
+        return it.text(0) if it else ""
+
+    assert "(0)" in in_a_song().replace(" ", "")
+    w.hooks.used = {sids[0]}                       # a song now uses one, library untouched
+    assert "(1)" in in_a_song().replace(" ", ""), "the count must follow the songs, not the library generation"

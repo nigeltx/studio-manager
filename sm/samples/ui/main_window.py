@@ -41,6 +41,7 @@ from sm.samples.ui.health_dialog import HealthDialog
 from sm.samples.ui.import_dialog import ImportDialog
 from sm.samples.ui.library_dialogs import AlertsDialog, GetDialog, ReorganizeDialog
 from sm.samples.ui.mpc_ui import MpcMixin
+from sm.samples.ui.tr8s_ui import Tr8sMixin
 from sm.samples.ui.syntakt_ui import SyntaktMixin
 from sm.samples.ui.tags_ui import TagsMixin
 from sm.samples.ui.type_dialog import TypeDialog
@@ -73,7 +74,7 @@ def human_size(n: int) -> str:
     return f"{n:.1f} PB"
 
 
-class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
+class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, Tr8sMixin, QMainWindow):
     def __init__(self, settings: Settings, hooks=None):
         super().__init__()
         self.settings = settings
@@ -104,6 +105,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
         self._offered_reorganize = False
         self._syn_init()
         self._mpc_init()                      # 1.31: TARGETS › MPC
+        self._tr8s_init()                     # 1.45: TARGETS › TR-8S
         self._tags_init()
         self.setAcceptDrops(True)
         self.setWindowTitle(f"{APP_NAME} {APP_VERSION}")
@@ -430,6 +432,9 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
         # the words `_mpc_init` gives it before anything has looked. `_mpc_open` is quiet and costs a stat
         # per mountpoint when the card is absent, which is the normal state — that is what it is built for.
         self._mpc_open()
+        # Looked for on every refresh too, and for the same reason (1.42.2): storage mode is a reboot, so
+        # an absent card is the ordinary case and must not be mistaken for never having looked.
+        self._tr8s_open()
         if self.card and self.card.is_usb:
             self._open_usb(reuse=True)
         elif self.card and os.path.isdir(self.card.root):
@@ -691,17 +696,18 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
             tg.addChild(dv)
         self._syn_tree(tg)
         self._mpc_tree(tg)
+        self._tr8s_tree(tg)
         tg.setExpanded(True)
         hdr = QTreeWidgetItem(["SMART LISTS"])
         hdr.setData(0, Qt.UserRole, ("libsmarthdr", None))
         self.tree.addTopLevelItem(self._bold(hdr))
         n_on = sum(on.values())
-        dups = self.libdb.duplicate_audios()
+        counts = self._lib_counts()
         if self.hooks:                           # Studio Manager 0.6: samples by the song cards that use them
             used = self.hooks.used_sample_ids()
-            all_listed = self.libdb.query(listed=True, limit=10 ** 6)
-            n_in = sum(1 for r in all_listed if r["sid"] in used)
-            for name, n in (("In a song", n_in), ("In no song", len(all_listed) - n_in)):
+            sids = counts["sids"]
+            n_in = sum(1 for sid in sids if sid in used)
+            for name, n in (("In a song", n_in), ("In no song", len(sids) - n_in)):
                 it = QTreeWidgetItem([f"{name}  ({n:,})"])
                 it.setData(0, Qt.UserRole, ("libsmart", name))
                 hdr.addChild(it)
@@ -711,8 +717,8 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
             hdr.addChild(it)
         for name, n in (("On the Deluge", n_on if self.card else 0),
                         ("Not on the Deluge", max(0, n_samples - n_on)),
-                        ("Won't play on the Deluge", len(self.libdb.query(listed=True, wont_play=True))),
-                        ("Duplicates in the library", len(dups))):
+                        ("Won't play on the Deluge", counts["wont_play"]),
+                        ("Duplicates in the library", counts["dups"])):
             it = QTreeWidgetItem([f"{name}  ({n:,})"])
             it.setData(0, Qt.UserRole, ("libsmart", name))
             hdr.addChild(it)
@@ -730,11 +736,36 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
         # 1.19.2: "samplesroot" (LIBRARY, every sample) was missing, so the one list that shows a retyped sample
         # before and after the change was the one list that never refilled itself.
         if sel and sel[0] in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot",
-                              "mpctype", "mpcroot",
+                              "mpctype", "mpcroot", "tr8stype", "tr8sroot",
                               "saved", "songcopies"):
             it = self._find_tree_item(sel)
             if it:
                 self.tree.setCurrentItem(it)
+
+    def _lib_counts(self) -> dict:
+        """The library-wide numbers the left pane needs, read once per library generation (1.45).
+
+        Three full-library reads used to happen on every rebuild of the tree, on the UI thread: a
+        `limit=10 ** 6` query whose only use was two counts, `duplicate_audios()`, and the won't-play count.
+        That is cheap on a small library and was not cheap on Nigel's, which went from 66,552 sounds to 88,564
+        in one afternoon — and `_mpc_open` rebuilds the tree, so right-clicking a target ran all three inline.
+        `logs/frozen.txt` caught exactly that on 10 Dec 2026, in a window that had been responding fine the
+        week before.
+
+        `_rows_gen` already counts the times the library's rows change (a scan, or Set type), so it is the
+        right key: nothing here can go stale without it moving. `used_sample_ids()` is NOT cached with them,
+        because a song can start using a sample without the library changing at all - the sids are cached and
+        the intersection is recomputed, which is set arithmetic rather than a query.
+        """
+        gen = getattr(self, "_rows_gen", 0)
+        got = getattr(self, "_lib_counts_cache", None)
+        if got and got[0] == gen:
+            return got[1]
+        out = {"sids": [r["sid"] for r in self.libdb.query(listed=True, limit=10 ** 6)],
+               "dups": len(self.libdb.duplicate_audios()),
+               "wont_play": len(self.libdb.query(listed=True, wont_play=True))}
+        self._lib_counts_cache = (gen, out)
+        return out
 
     def _set_type(self, lib_rows):
         first = self._row_types(lib_rows[0])
@@ -930,6 +961,11 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
         elif kind == "syntype":
             folders = set(layout.DRUM_FOLDERS) if val == "Drums" else {val}
             self._syn_list(folders, f"Syntakt › {stypes.label(val)}")
+        elif kind == "tr8sroot" and val:
+            self._tr8s_list(None, "TR-8S")
+        elif kind == "tr8stype":
+            folders = [val] if isinstance(val, str) else val
+            self._tr8s_list(folders, f"TR-8S › {stypes.label(val)}")
         elif kind == "mpcroot" and val:
             self._mpc_list(None, "MPC")
         elif kind == "mpctype":
@@ -1139,7 +1175,7 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
         q = self.search.text().strip()
         self._build_library_root()              # reselecting a library item lists it again
         if kind in ("samples", "samplesroot", "srcq", "libsmart", "devtype", "devroot", "syntype", "synroot",
-                    "mpctype", "mpcroot", "saved"):
+                    "mpctype", "mpcroot", "tr8stype", "tr8sroot", "saved"):
             if q:                                # …and the search on it again
                 self.search.blockSignals(True)
                 self.search.setText(q)
@@ -1912,6 +1948,9 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
             return
         if d and d[0] in ("synroot", "syntype"):
             self._syn_tree_menu(d, pos)
+            return
+        if d and d[0] in ("tr8sroot", "tr8stype"):
+            self._tr8s_tree_menu(d, pos)
             return
         if d and d[0] in ("mpcroot", "mpctype"):
             self._mpc_tree_menu(d, pos)

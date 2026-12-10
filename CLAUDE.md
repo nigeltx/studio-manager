@@ -834,6 +834,15 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   hundred and not for fifty thousand on every refresh. **A UI harness with an empty library proves nothing about
   a loop over library rows**: that is why 1.31.0 shipped, and why `tests/samples/test_mpc_window.py` seeds the
   database first and reads back the IDs `refresh_view` assigns, rather than the ones the test wrote.
+  **Two full-library reads were moved off the UI thread by caching them** (1.45). `_lib_by_sid` ran a
+  `limit=10 ** 6` query on every call and `_mpc_list` calls it on every click of a tree node; `_build_library_root`
+  ran three more on every rebuild of the left pane, and `_mpc_open` rebuilds it, so right-clicking a target ran
+  all of them inline. Cheap on a small library, and not on Nigel's after the MPC import took it from 66,552
+  sounds to 88,564 in an afternoon: `logs/frozen.txt` caught both stacks on 10 Dec 2026. Both are now cached on
+  `_rows_gen`, the counter that already moves whenever the library's rows change, so nothing can go stale
+  without it. `used_sample_ids()` is deliberately NOT cached with them — a song can start using a sample
+  without the library changing at all, so the sids are cached and the intersection recomputed, which is set
+  arithmetic rather than a query. The tests count calls to `query()` rather than reading the source.
   **The MPC is looked for on its own** (1.42.2, Nigel: *The MPC target says not looked for yet*).
   `_refresh` had `self._mpc_open()` inside `if self.card or self.syn:`, so a target with its own drive and
   its own marker was only sought when the DELUGE's card was in the reader or the SYNTAKT was connected —
@@ -843,6 +852,29 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   no-card branch of `_mpc_tree`, which is why "not looked for yet" on screen means it never looked rather
   than that it looked and failed. `tests/samples/test_mpc_window.py` drives the real `_refresh` with
   `card = None` and `syn = None`; nothing else could have caught it.
+- **`sm/samples/tr8s/`** — **TARGETS › TR-8S** (1.45, Nigel the day it arrived: *i also want to manage patches,
+  kits, and samples*; samples first, kits are their own job). Same shape as the MPC's card, and the four
+  differences are the whole of it. **Storage mode is a reboot, not a menu** (*It has a storage mode by holding
+  shift before i plug the usb cable into the computer*), so the card is absent most of the time and that is the
+  ordinary state, never an error — and while it IS mounted the TR-8S is a disk rather than an instrument, so it
+  answers no MIDI and Patterns cannot send to it at once. `_tr8s_open` runs on every refresh behind no
+  condition at all, which is 1.42.2 applied before it could be repeated. **Roland's own layout is PROOF, not a
+  hint**: they require the card to be formatted by the TR-8S and that is what creates `ROLAND\TR-8S\SAMPLE`,
+  so `looks_like_tr8s` is evidence where `looks_like_mpc` was only a suggestion — `claim()` is still asked for,
+  because what a drive IS and whether we may write to it are different questions. **The app's own folder sits
+  BESIDE `SAMPLE`, never inside it**: the instrument reads one level down from SAMPLE and no further, so a
+  Trash or marker folder in there would be offered on the machine as a folder of sounds; everything of ours is
+  under `ROLAND\TR-8S\_Studio Manager\`. **One level, 256 files to a folder** (Roland: a folder inside a
+  folder is not recognised): `DRUMS/KICK` flattens to `KICK` through `card.type_folder`, which is lossless only
+  because all 41 type folders have a distinct last segment — `tests/samples/test_tr8s_card.py` freezes that,
+  since a type added later with a colliding leaf would silently merge two types into one folder here. The same
+  uniqueness is what lets `_tr8s_match` map a folder back to a type name, so a sample put there by hand is
+  typed from its folder rather than guessed from its name. `_tr8s_send` checks the 256 ceiling against the plan
+  and writes nothing if it would cross it, because the instrument simply does not see the files past it — a
+  send that went over would look like it worked. Never format a card: only the TR-8S may, and one formatted by
+  Windows is one it will not read. **Its kits are `.t8p` export files** and a separate job; the format is being
+  read from the Roland Cloud packs on Drive, which ship a `.txt` index beside every file and so validate a
+  parser without the hardware.
 - **Device sharing** — the Deluge and the Syntakt are used by one section at a time: `MainWindow.holders`,
   `take_device(dev, who)` / `give_device(dev, who)`. Taking pauses the Patches session's port; Samples holds
   them while open and hands them over via `release()` unless changes are pending. Songs' Read Deluge reads
