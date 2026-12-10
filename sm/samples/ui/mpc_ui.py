@@ -195,7 +195,10 @@ class MpcMixin:
         if not root or not os.path.isdir(root):
             QMessageBox.information(self, APP_NAME, "Set the library folder first.")
             return
-        if ImportDialog(self, root, self.mpc).exec() == QDialog.Accepted:
+        kits = ""
+        if self.hooks and hasattr(self.hooks, "kits_root"):
+            kits = self.hooks.kits_root() or ""
+        if ImportDialog(self, root, self.mpc, kits_root=kits).exec() == QDialog.Accepted:
             self._scan_library()
 
     # ---------------------------------------------------------------- setting a card up

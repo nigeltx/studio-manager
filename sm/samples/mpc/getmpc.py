@@ -46,8 +46,18 @@ CARD_RECORD = "_Studio Manager/imported.json"  # beside the samples on the card,
 SKIP_DIRS = {"$recycle.bin", "system volume information", "[previews]", "temporary files", ".trashes",
              marker.NAME.lower()}
 
-# Where a source lands by default, from what Akai calls it. The user can change any of these on the plan, which
-# is the point of showing them — a guess about someone's licence is not something to make silently.
+# Where a source lands by default. **Asked of the pack's identifier first, and only then of its name** (1.43).
+#
+# Kits already keeps this decision properly: `sm/kits/library/mpcsources.py` records how each pack was
+# acquired, keyed on the `<identifier>` in Akai's own `Expansion.xml`, with `mpc-packs.json` winning over the
+# built-in table. One pack, one decision, used by both sections - and Samples asking the same table is what
+# stops Nigel placing the same twenty-one packs twice and the two sections disagreeing about one of them.
+#
+# The word list below is the fallback, and it is only a fallback because **a name is never evidence of what a
+# file is** - the lesson this module's own section of CLAUDE.md records three times over. It cannot be right
+# for a bought pack sitting in `Expansions` beside a bundled one, which is exactly Nigel's card: fourteen of
+# his packs came with the instrument and seven were bought, and every one of the twenty-one is in `Expansions`.
+# It still earns its place for a folder with no manifest at all (a Splice pack, loose files, `MPC Documents`).
 GUESS = (("mpc factory", "Factory"), ("factory", "Factory"), ("demos and templates", "Factory"),
          ("splice", "Paid"), ("expansions", "Paid"), ("synths", "Factory"), ("features", "Factory"))
 TYPES = ("Factory", "Paid", "Free", "User")
@@ -151,7 +161,46 @@ def _group(rel_dir: str) -> str:
     return parts[0]
 
 
-def guess_kind(name: str) -> str:
+def pack_table(kits_root: str) -> dict:
+    """{identifier: kind} as Kits records it, or {} when there is no Kits library to ask."""
+    if not kits_root:
+        return {}
+    try:
+        from sm.kits.library import mpcsources
+        return mpcsources.read(kits_root)
+    except Exception as e:                        # a Kits library that cannot be read is not a reason to stop
+        log.warning("couldn't read the MPC pack list from %s: %s", kits_root, e)
+        return {}
+
+
+def placed_kind(place: str, group: str, table: dict | None) -> str:
+    """The kind Kits has recorded for the pack at `place/group`, or "" when there is nothing to go on.
+
+    "" covers all three honest misses, which the caller then takes to the word list: the folder has no
+    `Expansion.xml` (so it is not a declared pack), the manifest has no identifier, or the pack is declared
+    but has never been placed. An unplaced pack is never guessed from the table - that is `mpcsources`' own
+    rule, and inventing an acquisition here would undo it.
+    """
+    if not (table and place and group):
+        return ""
+    try:
+        from sm.kits.library import mpcnorm
+        pack = mpcnorm.pack_at(os.path.join(place, *group.split("/")))
+    except Exception:
+        return ""
+    pid = getattr(pack, "pid", "") if pack else ""
+    if not pid or pid.startswith("folder:"):      # `pack_for`'s spelling for "no manifest above this"
+        return ""
+    from sm.kits.library import mpcsources
+    return mpcsources.KIND_LABEL.get(table.get(pid, ""), "")
+
+
+def guess_kind(name: str, place: str = "", table: dict | None = None) -> str:
+    """Factory, Paid, Free or User. The pack's own identifier decides it where Kits has placed the pack;
+    otherwise the word list, and Paid when even that says nothing."""
+    placed = placed_kind(place, name, table)
+    if placed:
+        return placed
     low = (name or "").lower()
     for word, kind in GUESS:
         if word in low:
@@ -159,11 +208,12 @@ def guess_kind(name: str) -> str:
     return "Paid"
 
 
-def survey(places, skip_under=None, progress=None) -> list:
+def survey(places, skip_under=None, progress=None, kits_root: str = "") -> list:
     """What is in each place, grouped by its top-level folder, with counts and sizes. Reads no file contents,
     so it is quick — the plan can be shown before anything is hashed. `skip_under` is the app's own folder on
     a card, which holds samples the library already has."""
     skip_under = [p.replace("\\", "/").lower().strip("/") for p in (skip_under or [])]
+    table = pack_table(kits_root)                 # read once: every source asks it, and it is a file per call
     out = {}
     for place in places:
         for here, dirs, files in os.walk(place):
@@ -183,7 +233,8 @@ def survey(places, skip_under=None, progress=None) -> list:
                     continue
                 s = out.get((place, top))
                 if s is None:
-                    s = out[(place, top)] = Source(place=place, name=top, kind=guess_kind(top or place))
+                    s = out[(place, top)] = Source(place=place, name=top,
+                                                  kind=guess_kind(top or place, place, table))
                 s.files += 1
                 s.bytes += size
             if progress:

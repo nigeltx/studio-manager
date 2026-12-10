@@ -1,3 +1,38 @@
+Studio Manager 1.43.0
+
+What ships with an MPC is a fact Akai publishes, so the app stops guessing it
+
+Your twenty-one MPC packs each sit in Sources under how you got them, and that decision also tells Samples
+where a pack's audio lands when you Get from the MPC. It was wrong for ten of them, in two separate ways.
+
+Kits had thirteen packs placed from memory against the kit counts — "38, 36, 33, 21, 43 are paid, the rest
+are free" — and eight that had never been asked about. Akai's own "MPC One G2 Included Sound Content"
+article names nine Expansion Packs that come with the instrument, and all nine are on your card: Classic
+Drum Machines, Percussion Tools, Acoustic Drum Tools, Marco Polo, F9 Apollo, the three Welcome to ATL packs
+and Producer Kit Essentials. They came with the hardware, so they are Factory. Six of them had been placed
+Free and F9 Apollo had been placed Paid. The four MPC-branded packs are core content and are Factory too,
+and F9 Gemini and F9 Orion are bundled with the Live III and the XL rather than the One, so on your One they
+were bought.
+
+So: fourteen Factory, seven Paid, and nothing Free. Seven pack folders move under Kits\MPC\Sources the
+first time you open this version, and 236 of the record's 491 entries have their kept original repointed
+with them — the two have to travel together, because that stored path is the only thing that finds Akai's
+untouched file for a kit the app has renamed. A pack moved and a record left stale is Revert dead for the
+whole pack, which is why this is a migration and not something done by hand. It runs once, and running it
+again does nothing. If it is interrupted it finishes itself next time.
+
+Samples asked a different question and got a different answer. Get from the MPC guessed a pack's tier from
+words in its folder name, and every one of your packs is in Expansions, which meant Paid. Ten of the
+twenty-one would have landed in the wrong place — Akai's own content filed as something you bought. It now
+reads the pack's identifier out of Akai's Expansion.xml and asks Kits, so there is one decision and both
+sections give the same answer. The word list is still there for a folder that declares nothing at all: a
+Splice pack, loose files, MPC Documents.
+
+Nothing about this needs another release to change. Kits\_Studio Manager\mpc-packs.json wins over the
+built-in table, so if you establish you bought F9 Apollo outright, putting that one line in moves its
+originals back on the next open and Samples agrees with it.
+
+
 Studio Manager 1.42.2
 
 Samples — the MPC is looked for on its own

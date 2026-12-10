@@ -17,26 +17,31 @@ from sm.kits.library import mpcsources as S
 
 
 # ---------------------------------------------------------------- the thirteen
-def test_nigels_packs_are_placed_as_he_said():
-    """9 December 2026, against the kit counts: *38, 36, 33, 21, 43 are paid. the rest are free* — and then
-    Factory for MPC Factory Kits, which ships with the firmware rather than being downloaded. Progressive
-    Techno was added the same evening (*progressive techno was paid*), once it turned out to be on the PC
-    and not on the card at all."""
-    assert S.DEFAULTS == {
-        "com.akaipro.mpc.expansion.mpcfactorykits": "factory",
-        "com.akaipro.mpc.expansion.f9apolloretrodrumkits": "paid",
-        "com.akaipro.mpc.expansion.infiniteescapempcexpansion": "paid",
-        "com.akaipro.mpc.expansion.loneforestmpcexpansion": "paid",
-        "com.akaipro.mpc.expansion.techno": "paid",
-        "com.akaipro.mpc.expansion.progressivetechno": "paid",
-        "com.akaipro.mpc.expansion.f9neptune": "paid",
-        "com.akaipro.mpc.expansion.classicdrummachines": "free",
-        "com.akaipro.mpc.expansion.producerkitessentials": "free",
-        "com.akaipro.mpc.expansion.marcopololofiboomvol1": "free",
-        "com.akaipro.mpc.expansion.welcometoatlkits": "free",
-        "com.akaipro.mpc.expansion.acousticdrumtools": "free",
-        "com.akaipro.mpc.expansion.percussiontools": "free",
-    }
+def test_the_six_packs_his_first_pass_called_free_are_factory_now():
+    """9 December 2026 he placed them from memory, against the kit counts: *38, 36, 33, 21, 43 are paid. the
+    rest are free*. On 10 December Akai's own "MPC One G2 Included Sound Content" turned out to name six of
+    those "free" packs — plus F9 Apollo, which he had called paid — as shipping with the instrument, and he
+    chose the research (*use the research you found*).
+
+    Frozen here because the change was not free: seven folders moved under `Kits\\MPC\\Sources` and 236 of
+    the record's 491 entries had their kept `original` repointed with them. Putting one of them back is
+    another migration, so this test is the place that has to be argued with first."""
+    was_free = ("com.akaipro.mpc.expansion.classicdrummachines",
+                "com.akaipro.mpc.expansion.producerkitessentials",
+                "com.akaipro.mpc.expansion.marcopololofiboomvol1",
+                "com.akaipro.mpc.expansion.welcometoatlkits",
+                "com.akaipro.mpc.expansion.acousticdrumtools",
+                "com.akaipro.mpc.expansion.percussiontools")
+    for pid in was_free:
+        assert S.DEFAULTS[pid] == "factory", f"{pid} was free in his first pass and is bundled"
+    assert S.DEFAULTS["com.akaipro.mpc.expansion.f9apolloretrodrumkits"] == "factory"
+    # The five he placed paid that the research agrees with, so the override is not wholesale.
+    for pid in ("com.akaipro.mpc.expansion.infiniteescapempcexpansion",
+                "com.akaipro.mpc.expansion.loneforestmpcexpansion",
+                "com.akaipro.mpc.expansion.techno",
+                "com.akaipro.mpc.expansion.f9neptune",
+                "com.akaipro.mpc.expansion.progressivetechno"):
+        assert S.DEFAULTS[pid] == "paid", pid
 
 
 def test_every_default_kind_is_one_the_layout_has_a_folder_for():
@@ -65,7 +70,7 @@ def test_a_pack_only_the_file_knows_is_read(tmp_path):
     S.save(root, {"com.akaipro.mpc.expansion.boughtlater": "paid"})
     t = S.read(root)
     assert t["com.akaipro.mpc.expansion.boughtlater"] == "paid"
-    assert t["com.akaipro.mpc.expansion.percussiontools"] == "free", "the defaults are still there"
+    assert t["com.akaipro.mpc.expansion.percussiontools"] == "factory", "the defaults are still there"
 
 
 def test_a_kind_this_version_does_not_know_is_dropped_rather_than_made_into_a_folder(tmp_path):
@@ -205,3 +210,90 @@ def test_progressive_techno_is_placed_so_its_originals_reach_sources(tmp_path):
     assert S.kind_for(pid, table) == "paid"
     assert S.originals_dir(root, pid, "Progressive Techno", table, {}).endswith(
         os.path.join("MPC", "Sources", "Paid", "Progressive Techno"))
+
+
+# ------------------------------------------------------------------ 1.43: Akai's own lists decide the tier
+#
+# Frozen the way the Rap genre codes and the sample type codes are frozen, and for the same reason: a pack
+# that changed tier would move its kept originals, which repoints every one of its record entries. A change
+# here is a migration, never an edit.
+BUNDLED_WITH_THE_ONE = (
+    "com.akaipro.mpc.expansion.classicdrummachines",
+    "com.akaipro.mpc.expansion.percussiontools",
+    "com.akaipro.mpc.expansion.acousticdrumtools",
+    "com.akaipro.mpc.expansion.marcopololofiboomvol1",
+    "com.akaipro.mpc.expansion.f9apolloretrodrumkits",
+    "com.akaipro.mpc.expansion.welcometoatlmelodics",
+    "com.akaipro.mpc.expansion.welcometoatlsongstarters",
+    "com.akaipro.mpc.expansion.welcometoatlkits",
+    "com.akaipro.mpc.expansion.producerkitessentials",
+)
+CORE_MPC_CONTENT = (
+    "com.akaipro.mpc.expansion.mpcfactorykits",
+    "com.akaipro.mpc.expansion.mpcfactoryinstruments",
+    "com.akaipro.mpc.expansion.mpccoreoscillators",
+    "com.akaipro.mpc.expansion.mpcdemosandtemplates",
+    "com.akaipro.mpc.expansion.mpcdemosandtemplates-2026",
+)
+BOUGHT = (
+    "com.akaipro.mpc.expansion.infiniteescapempcexpansion",
+    "com.akaipro.mpc.expansion.progressivetechno",
+    "com.akaipro.mpc.expansion.loneforestmpcexpansion",
+    "com.akaipro.mpc.expansion.techno",
+    "com.akaipro.mpc.expansion.f9neptune",
+    "com.akaipro.mpc.expansion.f9geminifutureclassicsynths",
+    "com.akaipro.mpc.expansion.f9orionclassicworkstations",
+)
+
+
+def test_what_ships_with_the_instrument_is_factory():
+    """Akai's "MPC One G2 Included Sound Content" names these nine, and all nine are on Nigel's card. They
+    came with the hardware, so they are Factory — the same thing Samples means by `Factory\\MPC`."""
+    for pid in BUNDLED_WITH_THE_ONE:
+        assert S.DEFAULTS.get(pid) == "factory", pid
+
+
+def test_the_mpc_branded_packs_are_core_content():
+    for pid in CORE_MPC_CONTENT:
+        assert S.DEFAULTS.get(pid) == "factory", pid
+
+
+def test_the_bought_packs_are_paid():
+    """F9 Gemini and F9 Orion are the two where the model matters: Akai bundle them with the Live III and the
+    XL, not the One, so on Nigel's One they were bought."""
+    for pid in BOUGHT:
+        assert S.DEFAULTS.get(pid) == "paid", pid
+
+
+def test_every_pack_is_placed_and_none_is_free():
+    """Twenty-one packs, fourteen Factory and seven Paid. `free` stays a kind — the next pack may be one —
+    but nothing Nigel owns was given away, so an entry under Free would be a leftover from his first pass."""
+    assert len(S.DEFAULTS) == 21
+    assert sorted(S.DEFAULTS.values()).count("factory") == 14
+    assert sorted(S.DEFAULTS.values()).count("paid") == 7
+    assert "free" not in S.DEFAULTS.values()
+    assert "free" in S.KINDS, "the kind itself must stay"
+    assert set(S.DEFAULTS) == set(BUNDLED_WITH_THE_ONE + CORE_MPC_CONTENT + BOUGHT)
+
+
+def test_f9_apollo_can_be_put_back_to_paid_without_a_release(tmp_path):
+    """Nigel placed it `paid` from memory on 9 Dec and Akai's list says it ships with the One, so the table
+    says factory. He may yet establish he bought it outright — and `mpc-packs.json` is exactly what makes that
+    a file he edits rather than a release I build."""
+    root = str(tmp_path / "Kits")
+    pid = "com.akaipro.mpc.expansion.f9apolloretrodrumkits"
+    assert S.kind_for(pid, S.read(root)) == "factory"
+    S.save(root, dict(S.DEFAULTS, **{pid: "paid"}))
+    assert S.kind_for(pid, S.read(root)) == "paid"
+
+
+def test_the_two_demos_and_templates_are_told_apart_by_identifier(tmp_path):
+    """They declare the same title, which is why the key is the identifier and why `folder_name` appends the
+    last segment when a title is shared. Both are placed, so neither falls back to the pre-1.38 folder."""
+    a = "com.akaipro.mpc.expansion.mpcdemosandtemplates"
+    b = "com.akaipro.mpc.expansion.mpcdemosandtemplates-2026"
+    assert a != b and S.DEFAULTS[a] == S.DEFAULTS[b] == "factory"
+    titles = {a: "MPC Demos and Templates", b: "MPC Demos and Templates"}
+    da = S.originals_dir(str(tmp_path), a, titles[a], S.read(str(tmp_path)), titles)
+    db = S.originals_dir(str(tmp_path), b, titles[b], S.read(str(tmp_path)), titles)
+    assert da and db and da != db

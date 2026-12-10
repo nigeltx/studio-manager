@@ -318,6 +318,14 @@ class SampleHooks:
         """The Card box in Samples opened the Deluge another way: that becomes Studio Manager's Deluge setting."""
         self.win.set_deluge(where)
 
+    def kits_root(self) -> str:
+        """`Studio\\Kits`, so Get from the MPC can ask Kits how each pack was acquired (1.43).
+
+        Samples must not keep its own copy of that decision: twenty-one packs placed twice is twenty-one
+        chances for the two sections to disagree about one of them. `section_root` is the one answer.
+        """
+        return self.win.section_root("kits") or ""
+
     # song copies (1.1, spec 15.4)
     def songs(self) -> list:
         st = self.win.studio

@@ -13,12 +13,12 @@ dated dump of the current state, and this is the opposite of that.
 
     Kits\\MPC\\Sources\\Factory\\<pack>\\      shipped with the MPC
     Kits\\MPC\\Sources\\Paid\\<pack>\\         packs you bought
-    Kits\\MPC\\Sources\\Free\\<pack>\\
+    Kits\\MPC\\Sources\\Free\\<pack>\\         (none of his, as it turns out - see DEFAULTS)
     Kits\\MPC\\Sources\\User\\                 kits made on the MPC itself (nothing writes here yet)
 
 **Which kind a pack is cannot be read off the disk.** `Expansion.xml` gives `<manufacturer>` - who MADE the
-pack - and never how it was acquired, and all twelve of Nigel's declare `com.akaipro.*` identifiers, so there
-is no vendor level to group by either. So this is a decision per pack, keyed on the identifier (never the
+pack - and never how it was acquired, and all twenty-one of Nigel's declare `com.akaipro.*` identifiers, so
+there is no vendor level to group by either. So this is a decision per pack, keyed on the identifier (never the
 title: two of his packs both declare `MPC Demos and Templates`), with the same arrangement as `genres.json`,
 `standards.json`, `sample-types.json` and `mpc-genres.json`: `DEFAULTS` is only a start, and
 `Kits\\_Studio Manager\\mpc-packs.json` wins once it exists.
@@ -50,29 +50,56 @@ FILE = "mpc-packs.json"
 KINDS = ("factory", "paid", "free", "user")
 KIND_LABEL = {"factory": "Factory", "paid": "Paid", "free": "Free", "user": "User"}
 
-# Nigel's twelve, 9 December 2026. The identifiers are Akai's own and global, so these are worth shipping as
-# defaults rather than keeping to his install: another PC with the same packs gets the same answer.
+# Nigel's twenty-one, 10 December 2026, from Akai's own published lists rather than from the folder names.
 #
-# He placed them himself - "38, 36, 33, 21, 43 are paid, the rest are free" against the kit counts - and then
-# chose Factory for MPC Factory Kits, which ships with the firmware rather than being downloaded, so it
-# matches Samples putting Akai's own content under Factory\MPC.
+# **What ships with an MPC is a fact Akai publishes, and it settles most of this.** The support article
+# "MPC One G2 Included Sound Content" names nine Expansion Packs that come with the instrument: Classic Drum
+# Machines, Percussion Tools, Acoustic Drum Tools, Marco Polo - LoFi Boom Vol 1, F9 Apollo - Retro Drum Kits,
+# Welcome to ATL Melodics, Welcome to ATL Song Starters, Welcome to ATL Kits and Producer Kit Essentials. All
+# nine are on Nigel's card, which is what makes the list evidence about HIS machine and not just about the
+# model. They came with the hardware, so they are `factory` - the same thing Samples means by `Factory\MPC`.
+#
+# **This overrode his first pass, on his instruction** (10 Dec 2026: *use the research you found*). On 9 Dec
+# he placed them from memory against the kit counts - "38, 36, 33, 21, 43 are paid, the rest are free" - which
+# made six of the nine `free` and F9 Apollo (43 kits) `paid`. Seven pack folders moved in Sources as a result,
+# and 236 of the record's 491 entries had their kept `original` repointed with them (`migrations._mpc_packs`).
+# If he ever establishes he bought one of these outright, `mpc-packs.json` wins over this table and no release
+# is needed - which is the whole reason that file exists.
+#
+# **The four MPC-branded packs are core content, not purchases**: Factory Kits, Factory Instruments, Core
+# Oscillators and the two Demos and Templates ship with the MPC software itself.
+#
+# **`free` is now empty, and stays a kind.** Every pack Nigel owns either came with the hardware or was
+# bought; nothing was given away. The kind, the folder and `KINDS` all stay, because the next pack may be.
+#
+# **The two F9 synth packs are the one place the model matters.** Akai describe F9 Gemini Future Classic
+# Synths and F9 Orion Classic Workstations as included with MPC Live III and MPC XL - not with the One - so on
+# a One they were bought. F9 Neptune is sold on its own everywhere and is not in any bundle list.
 DEFAULTS = {
-    "com.akaipro.mpc.expansion.mpcfactorykits": "factory",            # 90 kits, ships with the MPC
-    "com.akaipro.mpc.expansion.f9apolloretrodrumkits": "paid",        # 43
+    # ------------------------------------------------ came with the instrument (MPC One G2 included content)
+    "com.akaipro.mpc.expansion.classicdrummachines": "factory",       # 71 kits
+    "com.akaipro.mpc.expansion.producerkitessentials": "factory",     # 40
+    "com.akaipro.mpc.expansion.f9apolloretrodrumkits": "factory",     # 43 - he had this as paid; see above
+    "com.akaipro.mpc.expansion.marcopololofiboomvol1": "factory",     # 30
+    "com.akaipro.mpc.expansion.welcometoatlkits": "factory",          # 25
+    "com.akaipro.mpc.expansion.acousticdrumtools": "factory",         # 20
+    "com.akaipro.mpc.expansion.percussiontools": "factory",           # 7
+    "com.akaipro.mpc.expansion.welcometoatlmelodics": "factory",      # melodic, no kits of its own
+    "com.akaipro.mpc.expansion.welcometoatlsongstarters": "factory",  # melodic
+    # ------------------------------------------------ core MPC software content
+    "com.akaipro.mpc.expansion.mpcfactorykits": "factory",            # 90, ships with the MPC
+    "com.akaipro.mpc.expansion.mpcfactoryinstruments": "factory",
+    "com.akaipro.mpc.expansion.mpccoreoscillators": "factory",
+    "com.akaipro.mpc.expansion.mpcdemosandtemplates": "factory",      # title shared with the one below
+    "com.akaipro.mpc.expansion.mpcdemosandtemplates-2026": "factory",
+    # ------------------------------------------------ bought
     "com.akaipro.mpc.expansion.infiniteescapempcexpansion": "paid",   # 38
+    "com.akaipro.mpc.expansion.progressivetechno": "paid",            # 37, his 13th; copied to the card 9 Dec
     "com.akaipro.mpc.expansion.loneforestmpcexpansion": "paid",       # 36
     "com.akaipro.mpc.expansion.techno": "paid",                       # 33
-    # 1.41.1, his 13th: it was on the PC and not on the card at all, which is why its kits were never
-    # normalized and why HT01 still plays one with Akai's chromatic map. Copied to the card 9 Dec 2026,
-    # verified 671 of 671 files against the PC source with no size mismatch.
-    "com.akaipro.mpc.expansion.progressivetechno": "paid",            # 37
     "com.akaipro.mpc.expansion.f9neptune": "paid",                    # 21
-    "com.akaipro.mpc.expansion.classicdrummachines": "free",          # 71
-    "com.akaipro.mpc.expansion.producerkitessentials": "free",        # 40
-    "com.akaipro.mpc.expansion.marcopololofiboomvol1": "free",        # 30
-    "com.akaipro.mpc.expansion.welcometoatlkits": "free",             # 25
-    "com.akaipro.mpc.expansion.acousticdrumtools": "free",            # 20
-    "com.akaipro.mpc.expansion.percussiontools": "free",              # 7
+    "com.akaipro.mpc.expansion.f9geminifutureclassicsynths": "paid",  # bundled with Live III / XL, not the One
+    "com.akaipro.mpc.expansion.f9orionclassicworkstations": "paid",   # same
 }
 
 

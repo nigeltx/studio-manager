@@ -41,10 +41,14 @@ def size_text(n: int) -> str:
 
 
 class ImportDialog(QDialog):
-    def __init__(self, parent, library_root: str, card=None):
+    def __init__(self, parent, library_root: str, card=None, kits_root: str = ""):
         super().__init__(parent)
         self.library_root = library_root
         self.card = card
+        # Where Kits records how each pack was acquired (1.43). Passed in rather than worked out from the
+        # library root, because that root is a setting and need not sit beside Kits; "" simply means the word
+        # list decides, as it did before.
+        self.kits_root = kits_root or ""
         self.db = getattr(parent, "libdb", None)
         self.sources = []
         self.found = []
@@ -146,7 +150,7 @@ class ImportDialog(QDialog):
         self._busy(True, "Looking at what is there…")
 
         def work(progress=None):
-            return G.survey(places, skip_under=skip, progress=progress)
+            return G.survey(places, skip_under=skip, progress=progress, kits_root=self.kits_root)
 
         run_job(Job(work, wants_progress=True), done=self._surveyed, failed=self._failed,
                 progress=lambda i, n, s: self.note.setText(s))

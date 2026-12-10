@@ -146,7 +146,10 @@ def test_sources_groups_packs_by_how_they_were_acquired(tmp_path):
     })
     kinds = MK.packs_by_kind(MK.read(root), kits_root=root)
     assert set(kinds["paid"]) == {"Techno"}
-    assert set(kinds["free"]) == {"Classic Drum Machines"}
+    # Classic Drum Machines ships with the instrument (1.43), so it groups under Factory. The point of the
+    # test is the grouping, not which tier these two land in.
+    assert set(kinds["factory"]) == {"Classic Drum Machines"}
+    assert "free" not in kinds
 
 
 def test_an_unplaced_pack_is_grouped_on_its_own_rather_than_guessed(tmp_path):

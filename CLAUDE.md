@@ -337,10 +337,28 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   backup; `Backups\` is a dated dump of the current state. **Which kind a pack is cannot be read off the
   disk** — `Expansion.xml` says who MADE it, never how it was acquired, and all twelve of Nigel's declare
   `com.akaipro.*` so there is no vendor to group by either — so it is a decision per pack keyed on the
-  IDENTIFIER (`DEFAULTS` holds his thirteen, `_Studio Manager/mpc-packs.json` wins), with **two states, not
+  IDENTIFIER (`DEFAULTS` holds his twenty-one, `_Studio Manager/mpc-packs.json` wins), with **two states, not
   three**: every pack came from somewhere, so a pack is placed or not yet asked about, and an unplaced one
   is never guessed — its original goes to the pre-1.38 folder, `Kits\_Studio Manager\MPC originals\`,
-  rather than filing a paid pack under Free. **A stored `original` is relative to the Kits root** (1.38):
+  rather than filing a paid pack under Free.
+  **What ships with an MPC is a fact Akai publishes, and it settles most of this** (1.43). Akai's support
+  article "MPC One G2 Included Sound Content" names nine Expansion Packs that come with the instrument, and
+  all nine are on Nigel's card — which is what makes the list evidence about HIS machine and not just about
+  the model. With the four MPC-branded core packs that is **fourteen Factory, seven Paid and nothing Free**;
+  `free` stays a kind because the next pack may be one. This overrode his first pass on his instruction
+  (10 Dec 2026, *use the research you found*): on 9 Dec he had placed thirteen from memory against the kit
+  counts — *38, 36, 33, 21, 43 are paid, the rest are free* — which made six of the nine `free` and F9 Apollo
+  `paid`. The only place the MODEL matters is F9 Gemini and F9 Orion, which Akai bundle with the Live III and
+  the XL rather than the One, so on his One they were bought.
+  **A placement change moves files, so it is a migration, never an edit.** `migrations._mpc_packs` moved the
+  seven pack folders and repointed 236 of the record's 491 entries, and **the two have to travel together**:
+  a stored `original` is the only thing that finds Akai's untouched file for a renamed kit (see the next
+  paragraph), so a moved folder with a stale record is Revert dead for the whole pack. It is driven by the
+  RECORD rather than by the disk, so where a pack sits now comes from the stored paths and not from a guess
+  at its old tier; it saves per pack, so at most one is ever out of step; and every run repoints any entry
+  whose original is gone from where the record says and present where the table says, which both heals an
+  interrupted run and is what makes it idempotent. `tests/kits/test_mpcsources.py` freezes the twenty-one the
+  way the Rap codes are frozen, because arguing with the table means another migration. **A stored `original` is relative to the Kits root** (1.38):
   every one was absolute (`G:\My Drive\...`) and `original_for`'s name fallback has been broken since the
   1.37 rename — it builds the path from the kit's CURRENT name while the original is still under Akai's — so
   Revert rested entirely on that absolute path and was one drive letter from dead for all 454. An absolute
@@ -768,8 +786,16 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   once**: identity is compared against the library and against everything seen so far, as `getdevice.find_new`
   does, because Akai's kits share many of the same WAVs — the same kick in nine `_[TrackData]` folders is one
   library file and nine record lines. `CONTAINERS` groups one level deeper inside `Expansions`, `Splice` and
-  `MPC Documents`, which is what lets `Expansions/MPC Factory Kits` guess Factory while a bought pack beside
-  it guesses Paid; `GUESS` is only a default and the plan lets every source be re-pointed. Factory lands in
+  `MPC Documents`, so each pack is seen, guessed and ticked on its own; `GUESS` is only a default and the plan
+  lets every source be re-pointed. **A pack's tier is asked of its IDENTIFIER first, and only then of its
+  name** (1.43, `pack_table` / `placed_kind`): Kits already records how each pack was acquired, keyed on
+  `<identifier>` from Akai's `Expansion.xml`, so Samples reads that same table through the window's
+  `kits_root` hook — one decision, two sections, and no way for them to disagree about one of twenty-one
+  packs. `GUESS`, the word list, had put ten of Nigel's in the wrong tier, because every one of his packs is
+  in `Expansions` and fourteen of them came with the instrument: **a name is never evidence of what a file
+  is**, the same lesson `mpcnorm` learned three times. The word list stays as the fallback for a folder that
+  declares nothing at all — a Splice pack, loose files, `MPC Documents` — and an unplaced pack goes there
+  too, because `mpcsources` never invents an acquisition and this must not undo that. Factory lands in
   `Factory\MPC\…` (like `Factory\Deluge`), the rest under the vendor that sold them — `getmpc.VENDORS`
   maps a top-level folder that names a STORE rather than the instrument (`Splice`) to its own vendor folder and
   does not repeat it inside, so a Splice pack is `Paid\Splice\<pack>` and everything else is
