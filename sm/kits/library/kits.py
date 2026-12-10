@@ -180,7 +180,7 @@ def scan(root: str) -> list[Kit]:
     out = []
     if not root or not os.path.isdir(root):
         return out
-    for synth in L.SYNTHS:
+    for synth in L.SCANNED:
         for base in (L.sources_dir(root, synth), L.songs_dir(root, synth)):
             if not os.path.isdir(base):
                 continue

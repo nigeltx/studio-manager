@@ -269,7 +269,9 @@ def _normalized(tmp_path, pack="Techno"):
     plan.write()
     rec.put(plan, p, where="card", original=kept)
     rec.save()
-    return rec, p, kept, root
+    # 1.38: keep_original returns the path RELATIVE to the Kits root, so it survives a drive letter. Tests
+    # that open the file want it absolute; the one that cares about the stored form asserts it below.
+    return rec, p, os.path.join(root, kept), root
 
 
 def test_a_file_as_the_app_left_it_reads_ok(tmp_path):
@@ -313,7 +315,24 @@ def test_a_program_that_has_gone_reads_missing(tmp_path):
 def test_the_original_is_kept_in_the_library_not_on_the_device(tmp_path):
     rec, p, kept, root = _normalized(tmp_path)
     assert kept.startswith(root), "a backup on the card dies with the card"
-    assert R.ORIGINALS in kept
+    assert R.ORIGINALS in kept, "an unplaced pack still goes to the app's own folder, never a guessed kind"
+
+
+def test_the_stored_original_is_relative_so_revert_survives_a_drive_letter(tmp_path):
+    """1.38. Every `original` was absolute (`G:\\My Drive\\...`) and the name fallback has been broken since
+    the 1.37 rename, so Revert rested entirely on that one absolute path: open the library where Drive
+    mounts as H: and it was dead for all 454 with nothing to fall back on."""
+    rec, p, kept, root = _normalized(tmp_path)
+    stored = rec.get("folder:Techno", "Kit.xtd")["original"]
+    assert not os.path.isabs(stored), stored
+    assert os.path.exists(os.path.join(root, stored))
+
+    moved = str(tmp_path / "Moved Kits")
+    os.rename(root, moved)
+    again = R.Record(moved)
+    again.load()
+    assert again.original_for("folder:Techno", "Kit.xtd") == os.path.join(
+        moved, stored), "the same library read from another path still finds its originals"
 
 
 def test_keeping_an_original_twice_does_not_replace_akais_copy(tmp_path):

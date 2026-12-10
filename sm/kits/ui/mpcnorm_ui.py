@@ -405,7 +405,7 @@ class MpcNormMixin:
                 if progress:
                     progress(i, len(rows), r["name"])
                 try:
-                    kept = record.keep_original(r["path"], r["pack"])
+                    kept = record.keep_original(r["path"], r["pack"], r.get("pack_id", ""))
                     r["plan"].write()
                     record.put(r["plan"], r["path"], where=r["where"], original=kept)
                     done.append(r["name"])

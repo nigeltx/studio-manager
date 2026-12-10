@@ -33,7 +33,11 @@ def a_kit(name="PG04", genre="psy goa", rows=3) -> K.Kit:
 
 # ---------------------------------------------------------------- the library is one instrument now
 def test_only_the_deluge_is_scanned():
-    assert L.SYNTHS == ("deluge",), "1.26: the Syntakt side went"
+    assert "syntakt" not in L.SYNTHS, "1.26: the Syntakt side went"
+    assert L.SCANNED == ("deluge",), \
+        "1.38: the MPC is in the section, but its Sources holds Akai's program FILES rather than kit " \
+        "folders, so walking it for a kit.json would stat hundreds of files on Drive and find nothing"
+    assert "mpc" in L.SYNTHS and L.SYNTH_DIR["mpc"] == "MPC"
     assert kids.SYNTH_CODE["deluge"] == "DL"
     assert kids.SYNTH_CODE.get("syntakt") == "SY", \
         "kept so an existing PCSY001 still reads as an ID and its number is never handed out again"
@@ -44,6 +48,29 @@ def test_the_library_folders_are_made_for_the_deluge_alone(tmp_path):
     L.make_library(root)
     assert os.path.isdir(os.path.join(root, "Deluge", "Sources", "User"))
     assert not os.path.exists(os.path.join(root, "Syntakt")), "nothing lays a Syntakt folder down again"
+
+
+def test_the_mpc_gets_its_four_source_kinds_and_nothing_it_has_no_feature_for(tmp_path):
+    """1.38. The MPC's originals belong in Sources, so the folders are laid down — but Claude does not design
+    MPC kits and song kits are not a feature yet, so an AI or a Songs folder would be a promise."""
+    root = str(tmp_path / "Kits")
+    L.make_library(root)
+    for kind in ("Factory", "Paid", "Free", "User"):
+        assert os.path.isdir(os.path.join(root, "MPC", "Sources", kind)), kind
+    assert not os.path.exists(os.path.join(root, "MPC", "Sources", "AI"))
+    assert not os.path.exists(os.path.join(root, "MPC", "Songs"))
+
+
+def test_scanning_a_library_does_not_walk_the_mpcs_program_files(tmp_path):
+    """The guard that keeps Rescan off 453 files on Drive. A program file is not a kit folder, so even if one
+    sat beside a kit.json-shaped name there is nothing here to find."""
+    root = str(tmp_path / "Kits")
+    L.make_library(root)
+    pack = os.path.join(root, "MPC", "Sources", "Free", "Classic Drum Machines")
+    os.makedirs(pack)
+    with open(os.path.join(pack, "Kit-SFM 808 Classy 124.xtd"), "wb") as f:
+        f.write(b"not a kit folder")
+    assert K.scan(root) == []
 
 
 # ---------------------------------------------------------------- a kit, saved and read back

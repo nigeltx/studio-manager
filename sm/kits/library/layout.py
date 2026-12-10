@@ -35,9 +35,16 @@ import os
 ROOT = "Kits"
 # 1.26: the Syntakt side is gone (see kits.py for why). The names stay in SYNTH_DIR and SYNTH_LABEL so
 # an old path still resolves to a readable label, but nothing scans or writes a Syntakt folder.
-SYNTHS = ("deluge",)
-SYNTH_DIR = {"syntakt": "Syntakt", "deluge": "Deluge"}
-SYNTH_LABEL = {"syntakt": "Syntakt", "deluge": "Deluge"}
+SYNTHS = ("deluge", "mpc")
+# 1.38: the instruments the section covers (SYNTHS) and the ones whose Sources holds kit FOLDERS to walk
+# (SCANNED) are not the same list any more. An MPC kit is Akai's single program file, not a folder with a
+# kit.json in it, and what the library holds for it is the untouched original the app copied before its
+# first write - so Sources\<kind>\<pack> here is a folder of program FILES. Walking it looking for kit.json
+# would stat 453 files on Drive every Rescan and find nothing, and `make_library` laying down an AI or a
+# Songs folder would promise features the MPC side has not got. See `mpcsources.py`.
+SCANNED = ("deluge",)
+SYNTH_DIR = {"syntakt": "Syntakt", "deluge": "Deluge", "mpc": "MPC"}
+SYNTH_LABEL = {"syntakt": "Syntakt", "deluge": "Deluge", "mpc": "MPC"}
 
 SOURCES = "Sources"
 SONGS = "Songs"
@@ -102,13 +109,19 @@ def is_library(root: str) -> bool:
 
 
 def make_library(root: str) -> str:
-    """Make the empty folders. Safe to call again: nothing that exists is touched."""
-    for synth in SYNTHS:
+    """Make the empty folders. Safe to call again: nothing that exists is touched.
+
+    The MPC gets its four Sources kinds and nothing else (1.38): Claude does not design MPC kits, so there is
+    no AI folder, and song kits are not a feature yet, so an empty Songs folder would be a promise.
+    """
+    for synth in SCANNED:
         for kind in ("factory", "paid", "free", "user"):
             os.makedirs(source_dir(root, synth, kind), exist_ok=True)
         os.makedirs(ai_dir(root, synth), exist_ok=True)
         os.makedirs(songs_dir(root, synth), exist_ok=True)
         os.makedirs(backups_dir(root, synth), exist_ok=True)
+    for kind in ("factory", "paid", "free", "user"):
+        os.makedirs(source_dir(root, "mpc", kind), exist_ok=True)
     os.makedirs(mine_dir(root), exist_ok=True)
     return root
 

@@ -282,7 +282,7 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
         lib = head("LIBRARY", "library")
         allit = QTreeWidgetItem([f"All kits  ({len(self.kits):,})"]); allit.setData(0, Qt.UserRole, {})
         lib.addChild(allit)
-        for synth in L.SYNTHS:
+        for synth in L.SCANNED:
             mine = [k for k in self.kits if k.synth == synth]
             si = QTreeWidgetItem([f"{L.SYNTH_LABEL[synth]}  ({len(mine):,})"])
             si.setData(0, Qt.UserRole, {"synth": synth})
@@ -294,11 +294,11 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
                 fi = QTreeWidgetItem([f"{fam}  ({len(ks)})"])
                 fi.setData(0, Qt.UserRole, {"synth": synth, "family": fam})
                 si.addChild(fi)
-            si.setExpanded(keep.get("synth") == synth or len(L.SYNTHS) == 1)
+            si.setExpanded(keep.get("synth") == synth or len(L.SCANNED) == 1)
 
         src = head("SOURCES  🔒", "sources", "Where each kit came from. The app never edits these folders; it only "
                                              "adds what you save off the synth and what Claude writes.")
-        for synth in L.SYNTHS:
+        for synth in L.SCANNED:
             kinds = {}
             for k in self.kits:
                 if k.synth == synth:

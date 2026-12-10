@@ -25,9 +25,13 @@ normalization is gone" would train Nigel to ignore the warning. The states below
 this app kept, for a kit Nigel would rather have as Akai shipped it.
 
 **The originals live in the library, not on the card** (Nigel's choice, 8 December 2026). A backup kept on the
-card it protects dies with the card, and Drive backs the library up. They go under the Kits library's own
-folder — `Kits\\_Studio Manager\\MPC originals\\<pack>\\` — which every scanner and `sm/freshness.py` already
-skip, so a kept original can never come back as a source.
+card it protects dies with the card, and Drive backs the library up.
+
+Since 1.38 they go into **Sources** — `Kits\\MPC\\Sources\\<Factory|Paid|Free>\\<pack>\\` — because the
+vendor's untouched file is precisely what Sources means in every other section; `mpcsources.py` has the
+reasoning and the per-pack decision that places them. A pack nobody has placed yet still goes to the app's
+own folder, `Kits\\_Studio Manager\\MPC originals\\<pack>\\`, which is where all of them lived up to 1.37 and
+which every scanner and `sm/freshness.py` skip; `original_for` reads both.
 """
 from __future__ import annotations
 
@@ -37,6 +41,8 @@ import shutil
 import time
 
 from sm import marker
+
+from . import mpcsources
 from sm.kits.library import mpcnorm
 
 FILE = "mpc-normalized.json"
@@ -217,29 +223,49 @@ class Record:
         return [(p, *self.state_of(p)) for p in paths]
 
     # ---------------------------------------------------------------- keeping and putting back
-    def keep_original(self, path: str, pack: str) -> str:
+    def keep_original(self, path: str, pack: str, pid: str = "") -> str:
         """Copy a program into the library's kept originals, before it is first normalized.
 
         Never overwrites: the first copy is the one Akai shipped, and a second normalization of an already
         normalized file must not be allowed to replace it with the app's own output.
+
+        Since 1.38 the copy goes into **Sources** - `Kits\\MPC\\Sources\\<kind>\\<pack>\\` - because the
+        vendor's untouched file is what Sources means everywhere else in the app (`mpcsources.py` says why
+        the MPC inverts the usual arrangement). That needs the pack's IDENTIFIER, since the kind is a
+        decision recorded per identifier; given only a title, or an identifier nobody has placed yet, this
+        falls back to the app's own folder rather than guessing an acquisition and filing a paid pack under
+        Free.
+
+        The path is returned relative to the Kits root when it is inside it, so Revert still works from a PC
+        where Drive mounts on another letter.
         """
-        dest_dir = originals_dir(self.root, pack)
+        dest_dir = mpcsources.originals_dir(self.root, pid, pack) if pid else ""
+        dest_dir = dest_dir or originals_dir(self.root, pack)
         os.makedirs(dest_dir, exist_ok=True)
         dest = os.path.join(dest_dir, os.path.basename(path))
         if not os.path.exists(dest):
             shutil.copy2(path, dest)
-        return dest
+        return mpcsources.rel_to_root(self.root, dest)
 
     def original_for(self, pack_id: str, name: str) -> str:
         """The kept original's path, or "" when there isn't one.
 
-        The entry's own `original` wins. The fallback needs the pack's TITLE, which names the folder, so it
-        comes off the entry rather than from the key.
+        The entry's own `original` wins, read relative to the Kits root when it is not absolute (1.38) so
+        that the library survives a drive letter. An absolute path from before 1.38 is still honoured.
+
+        **The fallback is vestigial and cannot be relied on.** It builds the path from the kit's CURRENT
+        name, and since the 1.37 rename that is the kit's ID name (`KAMP001 BFD Funk Kit 103.xtd`) while the
+        kept original is still under Akai's (`Acoustic-Kit-BFD Funk Kit 103.xtd`), so it misses for every
+        renamed kit. It is kept only for an entry whose `original` was never written. The stored path is what
+        Revert actually rests on, which is why 1.38 made it relative.
         """
         entry = self.get(pack_id, name) or {}
-        kept = entry.get("original") or os.path.join(
-            originals_dir(self.root, entry.get("pack") or pack_id), name)
-        return kept if os.path.exists(kept) else ""
+        stored = entry.get("original") or ""
+        for kept in (mpcsources.abs_from_root(self.root, stored),
+                     os.path.join(originals_dir(self.root, entry.get("pack") or pack_id), name)):
+            if kept and os.path.exists(kept):
+                return kept
+        return ""
 
     def revert(self, path: str, pack: str = "", name: str = "") -> str:      # pack = the pack's identifier
         """Put Akai's original back over `path` and drop the entry. Returns the path written.
@@ -412,7 +438,7 @@ def adopt(root: str, originals_root: str, found: dict[str, str], where: str = ""
             "written_sha1": here_sha,
             "map": by_voice,
             "silent": silent,
-            "original": rec.keep_original(kept, pack),
+            "original": rec.keep_original(kept, pack, pid),
         }
         taken += 1
     if taken:

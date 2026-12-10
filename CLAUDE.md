@@ -329,7 +329,25 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `_Studio Manager/mpc-normalized.json` with **two** fingerprints per kit — the file's hash and the map — so
   `rewritten` (something saved the file, the map still holds) is told apart from `lost` (an update put Akai's
   map back); only `lost` calls for action, and bench check 38 is why the distinction exists. **Originals are
-  kept in the library, never on the card** (Nigel, 8 Dec 2026), under `Kits\_Studio Manager\MPC originals\`.
+  kept in the library, never on the card** (Nigel, 8 Dec 2026) — a backup kept on the card it protects dies
+  with the card. **Since 1.38 they live in Sources**, `Kits\MPC\Sources\<Factory|Paid|Free>\<pack>\`
+  (`library/mpcsources.py`), because the MPC **inverts** the arrangement every other section has: elsewhere
+  Drive holds the source of truth and the device gets a copy, here the CARD holds the working copy and the
+  library holds the vendor's untouched file — which is what Sources means everywhere else. It is not a
+  backup; `Backups\` is a dated dump of the current state. **Which kind a pack is cannot be read off the
+  disk** — `Expansion.xml` says who MADE it, never how it was acquired, and all twelve of Nigel's declare
+  `com.akaipro.*` so there is no vendor to group by either — so it is a decision per pack keyed on the
+  IDENTIFIER (`DEFAULTS` holds his twelve, `_Studio Manager/mpc-packs.json` wins), with **two states, not
+  three**: every pack came from somewhere, so a pack is placed or not yet asked about, and an unplaced one
+  is never guessed — its original goes to the pre-1.38 folder, `Kits\_Studio Manager\MPC originals\`,
+  rather than filing a paid pack under Free. **A stored `original` is relative to the Kits root** (1.38):
+  every one was absolute (`G:\My Drive\...`) and `original_for`'s name fallback has been broken since the
+  1.37 rename — it builds the path from the kit's CURRENT name while the original is still under Akai's — so
+  Revert rested entirely on that absolute path and was one drive letter from dead for all 454. An absolute
+  path still reads. **The originals are proven pristine**, not pristine by construction: five kept Techno
+  originals matched Akai's own PC install at `C:\ProgramData\Akai\MPC\Content\<identifier>\` by SHA-1 and
+  size (9 Dec 2026), so a PC install is the same bytes and a sound way to widen Sources later — and a wider
+  one, since the PC's Techno pack holds 38 `-Kit-` programs where the record has 33.
   `mpcrecord.adopt` takes in work done before the feature existed and **reads the map out of the file rather
   than re-planning it** — this version's classifier places more voices than the 8 Dec by-hand run did, so a
   re-plan would record voices the files never had and every adopted kit would read as `lost`. `ui/mpcnorm_ui.py`
@@ -519,9 +537,14 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   one that couldn't be read. **Kits honours `settings["deluge"]`** through the `deluge_source` hook; it
   hardcoded `"usb"`, so a card in a reader was still read down the cable.
   `library/layout.py` is `Studio\Kits` laid out like Patches (`<Synth>\Sources\{Factory,Paid,Free,User,
-  AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`) with `SYNTHS = ("deluge",)`; there is no rebuilt
-  view, because a kit is already a folder of its own. No database: a kit.json is small, so the library is
-  read from Drive.
+  AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`); there is no rebuilt view, because a kit is
+  already a folder of its own. No database: a kit.json is small, so the library is read from Drive.
+  **`SYNTHS` and `SCANNED` are different lists since 1.38**: `SYNTHS = ("deluge", "mpc")` is the instruments
+  the section covers, `SCANNED = ("deluge",)` is the ones whose Sources holds kit FOLDERS to walk. An MPC kit
+  is Akai's single program file, so `kits.scan` walking its Sources for a `kit.json` would stat hundreds of
+  files on Drive every Rescan and find nothing; and `make_library` gives the MPC its four Sources kinds and
+  **no AI or Songs folder**, because Claude does not design MPC kits and song kits are not a feature yet — an
+  empty folder is a promise. `tests/kits/test_library.py` reads both.
 - **`sm/samples/`** — the Sample Manager 1.1's package, moved in. **The list of sample types is Nigel's,
   not the code's** (1.28, Nigel: *It would be ideal if I could manage this list instead of constantly
   changing the app*). `library/typereg.py` is the registry, same arrangement as genres.json and

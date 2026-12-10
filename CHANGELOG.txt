@@ -1,3 +1,49 @@
+Studio Manager 1.38.0
+
+The MPC's untouched originals move into Sources, where the rest of the app keeps what a vendor shipped.
+
+Normalizing an MPC program rewrites Akai's own file in place, so the app copies the file aside first.
+Those copies have been going into Kits\_Studio Manager\MPC originals\ - the app's own folder, hidden
+from the library and named by a title two packs can share. They belong in Sources:
+
+    Kits\MPC\Sources\Factory\<pack>\      shipped with the MPC
+    Kits\MPC\Sources\Paid\<pack>\         packs you bought
+    Kits\MPC\Sources\Free\<pack>\
+    Kits\MPC\Sources\User\                kits made on the MPC itself
+
+The MPC inverts the arrangement every other section has, and that is the whole reason. Elsewhere Drive
+holds the source of truth and the device gets a copy; here the CARD holds the working copy and the
+library holds the vendor's untouched file - which is exactly what Sources means in Patches, Patterns and
+Samples. It is not a backup: Backups\ is a dated dump of the current state, and this is its opposite.
+
+Which kind a pack is cannot be read off the disk. Expansion.xml says who MADE a pack, never how it was
+acquired, and all twelve of Nigel's declare com.akaipro.* identifiers, so there is no vendor to group by
+either. So it is a decision per pack, keyed on the identifier - never the title, which two packs can
+share - with the usual arrangement: mpcsources.DEFAULTS is only a start and Kits\_Studio Manager\
+mpc-packs.json wins once it exists. Two states, not three: every pack came from somewhere, so a pack is
+either placed or not yet asked about, and an unplaced one is never guessed - its original still goes to
+the old folder rather than filing a paid pack under Free.
+
+Revert no longer depends on a drive letter. Every `original` in the record was stored absolute
+(G:\My Drive\Studio\Kits\...), and the fallback that was meant to find the file without one has been
+broken since the 1.37 rename - it builds the path from the kit's CURRENT name while the kept original is
+still under Akai's. So Revert rested entirely on that one absolute path: open the library on a PC where
+Drive mounts as H: and it was dead for all 454 with nothing to fall back on. Paths inside the library
+are now stored relative to the Kits root, and an absolute one from before this release still reads.
+
+The originals are proven pristine rather than pristine by construction. Five of Nigel's kept Techno
+originals were compared against the same files in Akai's own PC install at
+C:\ProgramData\Akai\MPC\Content\<identifier>\ - all five matched SHA-1 and size exactly. So a pack
+installed on the PC is the same bytes, which makes it a sound way to widen Sources later: the PC's
+Techno pack holds 38 -Kit- programs where the record has 33.
+
+Also: the Kits layout now separates the instruments the section covers (SYNTHS, which gains the MPC)
+from the ones whose Sources holds kit FOLDERS to walk (SCANNED, still the Deluge alone). An MPC kit is
+Akai's single program file, so walking its Sources for a kit.json would stat hundreds of files on Drive
+every Rescan and find nothing, and laying down an AI or a Songs folder for it would promise features the
+MPC side has not got.
+
+
 Studio Manager 1.37.0
 
 Kits > Rename MPC kits... - step 4, and the only MPC operation that touches the card's own layout.
