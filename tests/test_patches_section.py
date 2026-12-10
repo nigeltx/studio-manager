@@ -10,6 +10,7 @@ from sm import patchlinks
 from sm import studio as ST
 from sm.patches.library.db import DB
 from tests.conftest import make_song, make_studio
+from tests.conftest import pump_until
 
 
 def _patch_db(path, root):
@@ -200,10 +201,7 @@ def test_sections_reread_their_folder_when_something_else_changed_it(win, monkey
         f.write(b"\xf0\x01\xf7")
     w.show_section("songs"); app.processEvents()
     w.show_section("patches")
-    for _ in range(40):
-        app.processEvents()
-        if done:
-            break
+    pump_until(app, lambda: bool(done))
     assert done == ["patches"]
 
     # and a song copy, which Studio Manager writes into all three libraries itself

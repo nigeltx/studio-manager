@@ -81,14 +81,31 @@ _XML_PADNOTE = re.compile(r'(<PadNote number="(\d+)">\s*<Note>)(\d+)(</Note>)', 
 _XML_INSTRS = re.compile(r"<Instruments>.*?</Instruments>", re.S)
 _XML_INSTR = re.compile(r'<Instrument number="(\d+)">(.*?)</Instrument>', re.S)
 _XML_SAMPLE = re.compile(r"<SampleName>([^<]*)</SampleName>")
+# A program's OWN name, which the MPC puts on the track. One per file in each container; proven on Nigel's
+# card 10 Dec 2026 — `<ProgramName>` appears exactly once in the XML, and in the JSON the program's name is
+# the first `"name"` of 43 (standalone .xpm) or 298 (Akai .xtd). Position is never trusted on its own: the
+# writer below parses the file for the name it expects and patches only that exact text.
+_XML_PROGNAME = re.compile(r"(<ProgramName>)([^<]*)(</ProgramName>)")
+_JSON_NAME = re.compile(r'("name"\s*:\s*")((?:[^"\\]|\\.)*)(")')
 
 class Unreadable(Exception):
     """The file is not a drum program this module knows how to read."""
 
 
 EXPANSION = "Expansion.xml"          # Akai's own manifest, at the root of every pack
-# Folders whose contents belong to one program or one project, never to the kit library.
-DATA_FOLDERS = ("_[TrackData]", "_[ProjectData]")
+# Folders whose contents belong to one program or one project, never to the kit library. Three suffixes,
+# one per thing that can own audio, and **all three were learned the hard way**:
+#   _[TrackData]    an MPC 3 DESKTOP drum program's samples, bound to it by name (bench check 39: rename
+#                   one without the other and the kit loads silent)
+#   _[ProjectData]  a project's samples (1.33.6: a program in one belongs to a song, so rewriting it
+#                   changes that song)
+#   _[ProgramData]  a program saved on the INSTRUMENT (10 Dec 2026, from Nigel's `ZZ99 Bench Kit` bench
+#                   save). Akai's support article names the first two and not this one, because it only
+#                   documents desktop saves; a standalone save writes `.xpm` plus this folder beside it.
+#                   Today it holds only WAVs, so a walk that entered it would find no programs and do no
+#                   harm — but that is luck, not design, and it is the same shape as the SM_TRASH gap that
+#                   cost a release the night before.
+DATA_FOLDERS = ("_[TrackData]", "_[ProjectData]", "_[ProgramData]")
 
 
 class Pack:
@@ -592,6 +609,96 @@ class Plan:
         if back != self.notes:
             raise ValueError(f"{self.name}: the map read back differently from what was planned")
         return dest
+
+
+def _program_obj(data: dict) -> dict:
+    """The program inside a parsed file, whichever shape the container uses.
+
+    `SerialisableTrackData` (Akai's `.xtd`, and the `.xpm` their desktop writes) wraps it: `data.program`.
+    `SerialisableProgramData` — what the INSTRUMENT writes on a standalone save — is the program itself, so
+    the fields sit directly on `data`. Proven on both, 10 Dec 2026.
+    """
+    inner = data.get("program")
+    return inner if isinstance(inner, dict) else data
+
+
+def program_name(path: str) -> str:
+    """The name the kit carries INSIDE it — what the MPC shows on the track.
+
+    Not the file name. The 1.37 rename renamed files only, so every one of Nigel's 454 kits browsed as
+    `TMMP002 Astral F#m 135.xpm` and loaded as `Techno-Kit-Astral F#m 135` (his report, 10 Dec 2026: *the
+    track name for the kit shows the old name, not the new one*).
+
+    **A `SerialisableTrackData` file carries TWO names** — `data.name` for the track and
+    `data.program.name` for the program — and on all of Akai's they hold the same string. A
+    `SerialisableProgramData` file, which is what the instrument saves, is the program itself and carries
+    one. This returns the program's, which is the one that is always there.
+    """
+    head, body, is_xml = _read_text(path)
+    if is_xml:
+        m = _XML_PROGNAME.search(body)
+        return _xml_unescape(m.group(2) if m else "").strip()
+    data = json.loads(body).get("data") or {}
+    return str(_program_obj(data).get("name") or "").strip()
+
+
+def set_program_name(path: str, new_name: str) -> str:
+    """Set every name this file carries for the kit. Returns the name it had. **Text, never re-serialised.**
+
+    Same rule as the note map: `json.dumps` rewrites Akai's `0.49900054931640625` as `...627`, so a
+    re-encoded program differs in thousands of places that have nothing to do with the change.
+
+    Two names in a `SerialisableTrackData` file (the track's and the program's) and one in a
+    `SerialisableProgramData`, so this replaces **every** `"name"` holding the old string and then proves
+    the result: parse the file, apply the intended change to that parsed copy, parse the patched text, and
+    require the two to be equal. If some unrelated `"name"` happened to hold the same string it would be
+    caught here and the write refused — over-strict rather than silently wrong.
+
+    **Position is never the test.** The program's name is in fact the first `"name"` in the body, and the
+    only `<ProgramName>` in the XML, but trusting that is how 1.41.2 adopted 33 of Akai's own files: a
+    name, or an offset, is not evidence of what something is.
+    """
+    head, body, is_xml = _read_text(path)
+    was = program_name(path)
+    if was == new_name:
+        return was                                       # nothing to do, and no write
+    if is_xml:
+        if not _XML_PROGNAME.search(body):
+            raise Unreadable("no <ProgramName> to set")
+        out = _XML_PROGNAME.sub(lambda m: m.group(1) + _xml_escape(new_name) + m.group(3), body, count=1)
+    else:
+        want = json.loads(body)
+        data = want.get("data") or {}
+        prog = _program_obj(data)
+        if prog.get("name") != was:
+            raise Unreadable("the program's name is not where it was read from")
+        prog["name"] = new_name
+        if data is not prog and data.get("name") == was:
+            data["name"] = new_name                      # the track's own name, same string on all of Akai's
+        pat = '"name": "' + json.dumps(was)[1:-1] + '"'
+        if pat not in body:
+            raise Unreadable("the program's name is not written the way this patch expects")
+        out = body.replace(pat, '"name": "' + json.dumps(new_name)[1:-1] + '"')
+        if json.loads(out) != want:
+            raise Unreadable("patching the name changed something else")
+    _write_text(path, head, out, is_xml)
+    if program_name(path) != new_name:                   # read it back off the disk, as a send does
+        raise Unreadable("the name did not survive the write")
+    return was
+
+
+def _xml_escape(text: str) -> str:
+    return (text.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                .replace('"', "&quot;").replace("'", "&apos;"))
+
+
+def _xml_unescape(text: str) -> str:
+    """The reader has to undo what the writer does, or a name with an ampersand never round-trips and
+    `set_program_name`'s read-back check refuses its own write. `&amp;` is undone LAST, so `&amp;lt;`
+    does not come back as `<`."""
+    for entity, char in (("&lt;", "<"), ("&gt;", ">"), ("&quot;", '"'), ("&apos;", "'"), ("&amp;", "&")):
+        text = text.replace(entity, char)
+    return text
 
 
 def is_akai_default(notes: list[int]) -> bool:

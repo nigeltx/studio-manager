@@ -1,5 +1,6 @@
 """Checking an MPC project's embedded kits against the standard (1.41)."""
 import gzip
+import time
 import json
 import os
 
@@ -7,6 +8,10 @@ import pytest
 
 from sm import marker
 from sm.kits.library import mpcnorm as N, mpcprojects as P
+from sm.samples.library import typereg
+from tests.conftest import pump_until
+
+
 
 HEAD = "ACVS\n3.10.1.12\nSerialisableProjectData\njson\nLinux\n"
 
@@ -284,10 +289,8 @@ def _run_check(tmp_path, monkeypatch, projects):
     w = MainWindow(root)
     w.scan()
     w.check_projects()
-    for _ in range(400):
-        QApplication.processEvents()
-        if "dlg" in seen or "info" in seen or "warn" in seen:
-            break
+    pump_until(None, lambda: "dlg" in seen or "info" in seen or "warn" in seen)
+    assert seen, "the job never finished: nothing was shown"
     return w, seen
 
 

@@ -1,15 +1,28 @@
-Studio Manager 1.41.3
+Studio Manager 1.42.0
 
-Kits — the card's trash is no longer read as a source.
+Kits — the name inside an MPC program
 
-Four minutes after the cleanup job moved those 33 bad Techno kits into E:\SM_TRASH, MPC kits... found them
-sitting there and normalized them - in the one folder on the card whose whole meaning is "taken out of
-service". Nothing was lost: Akai's untouched files were kept as originals first, and I checked them by
-hash against copies taken before the move. But the record picked up 33 entries for files in a bin, which
-I have taken back out.
+The MPC's track list shows a drum program's own name, not its file name. So after 1.36 renamed 453 files
+to their IDs, the instrument still showed Akai's names. Rename MPC kits… now sets both, and they are kept
+in step: the name inside matches the file name, which is what the MPC itself writes when it saves a
+program.
 
-Kits was the only section that never checked for the trash folder. Samples has done it in five places
-since 1.23. Every walk in Kits now skips it - finding programs, finding packs, and checking projects -
-including the two retired names, because a card can hold all three.
+  - Every kit renamed before this release needs only the name inside, so the dialog has work to do on a
+    library 1.36 had finished with. The last column says what each row changes: the file, its
+    _[TrackData] folder, the name inside, or some combination.
+  - The name goes first, then the folder, then the file, and all of them come back if any one fails — so
+    a kit is either fully renamed or untouched. Undo puts the name back as well.
+  - Writing the name changes the file, so the record's fingerprint moves with it. Without that, every
+    renamed kit would read as "something else saved this" from now on.
+  - The plan opens each program to read the name inside it, so it now reports progress as it reads.
+  - A program that cannot be read is listed with its reason, as everything else in this dialog is.
 
-Update before you open MPC kits... again.
+Akai's kept originals are untouched either way: this changes what the files are called and the name the
+MPC shows, not the pads or the samples.
+
+Also in this release
+
+  - Tests that wait on a background job now wait on the clock rather than on a count of turns. Three of
+    them passed only because another test file ran ahead of them and lost that race on their behalf; run
+    on their own, they failed, and had done since they were written.
+  - The MPC tests build real program files instead of stubs, so they exercise the code that reads them.

@@ -541,6 +541,23 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   played nothing). 400 of Nigel's 453 are `.xtd`. **The folder moves first and is put back if the file will
   not move**, so a kit is either fully renamed or untouched, never half. A kit that cannot be renamed is
   listed WITH its reason, never dropped; a kit with no ID is not in the plan at all.
+  **The rename sets the name INSIDE the program too, since 1.42** (Nigel, 9 Dec 2026: *the track name for
+  the kit shows the old name, not the new one*). The MPC's track list shows a drum program's own `name`
+  field, so 1.36 renamed 453 files and the instrument went on showing Akai's names. He chose to **match the
+  file name**, which is what the MPC itself writes when it saves a program (bench check 40:
+  `ZZ99 Bench Kit.xpm` carries `"name": "ZZ99 Bench Kit"`). `mpcnorm.program_name` / `set_program_name` are
+  the read and the write — the same surgical TEXT patch as the pad map, never a re-serialise, and a
+  `SerialisableTrackData` file carries **two** names (the track's and the program's) and both are set.
+  **Either half can need doing alone**, so `plan` no longer skips a file that already carries its ID: every
+  kit renamed before 1.42 needs only the name inside, which means it OPENS every program on the card and is
+  therefore the read phase, with progress. **The name goes first, then the folder, then the file**, and all
+  of them come back if any one fails: `set_program_name` reads its write back off the disk and is exactly
+  reversible, so it is the cheapest of the three to take back, and done the other way round a failed rename
+  would leave the name inside saying the NEW file name while the file kept its old one — a mismatch in the
+  direction the step exists to remove. **Writing the name changes the file, so `written_sha1` moves with
+  it**, or `state_of` would report all 453 as `rewritten` for ever. A name-only step has `file_from ==
+  file_to`, which is why `undo` asks whether the file moved before refusing one that is "already there".
+  `DATA_FOLDERS` gained **`_[ProgramData]`**, the suffix an MPC standalone save puts beside its `.xpm`.
   **Revert does not undo a rename** — `mpcrecord.revert` restores a program's CONTENTS from Akai's
   original and knows nothing about what the file is called, which is why `mpcrename.undo` exists. Undo
   never writes over something that is there again under the old name: the newer file wins, as everywhere
@@ -866,6 +883,15 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `Studio Manager X.Y.Z - source.zip`) in Google Drive at Studio → Software → Studio Manager, and move the
   previous pair into its Archive subfolder.
 - **Test the UI offscreen (`QT_QPA_PLATFORM=offscreen`) and look at the screenshots before pushing.**
+- **A test that waits on a background job waits on the CLOCK, not on a count of turns.** `tests/conftest.py`
+  `pump_until(app, ready, seconds)` is the one way to do it. A bare `for _ in range(600): processEvents()`
+  can finish all 600 turns before the worker thread has had any time at all — `processEvents` yields to Qt,
+  not to Python's scheduler — so it passes or fails on how warm the interpreter happens to be. The 1.34.3
+  genres test and the 1.41 projects tests passed only because another file ran ahead of them and lost that
+  race on their behalf; run on their own they failed, and had done since they were written.
+- **A test that builds a fake file builds a REAL one.** `tests/kits/conftest.py` `mpc_program()` writes the
+  three containers Nigel has; the rename tests wrote `b"program"` until 1.42, which tested nothing but the
+  error path once `plan` started reading each program. Same shape as 1.34.2's `seps_for`.
 - **No class may define the same method twice** — Python keeps the last one and says nothing, so a second
   `def _startup` silently replaces the first. `tests/test_no_duplicate_methods.py` reads the whole source for
   it (1.28, after doing exactly that to Samples' start-up with every test still passing).

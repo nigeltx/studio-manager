@@ -12,6 +12,7 @@ import pytest
 
 from sm import genres
 from sm.kits.library import mpcgenres as G
+from tests.conftest import pump_until
 
 
 @pytest.fixture(autouse=True)
@@ -408,10 +409,7 @@ def test_the_whole_action_runs_against_a_card(tmp_path, monkeypatch):
 
     w = KitsWindow(str(kroot), hooks=Hooks())
     w.mpc_genres()
-    for _ in range(600):
-        app.processEvents()
-        if "dialog" in seen or "warn" in seen:
-            break
+    pump_until(app, lambda: "dialog" in seen or "warn" in seen)
     assert "warn" not in seen, seen.get("warn")
     d = seen.get("dialog")
     assert d is not None, "the action never reached the dialog"

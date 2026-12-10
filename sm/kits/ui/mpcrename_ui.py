@@ -4,6 +4,10 @@ A mixin of the Kits MainWindow. One dialog: every kit, what it is called now and
 with anything blocked shown **with its reason** rather than dropped quietly. Nothing moves until Rename is
 pressed, and Undo puts the newest run back.
 
+1.42 folded in the name INSIDE the program, which the MPC's track list shows. A kit can need the file
+renamed, the name inside set, or both — the last column says which — and every kit renamed before 1.42
+needs only the name inside, so this dialog opens on a library that 1.36 had finished with.
+
 This is the one MPC operation that touches the card's own layout, so it carries the same discipline as the
 Deluge path rewrites: plan, confirm, journal, undo.
 """
@@ -17,7 +21,7 @@ from sm.ui import style
 from sm.ui.jobs import Job, run_job
 from sm.kits.library import mpcnorm as N, mpcrecord as R, mpcrename as RN
 
-COLUMNS = ("Pack", "Now", "After", "")
+COLUMNS = ("Pack", "Now", "After", "What it changes")
 
 RENAME, UNDO = 2, 3
 
@@ -34,12 +38,16 @@ class MpcRenameDialog(QDialog):
         ok = [r for r in rows if r.ok]
         stuck = [r for r in rows if not r.ok]
         folders = sum(1 for r in ok if r.dir_from)
+        files = sum(1 for r in ok if r.renaming)
+        inside = sum(1 for r in ok if r.name_to)
 
         v = QVBoxLayout(self)
         v.addWidget(style.title(QLabel("Renaming these kits to their IDs"), big=True))
-        said = f"{style.plural(len(ok), 'kit')} would be renamed"
+        said = f"{style.plural(len(ok), 'kit')} would be renamed: "
+        said += f"{files:,} file{'' if files == 1 else 's'}"
         if folders:
-            said += f", {folders:,} of them with their _[TrackData] folder"
+            said += f" ({folders:,} with {'its' if folders == 1 else 'their'} _[TrackData] folder)"
+        said += f", {inside:,} name{'' if inside == 1 else 's'} inside"
         if stuck:
             said += f"; {len(stuck):,} can't be and say why"
         v.addWidget(style.muted(QLabel(said + ".")))
@@ -48,7 +56,7 @@ class MpcRenameDialog(QDialog):
         table.setHorizontalHeaderLabels(COLUMNS)
         style.table(table)
         table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        for col, width in ((0, 180), (1, 250), (2, 250)):
+        for col, width in ((0, 180), (1, 230), (2, 230), (3, 220)):
             table.setColumnWidth(col, width)
         for row in sorted(rows, key=lambda r: (r.ok, r.pack, r.name)):
             r = table.rowCount()
@@ -56,15 +64,16 @@ class MpcRenameDialog(QDialog):
             table.setItem(r, 0, QTableWidgetItem(row.pack))
             table.setItem(r, 1, QTableWidgetItem(row.name))
             table.setItem(r, 2, QTableWidgetItem(row.new_name if row.ok else "—"))
-            note = row.problem if not row.ok else ("+ its folder" if row.dir_from else "")
-            table.setItem(r, 3, QTableWidgetItem(note))
+            table.setItem(r, 3, QTableWidgetItem(row.does))
         style.remember_columns(table, "kits.mpcrename")
         v.addWidget(table, 1)
 
         v.addWidget(style.muted(QLabel(
-            "The folder moves first and is put back if the file won't move, so a kit is either fully renamed "
-            "or untouched. Akai's own cache goes stale and the MPC rebuilds it; projects hold their programs "
-            "inside themselves, so nothing needs re-pointing.")))
+            "The name inside goes first, then the folder, then the file — and all of them come back if any "
+            "one fails, so a kit is either fully renamed or untouched. The MPC's track list shows the name "
+            "inside, which is why it is set as well as the file name. Akai's own cache goes stale and the "
+            "MPC rebuilds it; projects hold their programs inside themselves, so nothing needs re-pointing, "
+            "and Akai's kept originals are untouched either way.")))
 
         row = QHBoxLayout()
         self.undo_btn = QPushButton("Undo the last rename")
@@ -108,7 +117,8 @@ class MpcRenameMixin:
             on_card = {}
             for _label, root in found:
                 on_card.update(N.program_keys(root))
-            return RN.plan(record.entries, on_card, seps_for(found))
+            # plan() opens every program on the card to read the name inside it, so it reports as it goes.
+            return RN.plan(record.entries, on_card, seps_for(found), progress=progress)
 
         def failed(msg):
             self.statusBar().clearMessage()
@@ -119,7 +129,7 @@ class MpcRenameMixin:
             runs = RN.runs(self.root)
             if not rows and not runs:
                 QMessageBox.information(self, "Rename MPC kits",
-                                        "Every kit already carries its ID. Nothing to do.")
+                                        "Every kit already carries its ID, inside and out. Nothing to do.")
                 return
             d = MpcRenameDialog(self, rows, runs)
             out = d.exec()
@@ -137,8 +147,8 @@ class MpcRenameMixin:
         ask = QMessageBox.question(
             self, "Rename MPC kits",
             f"Rename {style.plural(len(ok), 'kit')} on the MPC?\n\n"
-            "Undo puts them back. Akai's originals are untouched either way — this changes what the files "
-            "are called, not what is in them.",
+            "Undo puts them back. Akai's kept originals are untouched either way — this changes what the "
+            "files are called and the name the MPC shows in its track list, not the pads or the samples.",
             QMessageBox.Yes | QMessageBox.No, QMessageBox.Yes)
         if ask != QMessageBox.Yes:
             return

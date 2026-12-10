@@ -164,3 +164,27 @@ def _genre_table_restored():
         table.update(saved)
     for fn in G.LISTENERS:
         fn()
+
+
+def pump_until(app, ready, seconds: float = 5.0) -> bool:
+    """Run the Qt event loop until `ready()` is true, or `seconds` have passed. Returns whether it came true.
+
+    Every test that waits on `sm/ui/jobs.py` must wait on the CLOCK, not on a count of turns. A bare
+    `for _ in range(600): app.processEvents()` can finish all 600 turns before the job thread has had any
+    time at all — `processEvents` yields to Qt, not to Python's scheduler — so such a loop passes or fails
+    on how warm the interpreter happens to be. Both the 1.34.3 genres test and the 1.41 projects tests
+    passed only because another test file ran ahead of them and lost that race on their behalf; run on
+    their own, they failed. The sleep is what actually lets the worker run.
+    """
+    import time as _time
+    from PySide6.QtWidgets import QApplication
+
+    app = app or QApplication.instance()
+    deadline = _time.monotonic() + seconds
+    while _time.monotonic() < deadline:
+        app.processEvents()
+        if ready():
+            return True
+        _time.sleep(0.005)
+    app.processEvents()
+    return bool(ready())

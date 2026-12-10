@@ -19,6 +19,7 @@ import pytest
 
 from sm.kits.library import mpcnorm as N, mpcrecord as R
 from sm.samples.library import typereg
+from tests.conftest import pump_until
 
 HEAD = "ACVS\n0.1.0.992\nSerialisableTrackData\njson\nWindows\n"
 
@@ -630,11 +631,7 @@ def _run_mpc_kits(tmp_path, monkeypatch, entries=None, legacy=True):
 
     w = KitsWindow(root)
     w.mpc_kits()
-    for _ in range(4000):
-        app.processEvents()
-        if seen["opened"] or "warn" in seen:
-            break
-        time.sleep(0.002)
+    pump_until(app, lambda: seen["opened"] or "warn" in seen, seconds=20.0)
     assert "warn" not in seen, seen.get("warn")
     seen["record"] = R.Record(root)
     seen["record"].load()
@@ -1117,3 +1114,123 @@ def test_a_pack_manifest_inside_the_trash_is_not_a_pack(tmp_path):
     _pack_xml(card / "Expansions" / "Techno", "com.akaipro.mpc.expansion.techno", "Techno")
     _pack_xml(card / trash.NAME / "Old Pack", "com.akaipro.mpc.expansion.binned", "Binned")
     assert [p.pid for p in N.find_packs(str(card))] == ["com.akaipro.mpc.expansion.techno"]
+
+
+# ---------------------------------------------------------------- 1.42: the program's own name
+def _xtd_track(path, name, pads=None):
+    """A `SerialisableTrackData` file: two names, the track's and the program's, as all of Akai's have."""
+    import gzip as _gz
+    prog = {"version": 2, "name": name, "type": 0,
+            "drum": {"instruments": [{"layersv": [{"sampleName": (pads or FULL).get(i + 1, "")}]}
+                                     for i in range(128)]},
+            "padNoteMap": {"noteForPad": {f"value{i}": i + 36 if i + 36 < 128 else 0 for i in range(128)}},
+            "level": 0.49900054931640625}
+    body = {"data": {"version": 1, "name": name, "samples": [], "program": prog}}
+    with _gz.GzipFile(path, "wb", mtime=0) as fh:
+        fh.write((HEAD + json.dumps(body)).encode())
+    return path
+
+
+def _xml_prog(path, name):
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<MPCVObject><Program>'
+                 f"<ProgramName>{name}</ProgramName>"
+                 "<PadNoteMap>" + "".join(
+                     f'<PadNote number="{i+1}"><Note>{i+36}</Note></PadNote>' for i in range(128))
+                 + "</PadNoteMap><Instruments>" + "".join(
+                     f'<Instrument number="{i+1}"><SampleName>{FULL.get(i+1, "")}</SampleName></Instrument>'
+                     for i in range(128))
+                 + "</Instruments></Program></MPCVObject>")
+    return path
+
+
+def test_the_name_inside_is_not_the_file_name(tmp_path):
+    """Nigel, 10 Dec 2026: *the track name for the kit shows the old name, not the new one*. The 1.37 rename
+    renamed FILES; the MPC names a track from the field inside."""
+    p = _xtd_track(str(tmp_path / "TMMP002 Astral F#m 135.xtd"), "Techno-Kit-Astral F#m 135")
+    assert N.program_name(p) == "Techno-Kit-Astral F#m 135"
+    assert N.program_name(p) != os.path.splitext(os.path.basename(p))[0]
+
+
+def test_a_track_file_carries_two_names_and_both_are_set(tmp_path):
+    """`data.name` is the track's and `data.program.name` the program's, and on every one of Akai's they hold
+    the same string. Setting only one is what the first draft did, and the verification caught it."""
+    p = _xtd_track(str(tmp_path / "k.xtd"), "Techno-Kit-Astral F#m 135")
+    was = N.set_program_name(p, "TMMP002 Astral F#m 135")
+    assert was == "Techno-Kit-Astral F#m 135"
+    d = json.loads(N._read_text(p)[1])["data"]
+    assert d["name"] == "TMMP002 Astral F#m 135", "the track's name"
+    assert d["program"]["name"] == "TMMP002 Astral F#m 135", "the program's name"
+
+
+def test_a_program_file_carries_one_name(tmp_path):
+    """What the INSTRUMENT saves is `SerialisableProgramData` — the program itself, so the fields sit on
+    `data` and there is no separate track name. Proven on his `ZZ99 Bench Kit` save."""
+    import gzip as _gz
+    body = {"data": {"version": 2, "name": "ZZ99 Bench Kit", "type": 0,
+                     "drum": {"instruments": [{"layersv": [{"sampleName": FULL.get(i + 1, "")}]}
+                                              for i in range(128)]},
+                     "padNoteMap": {"noteForPad": {f"value{i}": i + 36 if i + 36 < 128 else 0
+                                                   for i in range(128)}}}}
+    p = str(tmp_path / "ZZ99 Bench Kit.xpm")
+    with _gz.GzipFile(p, "wb", mtime=0) as fh:
+        fh.write(("ACVS\n3.10.1.12\nSerialisableProgramData\njson\nLinux\n" + json.dumps(body)).encode())
+    assert N.program_name(p) == "ZZ99 Bench Kit"
+    N.set_program_name(p, "QQ01 Renamed")
+    assert N.program_name(p) == "QQ01 Renamed"
+
+
+def test_the_xml_flavour_too(tmp_path):
+    p = _xml_prog(str(tmp_path / "k.xpm"), "Techno-Kit-Astral F#m 135")
+    assert N.program_name(p) == "Techno-Kit-Astral F#m 135"
+    assert N.set_program_name(p, "TMMP002 Astral F#m 135") == "Techno-Kit-Astral F#m 135"
+    assert N.program_name(p) == "TMMP002 Astral F#m 135"
+
+
+def test_setting_the_name_changes_nothing_else(tmp_path):
+    """The note map rule, applied to a second field: patched as text, never re-serialised. Proven by putting
+    the old name back and getting the original bytes — which is stronger than checking a float by hand."""
+    p = _xtd_track(str(tmp_path / "k.xtd"), "Techno-Kit-Astral F#m 135")
+    before = N._read_text(p)[1]
+    notes, pads = N.current_notes(p), N.pads_of(p)
+    N.set_program_name(p, "TMMP002 Astral F#m 135")
+    assert N.current_notes(p) == notes and N.pads_of(p) == pads
+    N.set_program_name(p, "Techno-Kit-Astral F#m 135")
+    assert N._read_text(p)[1] == before, "putting the name back must give the original bytes"
+
+
+def test_setting_the_same_name_writes_nothing(tmp_path):
+    p = _xtd_track(str(tmp_path / "k.xtd"), "TMMP002 Astral F#m 135")
+    before = os.path.getmtime(p), open(p, "rb").read()
+    assert N.set_program_name(p, "TMMP002 Astral F#m 135") == "TMMP002 Astral F#m 135"
+    assert (os.path.getmtime(p), open(p, "rb").read()) == before
+
+
+def test_a_name_that_needs_escaping(tmp_path):
+    p = _xtd_track(str(tmp_path / "k.xtd"), 'Odd "quoted" \\ kit')
+    assert N.program_name(p) == 'Odd "quoted" \\ kit'
+    N.set_program_name(p, 'New & <odd> "one"')
+    assert N.program_name(p) == 'New & <odd> "one"'
+    q = _xml_prog(str(tmp_path / "k.xpm"), "Plain")
+    N.set_program_name(q, 'New & <odd> "one"')
+    assert N.program_name(q) == 'New & <odd> "one"', "the reader undoes what the writer escapes"
+    assert "&amp;" in N._read_text(q)[1], "and it really is escaped on disk"
+
+
+def test_the_name_is_found_by_parsing_not_by_position(tmp_path):
+    """Position is never the test: the program's name IS the first `"name"` in every file of his, and
+    trusting that is how 1.41.2 adopted 33 of Akai's own files. A file whose first name is something else
+    is refused rather than mangled."""
+    import gzip as _gz
+    prog = {"name": "The Program", "type": 0,
+            "drum": {"instruments": [{"layersv": [{"sampleName": FULL.get(i + 1, "")}]} for i in range(128)]},
+            "padNoteMap": {"noteForPad": {f"value{i}": i + 36 for i in range(128)}}}
+    body = {"data": {"samples": [{"name": "A Sample"}], "program": prog}}   # a sample's name comes first
+    p = str(tmp_path / "k.xtd")
+    with _gz.GzipFile(p, "wb", mtime=0) as fh:
+        fh.write((HEAD + json.dumps(body)).encode())
+    assert N.program_name(p) == "The Program", "read from the structure, not the first match"
+    N.set_program_name(p, "Renamed")
+    d = json.loads(N._read_text(p)[1])["data"]
+    assert d["program"]["name"] == "Renamed"
+    assert d["samples"][0]["name"] == "A Sample", "the sample's name is untouched"

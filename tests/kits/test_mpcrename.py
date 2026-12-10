@@ -10,16 +10,21 @@ import os
 
 import pytest
 
-from sm.kits.library import mpcrename as RN, mpcrecord as R
+from sm.kits.library import mpcnorm as N, mpcrecord as R, mpcrename as RN
+from tests.kits.conftest import mpc_program
 
 DATA = "_[TrackData]"
 
 
-def _kit(folder, name, with_data=True):
-    """A program file on a card, with its `_[TrackData]` folder when it is a .xtd."""
+def _kit(folder, name, with_data=True, inside=None):
+    """A real program file on a card, with its `_[TrackData]` folder when it is a .xtd.
+
+    `inside` is the name the program carries for itself — Akai's own name by default, which is the state
+    every kit was in before 1.42. It has to be a real container: `plan` opens it to read that name.
+    """
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, name)
-    open(path, "wb").write(b"program")
+    mpc_program(path, inside if inside is not None else os.path.splitext(name)[0])
     if with_data and name.lower().endswith(".xtd"):
         d = os.path.join(folder, os.path.splitext(name)[0] + DATA)
         os.makedirs(d, exist_ok=True)
@@ -210,3 +215,148 @@ def test_the_journal_keeps_every_run_newest_first(tmp_path):
     assert got[0]["steps"][0]["file_to"].endswith("KEMP002 SFM B 110.xtd"), "newest first"
     body = json.load(open(RN.journal_path(kroot), encoding="utf-8"))
     assert body["format"] == "studio-manager-mpc-renames"
+
+
+# ------------------------------------------------- 1.42: the name inside the program
+def test_a_kit_already_carrying_its_id_still_needs_the_name_inside(tmp_path):
+    """The whole library after 1.36: the file name is right, and the MPC's track list still shows Akai's
+    name. This is the state Nigel reported (*the track name for the kit shows the old name*)."""
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    path = _kit(str(card), "KEMP001 SFM 808 Classy 124.xtd", inside="Kit-SFM 808 Classy 124")
+    rec = _record(kroot, ("com.a", "KEMP001 SFM 808 Classy 124.xtd", "KEMP001"))
+    rows = RN.plan(rec.entries, {"com.a/KEMP001 SFM 808 Classy 124.xtd": path})
+    assert len(rows) == 1 and rows[0].ok
+    row = rows[0]
+    assert not row.renaming, "the file is already called the right thing"
+    assert row.name_from == "Kit-SFM 808 Classy 124"
+    assert row.name_to == "KEMP001 SFM 808 Classy 124", "matches the file name, which is what Nigel chose"
+    assert row.does == "the name inside"
+    assert not row.dir_from, "nothing moves, so there is no folder to move"
+
+
+def test_a_kit_that_is_right_inside_and_out_is_not_in_the_plan(tmp_path):
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    path = _kit(str(card), "KEMP001 SFM 808 Classy 124.xtd", inside="KEMP001 SFM 808 Classy 124")
+    rec = _record(kroot, ("com.a", "KEMP001 SFM 808 Classy 124.xtd", "KEMP001"))
+    assert RN.plan(rec.entries, {"com.a/KEMP001 SFM 808 Classy 124.xtd": path}) == []
+
+
+def test_setting_the_name_inside_leaves_the_file_where_it_is(tmp_path):
+    """And the record keeps its key, so nothing is retired — the 1.36 run already moved it."""
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    key = "com.a/KEMP001 SFM 808 Classy 124.xtd"
+    path = _kit(str(card), "KEMP001 SFM 808 Classy 124.xtd", inside="Kit-SFM 808 Classy 124")
+    rec = _record(kroot, ("com.a", "KEMP001 SFM 808 Classy 124.xtd", "KEMP001"))
+    rows = RN.plan(rec.entries, {key: path})
+    out = RN.run(rows, rec, kroot)
+    assert out == {"done": 1, "failed": []}
+    assert os.path.exists(path), "the file did not move"
+    assert N.program_name(path) == "KEMP001 SFM 808 Classy 124"
+    assert list(R.Record(kroot).entries) == [key], "the key is unchanged and was not retired"
+
+
+def test_the_fingerprint_moves_with_the_write(tmp_path):
+    """Writing the name changes the file, so `written_sha1` has to follow it — otherwise `state_of` reports
+    every renamed kit as `rewritten` (something else saved it) for ever."""
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    key = "com.a/KEMP001 A.xtd"
+    path = _kit(str(card), "KEMP001 A.xtd", inside="Kit-A")
+    rec = R.Record(kroot)
+    rec.entries = {key: {"name": "KEMP001 A.xtd", "pack": "com.a", "id": "KEMP001",
+                         "written_sha1": N.sha1(path), "map": {"kick": 1}}}
+    rec.save()
+    rec = R.Record(kroot)
+    RN.run(RN.plan(rec.entries, {key: path}), rec, kroot)
+    after = R.Record(kroot).entries[key]
+    assert after["written_sha1"] == N.sha1(path), "the record says how we left the file"
+    assert after["map"] == {"kick": 1}, "and the map is untouched: the pads did not change"
+
+
+def test_the_file_and_the_name_inside_are_done_together(tmp_path):
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    key = "com.a/Kit-SFM 808 Classy 124.xtd"
+    path = _kit(str(card), "Kit-SFM 808 Classy 124.xtd")
+    rec = _record(kroot, ("com.a", "Kit-SFM 808 Classy 124.xtd", "KEMP001"))
+    rows = RN.plan(rec.entries, {key: path})
+    assert rows[0].renaming and rows[0].name_to == "KEMP001 SFM 808 Classy 124"
+    assert rows[0].does == "the file + its folder and the name inside"
+    assert RN.run(rows, rec, kroot)["done"] == 1
+    moved = card / "KEMP001 SFM 808 Classy 124.xtd"
+    assert moved.exists() and not os.path.exists(path)
+    assert (card / ("KEMP001 SFM 808 Classy 124" + DATA)).is_dir()
+    assert N.program_name(str(moved)) == "KEMP001 SFM 808 Classy 124", "file name and name inside agree"
+
+
+def test_a_failed_file_rename_puts_the_name_inside_back(tmp_path, monkeypatch):
+    """The name goes first because it is the step that can be taken back exactly. Done the other way round
+    a failed rename would leave the name inside saying the NEW file name while the file kept its old one —
+    a mismatch in the direction this step exists to remove."""
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    key = "com.a/Kit-SFM 808 Classy 124.xtd"
+    path = _kit(str(card), "Kit-SFM 808 Classy 124.xtd")
+    rec = _record(kroot, ("com.a", "Kit-SFM 808 Classy 124.xtd", "KEMP001"))
+    rows = RN.plan(rec.entries, {key: path})
+
+    real = os.rename
+    monkeypatch.setattr(os, "rename",
+                        lambda a, b: (_ for _ in ()).throw(OSError("in use")) if a.endswith(".xtd")
+                        else real(a, b))
+    out = RN.run(rows, rec, kroot)
+    monkeypatch.undo()
+    assert out["done"] == 0 and "in use" in out["failed"][0][1]
+    assert N.program_name(path) == "Kit-SFM 808 Classy 124", "the name inside was put back"
+    assert os.path.isdir(card / ("Kit-SFM 808 Classy 124" + DATA))
+
+
+def test_undo_puts_the_name_inside_back_too(tmp_path):
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    key = "com.a/Kit-A.xpm"
+    path = _kit(str(card), "Kit-A.xpm")
+    rec = _record(kroot, ("com.a", "Kit-A.xpm", "KEMP001"))
+    RN.run(RN.plan(rec.entries, {key: path}), rec, kroot)
+    moved = str(card / "KEMP001 A.xpm")
+    assert N.program_name(moved) == "KEMP001 A"
+    assert RN.undo(kroot, rec)["done"] == 1
+    assert os.path.exists(path) and not os.path.exists(moved)
+    assert N.program_name(path) == "Kit-A", "Akai's own name is back"
+
+
+def test_undo_of_a_name_only_run_does_not_try_to_move_the_file(tmp_path):
+    """`file_from` and `file_to` are the same path for a name-only step, so the old guard — refuse if
+    something is there under the old name — would have refused every one of them."""
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    key = "com.a/KEMP001 A.xtd"
+    path = _kit(str(card), "KEMP001 A.xtd", inside="Kit-A")
+    rec = _record(kroot, ("com.a", "KEMP001 A.xtd", "KEMP001"))
+    RN.run(RN.plan(rec.entries, {key: path}), rec, kroot)
+    assert N.program_name(path) == "KEMP001 A"
+    assert RN.undo(kroot, rec) == {"done": 1, "failed": []}
+    assert os.path.exists(path), "the file never moved, either way"
+    assert N.program_name(path) == "Kit-A"
+    assert list(R.Record(kroot).entries) == [key]
+
+
+def test_a_program_that_cannot_be_read_is_listed_with_its_reason(tmp_path):
+    """Never dropped in silence — the rule the whole plan is built on. `find_programs` opens nothing, so a
+    file that is not a program can reach here."""
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    os.makedirs(card)
+    path = str(card / "KEMP001 A.xtd")
+    open(path, "wb").write(b"not a program")
+    rec = _record(kroot, ("com.a", "KEMP001 A.xtd", "KEMP001"))
+    rows = RN.plan(rec.entries, {"com.a/KEMP001 A.xtd": path})
+    assert len(rows) == 1 and not rows[0].ok
+    assert "name inside could not be read" in rows[0].problem
+    assert RN.run(rows, rec, kroot) == {"done": 0, "failed": []}, "a problem row is never run"
+
+
+def test_the_plan_reports_as_it_reads(tmp_path):
+    """It opens every program on the card, so it is the read phase and says where it is — 1.40's split, and
+    the freeze that made it matter."""
+    card, kroot = tmp_path / "card", str(tmp_path / "Kits")
+    names = ("Kit-A.xpm", "Kit-B.xpm", "Kit-C.xpm")
+    on_card = {f"com.a/{n}": _kit(str(card), n) for n in names}
+    rec = _record(kroot, *(("com.a", n, f"KEMP00{i}") for i, n in enumerate(names, 1)))
+    seen = []
+    RN.plan(rec.entries, on_card, progress=lambda i, total: seen.append((i, total)))
+    assert seen == [(1, 3), (2, 3), (3, 3)]
