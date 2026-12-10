@@ -1,8 +1,8 @@
 """The MPC pack registry and where a pack's untouched originals live (1.38).
 
-The twelve defaults are frozen the way the genre codes and the sample type codes are frozen: a pack's kind
-decides a folder name on Drive, and moving a pack between Factory, Paid and Free after the fact would leave
-453 originals filed under a path the record no longer points at.
+The defaults are frozen the way the genre codes and the sample type codes are frozen: a pack's kind decides
+a folder name on Drive, and moving a pack between Factory, Paid and Free after the fact would leave 453
+originals filed under a path the record no longer points at.
 """
 from __future__ import annotations
 
@@ -16,16 +16,19 @@ from sm.kits.library import mpcrecord as R
 from sm.kits.library import mpcsources as S
 
 
-# ---------------------------------------------------------------- the twelve
-def test_nigels_twelve_packs_are_placed_as_he_said():
+# ---------------------------------------------------------------- the thirteen
+def test_nigels_packs_are_placed_as_he_said():
     """9 December 2026, against the kit counts: *38, 36, 33, 21, 43 are paid. the rest are free* — and then
-    Factory for MPC Factory Kits, which ships with the firmware rather than being downloaded."""
+    Factory for MPC Factory Kits, which ships with the firmware rather than being downloaded. Progressive
+    Techno was added the same evening (*progressive techno was paid*), once it turned out to be on the PC
+    and not on the card at all."""
     assert S.DEFAULTS == {
         "com.akaipro.mpc.expansion.mpcfactorykits": "factory",
         "com.akaipro.mpc.expansion.f9apolloretrodrumkits": "paid",
         "com.akaipro.mpc.expansion.infiniteescapempcexpansion": "paid",
         "com.akaipro.mpc.expansion.loneforestmpcexpansion": "paid",
         "com.akaipro.mpc.expansion.techno": "paid",
+        "com.akaipro.mpc.expansion.progressivetechno": "paid",
         "com.akaipro.mpc.expansion.f9neptune": "paid",
         "com.akaipro.mpc.expansion.classicdrummachines": "free",
         "com.akaipro.mpc.expansion.producerkitessentials": "free",
@@ -190,3 +193,15 @@ def test_keeping_an_original_twice_does_not_replace_akais_copy(tmp_path):
     assert rec.keep_original(p, "Techno", "com.akaipro.mpc.expansion.techno") == stored
     with open(os.path.join(root, stored), "rb") as f:
         assert b"MPCVObject" in f.read(), "the first copy is the one Akai shipped"
+
+
+def test_progressive_techno_is_placed_so_its_originals_reach_sources(tmp_path):
+    """1.41.1. It was his 13th pack and the registry knew twelve, so normalizing it would have put all 37
+    kept originals in the pre-1.38 folder and written a record pointing there — a second migration for
+    nothing. The decision has to land BEFORE the first normalize, not after."""
+    root = str(tmp_path / "Kits")
+    pid = "com.akaipro.mpc.expansion.progressivetechno"
+    table = S.read(root)
+    assert S.kind_for(pid, table) == "paid"
+    assert S.originals_dir(root, pid, "Progressive Techno", table, {}).endswith(
+        os.path.join("MPC", "Sources", "Paid", "Progressive Techno"))

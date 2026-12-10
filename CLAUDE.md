@@ -337,7 +337,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   backup; `Backups\` is a dated dump of the current state. **Which kind a pack is cannot be read off the
   disk** — `Expansion.xml` says who MADE it, never how it was acquired, and all twelve of Nigel's declare
   `com.akaipro.*` so there is no vendor to group by either — so it is a decision per pack keyed on the
-  IDENTIFIER (`DEFAULTS` holds his twelve, `_Studio Manager/mpc-packs.json` wins), with **two states, not
+  IDENTIFIER (`DEFAULTS` holds his thirteen, `_Studio Manager/mpc-packs.json` wins), with **two states, not
   three**: every pack came from somewhere, so a pack is placed or not yet asked about, and an unplaced one
   is never guessed — its original goes to the pre-1.38 folder, `Kits\_Studio Manager\MPC originals\`,
   rather than filing a paid pack under Free. **A stored `original` is relative to the Kits root** (1.38):
@@ -354,6 +354,15 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   originals matched Akai's own PC install at `C:\ProgramData\Akai\MPC\Content\<identifier>\` by SHA-1 and
   size (9 Dec 2026), so a PC install is the same bytes and a sound way to widen Sources later — and a wider
   one, since the PC's Techno pack holds 38 `-Kit-` programs where the record has 33.
+  **Progressive Techno is the 13th, placed `paid` in 1.41.1** (Nigel, 9 Dec 2026: *progressive techno was
+  paid*). It was the one pack on the PC and **not on the card at all**, which is why none of its 37 kits were
+  ever normalized and why HT01 still played one with Akai's chromatic map. The placement had to ship BEFORE
+  the first normalize: an unplaced pack's originals go to the pre-1.38 folder and the record points there, so
+  deciding afterwards means a second migration. **A PC install's manifest is not missing, it is central**:
+  Akai keeps it at `C:\ProgramData\Akai\MPC\Expansions\<identifier>.xml` and the installer copies that
+  same file into the pack folder as `Expansion.xml` — proven, `E:\Expansions\Techno\Expansion.xml` and
+  `com.akaipro.mpc.expansion.techno.xml` are the same 418 bytes, SHA-1 `28aba171…`. So a pack copied from a
+  PC install is complete once that file goes in beside it, and step 7 needs no guesswork about identifiers.
   `mpcrecord.adopt` takes in work done before the feature existed and **reads the map out of the file rather
   than re-planning it** — this version's classifier places more voices than the 8 Dec by-hand run did, so a
   re-plan would record voices the files never had and every adopted kit would read as `lost`. `ui/mpcnorm_ui.py`

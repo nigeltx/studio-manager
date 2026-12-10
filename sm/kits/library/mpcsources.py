@@ -62,6 +62,10 @@ DEFAULTS = {
     "com.akaipro.mpc.expansion.infiniteescapempcexpansion": "paid",   # 38
     "com.akaipro.mpc.expansion.loneforestmpcexpansion": "paid",       # 36
     "com.akaipro.mpc.expansion.techno": "paid",                       # 33
+    # 1.41.1, his 13th: it was on the PC and not on the card at all, which is why its kits were never
+    # normalized and why HT01 still plays one with Akai's chromatic map. Copied to the card 9 Dec 2026,
+    # verified 671 of 671 files against the PC source with no size mismatch.
+    "com.akaipro.mpc.expansion.progressivetechno": "paid",            # 37
     "com.akaipro.mpc.expansion.f9neptune": "paid",                    # 21
     "com.akaipro.mpc.expansion.classicdrummachines": "free",          # 71
     "com.akaipro.mpc.expansion.producerkitessentials": "free",        # 40

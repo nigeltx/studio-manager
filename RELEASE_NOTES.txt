@@ -1,24 +1,10 @@
-Studio Manager 1.41.0
+Studio Manager 1.41.1
 
-Kits — Check MPC projects…, and a file format the app could not read.
+Kits — Progressive Techno is now a pack the app knows about.
 
-A project does not point at its drum program; the MPC copies the whole program inside the project file. So
-normalizing a kit on the card does not reach a project you saved earlier — that project goes on playing the
-map that was copied into it, which means its rows fire the wrong drum rather than falling silent, and
-nothing on the instrument says so.
+It is your 13th, and the registry only knew twelve. Left as it was, normalizing it would have put all 37
+kept originals in the old _Studio Manager\MPC originals folder and written a record pointing there, which
+would have needed a second migration to undo. It is now placed as Paid, so its originals go straight to
+Kits\MPC\Sources\Paid\Progressive Techno, like Techno and the rest.
 
-The new button on the Kits toolbar reads every project on the MPC and says which ones need the kit loaded
-into them again, down to the voice and the sample behind it. It only reads. There is nothing to press,
-because the fix is on the MPC: load the kit into the project again there.
-
-On your machine right now it finds two, and they are not the four I told you about on 9 December — those
-four you have already re-saved, and the check proves it:
-
-  * HT01 — "Prog Techno-Kit-Zion Am 126", 6 of 7 voices out. That kit is from Progressive Techno, the pack
-    that is on the PC and not in the record, so it was never normalized.
-  * Psychill — "Trap-Kit-Default", 6 of 7 voices out. Saved in early November.
-
-Also fixed, and it would have bitten the first time you saved your own kit on the MPC: the app only
-accepted a program whose header said "Windows". That line names the machine that wrote the file — Akai
-build the expansions on Windows, and the MPC One runs Linux — so every program the MPC itself saves was
-unreadable to the app. It now reads the envelope's shape instead of looking for one platform's name.
+Nothing else changed. You can run MPC kits... now.
