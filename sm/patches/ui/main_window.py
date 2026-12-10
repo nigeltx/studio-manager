@@ -32,7 +32,6 @@ APP = "Studio Manager"                   # 1.0.1: message titles say Studio Mana
 import logging
 
 from sm import __version__ as APP_VERSION
-from sm import genres as _genres
 from sm.ui import style
 VERSION = f"{APP_VERSION} (Sources, Patches, Backups · duplicates · Take 5 user slots)"   # 1.19: the app's version
 SYNTH_ORDER = ["take5", "sub37", "deluge"]
@@ -929,7 +928,6 @@ class MainWindow(QMainWindow):
 
     def put_back(self):
         if self.session.put_back("take5"):
-            p = self.preflights.get("take5")
             self.edit_lbl.setText("")
             self.status_lbl.setText("The Take 5 has its original sound back")
 

@@ -7,11 +7,8 @@ import logging
 import os
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut
-from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QHeaderView, QInputDialog,
-                               QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter,
-                               QStackedWidget, QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget,
-                               QTreeWidgetItem, QVBoxLayout, QWidget)
+from PySide6.QtGui import QAction, QKeySequence, QShortcut
+from PySide6.QtWidgets import QAbstractItemView, QFormLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from sm import __version__ as APP_VERSION           # 1.19: the app's version, not the folded-in app's
 from sm.patterns import APP_NAME
@@ -21,7 +18,7 @@ from sm.patterns import model as m
 from sm.patterns import search as srch
 from sm.patterns import standards as S
 from sm.patterns.db import DB
-from sm.logs import log_dir, open_folder
+from sm.logs import open_folder
 from sm.patterns.settings import Settings
 from sm.patterns.ui.dialogs import AssignDialog, RequestDialog
 from sm.patterns.ui.send_ui import SendMixin

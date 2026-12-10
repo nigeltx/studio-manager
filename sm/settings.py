@@ -1,7 +1,6 @@
 """Settings and the app's own data folder: %LOCALAPPDATA%\\StudioManager (settings.json, logs)."""
 from __future__ import annotations
 
-import json
 import os
 import sys
 

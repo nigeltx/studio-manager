@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
                                QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget, QDialog, QDialogButtonBox)
 
-from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, marker, migrations, search, sheet
+from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, migrations, search, sheet
 from sm import song as S
 from sm.logs import log_dir, open_folder
 from sm.studio import is_studio, open_studio

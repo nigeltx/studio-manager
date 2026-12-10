@@ -1,53 +1,35 @@
-Studio Manager 1.46.0
+Studio Manager 1.46.1
 
-One drum machine
+The dead-code sweep, and two gaps it found
 
-The Syntakt and the TR-8S are out of the app. About 3,100 lines across sixteen files, 268 KB of bench
-captures, and edits in another fifty — the Elektron protocol and +Drive sample transfer, TARGETS › SYNTAKT
-and TARGETS › TR-8S, the Syntakt's patch driver, its bank-H slot writes, its audition scratch slot, the
-sample list's Syntakt column, and the TR-8S card module from Tuesday.
+The tidy-up half of yesterday's removal, kept separate so a regression from either half would be easy to
+attribute. 34 files lost an unused import, three dead local variables went, and three f-strings that had
+nothing to interpolate lost their f. No behaviour was meant to change, and the tests agree: 1,069 pass.
 
-Nothing on your Drive was touched. Patches\Syntakt, Samples\Factory\Syntakt and both Backups folders are
-exactly where they were, and the samples in Factory\Syntakt are still in your library and still listed —
-whether a folder is read has never depended on a list of device names. What changed is that a brand-new
-library no longer gets those folders made for it.
+One of those "unused variables" was not cosmetic. Every click on a node under TARGETS > MPC was running
+SELECT * FROM sid — one row for every sample in your library that has an ID, 88,564 of them — building a
+dictionary out of it and then not using it. That is the same thing as the two freezes fixed in 1.45, and it
+only turned up because the sweep asked which variables were never read. It is gone.
 
-Your song cards lose their Syntakt sound lines, which is what you asked for rather than leaving them in
-place. Before any card is saved, what came out is written to Songs\_Studio Manager\syntakt-sounds-removed.json,
-keyed by song, holding the lines exactly as they were — a card is the only record of which sound a song used
-on which synth, so that stays recoverable by hand. The old Syntakt kit block in each card is untouched: it
-has been sitting there unread since 1.26, and a kit is not a sound line. A card with nothing to change is not
-rewritten, and one that will not parse is listed with its reason and left alone.
+The sweep also found two things that are missing features rather than dead code, and I have left both alone
+rather than deleting the evidence:
 
-The patch database drops its Syntakt rows, along with their ratings, tags and crate memberships. It is safe
-to drop because it is built from the files that are staying on Drive. The write journal is not touched — it
-is the record of what the app did to your synths, and that is not edited because an instrument left — and no
-ID number is freed, so a Syntakt patch ID can never come to mean a Take 5 sound.
+The kit page is handed a way to read your pattern list and drops it. Kits passes patterns_fn to the kit view,
+which keeps the other two functions it is given and not that one. Deleting the parameter would have made the
+code tidy and the gap permanent.
 
-Three things were kept on purpose. A Syntakt kit.json left on Drive is still recognised and listed with its
-reason rather than half-read. An existing PCSY001 still reads as an ID and its number is never handed out
-again. And a path out of a Syntakt folder still resolves to a readable name. Removing recognition is how a
-stray file gets misread.
+Three sample lists ask to be shown the folder and are not. "Unused on the card", "Won't play on the Deluge"
+and the Tags version of the first all pass show_dir=True, and the list ignores it and shows only the bottom
+folder. Those are the lists where the full path is what tells two files with the same name apart.
 
-Two test files keep their names, which looks like an oversight and is not: tests/data/kits/Syntakt.XML and
-Test Syntakt.XML are captures of what your Deluge wrote, not Elektron data. The first is one of the five
-files the kit reader was proven against and the only one with fourteen MIDI rows.
+Tell me if either is worth fixing and I will do it properly.
 
-The dead-code check found less than it looked like it had. Twenty modules appeared to be unimported; all
-twenty turned out to be imported inside functions. There are no unused modules. What was real: six dead
-functions and tables in the genre module, left over from 1.26, a list in Samples with no reader at all, two
-empty stubs in the pattern model, and the "tracks" kind of drum standard — the Syntakt was its only device
-and Send demo its only writer, so for three releases you could create one and it would do nothing. The 56
-unused imports and five unused variables also found are deliberately left for a release of their own, so a
-regression from this one is easy to attribute.
+Four unused names are deliberate and now say so in writing, because a future sweep would otherwise remove
+them. The one that matters: p2 in the Windows MIDI input callback is part of the signature the driver calls,
+so dropping it would break MIDI input from a thread that could not report why. The other three are the kit
+patterns_fn and show_dir above, and a synth hint that read_file genuinely does not need, since a .syx
+identifies itself from its manufacturer ID.
 
-One near-miss worth telling you about. The search filter on:syntakt looked like it should become on:mpc. It
-was written that way and then checked: nothing has ever put the MPC into the set those filters match against,
-so on:mpc would have found nothing and said nothing. It accepts on:deluge and on:any for now. Making on:mpc
-real is a small change and will come with a release that says so.
-
-Finally, Request patterns told me that drums play on "the SYNTAKT kit". That is the name of a Deluge kit on
-your card, not Syntakt code, and the app has never written it — but it now says the MPC, which is the truth.
-Renaming the kit on the Deluge is yours to do, and the app follows either way.
-
-1,069 tests pass.
+Also: the documentation said the app writes to MPC\ on the card. It has written to Samples\ since 1.31.1 and
+adopts the old folder when it opens a card set up before that. The docs were three releases behind the code;
+they match it now.

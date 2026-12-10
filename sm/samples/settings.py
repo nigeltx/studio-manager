@@ -4,7 +4,6 @@ Before 0.9 the app was called Deluge Sample Manager and kept its data in %LOCALA
 the first start moves that folder across (move_old_app_dir)."""
 from __future__ import annotations
 
-import json
 import os
 import sys
 

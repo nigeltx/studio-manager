@@ -6,8 +6,7 @@ from ..midi import hub
 
 from dataclasses import dataclass, field
 
-from ..library.formats import (T5_EDIT, T5_EDIT_LEN, T5_ID, T5_NAME_AT, T5_PROG_LEN, T5_PROGRAM, place, read_take5,
-                               t5_name, t5_payload, unpack_ms)
+from ..library.formats import T5_EDIT, T5_EDIT_LEN, T5_ID, T5_PROG_LEN, T5_PROGRAM, place, read_take5, t5_name, t5_payload, unpack_ms
 
 INQUIRY = [0xF0, 0x7E, 0x7F, 0x06, 0x01, 0xF7]
 REQ_EDIT = [0xF0, 0x01, 0x35, 0x06, 0xF7]

@@ -17,11 +17,12 @@ once it carries our own marker file, and `open()` refuses one that does not. `cl
 is asked before that happens. This is the same lesson as `link.connect()` asking the Deluge for its root folder
 before keeping a port: a thing that answers is not the thing you wanted.
 
-**Everything the app writes lives under one folder**, `MPC/`. The card is also the MPC's own, with Akai's
+**Everything the app writes lives under one folder**, `Samples/` (`HOME`). The card is also the MPC's own,
+with Akai's
 projects and expansions on it, and nothing here may ever touch those. One folder means a removal can be bounded
 by a prefix check rather than by care.
 
-**Nothing is deleted.** A removal moves to `MPC/_Studio Manager/Trash/<date time>/`, the same rule as the
+**Nothing is deleted.** A removal moves to `Samples/_Studio Manager/Trash/<date time>/`, the same rule as the
 Deluge's card trash and the library's own (`sm/deletion.py`).
 
 Samples are matched to the library **by the ID in the file name**, not by hashing the card's bytes. The app
@@ -37,7 +38,7 @@ import os
 import re
 import shutil
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 
 from sm import marker
 from sm.samples.card import card as deluge_card
@@ -114,7 +115,7 @@ def _old_marker(root: str) -> str:
 
 def is_ours(root: str) -> bool:
     """True when this drive carries our marker, and is therefore a card the app has set up. A card set up by
-    1.31.0 or 1.31.1 put the marker under MPC/ instead; it still counts, and `open()` moves it."""
+    1.31.0 or 1.31.1 put the marker under MPC/ (`OLD_HOME`) instead; it still counts, and `open()` moves it."""
     try:
         return os.path.isfile(os.path.join(root, *MARKER.split("/"))) or os.path.isfile(_old_marker(root))
     except OSError:
@@ -267,7 +268,7 @@ class MpcCard:
 
     # ------------------------------------------------------------------ where a sample goes
     def dest_for(self, type_folder: str, label: str, ext: str = ".wav") -> str:
-        """Card-relative destination for one sample: MPC/SAMPLES/DRUMS/KICK/KK0046 Fun Kick.wav. The folders are
+        """Card-relative destination for one sample: Samples/DRUMS/KICK/KK0046 Fun Kick.wav. The folders are
         the Deluge card's layout, so one habit covers both; the file name is not. The Deluge's `card_name` cuts a
         name short and forces it uppercase for the Deluge's own sake, and the MPC has no such limit — so the ID
         label is kept as it reads, which is also what makes the ID readable back off the card."""

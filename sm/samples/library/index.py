@@ -12,10 +12,8 @@ file (the library copy that counts, relative to the library root).
 """
 from __future__ import annotations
 
-import json
 import logging
 import os
-import time
 
 log = logging.getLogger("sm.samples.index")
 FILE = "index.json"

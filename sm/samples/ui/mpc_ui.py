@@ -19,7 +19,6 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QFileDialog, QMenu, QMessageBox, QTreeWidgetItem
 
 from sm.samples import APP_NAME
-from sm.samples.library import layout
 from sm.samples.library import types as stypes
 from sm.samples.mpc import card as mpc
 from sm.samples.settings import app_dir
@@ -142,7 +141,10 @@ class MpcMixin:
     def _mpc_list(self, folders=None, title="MPC"):
         if not self.mpc:
             return
-        labels = self.libdb.id_labels()
+        # 1.46.1: `labels = self.libdb.id_labels()` sat here, fetched and never read. It is SELECT * FROM
+        # sid — one row per sample that has an ID, 88,564 of them on Nigel's library — built into a dict on
+        # every click of an MPC tree node and thrown away. Same class as the 1.45 freezes, found by the
+        # dead-code sweep rather than by a log. `by_sid` is the one that is actually used, and it is cached.
         by_sid = self._lib_by_sid()
         rows = []
         for f in self.mpc.found:

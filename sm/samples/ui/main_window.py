@@ -18,10 +18,10 @@ from sm import trash as _trash
 from sm.samples import APP_NAME
 from sm.samples.audio import playback
 from sm.samples.audio.inspect import AUDIO_EXTS, inspect
-from sm.samples.card.card import DELUGE_OWN_SAMPLE_DIRS, Card, find_cards
+from sm.samples.card.card import Card, find_cards
 from sm.samples.index.health import check, library_files
 from sm.samples.index.index import build_index, snippet, unused_samples
-from sm.logs import log_dir, open_folder
+from sm.logs import open_folder
 from sm.samples.edit import edits as ed
 from sm.samples.edit import factory
 from sm.samples.importer import apply as ap
@@ -1740,7 +1740,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             others = [x for x in rels if x != here]
             bits.append("In the library: " + (here or rels[0]).replace(lsrc.SEP, " › "))
             if others:
-                bits.append(f"Also in: " + "; ".join(x.replace(lsrc.SEP, " › ") for x in others[:3])
+                bits.append("Also in: " + "; ".join(x.replace(lsrc.SEP, " › ") for x in others[:3])
                             + (f" (+{len(others) - 3} more)" if len(others) > 3 else ""))
         on = self.on_deluge.get(a)
         bits.append(f"On the Deluge: {on}" if on else ("Deluge: not there" if self.card else "Deluge: no card open"))

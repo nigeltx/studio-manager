@@ -16,7 +16,6 @@ from sm.patterns import APP_NAME
 from sm.patterns import deluge as dl
 from sm.patterns import send as sd
 from sm.patterns.ui import mapping
-from sm.ui import style
 from sm.ui.jobs import Job, run_job
 
 KIND_TEXT = {"new": "New", "replace": "Replace", "rename": "Rename", "uptodate": "Up to date", "blocked": "Blocked"}

@@ -10,10 +10,7 @@ was last seen on the synth: bank, slot, place, name).
 """
 from __future__ import annotations
 
-import json
 import logging
-import os
-import time
 
 log = logging.getLogger("sm.patches.index")
 FILE = "index.json"

@@ -746,7 +746,6 @@ def check_standards(d: dict) -> tuple[list, list]:
     own = STANDARDS.get(standards.resolve(own_name))
     if own is None:
         return [f"unknown standard '{own_name}'"], []
-    names = standards.row_names(own)
     voices, errs, warns = [], [], []
     for n in d.get("notes") or []:
         k = n[2] if len(n) > 2 else None

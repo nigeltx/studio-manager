@@ -21,8 +21,7 @@ from dataclasses import dataclass
 
 from .db import DB
 from .formats import (AUDIO_EXT, PATCH_EXT, SYNTH_FOLDERS, FormatError, read_file)
-from .layout import (ADDED_TO, APP_FOLDER, BACKUPS, IGNORED_FILES, LIB_TYPES, LOCKED_TYPES, PATCHES,
-                     SAMPLES, SOURCES, app_dir)
+from .layout import ADDED_TO, BACKUPS, IGNORED_FILES, LIB_TYPES, LOCKED_TYPES, PATCHES, SAMPLES, SOURCES, app_dir
 
 TYPES = {t: t for t in LIB_TYPES}
 ZIP_SEP = "::"

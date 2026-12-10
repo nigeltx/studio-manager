@@ -4,13 +4,12 @@ from __future__ import annotations
 import traceback
 
 from PySide6.QtCore import QObject, QThread, Qt, Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QProgressBar,
                                QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from ..library import factory, userslots
 from ..library.scanner import Scanner
-from .models import AMBER, PICKED
+from .models import PICKED
 from .theme import paint
 
 TITLE = "Take 5 user slots"
@@ -476,7 +475,7 @@ class SyncDialog(SlotsDialog):
         self.db.con.commit()
         steps, left, there = userslots.sync_plan(self.db)
         self.show_steps(steps)
-        bits = [f"<b>Get:</b> " + (f"{kept['n_user']} new sound{'s' if kept['n_user'] != 1 else ''} kept in Sources › "
+        bits = ["<b>Get:</b> " + (f"{kept['n_user']} new sound{'s' if kept['n_user'] != 1 else ''} kept in Sources › "
                                     "User." if kept["n_user"] else "nothing new on the Take 5.")]
         bits.append(f"<b>Send:</b> {len(steps)} to send, {there} already on the Take 5"
                     + (f", <span style='color:#b45309'>{len(left)} with no free slot left</span>" if left else "") + ".")

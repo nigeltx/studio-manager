@@ -9,7 +9,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from sm import trash as _trash
-from sm.samples.audio.inspect import AUDIO_EXTS, inspect
+from sm.samples.audio.inspect import AUDIO_EXTS
 from sm.samples.card.card import DELUGE_OWN_SAMPLE_DIRS, SOURCE_DIRS
 from sm.samples.index.index import CardIndex, basename_map, unused_samples
 

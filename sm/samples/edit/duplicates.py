@@ -19,7 +19,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 
 from sm import trash as _trash
-from sm.samples.card.card import DELUGE_OWN_SAMPLE_DIRS, TRASH_DIR, Card
+from sm.samples.card.card import DELUGE_OWN_SAMPLE_DIRS, Card
 from sm.samples.edit.edits import EditBatch
 from sm.samples.edit.factory import is_factory_card
 from sm.samples.library.sources import identity

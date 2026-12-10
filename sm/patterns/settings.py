@@ -3,7 +3,6 @@ cache). Studio Manager 0.5: copied once from %LOCALAPPDATA%\\PatternManager (sm/
 the Deluge setting are set from Studio Manager's own Settings each time the section opens."""
 from __future__ import annotations
 
-import json
 import os
 import sys
 

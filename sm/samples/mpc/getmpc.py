@@ -34,7 +34,6 @@ import time
 from dataclasses import asdict, dataclass, field
 
 from sm import marker
-from sm.samples.library import layout
 from sm.samples.library import sources as src
 
 log = logging.getLogger("sm.samples.mpc")

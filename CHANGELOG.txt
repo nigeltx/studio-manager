@@ -1,3 +1,40 @@
+Studio Manager 1.46.1
+
+The dead-code sweep, and two gaps it found
+
+The tidy-up half of yesterday's removal, kept separate so a regression from either half would be easy to
+attribute. 34 files lost an unused import, three dead local variables went, and three f-strings that had
+nothing to interpolate lost their f. No behaviour was meant to change, and the tests agree: 1,069 pass.
+
+One of those "unused variables" was not cosmetic. Every click on a node under TARGETS > MPC was running
+SELECT * FROM sid — one row for every sample in your library that has an ID, 88,564 of them — building a
+dictionary out of it and then not using it. That is the same thing as the two freezes fixed in 1.45, and it
+only turned up because the sweep asked which variables were never read. It is gone.
+
+The sweep also found two things that are missing features rather than dead code, and I have left both alone
+rather than deleting the evidence:
+
+The kit page is handed a way to read your pattern list and drops it. Kits passes patterns_fn to the kit view,
+which keeps the other two functions it is given and not that one. Deleting the parameter would have made the
+code tidy and the gap permanent.
+
+Three sample lists ask to be shown the folder and are not. "Unused on the card", "Won't play on the Deluge"
+and the Tags version of the first all pass show_dir=True, and the list ignores it and shows only the bottom
+folder. Those are the lists where the full path is what tells two files with the same name apart.
+
+Tell me if either is worth fixing and I will do it properly.
+
+Four unused names are deliberate and now say so in writing, because a future sweep would otherwise remove
+them. The one that matters: p2 in the Windows MIDI input callback is part of the signature the driver calls,
+so dropping it would break MIDI input from a thread that could not report why. The other three are the kit
+patterns_fn and show_dir above, and a synth hint that read_file genuinely does not need, since a .syx
+identifies itself from its manufacturer ID.
+
+Also: the documentation said the app writes to MPC\ on the card. It has written to Samples\ since 1.31.1 and
+adopts the old folder when it opens a card set up before that. The docs were three releases behind the code;
+they match it now.
+
+
 Studio Manager 1.46.0
 
 One drum machine

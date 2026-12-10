@@ -789,16 +789,19 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   Of the MPC One's stores **only an SD card mounts writable in controller mode**, so the card is the route
   (its internal drive does appear — on his PC it is `F:`, carrying `MPC Documents`, `Features` and
   `Synths` — but it is never written to, and 1.41 reads projects from it) — and it is a plain drive, with no protocol at all. `card.py`:
-  `MpcCard.open()` **refuses a drive without our marker** (`MPC/_Studio Manager/card.json`), because a drive
+  `MpcCard.open()` **refuses a drive without our marker** (`Samples/_Studio Manager/card.json`), because a drive
   letter in controller mode is no more proof than a ping was on the Deluge (`link.connect`); `claim()` writes it
-  and is always asked for. **Everything the app writes is under `MPC/`**, so Akai's own projects and expansions
+  and is always asked for. **Everything the app writes is under `Samples/`** (`card.HOME`), so Akai's own
+  projects and expansions
   are out of reach by a prefix check rather than by care, and `send()` raises on any rel outside it. Layout is
-  the Deluge card's — `MPC/SAMPLES/DRUMS/KICK/KK0046 Fun Kick.wav` — but **not its file names**: `naming.card_name`
+  the Deluge card's — `Samples/DRUMS/KICK/KK0046 Fun Kick.wav` — but **not its file names**: `naming.card_name`
   truncates and forces uppercase `.WAV` for the Deluge's sake and the MPC has no such limit, so `safe_name` keeps
   the ID label readable, which is what lets `sid_of` read the ID back. **Matching is by that ID, never by hashing
   the card** — fast on a big card, and it survives the MPC rewriting a file on load (bench check 38, open).
   `send()` copies beside the destination and renames into place, so a cable pulled mid-copy leaves no half file
-  where the MPC would load it; `remove()` moves to `MPC/_Studio Manager/Trash/<date time>/` and never deletes.
+  where the MPC would load it; `remove()` moves to `Samples/_Studio Manager/Trash/<date time>/` and never
+  deletes. **1.31.0-1.31.1 wrote under `MPC/`** (`card.OLD_HOME`), which `open()` adopts and moves; the docs
+  said `MPC/` until 1.46.1, three releases after the code stopped doing it.
   `ui/mpc_ui.py` is the window side (a mixin), with its own journal for Undo and no pending tray
   — there are no preset paths to rewrite. A card file whose ID is not in the library falls back to Unknown, never
   an invented type label, or it vanishes from a tree built out of the real type list.
@@ -997,6 +1000,27 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
 - **A test that builds a fake file builds a REAL one.** `tests/kits/conftest.py` `mpc_program()` writes the
   three containers Nigel has; the rename tests wrote `b"program"` until 1.42, which tested nothing but the
   error path once `plan` started reading each program. Same shape as 1.34.2's `seps_for`.
+- **Four unused names are deliberate and must stay** (1.46.1, when the dead-code sweep ran). A sweep that
+  removes them is wrong twice over, so the reasons are here rather than in four comments:
+  - `sm/usb/winmm_in.py` `_callback(self, h, msg, inst, p1, p2)` — **`p2` is the Windows driver's callback
+    signature**. The OS calls this with a fixed argument count; dropping the parameter breaks MIDI input,
+    and it would break it from the driver's thread where nothing would say why.
+  - `sm/kits/ui/kitview.py` `KitView.__init__`'s **`patterns_fn`** — `kits/ui/main_window.py` passes
+    `patterns_fn=self._patterns_for` and `KitView` stores `kits_fn` and `root_fn` but not this one, so the
+    kit page is handed a way to read the pattern list and drops it. That is a **missing feature, not dead
+    code** (`MainWindow.refresh_patterns_if_changed()` exists for "the pattern list the kit pages read"),
+    and removing the parameter would lock the gap in permanently.
+  - `sm/samples/ui/main_window.py` `_list_card(rels, title, show_dir=False)` — **three callers pass
+    `show_dir=True`** (Unused on the card, Won't play on the Deluge, and Tags' copy of the first) and the
+    body never reads it; it always shows `bottom_folder(r)`. Same shape: a gap, not a leftover. Those are
+    exactly the lists where the whole folder is what tells two same-named files apart.
+  - `sm/patches/library/formats.py` `read_file(data, path, synth_hint)` — **vestigial but harmless**. Three
+    callers pass the synth their folder implies; the function does not need it, because a `.syx` is
+    identified from its manufacturer ID and everything else from its extension. Dropping it is a signature
+    change across call sites and tests for no gain.
+  Also kept: the three `# noqa: F401` imports in `sm/selftest.py` (`mido`, `soundfile`, `sounddevice`).
+  They are the step that proves the INSTALLED app can load its sound and MIDI libraries, so an "unused
+  import" there is the whole point. pyflakes does not honour `noqa`; flake8 does.
 - **No class may define the same method twice** — Python keeps the last one and says nothing, so a second
   `def _startup` silently replaces the first. `tests/test_no_duplicate_methods.py` reads the whole source for
   it (1.28, after doing exactly that to Samples' start-up with every test still passing).

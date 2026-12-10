@@ -57,7 +57,7 @@ def _rel(root, p):
 
 # ---------------------------------------------------------------- Rebuild
 class RebuildDialog(QDialog):
-    def __init__(self, parent, db, root, synths=layout.SYNTH_ORDER, quiet_if_nothing=False):
+    def __init__(self, parent, db, root, synths=layout.SYNTH_ORDER):
         super().__init__(parent)
         self.db, self.root = db, root
         self.result_ = None

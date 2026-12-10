@@ -207,7 +207,6 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         progress. Kits was the only section that never used the shared job helper; now it does, with the
         progress dialog Songs' Read Deluge has always had."""
         from ..library import delugeread as dr
-        from .readkits import ReadKitsDialog
         from sm.ui.jobs import Job, run_job
         if not self.root:
             QMessageBox.information(self, APP, "Set your Studio folder in Settings first.")

@@ -12,7 +12,6 @@ its writes arrive) are not offered.
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor, QFont
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QMenu, QTableWidget,
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -23,7 +22,7 @@ from ..library.formats import place
 IN_LIB, AMBER, FACTORY_BG = "#dfdfdf", "#fde8c8", "#f1f1f1"
 
 
-def layout_for(synth: str, syn_bank: int = 1):
+def layout_for(synth: str):
     """-> (row labels, column labels, [(row, col, bank, slot)])."""
     cells = []
     if synth == "take5":

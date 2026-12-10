@@ -5,9 +5,7 @@ import os
 import time
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import (QCheckBox, QCompleter, QFrame, QGridLayout, QHBoxLayout, QLabel, QLineEdit,
-                               QListWidget, QListWidgetItem, QPushButton, QScrollArea, QToolButton, QVBoxLayout,
-                               QWidget)
+from PySide6.QtWidgets import QCheckBox, QCompleter, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget
 
 from sm.ui import style
 
@@ -192,7 +190,7 @@ class Details(QScrollArea):
                              f"<span style='color:#909090;'>— as read {time.strftime('%d %b %H:%M', time.localtime(when))}</span>")
         else:
             init = self.db.last_init(row["synth"]) if row["synth"] in SYNTH_LABEL else None
-            parts.append("Not on the synth" + (f" — as of the last read" if init else
+            parts.append("Not on the synth" + (" — as of the last read" if init else
                                                " as far as the app knows — run Initialize factory presets from the Synths menu"))
         return "<br>".join(parts)
 

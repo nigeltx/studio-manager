@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QTableWidget, QTableWidgetItem, QVBoxLayout)
 
 from sm.samples.importer.convert import PROFILES
-from sm.samples.importer.naming import SOURCES, guess_vendor_pack
+from sm.samples.importer.naming import guess_vendor_pack
 from sm.samples.importer.plan import ImportBatch, build_plan, bytes_needed
 
 GREY, AMBER, GREEN = QColor("#6f6f6f"), QColor("#9a3412"), QColor("#282828")

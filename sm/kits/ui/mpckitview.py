@@ -14,9 +14,7 @@ this minute. Checking the file is a different question with a different answer, 
 from __future__ import annotations
 
 import logging
-import os
 
-from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
