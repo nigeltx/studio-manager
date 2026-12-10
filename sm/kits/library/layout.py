@@ -53,9 +53,13 @@ MINE = marker.NAME                      # 1.19: was "_Kit Manager"; see sm/marke
 AI_WHO = "Claude"
 
 # a source's folder name, and whether the app itself ever adds to it
-TYPES = {"factory": "Factory", "paid": "Paid", "free": "Free", "user": "User", "ai": "AI", "songs": "Songs"}
+TYPES = {"factory": "Factory", "paid": "Paid", "free": "Free", "user": "User", "ai": "AI", "songs": "Songs",
+         # 1.39: an MPC kit's source is the PACK it came in. It has no folder of its own under Sources -
+         # what sits there is its untouched original, filed by how the pack was acquired (mpcsources.py) -
+         # so this kind names where the kit came from in the list, not a path.
+         "pack": "Packs"}
 TYPE_LABEL = {"factory": "Factory", "paid": "Paid", "free": "Free", "user": "User", "ai": "AI",
-              "songs": "Song kits"}
+              "songs": "Song kits", "pack": "Pack"}
 ADDED_TO = ("user", "ai")                      # the only two the app writes into (spec 19)
 NEVER_SCANNED = {BACKUPS.lower(), "archive", "read", *marker.SKIP}
 

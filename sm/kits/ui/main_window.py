@@ -24,7 +24,9 @@ from sm.ui import style
 
 from ..library import kits as K
 from ..library import layout as L
+from ..library import mpckits as MK
 from .kitview import KitView
+from .mpckitview import MpcKitView
 from .mpcnorm_ui import MpcNormMixin
 from .mpcgenres_ui import MpcGenresMixin
 from .mpcids_ui import MpcIdsMixin
@@ -40,7 +42,9 @@ def _verdict(kit):
 APP = "Kits"
 # 1.26: Slot and Instrument went with the Syntakt side — a Deluge kit has no slot, and there is only one
 # instrument left. Song is what a kit is actually filed by now.
-COLUMNS = ("ID", "Name", "Song", "Genre", "Source")
+# 1.39: State joins them, because an MPC kit's useful fact is whether it was normalized and
+# how many voices it had no pad for. A Deluge kit has no such state and leaves the cell empty.
+COLUMNS = ("ID", "Name", "Song", "Genre", "Source", "State")
 
 
 class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMainWindow):
@@ -120,6 +124,11 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
         # one table in the app without this line, so Qt's default triggers turned a double-click — or any
         # typing — into an inline cell editor.
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        # 1.39: sensible widths on a first open, and your own are kept from then on. The list grew a State
+        # column and gained 454 MPC kits, so Name and Source clipping by default is no longer a small thing.
+        for col, width in ((0, 86), (1, 230), (2, 70), (3, 140), (4, 180)):
+            self.table.setColumnWidth(col, width)
+        style.remember_columns(self.table, "kits.list")
         self.table.itemSelectionChanged.connect(self._row_chosen)
         # And opening on selection alone meant a row that was ALREADY selected did nothing when clicked, which
         # is every time you come back from a kit's page to the list and click the same kit again.
@@ -131,9 +140,11 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
 
         listw = QWidget(); lv = QVBoxLayout(listw); lv.setContentsMargins(0, 0, 0, 0); lv.setSpacing(4)
         lv.addWidget(self.table, 1)
+        self.mpcview = MpcKitView()            # 1.39: an MPC kit is a different page; see mpckitview.py
         self.center = QStackedWidget()
         self.center.addWidget(listw)           # 0: the list
-        self.center.addWidget(self.view)       # 1: a kit's page
+        self.center.addWidget(self.view)       # 1: a Deluge kit's page
+        self.center.addWidget(self.mpcview)    # 2: an MPC kit's page
 
         split = QSplitter()
         split.addWidget(self.tree); split.addWidget(self.center)
@@ -166,6 +177,12 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
         except OSError as e:
             log.warning("Couldn't read the Kits folder: %s", e)
             self.kits = []
+        # 1.39: the MPC's kits come from the normalization RECORD, not from a walk - an MPC kit is Akai's
+        # single program file, so there is no folder to find. See library/mpckits.py.
+        try:
+            self.kits += MK.read(self.root)
+        except (OSError, ValueError) as e:
+            log.warning("Couldn't read the MPC kits: %s", e)
         self.fill_tree(); self.refresh()
 
     def read_from_deluge(self):
@@ -282,7 +299,7 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
         lib = head("LIBRARY", "library")
         allit = QTreeWidgetItem([f"All kits  ({len(self.kits):,})"]); allit.setData(0, Qt.UserRole, {})
         lib.addChild(allit)
-        for synth in L.SCANNED:
+        for synth in L.SYNTHS:
             mine = [k for k in self.kits if k.synth == synth]
             si = QTreeWidgetItem([f"{L.SYNTH_LABEL[synth]}  ({len(mine):,})"])
             si.setData(0, Qt.UserRole, {"synth": synth})
@@ -294,11 +311,11 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
                 fi = QTreeWidgetItem([f"{fam}  ({len(ks)})"])
                 fi.setData(0, Qt.UserRole, {"synth": synth, "family": fam})
                 si.addChild(fi)
-            si.setExpanded(keep.get("synth") == synth or len(L.SCANNED) == 1)
+            si.setExpanded(keep.get("synth") == synth or len(L.SYNTHS) == 1)
 
         src = head("SOURCES  🔒", "sources", "Where each kit came from. The app never edits these folders; it only "
                                              "adds what you save off the synth and what Claude writes.")
-        for synth in L.SCANNED:
+        for synth in L.SYNTHS:
             kinds = {}
             for k in self.kits:
                 if k.synth == synth:
@@ -330,17 +347,24 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
             it.setData(0, Qt.UserRole, {"song": sid})
             ti.addChild(it)
         ti.setExpanded(True)
-        # 1.33: the MPC hangs here too, and it is a different kind of target. Nothing of Akai's is read into
-        # the library, so there is nothing to list under it — the row opens the dialog that is the feature.
-        mi = QTreeWidgetItem(["MPC"])
-        mi.setData(0, Qt.UserRole, {"header": "targets"})
+        # 1.33: the MPC hangs here too, and it is a different kind of target — nothing of Akai's is read into
+        # the library, so the row opens the dialog that is the feature. 1.39 gives it the count the record
+        # knows, which is how many kits the app has normalized; whether the card still agrees is the dialog's
+        # question, not this tree's.
+        mpc = [k for k in self.kits if k.synth == MK.SYNTH]
+        mi = QTreeWidgetItem([f"MPC  ({len(mpc):,})" if mpc else "MPC"])
+        mi.setData(0, Qt.UserRole, {"header": "targets", "opens": "mpc"})
         mi.setToolTip(0, "The MPC's own drum programs. Double-click to normalize, revert or check them.")
         tg.addChild(mi)
 
         sh = head("SMART LISTS", "smart")
-        for label, key, tip in (("In a song", "insong", "Kits read from the Deluge for one song"),
-                                ("In no song", "nosong", "Kits that are not a song's"),
-                                ("Not in DRUMS-2", "offstandard", "Kits with rows that DRUMS-2 doesn't agree with"),
+        for label, key, tip in (("In a song", "insong", "Deluge kits read for one song"),
+                                ("In no song", "nosong", "Deluge kits that are not a song's"),
+                                ("Not in DRUMS-2", "offstandard",
+                                 "Deluge kits with rows that DRUMS-2 doesn't agree with"),
+                                ("Thin kits", "thin",
+                                 "MPC kits with fewer than five voices — not enough for a basic beat"),
+                                ("No ID yet", "noid", "MPC kits with no genre, so no ID and no rename"),
                                 ("Problems", "problem", "Folders whose kit.json wouldn't read")):
             n = len(self._filter({"smart": key}))
             it = QTreeWidgetItem([f"{label}  ({n:,})"]); it.setToolTip(0, tip)
@@ -360,8 +384,13 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
                 return
 
     def _tree_opened(self, item, _col=0):
-        """A tree row that does something when opened rather than just filtering the list (1.33)."""
-        if item is not None and item.text(0) == "MPC":
+        """A tree row that does something when opened rather than just filtering the list (1.33).
+
+        Matched on the row's own data, not its text: 1.39 put a count after "MPC", and a label is not an
+        identity — the same mistake, in miniature, that keying a record on a pack's title was.
+        """
+        d = (item.data(0, Qt.UserRole) if item is not None else None) or {}
+        if d.get("opens") == "mpc":
             self.mpc_kits()
 
     def _scope_changed(self):
@@ -386,17 +415,25 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
         if s.get("kind"):
             out = [k for k in out if k.kind == s["kind"] and (k.who or "") == (s.get("who") or "")]
         smart = s.get("smart")
+        # 1.39: the first three ask a question only a Deluge kit can answer - it is read off the card and
+        # belongs to a song, and DRUMS-2 is judged from its rows. An MPC kit has no rows and no song, so it
+        # is not "in no song" or "not in DRUMS-2"; it is simply out of scope, and saying so keeps 453 kits
+        # from swamping a list that is about the Deluge.
         if smart == "insong":
-            out = [k for k in out if k.kind == "songs"]
+            out = [k for k in out if k.synth == "deluge" and k.kind == "songs"]
         elif smart == "nosong":
-            out = [k for k in out if k.kind != "songs"]
+            out = [k for k in out if k.synth == "deluge" and k.kind != "songs"]
         elif smart == "offstandard":
-            out = [k for k in out if not k.problem and not _verdict(k).ok]
+            out = [k for k in out if k.synth == "deluge" and not k.problem and not _verdict(k).ok]
         elif smart == "problem":
             out = [k for k in out if k.problem]
+        elif smart == "thin":
+            out = [k for k in out if getattr(k, "thin", False)]
+        elif smart == "noid":
+            out = [k for k in out if k.synth == "mpc" and not k.kid]
         q = self.search.text().strip().lower() if scope is None else ""
         if q:
-            out = [k for k in out if q in f"{k.kid} {k.name} {k.who} {k.genre}".lower()]
+            out = [k for k in out if q in f"{k.kid} {k.name} {k.who} {k.genre} {k.pack_id if k.synth == 'mpc' else ''}".lower()]
         return out
 
     def refresh(self):
@@ -405,7 +442,8 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
         self.table.setRowCount(len(rows))
         for i, k in enumerate(rows):
             cells = (k.kid or "—", k.name + ("  ⚠" if k.problem else ""), k.song,
-                     _genres.label(k.code) if k.code else "", k.source_label)
+                     _genres.label(k.code) if k.code else "", k.source_label,
+                     getattr(k, "state", ""))
             for c, text in enumerate(cells):
                 self.table.setItem(i, c, QTableWidgetItem(text))
         self.statusBar().showMessage(style.plural(len(rows), "kit") + " shown"
@@ -424,8 +462,15 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
         if not kits:
             return
         m = QMenu(self)
-        m.addAction(f"Delete {len(kits)} from the library…" if len(kits) > 1 else "Delete from the library…",
-                    lambda: self._delete_kits(kits))
+        # 1.39: an MPC kit is Akai's program on the card, and the app never removes one - Revert in
+        # MPC kits… is what puts a kit back, and that restores contents rather than taking anything away.
+        if any(k.synth == MK.SYNTH for k in kits):
+            act = m.addAction("Delete from the library…")
+            act.setEnabled(False)
+            act.setToolTip("An MPC kit is Akai's own file on the card; use Revert in MPC kits… instead")
+        else:
+            m.addAction(f"Delete {len(kits)} from the library…" if len(kits) > 1
+                        else "Delete from the library…", lambda: self._delete_kits(kits))
         m.exec(self.table.viewport().mapToGlobal(pos))
 
     def _delete_kits(self, kits):
@@ -458,8 +503,26 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, QMai
             self.show_kit(kit)
 
     def show_kit(self, kit):
+        """A Deluge kit's page shows its rows; an MPC kit has none, so it gets its own page.
+
+        Routing on `synth` rather than on whether `rows` happens to be empty: a Deluge kit with no rows is a
+        kit the app failed to read and should say so on its own page, not be quietly shown as an MPC one.
+        """
+        if kit.synth == MK.SYNTH:
+            self.mpcview.show_kit(kit, notes=self._mpc_notes(), kits_root=self.root)
+            self.center.setCurrentIndex(2)
+            return
         self.view.show_kit(kit)
         self.center.setCurrentIndex(1)
+
+    def _mpc_notes(self) -> dict:
+        """voice -> note for the MPC standard, read once and kept; Nigel's standards.json reaches it."""
+        from ..library import mpcnorm as N
+        try:
+            return N.notes_of_standard()
+        except (OSError, ValueError, KeyError) as e:
+            log.warning("Couldn't read the MPC standard: %s", e)
+            return {}
 
     def show_kit_id(self, kid: str) -> bool:
         kit = self.kit_by_id(kid)

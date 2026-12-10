@@ -1,3 +1,52 @@
+Studio Manager 1.39.0
+
+The MPC's kits are in the Kits library.
+
+LIBRARY > MPC lists all 454 by genre; SOURCES > MPC lists them by pack. Each row shows its ID, name,
+genre, the pack it came in, and how many of DRUMS-2's fourteen voices the kit actually has a pad for.
+
+The list is built from the normalization record, not from a walk, and that is the point: an MPC kit is
+Akai's single program file on the card, not a folder of ours, so there is nothing to scan. It also means
+the card does not have to be plugged in. Everything shown was written down when the kit was normalized,
+so it reads the same on a second PC with no MPC in the room. What it deliberately does NOT claim is
+whether the file on the card still matches - that question needs the card, and MPC kits... is where it is
+asked and answered.
+
+Clicking a kit opens its own page: the fourteen voices, the note the standard gives each one, and the pad
+that note lands on. Voices the kit hasn't got say "not in this kit" - their note is parked on an empty pad
+so the row stays silent rather than playing something wrong. The page also says where Akai's original is
+kept.
+
+The genre comes from the ID, not from Akai's name - after the 1.37 rename the file is
+KEMP001 SFM 808 Classy 124.xtd with Akai's genre field gone, and the ID's first two letters are the
+sub-genre. A kit with no ID shows no genre, which is honest: of the 454 that is exactly one,
+Multi-F9 Neptune Kick, left undecided.
+
+Two new smart lists, and both earn their place against the real library. "Thin kits" finds the 26 with
+fewer than five voices - kick, snare, two hats and a clap is five, and that is the floor before a pattern
+plays as anything. "No ID yet" finds the one. The three Deluge lists stay about the Deluge: "in no song"
+and "not in DRUMS-2" are questions only a kit with rows and a song can answer, so 454 MPC kits no longer
+swamp them.
+
+An MPC kit cannot be deleted from the library. It is Akai's own file on the card and this app has never
+removed one; Revert in MPC kits... is what puts a kit back, and that restores contents rather than taking
+anything away.
+
+Two fixes from the first real Revert, run on 9 December:
+
+Normalizing a kit again now restores its ID. Revert drops the whole entry, so a kit reverted and then
+normalized came back with no ID - KAMP002 did exactly that. The ID was never really lost, because a
+renamed file carries it, but nothing read it back until a fresh mint ran. Now it is read off the name.
+
+And keeping an original no longer saves a second copy. Revert puts Akai's bytes back over a file that is
+now named by ID, so normalizing again looked for "KAMP002 BFD Funk Kit 103.xtd" beside the kept
+"Acoustic-Kit-BFD Funk Kit 103.xtd", missed it, and saved the same bytes twice. A copy is now skipped only
+when a file already in the folder is byte-for-byte identical - never on a guess - so the first copy, the
+one Akai shipped, stays the one that is kept.
+
+Also: the kit list remembers your column widths, and opens with sensible ones.
+
+
 Studio Manager 1.38.0
 
 The MPC's untouched originals move into Sources, where the rest of the app keeps what a vendor shipped.

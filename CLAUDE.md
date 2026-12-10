@@ -344,7 +344,13 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   every one was absolute (`G:\My Drive\...`) and `original_for`'s name fallback has been broken since the
   1.37 rename — it builds the path from the kit's CURRENT name while the original is still under Akai's — so
   Revert rested entirely on that absolute path and was one drive letter from dead for all 454. An absolute
-  path still reads. **The originals are proven pristine**, not pristine by construction: five kept Techno
+  path still reads. **`put` reads a kit's ID back off its file name** and **`keep_original` skips a copy
+  whose bytes are already in the folder** (1.38.1), both learned from the first real Revert on 9 Dec:
+  `revert` drops the whole entry, so a kit reverted and normalized again came back with no `id` (recoverable
+  — a renamed file carries it — but nothing read it back until a fresh mint), and because the card file is
+  now named by ID it saved Akai's same bytes a second time beside the kept original. The skip is taken
+  **only on identical content, never on a name that looks alike**, so a wrong original can never make Revert
+  restore the wrong kit. **The originals are proven pristine**, not pristine by construction: five kept Techno
   originals matched Akai's own PC install at `C:\ProgramData\Akai\MPC\Content\<identifier>\` by SHA-1 and
   size (9 Dec 2026), so a PC install is the same bytes and a sound way to widen Sources later — and a wider
   one, since the PC's Techno pack holds 38 `-Kit-` programs where the record has 33.
@@ -536,6 +542,24 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `fetched=False` parses nothing and leaves `problem` empty, so a file deliberately not read never looks like
   one that couldn't be read. **Kits honours `settings["deluge"]`** through the `deluge_source` hook; it
   hardcoded `"usb"`, so a card in a reader was still read down the cable.
+  **MPC kits are in the library since 1.39** (`library/mpckits.py`, `ui/mpckitview.py`): LIBRARY › MPC by
+  genre, SOURCES › MPC by pack, with a State column counting the DRUMS-2 voices the kit has a pad for.
+  **The list is built from the RECORD, not from a walk** — an MPC kit is Akai's single program file, so
+  there is nothing to scan — which also means **the card need not be plugged in**: everything shown was
+  written down when the kit was normalized, so a second PC reads the same. It deliberately never says `ok`;
+  whether the card still matches is `mpcrecord.state_of`'s question and **MPC kits…**'s to answer.
+  `MpcKit` is its own class, not a `Kit`: same attribute surface so the window needs no special case, but
+  `folder` and `rows` are empty on purpose, which is what stops Delete and the Deluge kit page from being
+  applied to Akai's file. **The genre comes from the ID**, as in `mpcids.plan` — after the rename Akai's
+  genre field is gone from the name — and `family` falls back to the bare CODE when this install's
+  `genres.json` has never heard of it, because a kit with an ID has a genre and "No genre yet" would be a
+  lie (impossible on the PC that minted them, since `save_genres` locks a code an ID uses; possible on a
+  second one). **State counts voices PLACED, not silent**: six to eight of fourteen is an ordinary kit, so
+  "8 silent" said nothing on 450 of Nigel's 454 rows, and `Thin kits` (< `mpckits.THIN` = 5, the floor for
+  kick/snare/two hats/clap) finds the 26 worth looking at. The three Deluge smart lists are scoped to
+  `synth == "deluge"` for the same reason. `layout.TYPES` gained **`pack`**, which names where an MPC kit
+  came from in the list rather than a path. An MPC kit **cannot be deleted** — Revert restores contents,
+  it does not remove.
   `library/layout.py` is `Studio\Kits` laid out like Patches (`<Synth>\Sources\{Factory,Paid,Free,User,
   AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`); there is no rebuilt view, because a kit is
   already a folder of its own. No database: a kit.json is small, so the library is read from Drive.

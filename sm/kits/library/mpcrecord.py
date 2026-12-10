@@ -42,7 +42,7 @@ import time
 
 from sm import marker
 
-from . import mpcsources
+from . import mpcids, mpcsources
 from sm.kits.library import mpcnorm
 
 FILE = "mpc-normalized.json"
@@ -184,6 +184,15 @@ class Record:
             "silent": list(plan.missing),
             "original": original,
         }
+        # 1.38.1: the kit's ID, read back off its file name when the caller hasn't got one.
+        #
+        # `revert` drops the whole entry, so a kit reverted and then normalized again came back with no ID -
+        # which is what happened to Nigel's KAMP002 on 9 Dec, the first time Revert was exercised after the
+        # rename. The ID was never really lost, because a renamed file carries it (that is the whole point of
+        # putting it in the name), but nothing read it back until a fresh mint ran. Now `put` does.
+        kid = mpcids.id_in_name(plan.name)
+        if kid:
+            entry["id"] = kid
         self.entries[key_of(plan.pack_id, plan.name)] = entry
         return entry
 
@@ -238,12 +247,22 @@ class Record:
 
         The path is returned relative to the Kits root when it is inside it, so Revert still works from a PC
         where Drive mounts on another letter.
+
+        **A kit renamed to its ID would otherwise be kept twice** (1.38.1). Revert puts Akai's original back
+        over the card file, which since 1.37 is named by ID - so normalizing again looks for
+        `KAMP002 BFD Funk Kit 103.xtd` beside the kept `Acoustic-Kit-BFD Funk Kit 103.xtd`, does not find it,
+        and saves the same bytes a second time under the new name. `_same_file_here` catches exactly that: a
+        copy is skipped only when a file already in the folder is byte-for-byte identical, so nothing is ever
+        skipped on a guess, and the first copy - the one Akai shipped - stays the one that is kept.
         """
         dest_dir = mpcsources.originals_dir(self.root, pid, pack) if pid else ""
         dest_dir = dest_dir or originals_dir(self.root, pack)
         os.makedirs(dest_dir, exist_ok=True)
         dest = os.path.join(dest_dir, os.path.basename(path))
         if not os.path.exists(dest):
+            same = _same_file_here(dest_dir, path)
+            if same:
+                return mpcsources.rel_to_root(self.root, same)
             shutil.copy2(path, dest)
         return mpcsources.rel_to_root(self.root, dest)
 
@@ -281,6 +300,31 @@ class Record:
         shutil.copy2(kept, path)
         self.forget(pack, name)
         return path
+
+
+def _same_file_here(folder: str, path: str) -> str:
+    """A file already in `folder` with the same bytes as `path`, or "".
+
+    Candidates are picked by SIZE first, so this costs a listing and almost never a hash: two kept originals
+    in one pack rarely weigh the same to the byte. Only identical content counts, which is what makes it safe
+    to act on - skipping a copy that would have been a duplicate can lose nothing.
+    """
+    try:
+        want = os.path.getsize(path)
+        names = os.listdir(folder)
+    except OSError:
+        return ""
+    mine = mpcnorm.sha1(path)
+    for n in sorted(names):
+        here = os.path.join(folder, n)
+        try:
+            if os.path.getsize(here) != want or not os.path.isfile(here):
+                continue
+            if mpcnorm.sha1(here) == mine:
+                return here
+        except OSError:
+            continue
+    return ""
 
 
 def rekey(rec: "Record", found: list[tuple]) -> dict:
