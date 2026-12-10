@@ -61,7 +61,7 @@ MARKER = APPDIR + "/card.json"
 TRASH = APPDIR + "/Trash"
 
 AUDIO = (".wav", ".aif", ".aiff", ".flac")    # what the MPC imports, of the kinds the library holds
-ID_RX = re.compile(r"^([A-Z]{2}\d{3,5})\b")   # "KK0046 Fun Kick.wav" -> KK0046
+ID_RX = re.compile(r"^([A-Z]{2}\d{3,})\b")    # "KK0046 Fun Kick.wav" -> KK0046; `{3,}`, so no width to outgrow
 
 # Never walked when listing what is on the card: Windows' own, Akai's artwork previews, and scratch space.
 SKIP_DIRS = {"$recycle.bin", "system volume information", "[previews]", "temporary files", marker.NAME.lower()}

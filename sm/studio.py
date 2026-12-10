@@ -28,7 +28,12 @@ from sm.patterns import model as PM
 
 log = logging.getLogger("sm.studio")
 OWN = "_Studio Manager"
-SAMPLE_ID = re.compile(r"^([A-Z]{2}\d{4})(?=[ _.\-]|$)")
+# A sample ID is two letters and a number of AT LEAST four digits (1.43.1). `ids.label` formats with
+# `{num:04d}`, which is a MINIMUM width in Python, so the 10,000th sample of a type is `PC10000` and nothing
+# about minting it fails — only reading it back did. Nigel's Percussion crossed on 10 Dec 2026 and 126 samples
+# carry seven-character IDs today, all of them from the MPC import; Synth was 1,119 away. `\d{4}` with this
+# lookahead matched nothing at all for those, so a card file named after one lost its ID entirely.
+SAMPLE_ID = re.compile(r"^([A-Z]{2}\d{4,})(?=[ _.\-]|$)")
 AI, AI_WHO = "AI", "Claude"                   # 1.10: AI is a source in every library (spec 19)
 PATTERNS_AI = os.path.join(AI, AI_WHO)        # the AI source in Studio\\Patterns (spec 19.1)
 
@@ -249,7 +254,11 @@ class Studio:
         base = path.replace("\\", "/").rsplit("/", 1)[-1]
         base = re.sub(r"\.(wav|aiff?|flac|mp3|ogg)$", "", base, flags=re.I)
         base = re.sub(r"[_\s]+", " ", base).strip().upper()
-        return re.sub(r"^[A-Z]{2}\d{4}\s*", "", base).strip()
+        # `\d{4,}`, not `\d{4}` (1.43.1): on `PC10125_FUN_PERC.WAV` the fixed four stripped `PC1012` and left
+        # `5 FUN PERC`, which is a WRONG stem rather than a missing one — it matches no library file and says
+        # nothing about why. Of the three places that assumed four digits this was the only one that answered
+        # confidently instead of failing.
+        return re.sub(r"^[A-Z]{2}\d{4,}\s*", "", base).strip()
 
     def sample_by_path(self, path: str):
         """The library sample a card path points at, by file name — the same rule Read Deluge falls back on, and

@@ -1,33 +1,26 @@
-Studio Manager 1.43.0
+Studio Manager 1.43.1
 
-What ships with an MPC is a fact Akai publishes, so the app stops guessing it
+Sample IDs past 9,999
 
-Your twenty-one MPC packs each sit in Sources under how you got them, and that decision also tells Samples
-where a pack's audio lands when you Get from the MPC. It was wrong for ten of them, in two separate ways.
+Percussion crossed ten thousand on 10 December. 126 of your samples now have seven-character IDs like
+PC10125, all of them from the MPC import, and Synth is about a thousand away with twelve packs still to
+bring in.
 
-Kits had thirteen packs placed from memory against the kit counts — "38, 36, 33, 21, 43 are paid, the rest
-are free" — and eight that had never been asked about. Akai's own "MPC One G2 Included Sound Content"
-article names nine Expansion Packs that come with the instrument, and all nine are on your card: Classic
-Drum Machines, Percussion Tools, Acoustic Drum Tools, Marco Polo, F9 Apollo, the three Welcome to ATL packs
-and Producer Kit Essentials. They came with the hardware, so they are Factory. Six of them had been placed
-Free and F9 Apollo had been placed Paid. The four MPC-branded packs are core content and are Factory too,
-and F9 Gemini and F9 Orion are bundled with the Live III and the XL rather than the One, so on your One they
-were bought.
+Minting them was never the problem — the number is formatted with a minimum width of four digits, not a
+maximum, so PC10000 has always been written and filed correctly. But three places that read an ID back
+off a name assumed exactly four digits, and all three were wrong from the moment Percussion rolled over.
 
-So: fourteen Factory, seven Paid, and nothing Free. Seven pack folders move under Kits\MPC\Sources the
-first time you open this version, and 236 of the record's 491 entries have their kept original repointed
-with them — the two have to travel together, because that stored path is the only thing that finds Akai's
-untouched file for a kit the app has renamed. A pack moved and a record left stale is Revert dead for the
-whole pack, which is why this is a migration and not something done by hand. It runs once, and running it
-again does nothing. If it is interrupted it finishes itself next time.
+Two of them simply lost the ID: a card file named after one of these samples gave nothing up, so a song
+card's sample line came back blank, and the Samples window's Used in read "no song" for them while a song
+copy of one was made without its ID in the name.
 
-Samples asked a different question and got a different answer. Get from the MPC guessed a pack's tier from
-words in its folder name, and every one of your packs is in Expansions, which meant Paid. Ten of the
-twenty-one would have landed in the wrong place — Akai's own content filed as something you bought. It now
-reads the pack's identifier out of Akai's Expansion.xml and asks Kits, so there is one decision and both
-sections give the same answer. The word list is still there for a folder that declares nothing at all: a
-Splice pack, loose files, MPC Documents.
+The third answered wrongly instead of failing, which is worse. Reducing a card file name to something
+comparable against the library stripped the first four digits only, so PC10125_FUN_PERC.WAV became
+"5 FUN PERC" rather than "FUN PERC" — matching no library file, and giving no hint why.
 
-Nothing about this needs another release to change. Kits\_Studio Manager\mpc-packs.json wins over the
-built-in table, so if you establish you bought F9 Apollo outright, putting that one line in moves its
-originals back on the next open and Samples agrees with it.
+All four readers now take four digits or more, and the MPC card reader went from a fixed ceiling of five
+to no ceiling at all, so there is no second width to outgrow. Nothing already minted changes: four is
+still the minimum, so KK0046 is still KK0046.
+
+The tests drive all four with a real five-digit ID, and check they still refuse a song ID, a pattern ID
+and a song copy — widening the digits must not let PG04 or PCDR014 be read as a sample.

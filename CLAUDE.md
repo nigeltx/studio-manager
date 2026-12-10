@@ -718,6 +718,20 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   list re-types the library by itself** — there is no RULES_VERSION to remember to bump. `ids.CODES`,
   `layout.DRUM_FOLDERS`/`TYPE_FOLDERS` and `naming.TYPE_DIRS` are all filled from the registry in place.
   **A code a sample ID has used is locked** (`db.codes_in_use`): numbers are never reused.
+  **A sample ID's number is not four digits, it is AT LEAST four** (1.43.1). `ids.label` formats with
+  `{num:04d}`, a MINIMUM width in Python, so minting never had a ceiling — `PC10000` is written and filed
+  correctly. Three places that READ an ID back assumed exactly four and were wrong the day Nigel's Percussion
+  crossed, 10 Dec 2026: 10,125, with 126 samples on seven-character IDs, every one from the MPC import, and
+  Synth 1,119 away with twelve packs still to come. `studio.SAMPLE_ID` matched nothing (it took four digits
+  and then wanted a separator where the fifth was), so a card file named after one lost its ID;
+  `MainWindow._sid_of` tested `len == 6`, so Used in read "no song" and a song copy was made with no ID. The
+  third is the one worth remembering: `Studio._stem` stripped `^[A-Z]{2}\d{4}` and turned
+  `PC10125_FUN_PERC.WAV` into `5 FUN PERC` — **a wrong answer rather than a missing one**, matching no library
+  file and saying nothing about why. Every one of them is `\d{4,}` now, and `mpc/card.py` went from `{3,5}`
+  to `{3,}` so there is no second width to outgrow. `tests/test_sample_ids.py` drives all four with a real
+  five-digit ID and checks they still refuse a song ID, a pattern ID and a song copy — widening the digits
+  must not let `PG04` or `PCDR014` through, because `sample_by_path` would then place a line against the
+  wrong thing entirely.
   `tests/samples/test_typereg.py` freezes every built-in code, because a code that changed hands would
   repoint IDs already written into card file names. `ui/typereg_dialog.py` is Settings › Sample types…
   (also on Library ▾), with a Preview that runs the edited list over the whole library before anything is

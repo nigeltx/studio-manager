@@ -1,3 +1,31 @@
+Studio Manager 1.43.1
+
+Sample IDs past 9,999
+
+Percussion crossed ten thousand on 10 December. 126 of your samples now have seven-character IDs like
+PC10125, all of them from the MPC import, and Synth is about a thousand away with twelve packs still to
+bring in.
+
+Minting them was never the problem — the number is formatted with a minimum width of four digits, not a
+maximum, so PC10000 has always been written and filed correctly. But three places that read an ID back
+off a name assumed exactly four digits, and all three were wrong from the moment Percussion rolled over.
+
+Two of them simply lost the ID: a card file named after one of these samples gave nothing up, so a song
+card's sample line came back blank, and the Samples window's Used in read "no song" for them while a song
+copy of one was made without its ID in the name.
+
+The third answered wrongly instead of failing, which is worse. Reducing a card file name to something
+comparable against the library stripped the first four digits only, so PC10125_FUN_PERC.WAV became
+"5 FUN PERC" rather than "FUN PERC" — matching no library file, and giving no hint why.
+
+All four readers now take four digits or more, and the MPC card reader went from a fixed ceiling of five
+to no ceiling at all, so there is no second width to outgrow. Nothing already minted changes: four is
+still the minimum, so KK0046 is still KK0046.
+
+The tests drive all four with a real five-digit ID, and check they still refuse a song ID, a pattern ID
+and a song copy — widening the digits must not let PG04 or PCDR014 be read as a sample.
+
+
 Studio Manager 1.43.0
 
 What ships with an MPC is a fact Akai publishes, so the app stops guessing it

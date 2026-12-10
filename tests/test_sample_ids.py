@@ -135,3 +135,78 @@ def test_the_library_original_is_never_renamed(tmp_path):
     st.read_libraries()
     assert os.path.isfile(os.path.join(src, "Fun_Hat.wav"))
     assert st.sample("KK0103")["file"].endswith("Fun_Hat.wav")
+
+
+# ------------------------------------------------------ 1.43.1: a sample ID is not always four digits
+#
+# `ids.label` formats with `{num:04d}`, which is a MINIMUM width in Python, so minting the 10,000th sample of
+# a type never failed — `PC10000` is written correctly and the file lands correctly. Three places that READ an
+# ID back assumed exactly four, and Nigel's Percussion crossed on 10 December 2026: 10,125, with 126 samples
+# on seven-character IDs, every one of them from the MPC import. Synth was 1,119 away with twelve packs still
+# to come, so this was not going to stay one type's problem.
+FIVE = "PC10125"
+
+
+def test_the_id_itself_was_never_the_problem():
+    from sm.samples.library import ids
+    assert ids.short("PC", 10125) == FIVE
+    assert ids.label("PC", 10125, "Fun Perc") == "PC10125 Fun Perc"
+    assert ids.short("PC", 46) == "PC0046", "four is still the minimum, so nothing already minted moves"
+
+
+def test_a_card_file_named_after_a_five_digit_id_still_gives_it_up():
+    """`SAMPLE_ID` with a fixed `\\d{4}` and a separator lookahead matched NOTHING for these — it took the
+    first four digits and then found a fifth where it wanted a space — so `deluge.sample_id_for` returned ""
+    and the song card's sample line lost its ID."""
+    from sm.studio import SAMPLE_ID
+    for name, want in ((f"{FIVE} FUN PERC.WAV", FIVE), ("PC9999 FUN PERC.WAV", "PC9999"),
+                       ("PC0046_FUN_PERC.WAV", "PC0046"), ("PC123456 FUN PERC.WAV", "PC123456")):
+        m = SAMPLE_ID.match(name)
+        assert m and m.group(1) == want, name
+
+
+def test_it_still_refuses_what_is_not_a_sample_id():
+    """Widening the digits must not let a song ID, a pattern ID or a song copy in: they all begin with two
+    capitals too, and `sample_by_path` would then place a line against the wrong thing entirely."""
+    from sm.studio import SAMPLE_ID
+    for name in ("PG04 EMBER GATE.WAV",            # a song ID — two digits
+                 "PCDR014 DRUMS.XML",              # a pattern ID — letters where the digits go
+                 "PC101 FOO.WAV",                  # too few digits to be one
+                 "P10125 FOO.WAV",                 # one letter
+                 "PC0046X FOO.WAV"):               # digits then a letter, so not an ID either
+        assert not SAMPLE_ID.match(name), name
+
+
+def test_the_stem_of_a_five_digit_card_copy_is_the_library_name(tmp_path):
+    """The one that answered WRONGLY rather than failing. `^[A-Z]{2}\\d{4}` stripped `PC1012` off
+    `PC10125_FUN_PERC.WAV` and left `5 FUN PERC`, which matches no library file and gives no hint why."""
+    st = _studio(tmp_path)
+    stem = st._stem(f"{FIVE}_FUN_PERC.WAV")
+    assert stem == "FUN PERC", "a five-digit ID must leave the library file's own name behind"
+    assert st._stem("PC0046_FUN_PERC.WAV") == "FUN PERC"
+    assert st._stem("Fun Perc.wav") == "FUN PERC", "and the library file itself still reduces to the same"
+
+
+def test_the_samples_window_reads_a_seven_character_id_back():
+    """`_sid_of` tested `len(first) == 6`. A five-digit number makes the ID seven characters, so every one of
+    them came back "" — Used in said "no song", and a song copy was made with no ID in its name."""
+    from sm.samples.ui.main_window import MainWindow
+
+    class Window:                                   # the real method, no Qt: it reads only these two things
+        id_labels = {"a": "PC10125 Fun Perc", "b": "KK0046 Fun Kick", "c": "PC9 Short", "d": "Fun Perc"}
+
+    sid_of = MainWindow.__dict__["_sid_of"]
+    w = Window()
+    assert sid_of(w, {"audio": "a"}) == FIVE
+    assert sid_of(w, {"audio": "b"}) == "KK0046"
+    assert sid_of(w, {"audio": "c"}) == "", "too short to be an ID"
+    assert sid_of(w, {"audio": "d"}) == "", "no ID on the label at all"
+    assert sid_of(w, {"sid": FIVE, "audio": "d"}) == FIVE, "a row that carries its own sid still wins"
+
+
+def test_the_mpc_card_has_no_width_to_outgrow():
+    """It was `\\d{3,5}`, which happened to be enough; `{3,}` means there is no second time."""
+    from sm.samples.mpc import card as mpccard
+    assert mpccard.sid_of("KK10125 Fun Kick.wav") == "KK10125"
+    assert mpccard.sid_of("KK999999 Fun Kick.wav") == "KK999999"
+    assert mpccard.sid_of("Akai Kick.wav") == ""

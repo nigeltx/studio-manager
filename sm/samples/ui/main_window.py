@@ -1528,7 +1528,10 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
             return row["sid"]
         label = getattr(self, "id_labels", {}).get(row.get("audio")) or ""
         first = label.split(" ", 1)[0]
-        return first if len(first) == 6 and first[:2].isalpha() and first[2:].isdigit() else ""
+        # len >= 6, not == 6 (1.43.1): a five-digit number makes the ID seven characters (`PC10125`), and the
+        # exact length sent every one of those to "" — so Used in read "no song" and a song copy of one was
+        # made with no ID in its name.
+        return first if len(first) >= 6 and first[:2].isalpha() and first[2:].isdigit() else ""
 
     def _songs_text(self, row) -> str:
         if not self.hooks:
