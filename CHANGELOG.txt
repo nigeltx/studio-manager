@@ -1,3 +1,19 @@
+Studio Manager 1.42.2
+
+Samples — the MPC is looked for on its own
+
+TARGETS › MPC said "not looked for yet" and stayed that way. The MPC is a target of its own, on its own
+drive, with its own marker — but Refresh only went looking for it when the DELUGE's card was in the reader
+or the SYNTAKT was connected. With neither, which is the ordinary state, it never looked at all, and the
+words you were reading are the ones the section writes before anything has happened.
+
+It now looks every time, whatever else is plugged in. Finding nothing is cheap and is the normal case, so
+there was never a reason for it to be behind anything.
+
+Two tests drive the real Refresh with no Deluge card and no Syntakt — the one arrangement that could have
+caught this — and both fail against 1.42.1.
+
+
 Studio Manager 1.42.1
 
 Kits — the rename finishes the job

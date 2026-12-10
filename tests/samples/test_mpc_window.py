@@ -185,3 +185,70 @@ def test_a_sample_that_came_from_the_mpc_is_never_sent_back(win, monkeypatch):
     names = sorted(f.name for f in w.mpc.mine)
     assert not any("RnB" in n for n in names)
     assert len(w.mpc.mine) == len(rows) - 1          # the imported one stayed behind
+
+
+def test_the_mpc_is_looked_for_with_no_deluge_card_and_no_syntakt(tmp_path, monkeypatch):
+    """1.42.2, and Nigel reported it as *The MPC target says not looked for yet*.
+
+    `_refresh` had `self._mpc_open()` inside `if self.card or self.syn:`, so the MPC — a target of its own,
+    on its own drive, with its own marker — was only ever looked for when the DELUGE's card was in the
+    reader or the SYNTAKT was connected. With neither (his normal state) `_mpc_open` never ran and
+    TARGETS › MPC kept the words `_mpc_init` writes before anything has looked.
+
+    The test drives the real `_refresh` with both of those absent, which is the only arrangement that could
+    have caught it.
+    """
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from sm.samples.settings import Settings
+    from sm.samples.ui.main_window import MainWindow
+    from sm.samples.mpc import card as M
+
+    QApplication.instance() or QApplication([])
+    for n in ("information", "warning"):
+        monkeypatch.setattr(QMessageBox, n, staticmethod(lambda *a, **k: QMessageBox.Ok))
+    monkeypatch.setattr(MainWindow, "_scan_library", lambda self, quiet=False, then=None: None)
+
+    w = MainWindow(Settings.load())
+    w.settings["library_root"] = str(tmp_path / "lib")
+    assert w.mpc_state == "not looked for yet", "the state before anything has looked"
+
+    cardroot = str(tmp_path / "E_drive")
+    os.makedirs(cardroot)
+    M.claim(cardroot)
+    monkeypatch.setattr(M, "candidates", lambda: [cardroot])
+
+    w.card = None                                        # no Deluge card in the reader
+    w.syn = None                                         # and no Syntakt connected
+    w._refresh()
+
+    assert w.mpc is not None, "the MPC card was never opened"
+    # `mpc_state` is only ever shown when there is no card (the grey branch of `_mpc_tree`), so finding one
+    # is the whole contract here; the next test covers the words.
+    w.close()
+
+
+def test_the_mpc_still_says_so_when_there_is_no_card(tmp_path, monkeypatch):
+    """Looking and finding nothing is not the same as never looking — the state has to say which."""
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    from PySide6.QtWidgets import QApplication, QMessageBox
+    from sm.samples.settings import Settings
+    from sm.samples.ui.main_window import MainWindow
+    from sm.samples.mpc import card as M
+
+    QApplication.instance() or QApplication([])
+    for n in ("information", "warning"):
+        monkeypatch.setattr(QMessageBox, n, staticmethod(lambda *a, **k: QMessageBox.Ok))
+    monkeypatch.setattr(MainWindow, "_scan_library", lambda self, quiet=False, then=None: None)
+    monkeypatch.setattr(M, "candidates", lambda: [])
+
+    w = MainWindow(Settings.load())
+    w.settings["library_root"] = str(tmp_path / "lib")
+    w.card = None
+    w.syn = None
+    w._refresh()
+
+    assert w.mpc is None
+    assert w.mpc_state != "not looked for yet"
+    assert "set" in w.mpc_state or "not found" in w.mpc_state, w.mpc_state
+    w.close()

@@ -783,6 +783,15 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   hundred and not for fifty thousand on every refresh. **A UI harness with an empty library proves nothing about
   a loop over library rows**: that is why 1.31.0 shipped, and why `tests/samples/test_mpc_window.py` seeds the
   database first and reads back the IDs `refresh_view` assigns, rather than the ones the test wrote.
+  **The MPC is looked for on its own** (1.42.2, Nigel: *The MPC target says not looked for yet*).
+  `_refresh` had `self._mpc_open()` inside `if self.card or self.syn:`, so a target with its own drive and
+  its own marker was only sought when the DELUGE's card was in the reader or the SYNTAKT was connected —
+  with neither, the ordinary state, it never ran and TARGETS › MPC kept the words `_mpc_init` writes before
+  anything has looked. `_mpc_open` is quiet and costs a stat per mountpoint when the card is absent, which
+  is what it was built for, so it belongs outside every condition. `mpc_state` is only ever DISPLAYED in the
+  no-card branch of `_mpc_tree`, which is why "not looked for yet" on screen means it never looked rather
+  than that it looked and failed. `tests/samples/test_mpc_window.py` drives the real `_refresh` with
+  `card = None` and `syn = None`; nothing else could have caught it.
 - **Device sharing** — the Deluge and the Syntakt are used by one section at a time: `MainWindow.holders`,
   `take_device(dev, who)` / `give_device(dev, who)`. Taking pauses the Patches session's port; Samples holds
   them while open and hands them over via `release()` unless changes are pending. Songs' Read Deluge reads

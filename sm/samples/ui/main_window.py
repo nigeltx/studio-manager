@@ -424,7 +424,12 @@ class MainWindow(TagsMixin, SyntaktMixin, MpcMixin, QMainWindow):
         self._fill_card_box()
         if self.card or self.syn:
             self._syn_connect()
-            self._mpc_open()
+        # The MPC is a target of its own and is looked for whatever else is plugged in (1.42.2, Nigel:
+        # *The MPC target says not looked for yet*). It sat inside the condition above, so with no Deluge
+        # card in the reader and no Syntakt connected `_mpc_open` never ran at all and TARGETS › MPC kept
+        # the words `_mpc_init` gives it before anything has looked. `_mpc_open` is quiet and costs a stat
+        # per mountpoint when the card is absent, which is the normal state — that is what it is built for.
+        self._mpc_open()
         if self.card and self.card.is_usb:
             self._open_usb(reuse=True)
         elif self.card and os.path.isdir(self.card.root):

@@ -1,20 +1,14 @@
-Studio Manager 1.42.1
+Studio Manager 1.42.2
 
-Kits — the rename finishes the job
+Samples — the MPC is looked for on its own
 
-1.42.0 renamed 118 kits and then refused the rest, saying "patching the name changed something else" on
-every one it stopped at. The check was right and nothing was damaged: those files were not written to at
-all.
+TARGETS › MPC said "not looked for yet" and stayed that way. The MPC is a target of its own, on its own
+drive, with its own marker — but Refresh only went looking for it when the DELUGE's card was in the reader
+or the SYNTAKT was connected. With neither, which is the ordinary state, it never looked at all, and the
+words you were reading are the ones the section writes before anything has happened.
 
-Akai names a track's arrangement clip after the kit as well, so a .xtd can carry the kit's name in three
-places — the track, the program, and that clip. 1.42.0 replaced every one of them, and the proof that runs
-before each write caught the third and refused. The clip is not what the MPC shows as the track name and
-it has no business changing, so each name is now patched where it lives rather than by searching the whole
-file.
+It now looks every time, whatever else is plugged in. Finding nothing is cheap and is the normal case, so
+there was never a reason for it to be behind anything.
 
-Run Rename MPC kits… again and it will pick up where it stopped. The 118 already done are left alone.
-
-Checked against the real files off your card: the SFM track file that failed (two names changed, the clip
-untouched, nothing else moved at all), a Techno .xpm, and the kit the MPC saved itself. The write is still
-proved before anything is written and is still exactly reversible, so a shape neither route handles can
-only be refused, never written wrong.
+Two tests drive the real Refresh with no Deluge card and no Syntakt — the one arrangement that could have
+caught this — and both fail against 1.42.1.
