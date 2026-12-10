@@ -51,24 +51,68 @@ def places() -> list[tuple[str, str]]:
     return out
 
 
-def survey(found_places: list[tuple[str, str]], record: R.Record) -> list[dict]:
-    """One row per drum program across every place: its plan, its state, and what to offer.
+def look(found_places: list[tuple[str, str]], progress=None) -> list[tuple]:
+    """The look half: `[(label, path, Pack)]` for every drum program, opening none of them (1.40).
 
-    Reading only. The plan is built even for a program that is already normalized, because that is what
-    makes "Normalize again" able to say whether this version would place more voices than the last one did.
+    A directory walk and one small manifest read per pack, against 454 file opens for the read half. Doing
+    it first is what gives the progress bar a total to count towards, and what lets the two gates below
+    (the record rebuild, and adopting the by-hand run) answer their questions without a walk of their own.
+    """
+    out = []
+    for i, (label, root) in enumerate(found_places):
+        if progress:
+            progress(i, len(found_places), f"Looking at {label}…")
+        out += [(label, path, pack) for path, pack in N.find_programs(root)]
+    return out
+
+
+def survey(looked: list[tuple], record: R.Record, progress=None) -> list[dict]:
+    """The read half: one row per drum program — its plan, its state, and what to offer.
+
+    Reading only, and the slow part: every program is opened to plan it, and a program the record knows is
+    hashed as well to see whether the card still matches. On Nigel's card that is 454 of each, which is why
+    this reports progress and runs on `sm/ui/jobs.py` rather than behind a wait cursor.
+
+    The plan is built even for a program that is already normalized, because that is what makes "Normalize
+    again" able to say whether this version would place more voices than the last one did.
     """
     rows = []
-    for label, root in found_places:
-        for plan in N.plan_folder(root):
-            state, why = record.state_of(plan.path, plan.pack_id, plan.name)
-            entry = record.get(plan.pack_id, plan.name) or {}
-            rows.append({
-                "plan": plan, "where": label, "state": state, "why": why, "entry": entry,
-                "path": plan.path, "pack": plan.pack, "pack_id": plan.pack_id,
-                "genre": plan.genre, "name": plan.name,
-            })
+    for i, (label, path, pack) in enumerate(looked):
+        if progress:
+            progress(i, len(looked), os.path.basename(path))
+        plan = N.plan_for(path, pack)
+        state, why = record.state_of(plan.path, plan.pack_id, plan.name)
+        entry = record.get(plan.pack_id, plan.name) or {}
+        rows.append({
+            "plan": plan, "where": label, "state": state, "why": why, "entry": entry,
+            "path": plan.path, "pack": plan.pack, "pack_id": plan.pack_id,
+            "genre": plan.genre, "name": plan.name,
+        })
     rows.sort(key=lambda r: (r["where"], r["pack"].lower(), r["name"].lower()))
     return rows
+
+
+class _Cell(QTableWidgetItem):
+    """A cell that sorts on a key rather than on what it reads.
+
+    Needed the moment the columns became sortable (1.40): "10 of 14" sorts before "9 of 14" as text, which
+    would put the richest kits in the middle of the list — and Voices is the column worth sorting by.
+    """
+
+    __slots__ = ("sort",)
+
+    def __init__(self, text: str, sort=None):
+        super().__init__(text)
+        self.sort = text.lower() if sort is None else sort
+
+    def __lt__(self, other):
+        mine, theirs = self.sort, getattr(other, "sort", None)
+        if theirs is None:
+            return super().__lt__(other)
+        try:
+            return mine < theirs
+        except TypeError:                       # a number against a string: keep the order stable
+            return str(mine) < str(theirs)
 
 
 class MpcKitsDialog(QDialog):
@@ -103,6 +147,14 @@ class MpcKitsDialog(QDialog):
         self._fill()
 
         row = QHBoxLayout()
+        # 1.40: with 454 rows, "normalize everything that needs it" was a drag down a long list.
+        all_btn = QPushButton("Select all")
+        all_btn.setToolTip("Select every row; the buttons below still only act on what they can")
+        all_btn.clicked.connect(self.table.selectAll)
+        none_btn = QPushButton("Select none")
+        none_btn.clicked.connect(self.table.clearSelection)
+        row.addWidget(all_btn)
+        row.addWidget(none_btn)
         self.note = style.muted(QLabel(""))
         row.addWidget(self.note, 1)
         self.norm_btn = QPushButton("Normalize")
@@ -121,25 +173,42 @@ class MpcKitsDialog(QDialog):
 
     # ------------------------------------------------------------------ the list
     def _fill(self):
+        # Sorting off while filling, or each insert re-sorts what is already there and the rows land in the
+        # wrong rows. It goes back on at the end, with the list still in the order the survey produced.
+        self.table.setSortingEnabled(False)
         self.table.setRowCount(len(self.rows))
+        total = len(N.notes_of_standard())
         for i, r in enumerate(self.rows):
             plan = r["plan"]
-            voices = "—" if not plan.ok else f"{plan.filled} of {len(N.notes_of_standard())}"
+            voices = "—" if not plan.ok else f"{plan.filled} of {total}"
             silent = "—" if not plan.ok else (", ".join(plan.missing) or "none")
             state = R.STATE_LABEL.get(r["state"], r["state"])
             if plan.problem:
                 state, silent = "Can't — " + plan.problem, "—"
             elif r["entry"].get("by") == "hand":
                 state += " (by hand)"
-            cells = (r["pack"], r["name"], r["where"], state, voices, silent)
-            for c, text in enumerate(cells):
-                it = QTableWidgetItem(text)
+            cells = ((r["pack"], None), (r["name"], None), (r["where"], None), (state, None),
+                     (voices, plan.filled if plan.ok else -1),
+                     (silent, len(plan.missing) if plan.ok else -1))
+            for c, (text, key) in enumerate(cells):
+                it = _Cell(text, key)
                 it.setData(Qt.UserRole, i)
                 # No colour on the state: the app's own rule is that the words say it (style.pill, 1.9), and
                 # "Overwritten — normalize again" says it plainly enough without a red cell.
                 it.setToolTip(r["why"] if c == 3 else text)
                 self.table.setItem(i, c, it)
         self.table.resizeColumnsToContents()
+        # resizeColumnsToContents doesn't leave room for the sort arrow, which squeezed "Voices" to
+        # "Voice:" the moment the columns became sortable. The arrow moves from column to column, so the
+        # room is left on all of them.
+        for c in range(self.table.columnCount() - 1):
+            self.table.setColumnWidth(c, self.table.columnWidth(c) + 20)
+        self.table.setSortingEnabled(True)
+        # ...and actually sort by it, because enabling sorting draws an arrow on the first column whether or
+        # not anything was sorted. An indicator that says "by Pack, ascending" over the order the walk
+        # happened to produce is a small lie, and packs in name order is more use anyway. Qt's sort is
+        # stable, so the survey's name order survives inside each pack.
+        self.table.sortItems(0, Qt.AscendingOrder)
 
     def picked(self) -> list[dict]:
         seen, out = set(), []
@@ -200,7 +269,15 @@ class MpcNormMixin:
     """Mixed into the Kits MainWindow."""
 
     def mpc_kits(self):
-        """MPC kits… — survey every place, then show the dialog."""
+        """MPC kits… — look, settle the bookkeeping, read, then show the dialog.
+
+        **Split in two since 1.40, and the split is the feature.** The look is a directory walk that opens
+        no program; the read opens all 454 and hashes the ones the record knows. Before the split the whole
+        thing was one opaque job and, worse, both gates below ran their own `plan_folder` on the UI thread
+        first - so every open of this dialog read the entire card twice over with the window unable to
+        answer Windows. Nigel's card still has the 8 December originals folder on it, which is what made
+        `_adopt_by_hand` do that on every single open. That is the 1.28.1 bug class, and it was live.
+        """
         found = places()
         if not found:
             QMessageBox.information(
@@ -211,28 +288,62 @@ class MpcNormMixin:
                 "The card also has to be one this app has set up: in Samples, right-click MPC under TARGETS "
                 "and choose Set up a card…")
             return
-
-        self.statusBar().showMessage("Reading the MPC's drum programs…")
         record = R.Record(self.root)
-        # the rebuild comes FIRST (1.33.7). Adopting first adds an entry per kept original under the new
-        # keys, which doubled Nigel's record to 1,108 before the rebuild had even looked at it.
-        if not self._rekey_record(found, record):
-            return
-        self._adopt_by_hand(found, record)
-
-        def work(progress=None):
-            return survey(found, record)
+        prog = self._mpc_progress("Looking at the MPC's drum programs…")
 
         def failed(msg):
+            prog.close()
             self.statusBar().clearMessage()
             QMessageBox.warning(self, "MPC kits", f"Could not read the MPC.\n\n{msg}")
 
-        def done(rows):
-            self.statusBar().clearMessage()
-            if not rows:
+        def looked(found_programs):
+            prog.close()
+            if not found_programs:
                 QMessageBox.information(self, "MPC kits",
                                         "No drum programs found in " +
                                         " or ".join(label for label, _r in found) + ".")
+                return
+            # The rebuild comes FIRST (1.33.7). Adopting first adds an entry per kept original under the new
+            # keys, which doubled Nigel's record to 1,108 before the rebuild had even looked at it.
+            if not self._rekey_record(found, record, found_programs):
+                return
+            self._adopt_by_hand(found, record, found_programs)
+            self._read_mpc(found, record, found_programs)
+
+        run_job(Job(lambda progress=None: look(found, progress), wants_progress=True),
+                done=looked, failed=failed, progress=self._mpc_step(prog))
+
+    def _mpc_progress(self, label: str):
+        """The one progress dialog this feature uses. No Cancel: every step here reads, so stopping half way
+        would only mean doing it again — and the one step that writes has its own."""
+        from PySide6.QtWidgets import QProgressDialog
+        prog = QProgressDialog(label, None, 0, 0, self)
+        prog.setWindowTitle("MPC kits")
+        prog.setMinimumDuration(300)
+        prog.setWindowModality(Qt.WindowModal)
+        return prog
+
+    @staticmethod
+    def _mpc_step(prog):
+        def step(i, n, name=""):
+            prog.setMaximum(n)
+            prog.setValue(i)
+            if name:
+                prog.setLabelText(name)
+        return step
+
+    def _read_mpc(self, found, record, found_programs):
+        """The read half: plan every program and check it against the record, counting as it goes."""
+        prog = self._mpc_progress(f"Reading {len(found_programs):,} drum programs…")
+
+        def failed(msg):
+            prog.close()
+            QMessageBox.warning(self, "MPC kits", f"Could not read the MPC.\n\n{msg}")
+
+        def done(rows):
+            prog.close()
+            if not rows:
+                QMessageBox.information(self, "MPC kits", "No drum programs could be read.")
                 return
             dlg = MpcKitsDialog(self, rows, record)
             out = dlg.exec()
@@ -243,9 +354,10 @@ class MpcNormMixin:
                 return
             self._normalize_mpc([r for r in dlg.picked() if r["plan"].ok], record)
 
-        run_job(Job(work), done=done, failed=failed)
+        run_job(Job(lambda progress=None: survey(found_programs, record, progress), wants_progress=True),
+                done=done, failed=failed, progress=self._mpc_step(prog))
 
-    def _rekey_record(self, found, record) -> bool:
+    def _rekey_record(self, found, record, looked) -> bool:
         """Re-key a record written before 1.33.6. Returns False only if Nigel cancels.
 
         The old key was `<parent folder>/<file name>`, which filed 74 of Nigel's kits under a pack called
@@ -267,16 +379,16 @@ class MpcNormMixin:
         # rebuild will ever reach, and three came from `adopt`, whose keys were right all along.
         # `program_paths` opens nothing, so this is a directory walk plus one `Expansion.xml` lookup per
         # stale entry - not a pass over 432 programs.
+        # 1.40: the look already walked the card, so this asks the list rather than the disk — and the pack
+        # it asks for is the one the look resolved, not a fresh `Expansion.xml` read per stale entry.
         here: dict = {}
-        try:
-            for _label, root in found:
-                for name, path in N.program_paths(root).items():
-                    here.setdefault(name, path)
-            seen_here = [k for k in stale if k.rpartition("/")[2] in here]
-            worth = [k for k in seen_here
-                     if k.rpartition("/")[0] != R.pack_id_for(here[k.rpartition("/")[2]])]
-        except OSError:
-            seen_here, worth = [], stale                    # cannot tell - ask rather than skip silently
+        packs: dict = {}
+        for _label, path, pack in looked:
+            name = os.path.basename(path)
+            here.setdefault(name, path)
+            packs.setdefault(name, pack.pid)
+        seen_here = [k for k in stale if k.rpartition("/")[2] in here]
+        worth = [k for k in seen_here if k.rpartition("/")[0] != packs[k.rpartition("/")[2]]]
         # Where the disk confirms the key is already right, the entry only lacks the field: fill it in so
         # the card is not walked for it on every open. Only for entries whose program was actually found -
         # an absent one proves nothing, and writing a pack identifier nobody confirmed is how the record
@@ -288,17 +400,11 @@ class MpcNormMixin:
             record.save()
         if not worth:
             return True
-        self.statusBar().showMessage("Checking the MPC kit record…")
-        try:
-            seen = []
-            for _label, root in found:
-                for plan in N.plan_folder(root):
-                    seen.append((plan.pack_id, plan.pack, plan.name, N.sha1(plan.path)))
-        except OSError as e:
-            self.statusBar().clearMessage()
-            QMessageBox.warning(self, "MPC kits", f"Could not read the MPC.\n\n{e}")
+        # Hashing every program to match entries by content. On the card that is 454 reads, so it gets the
+        # progress dialog rather than a frozen window — the same reason the survey does (1.40).
+        seen = self._mpc_hashes(looked)
+        if seen is None:
             return False
-        self.statusBar().clearMessage()
         plan = R.rekey(record, seen)
         kits = len({n for _p, _t, n, _s in seen})
         lines = [f"This record was written before the kit identities were fixed, so it has "
@@ -337,7 +443,45 @@ class MpcNormMixin:
                 "\n\nNormalizing one again will file it correctly.")
         return True
 
-    def _adopt_by_hand(self, found: list[tuple[str, str]], record: R.Record) -> int:
+    def _mpc_hashes(self, looked):
+        """SHA-1 every program, on a worker thread, with the window still answering. -> the list, or None.
+
+        The record rebuild has to be able to say what it would do before it asks, and matching entries by
+        content means hashing 454 files. `_rekey_record` is a question with a yes/no answer, so it stays
+        synchronous — and the way to keep a synchronous call off the UI thread is a modal progress dialog
+        over a nested event loop: the work runs on `sm/ui/jobs.py`, Qt keeps painting, and nothing else can
+        be started meanwhile because the dialog is modal.
+        """
+        from PySide6.QtCore import QEventLoop
+        prog = self._mpc_progress(f"Checking {len(looked):,} kits against the record…")
+        loop = QEventLoop()
+        out: dict = {}
+
+        def work(progress=None):
+            got = []
+            for i, (_label, path, pack) in enumerate(looked):
+                if progress:
+                    progress(i, len(looked), os.path.basename(path))
+                got.append((pack.pid, pack.title, os.path.basename(path), N.sha1(path)))
+            return got
+
+        def done(got):
+            out["seen"] = got
+            loop.quit()
+
+        def failed(msg):
+            out["error"] = msg
+            loop.quit()
+
+        run_job(Job(work, wants_progress=True), done=done, failed=failed, progress=self._mpc_step(prog))
+        loop.exec()
+        prog.close()
+        if "error" in out:
+            QMessageBox.warning(self, "MPC kits", f"Could not read the MPC.\n\n{out['error']}")
+            return None
+        return out.get("seen")
+
+    def _adopt_by_hand(self, found: list[tuple[str, str]], record: R.Record, looked) -> int:
         """Take the 8 December 2026 by-hand run into the record, once.
 
         That run kept its originals on the card, under `Samples\\_Studio Manager\\MPC originals`, which is
@@ -359,12 +503,15 @@ class MpcNormMixin:
         # Where the live programs are. 1.33.8: this used a raw `os.walk`, which walks the app's OWN folder
         # too — so for a kit whose pack folder had been renamed it found the BACKUP inside
         # `Samples\_Studio Manager\MPC originals` and adopted that as the live program, keyed off the
-        # originals folder. 411 of Nigel's kits were recorded twice that way. `plan_folder` already skips
-        # `marker.SKIP`, `_[TrackData]` and `_[ProjectData]`, and it resolves each program's real pack.
+        # originals folder. 411 of Nigel's kits were recorded twice that way.
+        #
+        # 1.40: it takes the look's list, which applies those same skips and has already been walked. It
+        # used to call `plan_folder` here — on the UI thread, opening all 454 programs — and because this
+        # legacy folder is still on Nigel's card, that happened on EVERY open of the dialog. The gate only
+        # ever needed names and paths; planning them was work thrown away.
         live: dict[str, str] = {}
-        for _label, root in found:
-            for plan in N.plan_folder(root):
-                live.setdefault(plan.name, plan.path)
+        for _label, path, _pack in looked:
+            live.setdefault(os.path.basename(path), path)
         wanted = {}
         for cand in legacy:
             for pack in sorted(os.listdir(cand)):

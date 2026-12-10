@@ -12,6 +12,7 @@ from __future__ import annotations
 import gzip
 import json
 import os
+import time
 
 import pytest
 
@@ -570,14 +571,86 @@ def test_a_retired_entry_does_not_come_back_off_the_disk(tmp_path):
     assert "com.pack/Other.xtd" in back, "the other PC's work is untouched - the merge still does its job"
 
 
-def test_the_rebuild_runs_before_adopting(tmp_path):
-    """Adopting first adds an entry per kept original under the new keys, which is what doubled Nigel's
-    record to 1,108 entries before the rebuild had looked at it."""
-    import inspect
+def _pack_xml(folder, pid, title, sep="-"):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "Expansion.xml").write_text(
+        '<?xml version="1.0"?><expansion version="1.0">'
+        f"<identifier>{pid}</identifier><title>{title}</title>"
+        f"<manufacturer>Akai</manufacturer><separator>{sep}</separator></expansion>", encoding="utf-8")
+
+
+def _run_mpc_kits(tmp_path, monkeypatch, entries=None, legacy=True):
+    """Drive the real MPC kits… action against a real card, and report what happened.
+
+    Only *which card* is stubbed, plus the two prompts and the final dialog — everything else is the app:
+    the look walks the card, the gates run, the survey opens each program.
+    """
+    from PySide6.QtWidgets import QApplication, QDialog, QMessageBox
     from sm.kits.ui import mpcnorm_ui as U
-    src = inspect.getsource(U.MpcNormMixin.mpc_kits)
-    assert src.index("_rekey_record") < src.index("_adopt_by_hand"), \
-        "rebuild first, then adopt whatever is still missing"
+    from sm.kits.ui.main_window import MainWindow as KitsWindow
+    app = QApplication.instance() or QApplication([])
+
+    card = tmp_path / "card"
+    pack = card / "Expansions" / "Techno"
+    _pack_xml(pack, "com.akaipro.mpc.expansion.techno", "Techno")
+    write_xtd(str(pack / "Techno-Kit-One.xtd"), FULL)
+    write_xtd(str(pack / "Techno-Kit-Two.xtd"), FULL)
+    if legacy:                       # the 8 Dec by-hand originals, still on Nigel's card
+        old = card / "Samples" / "_Studio Manager" / R.ORIGINALS / "Techno"
+        old.mkdir(parents=True)
+        write_xtd(str(old / "Techno-Kit-One.xtd"), FULL)
+
+    root = str(tmp_path / "Kits")
+    rec = R.Record(root)
+    rec.entries = dict(entries or {})
+    rec.save()
+
+    monkeypatch.setattr(U, "places", lambda: [("MPC card", str(card))])
+    seen = {"order": [], "opened": False}
+    for name in ("_rekey_record", "_adopt_by_hand"):
+        real = getattr(U.MpcNormMixin, name)
+        tag = "rekey" if name == "_rekey_record" else "adopt"
+
+        def wrap(self, *a, _real=real, _tag=tag, **kw):
+            seen["order"].append(_tag)
+            return _real(self, *a, **kw)
+        monkeypatch.setattr(U.MpcNormMixin, name, wrap)
+
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    monkeypatch.setattr(QMessageBox, "information", staticmethod(lambda *a, **k: None))
+    monkeypatch.setattr(QMessageBox, "warning",
+                        staticmethod(lambda *a, **k: seen.setdefault("warn", a)))
+
+    def fake_exec(self):
+        seen["opened"] = True
+        seen["rows"] = getattr(self, "rows", None)
+        return QDialog.Rejected
+    monkeypatch.setattr(U.MpcKitsDialog, "exec", fake_exec)
+
+    w = KitsWindow(root)
+    w.mpc_kits()
+    for _ in range(4000):
+        app.processEvents()
+        if seen["opened"] or "warn" in seen:
+            break
+        time.sleep(0.002)
+    assert "warn" not in seen, seen.get("warn")
+    seen["record"] = R.Record(root)
+    seen["record"].load()
+    return seen
+
+
+def test_the_rebuild_runs_before_adopting(tmp_path, monkeypatch):
+    """Adopting first adds an entry per kept original under the new keys, which is what doubled Nigel's
+    record to 1,108 entries before the rebuild had looked at it.
+
+    1.40: this read the source of `mpc_kits` for the order of two names. That is not a test of behaviour -
+    the repo's own 1.34.3 rule - and it broke the moment the method was split into a look and a read even
+    though the order it checks was never disturbed. Now it drives the real action against a real card and
+    watches which one is actually called first.
+    """
+    order = _run_mpc_kits(tmp_path, monkeypatch)["order"]
+    assert order[:2] == ["rekey", "adopt"], f"rebuild first, then adopt whatever is still missing: {order}"
 
 
 def test_adopt_knows_its_own_work_after_a_rekey(tmp_path):
@@ -666,12 +739,6 @@ def test_the_rebuild_is_not_offered_for_entries_no_rebuild_can_reach(tmp_path):
     whose key names the wrong pack. Testing "has no pack_id" alone offered it on every open, for ever, on
     thirteen of Nigel's: ten programs inside Akai demo projects, which `plan_folder` skips by design from
     1.33.6 and no rebuild can reach, and three from `adopt`, whose keys were right all along."""
-    import inspect
-    from sm.kits.ui import mpcnorm_ui as U
-    src = inspect.getsource(U.MpcNormMixin._rekey_record)
-    assert "program_paths" in src, "gate the offer on the programs the app can actually see"
-    assert "pack_id_for(here[" in src, "and on what the DISK says the pack is, not the shape of the key"
-
     card = tmp_path / "card"
     (card / "Demo Project_[ProjectData]").mkdir(parents=True)
     write_xtd(str(card / "Demo Project_[ProjectData]" / "Kit.xtd"), FULL)
@@ -708,3 +775,148 @@ def test_an_entry_already_keyed_right_is_not_a_reason_to_rebuild(tmp_path):
     assert R.pack_id_for(live) == "com.akaipro.mpc.expansion.techno"
     key = R.key_of("com.akaipro.mpc.expansion.techno", "Kit.xtd")
     assert key.rpartition("/")[0] == R.pack_id_for(live), "nothing for a rebuild to re-file"
+
+
+# ---------------------------------------------------------------- 1.40: the look / read split
+def test_the_look_walks_the_card_without_opening_a_single_program(tmp_path, monkeypatch):
+    """What makes a progress bar possible: knowing how many kits there are costs a directory walk, while
+    reading them costs 454 file opens. Before the split there was nothing to count towards."""
+    from sm.kits.ui import mpcnorm_ui as U
+    card = tmp_path / "card"
+    pack = card / "Expansions" / "Techno"
+    _pack_xml(pack, "com.akaipro.mpc.expansion.techno", "Techno")
+    for n in ("A.xtd", "B.xtd", "C.xtd"):
+        write_xtd(str(pack / n), FULL)
+
+    opened = []
+    real = N.pads_of
+    monkeypatch.setattr(N, "pads_of", lambda p: (opened.append(p), real(p))[1])
+
+    looked = U.look([("MPC card", str(card))])
+    assert len(looked) == 3
+    assert opened == [], "the look opens no program"
+    assert {os.path.basename(p) for _l, p, _k in looked} == {"A.xtd", "B.xtd", "C.xtd"}
+    assert all(k.pid == "com.akaipro.mpc.expansion.techno" for _l, _p, k in looked), \
+        "each pack is resolved once here, so nothing re-reads Expansion.xml later"
+
+
+def test_the_read_half_counts_as_it_goes(tmp_path):
+    from sm.kits.ui import mpcnorm_ui as U
+    card = tmp_path / "card"
+    pack = card / "Expansions" / "Techno"
+    _pack_xml(pack, "com.akaipro.mpc.expansion.techno", "Techno")
+    for n in ("A.xtd", "B.xtd"):
+        write_xtd(str(pack / n), FULL)
+
+    steps = []
+    rows = U.survey(U.look([("MPC card", str(card))]), R.Record(str(tmp_path / "Kits")),
+                    progress=lambda i, n, s="": steps.append((i, n, s)))
+    assert len(rows) == 2
+    assert [i for i, _n, _s in steps] == [0, 1]
+    assert all(n == 2 for _i, n, _s in steps), "a real total, not a spinner"
+
+
+def test_every_finder_shares_one_walk_so_they_cannot_disagree_on_what_a_kit_is(tmp_path):
+    """plan_folder, program_paths and program_keys each had their own copy of the skips. One of them
+    drifting is exactly how 1.33.5 and 1.33.8 found backups and offered them as kits."""
+    card = tmp_path / "card"
+    pack = card / "Expansions" / "Techno"
+    _pack_xml(pack, "com.akaipro.mpc.expansion.techno", "Techno")
+    write_xtd(str(pack / "Live.xtd"), FULL)
+    hidden = card / "Samples" / "_Studio Manager" / R.ORIGINALS / "Techno"
+    hidden.mkdir(parents=True)
+    write_xtd(str(hidden / "Kept.xtd"), FULL)
+    track = pack / "Live_[TrackData]"
+    track.mkdir()
+    write_xtd(str(track / "Inner.xtd"), FULL)
+
+    found = {os.path.basename(p) for p, _k in N.find_programs(str(card))}
+    assert found == {"Live.xtd"}
+    assert set(N.program_paths(str(card))) == found
+    assert {k.rpartition("/")[2] for k in N.program_keys(str(card))} == found
+    assert {p.name for p in N.plan_folder(str(card))} == found
+
+
+def test_adopting_the_by_hand_run_no_longer_reads_every_program_first(tmp_path, monkeypatch):
+    """1.40, and the reason step 6 was not cosmetics. `_adopt_by_hand` called `plan_folder` on the UI
+    thread, so because Nigel's card still carries the 8 December originals folder, EVERY open of this
+    dialog opened all 454 programs before the window could paint. The gate only ever needed names."""
+    opened = []
+    real = N.pads_of
+    monkeypatch.setattr(N, "pads_of", lambda p: (opened.append(p), real(p))[1])
+    seen = _run_mpc_kits(tmp_path, monkeypatch)
+    assert seen["order"][:2] == ["rekey", "adopt"]
+    # two programs on the card, each opened for its plan — and not a second time for the gates
+    names = [os.path.basename(p) for p in opened]
+    assert sorted(names) == ["Techno-Kit-One.xtd", "Techno-Kit-Two.xtd"], names
+
+
+def test_a_stale_entry_whose_key_is_already_right_is_filled_in_not_rebuilt(tmp_path, monkeypatch):
+    """1.33.9, as behaviour rather than as a grep. An entry the disk confirms only lacks the field, so it
+    gets it — and the rebuild is not offered again on the next open, for ever."""
+    from PySide6.QtWidgets import QMessageBox
+    asked = []
+    monkeypatch.setattr(QMessageBox, "question",
+                        staticmethod(lambda *a, **k: (asked.append(a), QMessageBox.Yes)[1]))
+    pid = "com.akaipro.mpc.expansion.techno"
+    seen = _run_mpc_kits(tmp_path, monkeypatch, legacy=False, entries={
+        f"{pid}/Techno-Kit-One.xtd": {"name": "Techno-Kit-One.xtd", "pack": "Techno",
+                                      "written_sha1": "0" * 40},
+    })
+    entry = seen["record"].entries[f"{pid}/Techno-Kit-One.xtd"]
+    assert entry["pack_id"] == pid, "the disk confirmed the key, so the missing field is written"
+    assert not asked, "and no rebuild is offered for it"
+
+
+def test_the_voices_column_sorts_by_number_not_by_text(tmp_path, monkeypatch):
+    """"10 of 14" sorts before "9 of 14" as text, which would bury the richest kits in the middle."""
+    from PySide6.QtWidgets import QApplication
+    from sm.kits.ui import mpcnorm_ui as U
+    QApplication.instance() or QApplication([])
+
+    def row(name, filled):
+        plan = type("P", (), {"ok": True, "problem": "", "filled": filled, "missing": [], "name": name})()
+        return {"plan": plan, "where": "MPC card", "state": R.OK, "why": "", "entry": {},
+                "path": name, "pack": "Techno", "pack_id": "p", "genre": "", "name": name}
+
+    rows = [row("Nine.xtd", 9), row("Ten.xtd", 10), row("Two.xtd", 2)]
+    dlg = U.MpcKitsDialog(None, rows, R.Record(str(tmp_path / "Kits")))
+    dlg.table.sortItems(4)                                   # the Voices column
+    got = [dlg.table.item(r, 4).text() for r in range(dlg.table.rowCount())]
+    assert got == ["2 of 14", "9 of 14", "10 of 14"], got
+
+
+def test_sorting_does_not_detach_a_row_from_its_kit(tmp_path):
+    """`picked` reads the row's own index out of the cell, so it survives any sort — which is the whole
+    reason the columns could be made sortable at all."""
+    from PySide6.QtWidgets import QApplication
+    from sm.kits.ui import mpcnorm_ui as U
+    QApplication.instance() or QApplication([])
+
+    def row(name, filled):
+        plan = type("P", (), {"ok": True, "problem": "", "filled": filled, "missing": [], "name": name})()
+        return {"plan": plan, "where": "MPC card", "state": R.OK, "why": "", "entry": {},
+                "path": name, "pack": "Techno", "pack_id": "p", "genre": "", "name": name}
+
+    rows = [row("Nine.xtd", 9), row("Ten.xtd", 10), row("Two.xtd", 2)]
+    dlg = U.MpcKitsDialog(None, rows, R.Record(str(tmp_path / "Kits")))
+    dlg.table.sortItems(4)
+    dlg.table.selectRow(0)                                   # now the two-voice kit
+    assert [r["name"] for r in dlg.picked()] == ["Two.xtd"]
+
+
+def test_select_all_picks_every_row(tmp_path):
+    from PySide6.QtWidgets import QApplication
+    from sm.kits.ui import mpcnorm_ui as U
+    QApplication.instance() or QApplication([])
+
+    def row(name):
+        plan = type("P", (), {"ok": True, "problem": "", "filled": 9, "missing": [], "name": name})()
+        return {"plan": plan, "where": "MPC card", "state": R.OK, "why": "", "entry": {},
+                "path": name, "pack": "Techno", "pack_id": "p", "genre": "", "name": name}
+
+    dlg = U.MpcKitsDialog(None, [row("A.xtd"), row("B.xtd")], R.Record(str(tmp_path / "Kits")))
+    dlg.table.selectAll()
+    assert len(dlg.picked()) == 2
+    dlg.table.clearSelection()
+    assert dlg.picked() == []

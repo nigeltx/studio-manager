@@ -1,3 +1,23 @@
+Studio Manager 1.40.0
+
+Kits — MPC kits… no longer freezes the window, and the list sorts.
+
+Opening MPC kits… used to go quiet for a long moment before the window appeared, and on a card like
+yours — which still has the 8 December "MPC originals" folder on it — that moment was all 454 drum
+programs being opened one after another, on the thread that draws the window. Windows will paint
+"Not Responding" over a wait like that even though nothing is wrong.
+
+The survey is now in two halves. The first walks the card for names only, which is quick and tells
+the app how many kits there are; the second opens them, with a progress bar that counts up through
+them and names the pack it is on. Both run off the window, so it stays alive throughout.
+
+In the list itself:
+
+  * Every column sorts. Click Voices to bring the thin kits to the top, or Pack to group a pack
+    together. Voices sorts by number, so "9 of 14" comes before "10 of 14" and not after it.
+  * Select all and Select none, which beats dragging down 454 rows.
+  * The list now opens sorted by pack.
+
 Studio Manager 1.39.0
 
 The MPC's kits are in the Kits library.

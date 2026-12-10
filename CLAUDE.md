@@ -560,6 +560,21 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `synth == "deluge"` for the same reason. `layout.TYPES` gained **`pack`**, which names where an MPC kit
   came from in the list rather than a path. An MPC kit **cannot be deleted** — Revert restores contents,
   it does not remove.
+  **The survey is a look and then a read** (1.40). `mpcnorm.find_programs` is the ONE walk — every
+  skip in one place, so `plan_folder`, `program_paths` and `program_keys` cannot drift apart the way
+  1.33.5 and 1.33.8 each found a backup and offered it as a kit — and it opens nothing, so the app can
+  know how many kits there are before it pays for any of them. `ui/mpcnorm_ui.look()` is that walk and
+  `survey()` the read, both on `sm/ui/jobs.py` with a progress bar that counts a real total. **The
+  freeze was live, not theoretical**: `_adopt_by_hand` called `plan_folder` on the UI thread, and
+  because Nigel's card still carries the 8 Dec `Samples\_Studio Manager\MPC originals` folder, every
+  open of the dialog opened all 454 programs before the window could paint — the 1.28.1 bug class,
+  shipped again in a second place. Both gates (`_rekey_record` and `_adopt_by_hand`) now take the
+  look's list; neither ever needed more than names and packs. The list sorts on every column, through
+  `_Cell`, which carries a sort key: Voices sorts on the number, since "10 of 14" sorts before "9 of
+  14" as text and Voices is the column worth sorting by. Sorting is off while filling and the table is
+  sorted by pack straight after, because enabling it draws an arrow on the first column whether or not
+  anything was sorted. `picked()` reads each row's index out of the cell, so a sort cannot detach a row
+  from its kit.
   `library/layout.py` is `Studio\Kits` laid out like Patches (`<Synth>\Sources\{Factory,Paid,Free,User,
   AI\Claude}`, `<Synth>\Songs\<song>`, `<Synth>\Backups`); there is no rebuilt view, because a kit is
   already a folder of its own. No database: a kit.json is small, so the library is read from Drive.

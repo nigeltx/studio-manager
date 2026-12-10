@@ -605,6 +605,36 @@ def map_from_file(path: str) -> tuple[dict[str, int], list[str]]:
     return by_voice, silent
 
 
+def find_programs(folder: str, recurse: bool = True) -> list:
+    """`[(path, Pack)]` for every drum program under `folder`. **Opens no program.**
+
+    1.40: the one walk every other finder is built on, so they cannot drift on what counts as a kit or what
+    gets skipped — and, more to the point, the "look" half of the look/read split. Walking the card and
+    resolving each pack costs a directory pass and one small `Expansion.xml` read per pack; *reading* the
+    programs costs 454 file opens on an SD card, which is seconds. Separating them is what lets the window
+    know how many kits there are before it starts, so it can show a progress bar instead of freezing with
+    nothing to say - the 1.28.1 lesson, which `_adopt_by_hand` was still breaking by calling `plan_folder`
+    on the UI thread every time the dialog opened.
+
+    The skips are the ones that have each been paid for: the app's own folder (`marker.SKIP`, 1.33.5, where
+    `MPC originals` lives - normalizing a backup overwrites the one thing Revert depends on), Akai's
+    bracketed folders, and `_[TrackData]` / `_[ProjectData]` (1.33.6 - a program inside a project belongs to
+    a song, not to the kit library).
+    """
+    out, cache = [], {}
+    for here, dirs, files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith("[")
+                   and not any(d.endswith(x) for x in DATA_FOLDERS)
+                   and d.lower() not in marker.SKIP]
+        for name in sorted(files):
+            full = os.path.join(here, name)
+            if is_program(full):
+                out.append((full, pack_for(full, folder, cache)))
+        if not recurse:
+            break
+    return out
+
+
 def program_paths(folder: str) -> dict:
     """`{file name: path}` for every drum program under `folder` — no pack resolution, nothing opened.
 
@@ -618,14 +648,8 @@ def program_paths(folder: str) -> dict:
     disk for each one's identifier. Same skips as `plan_folder`, so the two agree on what a kit is.
     """
     out = {}
-    for here, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if not d.startswith("[")
-                   and not any(d.endswith(x) for x in DATA_FOLDERS)
-                   and d.lower() not in marker.SKIP]
-        for name in files:
-            full = os.path.join(here, name)
-            if is_program(full):
-                out.setdefault(name, full)
+    for full, _pack in find_programs(folder):
+        out.setdefault(os.path.basename(full), full)
     return out
 
 
@@ -637,15 +661,9 @@ def program_keys(folder: str) -> dict:
     record's key (`<pack identifier>/<name>`) is the only thing that tells them apart. `pack_for` caches each
     manifest, so this still costs a directory walk and twenty small reads, not a pass over 453 programs.
     """
-    out, cache = {}, {}
-    for here, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if not d.startswith("[")
-                   and not any(d.endswith(x) for x in DATA_FOLDERS)
-                   and d.lower() not in marker.SKIP]
-        for name in sorted(files):
-            full = os.path.join(here, name)
-            if is_program(full):
-                out.setdefault(pack_for(full, folder, cache).pid + "/" + name, full)
+    out = {}
+    for full, pack in find_programs(folder):
+        out.setdefault(pack.pid + "/" + os.path.basename(full), full)
     return out
 
 
@@ -665,16 +683,9 @@ def plan_folder(folder: str, recurse: bool = True) -> list[Plan]:
     Each program's pack is resolved from the nearest `Expansion.xml` at or above it (`pack_for`), never from
     the name of its parent folder.
     """
-    out, cache = [], {}
-    for here, dirs, files in os.walk(folder):
-        dirs[:] = [d for d in dirs if not d.startswith("[")
-                   and not any(d.endswith(x) for x in DATA_FOLDERS)
-                   and d.lower() not in marker.SKIP]
-        for name in sorted(files):
-            full = os.path.join(here, name)
-            if is_program(full):
-                pk = pack_for(full, folder, cache)
-                out.append(Plan(full, pk.title, pk.pid, pk.genre_of(name)))
-        if not recurse:
-            break
-    return out
+    return [plan_for(path, pack) for path, pack in find_programs(folder, recurse)]
+
+
+def plan_for(path: str, pack) -> Plan:
+    """One program's Plan, given the pack `find_programs` already resolved. This is the "read" half."""
+    return Plan(path, pack.title, pack.pid, pack.genre_of(os.path.basename(path)))
