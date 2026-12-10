@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import gzip
 import json
+import shutil
 import os
 import time
 
@@ -977,3 +978,112 @@ def test_something_that_is_not_an_acvs_file_is_still_refused(tmp_path):
         fh.write(b"ACVS\n1\nSerialisableTrackData\nbinary\nLinux\n{}")
     with pytest.raises(N.Unreadable):
         N._read_text(p2)
+
+
+# ---------------------------------------------------------------- 1.41.2: adopting Akai's own files
+def _chromatic_notes():
+    """Akai's untouched map: pad 1 answers 36 and the pads run chromatically up."""
+    return [(i + 36) % 128 for i in range(128)]
+
+
+def test_akais_own_map_is_recognised_for_what_it_is():
+    assert N.is_akai_default(_chromatic_notes()) is True
+    off_by_one = _chromatic_notes()
+    off_by_one[5] = 99
+    assert N.is_akai_default(off_by_one) is False
+
+
+def test_a_file_still_carrying_akais_map_is_not_normalized(tmp_path):
+    """The standard has gaps at 40, 41, 44, 45 and 48, so a chromatic run cannot be a normalization."""
+    import gzip as _gz
+    notes = _chromatic_notes()
+    body = {"data": {"program": {
+        "drum": {"instruments": [{"layersv": [{"sampleName": FULL.get(i + 1, "")}]} for i in range(128)]},
+        "padNoteMap": {"noteForPad": {f"value{i}": notes[i] for i in range(128)}},
+        "level": 0.49900054931640625}}}
+    p = str(tmp_path / "Akai.xtd")
+    with _gz.GzipFile(p, "wb", mtime=0) as fh:
+        fh.write((HEAD + json.dumps(body)).encode())
+    assert N.looks_normalized(p) is False
+
+
+def test_the_kick_alone_would_not_have_caught_it(tmp_path):
+    """Akai's default starts at 36, which IS the kick's note, so on a chromatic map the kick is right by
+    coincidence and everything above it is wrong. That coincidence is why this went unnoticed for a day."""
+    import gzip as _gz
+    notes = _chromatic_notes()
+    body = {"data": {"program": {
+        "drum": {"instruments": [{"layersv": [{"sampleName": FULL.get(i + 1, "")}]} for i in range(128)]},
+        "padNoteMap": {"noteForPad": {f"value{i}": notes[i] for i in range(128)}},
+        "level": 0.49900054931640625}}}
+    p = str(tmp_path / "Akai.xtd")
+    with _gz.GzipFile(p, "wb", mtime=0) as fh:
+        fh.write((HEAD + json.dumps(body)).encode())
+    by_voice, _ = N.classify(N.pads_of(p))
+    want = N.notes_of_standard()
+    assert notes[by_voice["kick"] - 1] == want["kick"], "the kick is right, by luck"
+    wrong = [v for v, pad in by_voice.items() if v in want and notes[pad - 1] != want[v]]
+    assert wrong, "and the rest are not"
+
+
+def test_adopt_refuses_a_file_identical_to_its_own_original(tmp_path):
+    """9 December 2026, and the bug this guard exists for. Akai's installer put the Techno pack's 33
+    original programs back on Nigel's card. Their names matched the by-hand backup folder, which is all the
+    gate upstream looks at, so all 33 were adopted — recorded as normalized work, given IDs and renamed,
+    while still carrying Akai's chromatic map.
+
+    A by-hand normalization differs from the original it was made from. A file byte-identical to its own
+    backup has had nothing done to it, whatever its name says."""
+    root = str(tmp_path / "Kits")
+    dev = tmp_path / "dev" / "Techno"
+    dev.mkdir(parents=True)
+    hand = tmp_path / "hand" / "Techno"
+    hand.mkdir(parents=True)
+    p = write_xtd(str(dev / "Kit.xtd"), FULL)
+    shutil.copy(p, str(hand / "Kit.xtd"))               # the live file IS Akai's, restored by the installer
+
+    assert R.adopt(root, str(tmp_path / "hand"), {"Techno/Kit.xtd": p}, where="card") == (0, 1)
+    assert R.Record(root).entries == {}, "nothing is recorded for a file nobody normalized"
+
+
+def test_adopt_refuses_a_file_still_carrying_akais_map(tmp_path):
+    """The second guard, independent of the first: even where the backup differs — a stale one, a partial
+    copy — a file whose map is Akai's own has not been normalized."""
+    import gzip as _gz
+    root = str(tmp_path / "Kits")
+    dev = tmp_path / "dev" / "Techno"
+    dev.mkdir(parents=True)
+    hand = tmp_path / "hand" / "Techno"
+    hand.mkdir(parents=True)
+    notes = _chromatic_notes()
+    body = {"data": {"program": {
+        "drum": {"instruments": [{"layersv": [{"sampleName": FULL.get(i + 1, "")}]} for i in range(128)]},
+        "padNoteMap": {"noteForPad": {f"value{i}": notes[i] for i in range(128)}},
+        "level": 0.49900054931640625}}}
+    p = str(dev / "Kit.xtd")
+    with _gz.GzipFile(p, "wb", mtime=0) as fh:
+        fh.write((HEAD + json.dumps(body)).encode())
+    # A backup whose bytes differ from the live file, so guard one lets it through and guard two is the
+    # only thing standing between Akai's map and the record.
+    other = dict(FULL); other[20] = "Techno-Perc-Extra.wav"
+    write_xtd(str(hand / "Kit.xtd"), other)
+
+    assert N.sha1(p) != N.sha1(str(hand / "Kit.xtd")), "the two guards must be tested apart"
+    assert R.adopt(root, str(tmp_path / "hand"), {"Techno/Kit.xtd": p}, where="card") == (0, 1)
+    assert R.Record(root).entries == {}
+
+
+def test_a_genuine_by_hand_normalization_is_still_adopted(tmp_path):
+    """The guards must not shut the door on what this function is for: 441 kits normalized before the app
+    could do it, whose maps are real and whose files differ from Akai's."""
+    root = str(tmp_path / "Kits")
+    dev = tmp_path / "dev" / "Techno"
+    dev.mkdir(parents=True)
+    hand = tmp_path / "hand" / "Techno"
+    hand.mkdir(parents=True)
+    p = write_xtd(str(dev / "Kit.xtd"), FULL)
+    write_xtd(str(hand / "Kit.xtd"), FULL)
+    N.Plan(p).write()                                   # the file as the by-hand run left it
+
+    assert N.looks_normalized(p)
+    assert R.adopt(root, str(tmp_path / "hand"), {"Techno/Kit.xtd": p}, where="card") == (1, 0)

@@ -594,6 +594,46 @@ class Plan:
         return dest
 
 
+def is_akai_default(notes: list[int]) -> bool:
+    """Akai's untouched map: pad 1 answers 36 and the pads run chromatically up (*chromatic C1*).
+
+    An MPC kit arrives this way and normalizing moves the notes off that run — the standard has gaps at 40,
+    41, 44, 45 and 48 that a chromatic map cannot have — so a file still carrying it has not been normalized,
+    whatever its name says.
+    """
+    return all(notes[i] == (i + 36) % 128 for i in range(16))
+
+
+def looks_normalized(path: str) -> bool:
+    """Whether this program's map is one the app (or a careful hand) would have written. Reads the file.
+
+    1.41.2, and it is the check that was missing. Akai's installer put the Techno pack's 33 original
+    programs back on Nigel's card on 9 Dec 2026; the names matched the by-hand backup folder, so
+    `_adopt_by_hand` claimed all 33 and the record described Akai's untouched files as normalized work with
+    an eleven-voice map. 220 voices across them answered the wrong note, and nothing said so.
+
+    Two decisive tests, no heuristics and no thresholds:
+
+      * the map is not Akai's own default, and
+      * the pad holding the kick answers the kick's note — `standards.CRITICAL`, the same voice whose loss
+        blocks a send and refuses a normalization.
+
+    The kick alone is not enough: Akai's default starts at 36, which IS the kick's note, so on a chromatic
+    map the kick is right by coincidence and everything above it is wrong. That coincidence is why this went
+    unnoticed, and it is why the default test comes first.
+    """
+    notes = current_notes(path)
+    if is_akai_default(notes):
+        return False
+    by_voice, _silent = classify(pads_of(path))
+    want = notes_of_standard()
+    for voice in standards.CRITICAL:
+        pad = by_voice.get(voice)
+        if pad and notes[pad - 1] != want.get(voice):
+            return False
+    return True
+
+
 def map_from_file(path: str) -> tuple[dict[str, int], list[str]]:
     """(voice -> pad, the voices parked silent), read out of a program that is already normalized.
 
@@ -645,6 +685,28 @@ def find_programs(folder: str, recurse: bool = True) -> list:
                 out.append((full, pack_for(full, folder, cache)))
         if not recurse:
             break
+    return out
+
+
+def find_packs(folder: str) -> list:
+    """Every pack under `folder`, read from its own `Expansion.xml`. **Opens no program.**
+
+    The manifest walk, as `find_programs` is the program walk, and for the same reason: `mpcgenres_ui` and
+    `mpcpacks_ui` both need the packs, and two copies of this loop are two chances for the skips to drift
+    apart — which is exactly how 1.33.5 and 1.33.8 each came back offering a backup as live work.
+
+    20 manifests instead of 454 programs, which is the 1.34.2 lesson in one line: the separator and the kind
+    are per PACK, so resolving them through `plan_folder` paid 454 file opens for 20 answers.
+    """
+    out, seen = [], set()
+    for here, dirs, _files in os.walk(folder):
+        dirs[:] = [d for d in dirs if not d.startswith("[")
+                   and not any(d.endswith(x) for x in DATA_FOLDERS)
+                   and d.lower() not in marker.SKIP]
+        pack = pack_at(here)
+        if pack is not None and pack.pid not in seen:
+            seen.add(pack.pid)
+            out.append(pack)
     return out
 
 

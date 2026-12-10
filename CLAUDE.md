@@ -414,6 +414,23 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   asked "is this KEY in the record?", so the 1.33.6 re-key made it stop recognising kits it had adopted
   itself: 411 of Nigel's were recorded twice. A file's hash is the one thing a re-key or a rename cannot
   change, so that is what `adopt` compares.
+  **`adopt` now asks whether there is a normalization to adopt at all** (1.41.2, and it cost Nigel 33
+  wrong kits on his card). Everything in it asked whether a file had been adopted BEFORE — the key, the
+  hash — and nothing asked whether the file had been normalized. The gate upstream, `_adopt_by_hand`,
+  picks candidates by **file NAME** against the by-hand backup folder, which held Akai's originals under
+  Akai's names; so when the MPC Software's installer restored the Techno pack's 33 original programs to
+  the card on 9 Dec 2026, all 33 names matched, all 33 were adopted as by-hand work, then minted IDs
+  (TMMP071–TMMP103) and renamed. **220 voices across them answered the wrong note and the record said
+  they were normalized.** `map_from_file` is what made it look plausible: it asks which pad answers each
+  voice's note, and on a chromatic map notes 36–51 land on pads 1–16, so eleven voices "placed" onto
+  pads holding the wrong samples. Two guards now, each sufficient on its own: a file **byte-identical to
+  its own kept original** has had nothing done to it, and `mpcnorm.looks_normalized` refuses a map that
+  is **Akai's own default** (`is_akai_default` — pad 1 on 36, chromatic up) or whose kick pad does not
+  answer the kick's note. **The kick alone would not have caught it**: Akai's default starts at 36, which
+  IS the kick's note, so on every one of the 33 the kick was right by coincidence and everything above it
+  was wrong — which is exactly why nobody noticed. The lesson is wider than this function: **a name is
+  never evidence of what was done to a file.** `_adopt_by_hand`'s premise — "these names are the 8
+  December run" — was falsifiable by anything that restored Akai's names, and nothing checked it.
   **An unmatched entry is only superseded when this run re-keyed another entry for the same file name.**
   One for a name the card does not have is somewhere else — another card, a drive not plugged in, a second
   PC — and `rekey` reports it as `absent` and keeps it. Retiring those would quietly delete bookkeeping for

@@ -1,11 +1,22 @@
-Studio Manager 1.41.1
+Studio Manager 1.41.2
 
-Kits — Progressive Techno is now a pack the app knows about.
+Kits — the app will no longer claim a kit has been normalized when it hasn't.
 
-It is your 13th, and the registry only knew twelve. Left as it was, normalizing it would have put all 37
-kept originals in the old _Studio Manager\MPC originals folder and written a record pointing there, which
-would have needed a second migration to undo. It is now placed as Paid, so its originals go straight to
-Kits\MPC\Sources\Paid\Progressive Techno, like Techno and the rest.
+When the MPC Software's installer put the Techno pack's 33 original programs back on your card, the app
+adopted all 33 as work that had already been normalized by hand, gave them IDs (TMMP071-TMMP103) and
+renamed them. They were Akai's untouched files the whole time. Loading one fires the wrong drum on every
+row above the kick, and the record said they were fine.
 
-Nothing else changed. You can run MPC kits... now.
+It happened because the app decided what belonged to the December 8th by-hand run by matching file names
+against the backup folder, and then never looked at the map. Two checks now stand in the way, either one
+of which would have caught all 33:
+
+  * A file identical to the original it was supposedly made from has had nothing done to it.
+  * A map that is still Akai's own - pad 1 on note 36 and chromatic up - is not a normalization.
+
+The kick on its own was no help: Akai's default starts on 36, which is the kick's note, so the kick was
+right by coincidence on all 33 while everything above it was wrong. That is why this went unnoticed.
+
+The 33 bad files are on your cleanup list. Run "Clean up Studio.cmd" and they move to E:\SM_TRASH -
+nothing is deleted. Your real Techno kits, TMMP002 to TMMP070, were never touched.
 

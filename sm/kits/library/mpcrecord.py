@@ -36,6 +36,7 @@ which every scanner and `sm/freshness.py` skip; `original_for` reads both.
 from __future__ import annotations
 
 import json
+import logging
 import os
 import shutil
 import time
@@ -44,6 +45,8 @@ from sm import marker
 
 from . import mpcids, mpcsources
 from sm.kits.library import mpcnorm
+
+log = logging.getLogger("sm.kits.mpcrecord")
 
 FILE = "mpc-normalized.json"
 ORIGINALS = "MPC originals"
@@ -463,6 +466,30 @@ def adopt(root: str, originals_root: str, found: dict[str, str], where: str = ""
         pid = pack_id_for(path)
         key = key_of(pid, name)
         if key in rec.entries or here_sha in recorded:      # idempotent: adopting twice changes nothing
+            skipped += 1
+            continue
+        # 1.41.2, and the check this function always needed. Everything above asks whether the file has
+        # been adopted before; nothing asked whether there is any normalization to adopt. Two guards, each
+        # on its own sufficient for what went wrong on 9 Dec 2026:
+        #
+        #   1. A file identical to the original it was supposedly made from has had nothing done to it. A
+        #      by-hand normalization differs from its source by definition.
+        #   2. The map must not be Akai's own, and the kick must answer the kick's note.
+        #
+        # Akai's installer restored the Techno pack's 33 original programs to the card. Their names matched
+        # the by-hand backup folder, which is all the gate upstream looks at, so all 33 were adopted —
+        # recorded as normalized, given IDs and renamed, while still carrying Akai's chromatic map. 220
+        # voices across them answered the wrong note and the record said they were fine.
+        if here_sha == mpcnorm.sha1(kept):
+            skipped += 1
+            log.info("not adopting %s: it is byte-identical to its own original", name)
+            continue
+        try:
+            if not mpcnorm.looks_normalized(path):
+                skipped += 1
+                log.info("not adopting %s: its map is not a normalized one", name)
+                continue
+        except (mpcnorm.Unreadable, OSError):
             skipped += 1
             continue
         # Read the map out of the file, never re-plan it: this version's classifier places more voices than

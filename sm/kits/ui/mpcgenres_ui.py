@@ -54,13 +54,8 @@ def seps_for(found: list) -> dict:
     """
     out: dict = {}
     for _label, root in found:
-        for here, dirs, _files in os.walk(root):
-            dirs[:] = [d for d in dirs if not d.startswith("[")
-                       and not any(d.endswith(x) for x in N.DATA_FOLDERS)
-                       and d.lower() not in marker.SKIP]
-            pack = N.pack_at(here)
-            if pack is not None:
-                out.setdefault(pack.pid, pack.genre_sep)
+        for pack in N.find_packs(root):           # 1.41.1: the one manifest walk, shared with MPC packs…
+            out.setdefault(pack.pid, pack.genre_sep)
     return out
 
 

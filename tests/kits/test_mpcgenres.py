@@ -257,11 +257,26 @@ def test_seps_for_runs_against_a_real_card(tmp_path):
 
 def test_seps_for_reads_manifests_not_every_program(tmp_path):
     """The separators live one per pack. Going through `plan_folder` visited all 454 of Nigel's programs to
-    learn 20 answers, on the UI thread."""
-    import inspect
+    learn 20 answers, on the UI thread.
+
+    Asserted by running it with the program reader wired to explode, which is the only way to prove nothing
+    is opened — the 1.34.3 rule. It used to read the source for `pack_at`, and that broke in 1.41.1 when the
+    walk moved into `mpcnorm.find_packs` without the behaviour changing at all."""
+    import pytest as _pytest
+    from sm.kits.library import mpcnorm as _N
     from sm.kits.ui import mpcgenres_ui as U
-    body = inspect.getsource(U.seps_for).split('"""')[-1]      # the code, not the docstring that explains it
-    assert "plan_folder" not in body and "pack_at" in body
+
+    boom = tmp_path / "boom"
+    _pack(boom / "Expansions" / "Techno", "com.akaipro.mpc.expansion.techno", "Techno")
+    (boom / "Expansions" / "Techno" / "Techno-Kit-0.xtd").write_bytes(b"not a program")
+    opened = []
+    real_pads = _N.pads_of
+    try:
+        _N.pads_of = lambda path: (_ for _ in ()).throw(AssertionError("seps_for opened " + path))
+        assert U.seps_for([("MPC card", str(boom))]) == {"com.akaipro.mpc.expansion.techno": "-"}
+    finally:
+        _N.pads_of = real_pads
+    assert opened == []
 
     card = tmp_path / "card"
     _pack(card / "Expansions" / "Techno", "com.akaipro.mpc.expansion.techno", "Techno")
