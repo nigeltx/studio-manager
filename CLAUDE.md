@@ -431,6 +431,17 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   was wrong — which is exactly why nobody noticed. The lesson is wider than this function: **a name is
   never evidence of what was done to a file.** `_adopt_by_hand`'s premise — "these names are the 8
   December run" — was falsifiable by anything that restored Akai's names, and nothing checked it.
+  **The card's trash is not a source, and Kits was the one section that never said so** (1.41.3).
+  `sm/trash.py` has existed since 1.23 and Samples uses `is_trash` in five places; `mpcnorm`'s walks used
+  `marker.SKIP` and `DATA_FOLDERS` and nothing else. So when the cleanup job moved 33 un-normalized
+  programs into `E:\SM_TRASH` on 10 Dec 2026, **MPC kits… found them there four minutes later and
+  normalized them where they lay** — the one folder on the card whose entire meaning is "taken out of
+  service". Nothing was lost (the kept originals hold Akai's bytes, verified by SHA-1 against copies taken
+  before the move) but the record gained 33 entries keyed `folder:2026-12-10 0020/…` for files in a bin.
+  `find_programs`, `find_packs` and `mpcprojects.find_projects` now all skip `trash.ALL`, which covers
+  `PM_TRASH` and `DSM_TRASH` too because a card can hold all three. The general shape, for the third time
+  in this module: **a walk that does not name every folder it must not enter will eventually enter one.**
+  1.33.5 found the app's own folder, 1.33.8 found it again from a second place, and this found the bin.
   **An unmatched entry is only superseded when this run re-keyed another entry for the same file name.**
   One for a name the card does not have is somewhere else — another card, a drive not plugged in, a second
   PC — and `rekey` reports it as `absent` and keeps it. Retiring those would quietly delete bookkeeping for

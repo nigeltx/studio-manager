@@ -1,21 +1,15 @@
-Studio Manager 1.41.2
+Studio Manager 1.41.3
 
-Kits — the app will no longer claim a kit has been normalized when it hasn't.
+Kits — the card's trash is no longer read as a source.
 
-When the MPC Software's installer put the Techno pack's 33 original programs back on your card, the app
-adopted all 33 as work that had already been normalized by hand, gave them IDs (TMMP071-TMMP103) and
-renamed them. They were Akai's untouched files the whole time. Loading one fires the wrong drum on every
-row above the kick, and the record said they were fine.
+Four minutes after the cleanup job moved those 33 bad Techno kits into E:\SM_TRASH, MPC kits... found them
+sitting there and normalized them - in the one folder on the card whose whole meaning is "taken out of
+service". Nothing was lost: Akai's untouched files were kept as originals first, and I checked them by
+hash against copies taken before the move. But the record picked up 33 entries for files in a bin, which
+I have taken back out.
 
-It happened because the app decided what belonged to the December 8th by-hand run by matching file names
-against the backup folder, and then never looked at the map. Two checks now stand in the way, either one
-of which would have caught all 33:
+Kits was the only section that never checked for the trash folder. Samples has done it in five places
+since 1.23. Every walk in Kits now skips it - finding programs, finding packs, and checking projects -
+including the two retired names, because a card can hold all three.
 
-  * A file identical to the original it was supposedly made from has had nothing done to it.
-  * A map that is still Akai's own - pad 1 on note 36 and chromatic up - is not a normalization.
-
-The kick on its own was no help: Akai's default starts on 36, which is the kick's note, so the kick was
-right by coincidence on all 33 while everything above it was wrong. That is why this went unnoticed.
-
-The 33 bad files are on your cleanup list. Run "Clean up Studio.cmd" and they move to E:\SM_TRASH -
-nothing is deleted. Your real Techno kits, TMMP002 to TMMP070, were never touched.
+Update before you open MPC kits... again.

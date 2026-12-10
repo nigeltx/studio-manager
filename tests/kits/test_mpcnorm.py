@@ -1087,3 +1087,33 @@ def test_a_genuine_by_hand_normalization_is_still_adopted(tmp_path):
 
     assert N.looks_normalized(p)
     assert R.adopt(root, str(tmp_path / "hand"), {"Techno/Kit.xtd": p}, where="card") == (1, 0)
+
+
+# ---------------------------------------------------------------- 1.41.3: the trash is not a source
+def test_the_walks_skip_the_cards_trash(tmp_path):
+    """10 Dec 2026. The cleanup job moved 33 un-normalized programs into `E:\\SM_TRASH`, and four minutes
+    later MPC kits… found them there and normalized them where they lay — the one place on the card whose
+    whole meaning is "taken out of service". `trash.ALL` covers the old names as well, which is what
+    `trash.OLD` is for: a card can hold all three."""
+    from sm import trash
+    card = tmp_path / "card"
+    pack = card / "Expansions" / "Techno"
+    _pack_xml(pack, "com.akaipro.mpc.expansion.techno", "Techno")
+    live = write_xtd(str(pack / "Live.xtd"), FULL)
+    for name in trash.ALL:                                   # SM_TRASH, and the two retired names
+        binned = card / name / "2026-12-10 0020"
+        binned.mkdir(parents=True)
+        write_xtd(str(binned / f"Binned {name}.xtd"), FULL)
+
+    assert [p for p, _k in N.find_programs(str(card))] == [live]
+    assert set(N.program_paths(str(card))) == {"Live.xtd"}
+    assert [p.name for p in N.plan_folder(str(card))] == ["Live.xtd"]
+
+
+def test_a_pack_manifest_inside_the_trash_is_not_a_pack(tmp_path):
+    """The whole folder goes, manifest and all — otherwise a binned pack still names itself to the record."""
+    from sm import trash
+    card = tmp_path / "card"
+    _pack_xml(card / "Expansions" / "Techno", "com.akaipro.mpc.expansion.techno", "Techno")
+    _pack_xml(card / trash.NAME / "Old Pack", "com.akaipro.mpc.expansion.binned", "Binned")
+    assert [p.pid for p in N.find_packs(str(card))] == ["com.akaipro.mpc.expansion.techno"]

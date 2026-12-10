@@ -37,7 +37,7 @@ import gzip
 import json
 import os
 
-from sm import marker
+from sm import marker, trash
 from sm.kits.library import mpcnorm as N
 
 PROJECT = ".xpj"
@@ -124,6 +124,7 @@ def find_projects(folder: str) -> list[str]:
         dirs[:] = [d for d in dirs
                    if d.lower() not in SKIP_DIRS
                    and d.lower() not in marker.SKIP
+                   and d.upper() not in trash.ALL
                    and not any(d.endswith(x) for x in N.DATA_FOLDERS)]
         for f in files:
             if os.path.splitext(f)[1].lower() == PROJECT:

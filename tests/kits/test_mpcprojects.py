@@ -361,3 +361,12 @@ def test_every_hook_the_mixin_calls_exists_on_the_window(qapp, tmp_path):
     src = inspect.getsource(U.MpcProjectsMixin)
     for name in set(re.findall(r"self\.(_?\w+)\(", src)):
         assert hasattr(MainWindow, name), f"MpcProjectsMixin calls self.{name}(), which MainWindow has not"
+
+
+def test_the_project_walk_skips_the_cards_trash(tmp_path):
+    """Same reason as the program walk (1.41.3): a project in the bin is not a project to report on."""
+    from sm import trash
+    good = write_project(str(tmp_path / "Song.xpj"), [("Kit", _program(KIT, _chromatic()))])
+    for name in trash.ALL:
+        write_project(str(tmp_path / name / "2026-12-10 0020" / f"Binned {name}.xpj"), [])
+    assert P.find_projects(str(tmp_path)) == [good]

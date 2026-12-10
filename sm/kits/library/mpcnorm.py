@@ -48,7 +48,7 @@ import json
 import os
 import re
 
-from sm import marker
+from sm import marker, trash
 from sm.patterns import standards
 from sm.samples.library import types as stypes, typereg
 
@@ -661,6 +661,12 @@ def map_from_file(path: str) -> tuple[dict[str, int], list[str]]:
 def find_programs(folder: str, recurse: bool = True) -> list:
     """`[(path, Pack)]` for every drum program under `folder`. **Opens no program.**
 
+    **The trash is not a source** (1.41.3). `SM_TRASH` was missing from these skips, so the 33 files the
+    cleanup job moved there on 10 Dec 2026 — Akai's own programs, moved out precisely because they were
+    never normalized — were found four minutes later and normalized where they lay. Nothing was lost (the
+    kept originals hold Akai's bytes) but the record gained 33 entries for files in a bin. `trash.ALL`
+    covers the old names too, which is why `trash.OLD` exists.
+
     1.40: the one walk every other finder is built on, so they cannot drift on what counts as a kit or what
     gets skipped — and, more to the point, the "look" half of the look/read split. Walking the card and
     resolving each pack costs a directory pass and one small `Expansion.xml` read per pack; *reading* the
@@ -678,7 +684,8 @@ def find_programs(folder: str, recurse: bool = True) -> list:
     for here, dirs, files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith("[")
                    and not any(d.endswith(x) for x in DATA_FOLDERS)
-                   and d.lower() not in marker.SKIP]
+                   and d.lower() not in marker.SKIP
+                   and d.upper() not in trash.ALL]
         for name in sorted(files):
             full = os.path.join(here, name)
             if is_program(full):
@@ -702,7 +709,8 @@ def find_packs(folder: str) -> list:
     for here, dirs, _files in os.walk(folder):
         dirs[:] = [d for d in dirs if not d.startswith("[")
                    and not any(d.endswith(x) for x in DATA_FOLDERS)
-                   and d.lower() not in marker.SKIP]
+                   and d.lower() not in marker.SKIP
+                   and d.upper() not in trash.ALL]
         pack = pack_at(here)
         if pack is not None and pack.pid not in seen:
             seen.add(pack.pid)
