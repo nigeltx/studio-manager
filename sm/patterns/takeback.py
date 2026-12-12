@@ -26,7 +26,6 @@ whose standard cannot be established well enough is refused rather than guessed 
 """
 from __future__ import annotations
 
-import glob
 import json
 import logging
 import os
@@ -70,10 +69,14 @@ class Item:
 
 def song_xml(song_folder: str) -> str:
     """The newest Deluge song file kept for this song, or "". `deluge.keep_copy` writes one per read, dated,
-    so the clips can be read again long after the read that fetched them."""
-    d = os.path.join(song_folder or "", "Deluge")
-    files = sorted(glob.glob(os.path.join(d, "*.XML")) + glob.glob(os.path.join(d, "*.xml")))
-    return files[-1] if files else ""
+    so the clips can be read again long after the read that fetched them.
+
+    It goes through `deluge.newest_kept` (1.56.1) rather than globbing the folder itself: the name is that
+    module's own convention, and the re-match that follows a take-back has to read THE SAME file this did
+    or its clip numbers would mean something else. The import is inside the function because nothing else
+    in this section reaches up out of `sm/patterns/`."""
+    from sm import deluge as D
+    return D.newest_kept(song_folder)
 
 
 def clips_of(path: str) -> list:

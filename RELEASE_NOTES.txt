@@ -1,24 +1,18 @@
-Studio Manager 1.56.0
-Changes made on the Deluge cycle back
+Studio Manager 1.56.1
 
-Read Deluge already works out that a clip is 93% of its own pattern. Until now it said so and did
-nothing about it. Now it offers to take the change in.
+Taking the Deluge's changes in now changes the song card.
 
-Patterns
-- After a Read Deluge, any song that plays a changed version of its own pattern is listed, with how
-  much of it the Deluge has. Take them in and each keeps its ID and gains a revision; what it played
-  before goes to the song folder's Archive, exactly as a revision Claude writes already does.
-- Nothing is said when nothing has changed, so this is quiet once things are in sync. To ask on
-  purpose: TARGETS › DELUGE › right-click › "Changed on the Deluge…".
-- A tweak (85% or more) is ticked for you; anything looser is listed but left for you to judge,
-  because below that it is a different pattern rather than a changed one.
-- A pattern keeps what it IS and takes only what it PLAYS: the ID, name, section, song, "from", key,
-  tempo and style all survive, so the song's card goes on pointing at the same pattern.
+1.56 could rewrite a pattern to be exactly what the Deluge plays and leave the card still saying "closest
+to IM02 DR (93%)" — the one place you would look to see that the two are in sync, still reporting a drift
+that was gone. Nigel: "when i take them in, nothing changes on the song card."
 
-The part that had to be got right
-- A send writes the pattern translated — MPC by default — so a clip loaded from that file comes back
-  in MPC's rows, where the kick sits on row 1 and DRUMS-2 has it on row 0. Taking such a clip in as
-  though its rows were the pattern's own would have moved every voice in the library, silently, and
-  the result would still have looked like a pattern.
-- So the standard is measured, not assumed, and inverted. A clip whose standard can't be established
-  is refused rather than guessed at, and a row that has no voice to come back to is named.
+A card's pattern lines are written by a read, and a read was the only thing that had ever asked which
+pattern a clip is. So the take-back now asks for them to be worked out again, from the copy of the song
+file the read kept on the PC — the same file it read the clips from, so it needs no device and no second
+Read Deluge. The line stops saying "Clip 1 (closest to PT01 DR Drums, 99%)" and says "PT01 DR Drums".
+
+The patterns are re-read first, because the index that matches a clip to a pattern is cached and the whole
+point is that the patterns on disk have just changed under it.
+
+A song nobody has read is left alone rather than blanked, and so is one whose kept song file will not
+parse: never having read a song is not the same as a song with no clips.

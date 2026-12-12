@@ -266,6 +266,21 @@ IM02 scores 0.93 — **a test fixture that is too small makes a tweak look like 
 **It says nothing when nothing has changed**, which is what makes it safe to run after every read.
 `tests/test_takeback.py` proves it end to end on `tests/data/real_pt01.XML`, his own song file.
 
+**A card's pattern lines are written by a READ, so something that changes a pattern has to ask for them
+again** (1.56.1, `deluge.rematch` + `MainWindow.rematch_songs`). 1.56 could rewrite a pattern to be
+exactly what the Deluge plays and leave the card saying "closest to IM02 DR (93%)" — the one place Nigel
+would look to see the two in sync, still reporting a drift that was gone (*when i take them in, nothing
+changes on the song card*). Read Deluge was the only thing that had ever asked which pattern a clip is.
+**It needs no device**: `keep_copy` keeps a dated copy of every song file read, which is where the
+take-back read its clips from too, so the clips are already on the PC — and `deluge.newest_kept` is the
+one finder for them, which `takeback.song_xml` now goes through, because the two must read the SAME file
+or the clip numbers mean different things. **The patterns are re-read first**, once, before any card is
+looked at: `Studio.pattern_hashes` is cached, so a re-match that skipped that step would match against
+the library as it was before the change and move nothing — the same bug one step along, and
+`tests/test_rematch.py` holds that trap as a test. **A song with no kept copy is left alone rather than
+blanked**, and so is one whose kept file will not parse: never having read a song is not the same as a
+song with no clips.
+
 **`ZZ` is the sketch genre** (1.51, `genres.SKETCH`, `is_sketch`): a song that does not know what it is yet.
 It is a genre like any other **so that every ID rule, every folder rule and `sm/regenre.py`'s rename work on
 it unchanged** — turning `ZZ01` into `PT04` later is the rename that already exists, not a second mechanism.

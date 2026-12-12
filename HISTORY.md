@@ -1574,3 +1574,35 @@ built by hand would have been testing the builder.
 **`model.notes_to_dict` came out of `pattern_to_dict`** so both writers share one encoding. The take-back
 rewrites only a file's notes and leaves every other field alone, and a second copy of that loop would have
 been a thing to keep in step for ever.
+
+## 1.56.1 — and then the card has to be told (12 Dec 2026)
+
+He ran it the same evening and came back with eight words: *when i take them in, nothing changes on the
+song card.*
+
+He was right, and the reason is a seam 1.56 never looked at. A card's pattern lines are written by a READ,
+and a read was the only thing in the app that had ever asked which pattern a clip is. So the take-back
+could rewrite `PT01 DR` to be exactly what the Deluge plays, and the card went on saying what the last read
+had worked out — *Clip 1 (closest to PT01 DR Drums, 99%)*. The one place he would look to see that the two
+were in sync was the one place still reporting the drift. The feature worked; it just said nothing.
+
+**It needs no device, which is the whole reason this is small.** `keep_copy` has kept a dated copy of every
+song file read since 1.47, and that copy is where the take-back read its clips from in the first place. So
+re-matching is a second pass over a file already on the PC: `deluge.rematch` parses it and runs
+`_apply_patterns` again, and the line stops being a near miss and becomes the pattern.
+
+**The two have to read the same file.** A clip number only means anything against the file it was counted
+in, so `deluge.newest_kept` is now the one finder for the kept copies and `takeback.song_xml` goes through
+it rather than keeping a second copy of this module's naming convention. The import is function-local,
+because nothing else in `sm/patterns/` reaches up out of the section.
+
+**The trap is the cache, and it is in the tests rather than in a comment.** `Studio.pattern_hashes` is
+built once and kept, deliberately — it opens and hashes every pattern, and only Read Deluge needs it. A
+re-match that skipped `read_patterns()` would therefore match the clips against the library as it was
+BEFORE the take-back and change precisely nothing: the same bug, moved one step along and much harder to
+see. `rematch_songs` re-reads once, before it looks at a single card, and `tests/test_rematch.py` asserts
+the stale-cache version fails.
+
+**Two things are deliberately left alone.** A song with no kept copy has never been read, which is not the
+same as a song with no clips, so its lines are not touched; and a kept file that will not parse is treated
+the same way. Blanking a card because a file was unreadable would be the app forgetting what it knew.

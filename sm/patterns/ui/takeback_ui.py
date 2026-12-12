@@ -104,7 +104,18 @@ class TakeBackMixin:
         if problems:
             QMessageBox.warning(self, APP_NAME, "Some could not be taken in:\n\n• " + "\n• ".join(problems[:8]))
         if done:
+            # 1.56.1: the card's pattern lines were worked out by the last read, against the patterns as
+            # they were a moment ago. Now that they ARE what the clips play, the card has to be told, or it
+            # goes on reporting a drift that is gone (Nigel: *when i take them in, nothing changes on the
+            # song card*). Songs re-reads the patterns and re-matches; this section only names the songs.
+            self.scan()
+            songs = sorted({i.pattern.song for i in done if i.pattern.song})
+            said = ""
+            if songs and self.hooks and hasattr(self.hooks, "rematch_songs"):
+                moved = self.hooks.rematch_songs(songs) or []
+                if moved:
+                    said = (f" {len(moved)} song card{'s' if len(moved) != 1 else ''} now "
+                            f"point{'' if len(moved) != 1 else 's'} straight at {'them' if len(moved) != 1 else 'it'}.")
             self.statusBar().showMessage(
                 f"{len(done)} pattern{'s' if len(done) != 1 else ''} took the Deluge's version — "
-                "the old one is in the song folder's Archive.")
-            self.scan()
+                "the old one is in the song folder's Archive." + said)

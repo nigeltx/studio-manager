@@ -7,6 +7,7 @@ dated copy of each changed song in the song's Deluge folder, and checks each MID
 """
 from __future__ import annotations
 
+import glob
 import hashlib
 import html
 import logging
@@ -452,6 +453,46 @@ def keep_copy(card, ds: DelugeSong) -> str:
     with open(path, "wb") as f:
         f.write(ds.data)
     return path
+
+
+def newest_kept(folder: str) -> str:
+    """The newest song file kept for a song, or "". The one finder for what `keep_copy` writes (1.56.1).
+
+    `takeback.song_xml` is the other caller and goes through this rather than globbing the folder itself,
+    because the name is this module's own convention and two readers of it would drift."""
+    d = os.path.join(folder or "", "Deluge")
+    files = sorted(glob.glob(os.path.join(d, "*.XML")) + glob.glob(os.path.join(d, "*.xml")))
+    return files[-1] if files else ""
+
+
+def rematch(card, studio, path: str = "") -> list[str]:
+    """Work out the song's pattern lines again from the song file already on the PC (1.56.1).
+
+    **Why this exists.** A card's pattern lines are written by a READ, and a read was the only thing that
+    ever asked which pattern a clip is. So when 1.56 took the Deluge's version of a pattern in, the pattern
+    on disk became exactly what the clip plays and the card went on saying "closest to IM02 DR (93%)" - the
+    one place Nigel would look to see that the two are in sync, still reporting the drift. His words: *when
+    i take them in, nothing changes on the song card.*
+
+    It needs no device: `keep_copy` keeps a dated copy of every song file read, which is also where the
+    take-back read its clips from, so the clips are already on the PC. **A song with no kept copy is left
+    alone rather than blanked** - never having read a song is not the same as a song with no clips.
+
+    The caller must re-read the patterns first (`Studio.read_patterns`), because `pattern_hashes` is cached
+    and the whole point is that the patterns on disk have changed under it."""
+    if not card.folder:
+        return []
+    p = path or newest_kept(card.folder)
+    if not p:
+        return []
+    try:
+        with open(p, "rb") as f:
+            ds = parse(f.read(), p)
+    except OSError:
+        return []
+    if ds.problem:                        # `parse` never raises on bad XML - it says so here
+        return []
+    return _apply_patterns(card, ds, studio)
 
 
 def _t(v):

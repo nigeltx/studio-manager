@@ -248,6 +248,11 @@ class PatternHooks:
             return []
         return [(s.sid, s.label) for s in st.songs if any(x.get("id") == pid for x in s.patterns())]
 
+    def rematch_songs(self, sids) -> list:
+        """Ask Songs to work out these songs' pattern lines again (1.56.1), after the take-back has changed
+        a pattern on disk that their lines were matched against."""
+        return self.win.rematch_songs(sids)
+
     def add_to_song(self, sid, pid, origin=""):
         self.win.add_pattern_to_song(sid, pid, origin)
 

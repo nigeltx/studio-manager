@@ -2,6 +2,7 @@
 inspector on the right. No file logic here: it calls sm.studio, sm.deluge, sm.sheet."""
 from __future__ import annotations
 
+import json
 import logging
 import os
 import time
@@ -586,6 +587,38 @@ class MainWindow(QMainWindow):
         st.read_patterns()
         if self.current == ("song", sid) and self.card.card is s:
             self.card.show_card(s, st)
+
+    def rematch_songs(self, sids) -> list:
+        """Work out the pattern lines again for these songs, from the song files already kept (1.56.1).
+
+        Called when something has changed a pattern on disk that a card's lines were matched against -
+        today that is Patterns' take-back, which rewrites a pattern to be what the Deluge plays. Without
+        this the card still says what the last read worked out, which after a take-back is a drift that is
+        no longer there (Nigel: *when i take them in, nothing changes on the song card*).
+
+        The patterns are re-read ONCE, before any card is looked at, because `Studio.pattern_hashes` is
+        cached and every card would otherwise be matched against the library as it was before the change.
+        -> the song IDs whose lines actually moved."""
+        st = self.studio
+        if st is None:
+            return []
+        st.read_patterns()                       # drops the cached hashes, and the patterns really did change
+        moved = []
+        for sid in sids:
+            s = st.song(sid)
+            if s is None:
+                continue
+            before = json.dumps(s.patterns(), sort_keys=True)
+            if not deluge.rematch(s, st):
+                continue
+            if json.dumps(s.patterns(), sort_keys=True) != before:
+                s.save()
+                moved.append(sid)
+        if moved:
+            st.journal("rematched", ",".join(moved), "")
+            self._fill_tree()
+            self._show_current()
+        return moved
 
     def link_patch_copies(self, only=None, origin=None) -> list:
         """1.1 (spec 15.3): every patch song copy (in <Synth>\\Songs\\<song>) on its song's card, as a sound line.

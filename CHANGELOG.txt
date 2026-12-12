@@ -1,3 +1,22 @@
+Studio Manager 1.56.1
+
+Taking the Deluge's changes in now changes the song card.
+
+1.56 could rewrite a pattern to be exactly what the Deluge plays and leave the card still saying "closest
+to IM02 DR (93%)" — the one place you would look to see that the two are in sync, still reporting a drift
+that was gone. Nigel: "when i take them in, nothing changes on the song card."
+
+A card's pattern lines are written by a read, and a read was the only thing that had ever asked which
+pattern a clip is. So the take-back now asks for them to be worked out again, from the copy of the song
+file the read kept on the PC — the same file it read the clips from, so it needs no device and no second
+Read Deluge. The line stops saying "Clip 1 (closest to PT01 DR Drums, 99%)" and says "PT01 DR Drums".
+
+The patterns are re-read first, because the index that matches a clip to a pattern is cached and the whole
+point is that the patterns on disk have just changed under it.
+
+A song nobody has read is left alone rather than blanked, and so is one whose kept song file will not
+parse: never having read a song is not the same as a song with no clips.
+
 Studio Manager 1.56.0
 Changes made on the Deluge cycle back
 
