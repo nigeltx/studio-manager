@@ -14,12 +14,15 @@ from __future__ import annotations
 
 import re
 
-RULES_VERSION = 1
+RULES_VERSION = 2        # 1.49: `tags_first`, for synths whose files state the type
 
 DRUMS = ["Kick", "Snare", "Clap", "Hat", "Cymbal", "Tom", "Percussion"]
 MUSIC = ["Bass", "Lead", "Pad", "Keys", "Pluck", "Arp/Seq", "Strings", "Brass", "Bells", "FX"]
 ALL_TYPES = MUSIC + DRUMS
 UNKNOWN = "Unknown"
+
+# Synths whose patch files STATE the type rather than hinting at it in a name (1.49).
+TAGS_FIRST = {"iridium"}
 
 # (type, pattern). Patterns match whole words in the lower-case, space-separated text.
 # "pd" is left out on purpose: Moog's free Sub 37 presets are all named "PD …" (public domain), not pads.
@@ -34,7 +37,7 @@ RULES = [
                    r"wood ?blocks?|blocks?|triangles?|timbales?|djembes?|tablas?|cajon|gongs?|zaps?"),
     ("Bass", r"bass(es)?|basslines?|bs|sub ?bass|subs?|reese|acid ?bass|303"),
     ("Lead", r"leads?|ld|lds|solos?|sync ?leads?"),
-    ("Pad", r"pads?|drones?|atmos|atmospheres?|atmospherics?|ambien(ce|t)s?|textures?|soundscapes?|choirs?|swells?"),
+    ("Pad", r"pads?|drones?|atmos?|atmospheres?|atmospherics?|ambien(ce|t)s?|textures?|soundscapes?|choirs?|swells?"),
     ("Keys", r"keys|pianos?|pno|ep|e ?pianos?|rhodes|organs?|org|clavs?|wurli(tzer)?|harpsichords?"),
     ("Pluck", r"plucks?|plk|plks|pizz(icato)?"),
     ("Arp/Seq", r"arps?|arpeggios?|arpeggiated|seqs?|sequences?|sequenced|ostinatos?"),
@@ -69,15 +72,46 @@ def types_in(text: str) -> list[str]:
     return found
 
 
-def guess(name: str, tags: list[str] | None = None, folders: list[str] | None = None) -> tuple[list[str], str]:
-    """(types, why) for one patch."""
-    t = types_in(words(name))
-    if t:
-        return t, "name"
-    for tag in tags or []:
-        t = types_in(words(tag))
-        if t:
-            return t, f"tag “{tag}”"
+def guess(name: str, tags: list[str] | None = None, folders: list[str] | None = None,
+          tags_first: bool = False) -> tuple[list[str], str]:
+    """(types, why) for one patch.
+
+    `tags_first` puts the file's own tags ahead of its name (1.49, for the Iridium). Every other synth
+    names a patch and says nothing else, so the name is the best evidence there is; a `.qpat` carries four
+    attributes that Waldorf or the patch's author chose - "Pad", "Atmo", "Cinematic" - and those beat
+    anything a guess can take out of "Distant Galaxies Wheel 3". The name is still read when no attribute
+    names a type.
+
+    Only tags the file itself carried are passed here; the author and the bank are stored separately
+    (`Patch.meta_tags`, origin "meta") precisely so a bank called "Community Patches" cannot decide a type.
+    """
+    def by_name():
+        t = types_in(words(name))
+        return (t, "name") if t else None
+
+    def by_tag():
+        """Every type the tags name, not the first one that matches.
+
+        A `.qpat` carries four attributes and several can name a type: "Roslin Pad" is tagged Granular, FX,
+        Pad, Synth, and taking the first match made it FX alone - worse than the name it was meant to beat.
+        A patch that says it is both an FX and a pad is both.
+        """
+        found, said = [], []
+        for tag in tags or []:
+            for t in types_in(words(tag)):
+                if t not in found:
+                    found.append(t)
+                    said.append(tag)
+        # In the canonical order, not the order the attributes happen to be in: otherwise one patch is
+        # "FX,Pad" and the next "Pad,FX" for the same pair, and anything grouping on the stored string sees
+        # two kinds. `types_in` is already canonical, so this makes both paths agree.
+        found.sort(key=ALL_TYPES.index)
+        return (found, "tag “" + "”, “".join(said) + "”") if found else None
+
+    for step in ((by_tag, by_name) if tags_first else (by_name, by_tag)):
+        got = step()
+        if got:
+            return got
     for f in reversed(folders or []):
         if f.lower() in _SKIP_FOLDERS:
             continue

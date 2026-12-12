@@ -31,6 +31,13 @@ class Patch:
     samples: list[str] = field(default_factory=list)  # Deluge sample paths referenced
     kind: str = "sound"             # "sound" | "project" | "backup"
     blank: bool = False             # an init / blank starting sound ("Init Preset"): never factory, slot counts as free
+    # 1.49: tags that are NOT evidence of a patch's type. The Iridium's files name their author and their
+    # bank, which are worth searching for and say nothing about whether a sound is a pad - and a bank called
+    # "Community Patches" must not be allowed to decide. Stored with origin "meta", which the type guess
+    # skips. **Added at the END**: a field in the middle of a dataclass silently moved one in 1.25.
+    meta_tags: list = field(default_factory=list)
+    layers: int = 1                 # a .qpat can hold several complete layers
+    version: int = 0                # the file format's own version, where it has one
 
 
 def sha(b: bytes) -> str:
@@ -257,9 +264,9 @@ def place(synth: str, bank: int, slot: int, path: str | None = None) -> str:
 
 # ---------------------------------------------------------------- dispatch
 
-SYNTH_FOLDERS = {"take 5": "take5", "sub 37": "sub37", "deluge": "deluge"}
-SYNTH_LABEL = {"take5": "Take 5", "sub37": "Sub 37", "deluge": "Deluge"}
-PATCH_EXT = {".syx", ".xml"}
+SYNTH_FOLDERS = {"take 5": "take5", "sub 37": "sub37", "deluge": "deluge", "iridium": "iridium"}
+SYNTH_LABEL = {"take5": "Take 5", "sub37": "Sub 37", "deluge": "Deluge", "iridium": "Iridium"}
+PATCH_EXT = {".syx", ".xml", ".qpat"}
 AUDIO_EXT = {".wav", ".mp3", ".aif", ".aiff", ".flac"}
 
 
@@ -275,4 +282,7 @@ def read_file(data: bytes, path: str, synth_hint: str | None) -> list[Patch]:
         raise FormatError(f"SysEx for a synth the app does not know (starts {data[:4].hex(' ').upper()})")
     if ext == ".xml":
         return read_deluge(data, path)
+    if ext == ".qpat":
+        from .qpat import read_qpat          # deferred: qpat imports Patch from here
+        return read_qpat(data, path)
     raise FormatError("not a patch file")

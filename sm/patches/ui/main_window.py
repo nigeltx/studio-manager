@@ -34,9 +34,14 @@ import logging
 from sm import __version__ as APP_VERSION
 from sm.ui import style
 VERSION = f"{APP_VERSION} (Sources, Patches, Backups · duplicates · Take 5 user slots)"   # 1.19: the app's version
-SYNTH_ORDER = ["take5", "sub37", "deluge"]
+SYNTH_ORDER = ["take5", "sub37", "deluge", "iridium"]      # 1.49: the Iridium, a file library only
+# 1.49: the synths TARGETS can show. A target is a device the app reads from or writes to, and there is no
+# route to the Iridium at all - no SysEx dump, no model ID, a Computer USB port that carries MIDI only (see
+# CLAUDE.md). Listing it there, even as "(0)", promises a transfer that cannot happen; the first screenshot
+# of this release did exactly that. It is a library, and LIBRARY and SOURCES are where it belongs.
+TARGET_SYNTHS = [s for s in SYNTH_ORDER if s != "iridium"]
 HELP = """<b>Search</b> — type words to match names, packs and notes, and add filters:<br>
-<code>synth:take5</code> &nbsp; <code>synth:sub37</code> &nbsp; <code>synth:deluge</code><br>
+<code>synth:take5</code> &nbsp; <code>synth:sub37</code> &nbsp; <code>synth:deluge</code> &nbsp; <code>synth:iridium</code><br>
 <code>tag:pad tag:dark</code> (all must match) &nbsp; <code>rating:&gt;=4</code> &nbsp; <code>rating:0</code><br>
 <code>source:paid</code> / factory / free / user / unsorted / card &nbsp; <code>pack:audiotent</code> &nbsp; <code>crate:keepers</code><br>
 <code>unheard</code> &nbsp; <code>heard</code> &nbsp; <code>preview</code> &nbsp; <code>dupe</code> &nbsp; <code>unrated</code>
@@ -472,7 +477,7 @@ class MainWindow(QMainWindow):
 
         # ---- TARGETS
         tg = head("TARGETS", "targets")
-        for syn in SYNTH_ORDER:
+        for syn in TARGET_SYNTHS:
             self._targets_branch(tg, syn, packs)
 
         # ---- CRATES

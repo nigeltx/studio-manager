@@ -402,8 +402,61 @@ against a protocol that does not exist:
   which also writes the patch's samples to a `samples` sub-directory; Import reads them back, and Waldorf's
   own backup advice is to use Export. His `Iridium_Factories.zip` on Drive is 1.82 GB, which is an export of
   exactly this kind and is itself evidence that a patch carries sample content.
-- The file format is **not named in the manual**. Third-party work says `.qpat`; **that is unverified here**
-  and must be proven against one of his real exports before anything is built on it.
+- The file format is **`.qpat`**, and it is now proven on his own library rather than taken from the
+  third-party spec - see the next section.
+
+### The Iridium's patch file — `sm/patches/library/qpat.py` (1.49)
+
+He put his library in `Patches\Iridium\Sources\Factory` on 12 Dec 2026: **1,248 `.qpat` patches**, plus
+`.qpre` component presets, `.wtrs` wavetables and `.map` sample maps, which are **deliberately not read** -
+they are parts of a patch, not sounds (his choice).
+
+Measured across 32 of his files chosen to span every file size in the library. **The parser accounts for
+every byte of all 32**, which is the check that makes the offsets more than a plausible story:
+
+    0    u32   magic 0x0033ECB4 (bytes B4 EC 33 00)
+    4    u32   format version. His library holds 6, 8 and 9
+    8    char[32]  the patch NAME the instrument shows. ASCII, NUL-padded, no terminator when full
+    40   char[32]  author        72  char[32]  bank
+    104  4 x char[32]  four attributes ("Pad", "Synth", "Atmo", "Epic")
+    232  u16   parameter count         236  16 x (u32 type, u32 offset, u32 length)  resource table
+    512  n x 68  f32 value, char[32] name, char[32] hint      then the resource data
+
+**`512 + 68 x count` plus the resource table's extent lands exactly on the end of the file**, or on the
+start of the next layer. That arithmetic is the proof the offsets are right, and it holds per file rather
+than per version - which is why nothing branches on the version.
+
+**A multi-layer patch is complete patches CONCATENATED, found by looking for the magic again** where the
+previous layer ended. The third-party spec puts layer offsets at 428/432/440/444; on his v6/v8/v9 files
+those bytes hold junk (25120, 28016 - neither offsets nor modes), because that part was established on v15.
+Walking by magic works for every version and cannot disagree with itself. Two of his are two-layer, and a
+multi-layer patch is ONE sound (layered or split), so the library gets one patch.
+
+**The five-digit file-name prefix is not in the file**, so it is an import position and not identity; a
+patch is identified by the hash of its bytes, as everywhere else in Patches.
+
+**The type comes from the ATTRIBUTES, not the name** (Nigel's choice, 12 Dec 2026), through
+`ptypes.guess(..., tags_first=True)` and `ptypes.TAGS_FIRST = {"iridium"}`. Every other synth names a patch
+and says nothing else; a `.qpat` states what it is. Two things had to be fixed for this to be an
+improvement rather than a regression, and both were found by measuring against his library:
+
+- **Every type the tags name is kept, not the first that matches.** `Roslin Pad` is tagged Granular, FX,
+  Pad, Synth, and taking the first match made it FX alone - worse than the name it was meant to beat.
+  The result is sorted into `ALL_TYPES` order so one patch is not "FX,Pad" and the next "Pad,FX".
+- **`atmos` became `atmos?`** in the Pad rule, because his files say "Atmo" and two of the 32 sampled
+  patches typed as Unknown for want of one character. This changes guesses for every synth, which is what
+  `RULES_VERSION` 2 is for.
+
+**The author and the bank are NOT tags for this purpose.** They go in `Patch.meta_tags` and are stored with
+origin `"meta"`; `update_type_guesses` reads only origin `"file"`. They are worth finding a patch by and say
+nothing about what it is, and a bank called "Community Patches" must not be allowed to decide.
+
+**It is a LIBRARY, not a TARGET.** `ui/main_window.TARGET_SYNTHS` excludes it, because a target is a device
+the app reads from or writes to and there is no route to this one; the first screenshot of 1.49 listed
+"IRIDIUM (0)" under TARGETS, which promises a transfer that cannot happen. The audition panel has its own
+line for it too - the fallback says "not a single sound", which is false of an Iridium patch and would send
+him looking for a fault in the file. `tests/patches/test_qpat.py` asserts both, and that no driver module
+for it exists.
 
 ### The Sub 37 — `sm/patches/library/sub37*.py`
 

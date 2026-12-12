@@ -356,6 +356,10 @@ class Scanner:
                         (pid, fid, p.index, p.name, p.bank, p.slot))
             for t in p.tags:
                 self.db.suggest_tag(p.sound_hash, t, "file")
+            # 1.49: the author and the bank. Origin "meta" keeps them out of the type guess, which reads
+            # only origin "file" - they are worth finding a patch by and say nothing about what it is.
+            for t in getattr(p, "meta_tags", ()):
+                self.db.suggest_tag(p.sound_hash, t, "meta")
             if p.synth in ("sub37", "deluge") and p.kind == "sound":
                 for t in guess_roles(p.name):
                     self.db.suggest_tag(p.sound_hash, t, "guess")

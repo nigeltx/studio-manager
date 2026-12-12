@@ -1115,3 +1115,62 @@ converter it replaced.**
 The velocity step stays in the matcher, because editing velocity on the instrument is a real thing to do.
 It stays as a safety net that his files have never needed, which is a different claim from the one first
 made for it, and the docstring says so.
+
+## 1.49 — the Iridium becomes a library (12 Dec 2026)
+
+Nigel: *I have added the Iridium preset library to patches sources.*
+
+He had put 1,248 `.qpat` files into `Patches\Iridium\Sources\Factory`, following the app's own layout
+without being asked to. That is the whole reason this release is small: the earlier finding — that the
+Iridium has no SysEx route and its patches are files — had already settled what the shape would be, so
+there was nothing to design, only a format to establish and a synth to register.
+
+### The format, measured rather than assumed
+
+A third-party specification existed and was useful for knowing where to look. It was also written against
+format version 15, and his library holds 6, 8 and 9. Taking it on faith would have been wrong in exactly
+one place and right everywhere else, which is the worst kind of wrong to inherit.
+
+So it was measured: 32 files chosen to span every distinct file size in the library, and the check that
+matters is that the parser **accounts for every byte of all 32**. `512 + 68 × count` plus the resource
+table's extent lands exactly on the end of the file, or exactly on the start of the next layer. That
+arithmetic is what makes the header offsets evidence rather than a story, and it holds per file rather than
+per version — which is why nothing in the reader branches on the version at all.
+
+The place the spec was wrong: it puts layer offsets at 428/432/440/444. On his files those bytes hold 25120
+and 28016, which are neither offsets nor modes. Walking the magic to find the next layer works on every
+version, needs no table, and cannot disagree with itself. Two of his patches are two-layer.
+
+### The attributes, and two things that nearly made them worse
+
+He chose to type patches from the file's four attributes rather than from the name. That is obviously
+better data — Waldorf or the patch's author wrote them — but the first implementation made two patches
+worse, and both were caught by running it over his real library rather than reasoning about it:
+
+**Taking the first matching tag.** `Roslin Pad` is tagged Granular, FX, Pad, Synth. First-match gave FX
+alone, where the name gives Pad. A patch that says it is both is both, so every type the tags name is kept,
+sorted into a canonical order so one patch is not stored as "FX,Pad" and the next as "Pad,FX".
+
+**`atmos` versus `Atmo`.** The Pad rule matched "atmos" and his files say "Atmo". Two of the 32 typed as
+Unknown for want of one character. That rule change touches every synth, which is what `RULES_VERSION` is
+for.
+
+The author and the bank are kept apart from the type guess on purpose — stored with origin `"meta"`, which
+`update_type_guesses` does not read. They are worth finding a patch by, and a bank called "Community
+Patches" has no business deciding whether something is a pad.
+
+### What the screenshot caught, again
+
+Two things, neither of which any test would have found, because both were about what the window *promises*:
+
+**TARGETS listed "IRIDIUM (0)".** A target is a device the app reads from or writes to. There is no route to
+this instrument at all — that is the whole finding of the day before — and listing it there, even as zero,
+says the opposite. It belongs under LIBRARY and SOURCES and nowhere else.
+
+**The audition panel said "This item is not a single sound, so it cannot be auditioned."** That is the
+fallback for anything not in `AUDITION_SYNTHS`, and it is false of an Iridium patch: it *is* a single sound,
+and the app simply cannot send it anywhere. A wrong reason is worse than no reason, because it sends him
+looking for a fault in a file that has none. It now says why, and what to do instead.
+
+Both are asserted in `tests/patches/test_qpat.py`, along with a guard that no Iridium driver module exists —
+a finding that there is no SysEx dump is only worth writing down if nothing quietly adds one later.

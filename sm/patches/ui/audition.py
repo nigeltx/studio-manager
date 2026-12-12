@@ -101,8 +101,16 @@ class AuditionPanel(QFrame):
         if not row:
             self.safe.setText("")
         elif not can:
-            why = {"deluge": "Deluge audition over USB arrives with milestone M4."}
-            self.safe.setText(why.get(syn, "This item is not a single sound, so it cannot be auditioned."))
+            # 1.49: the Iridium needed its own line. The fallback says "not a single sound", which is false
+            # of an Iridium patch and would send him looking for a fault in the file.
+            why = {"deluge": "Deluge audition over USB arrives with milestone M4.",
+                   "iridium": "The Iridium has no SysEx route, so nothing can be sent to it: its Computer "
+                              "USB port carries MIDI only and Waldorf publishes no model ID. Load the patch "
+                              "on the instrument itself."}
+            if row["kind"] == "sound" and syn in why:
+                self.safe.setText(why[syn])
+            else:
+                self.safe.setText(why.get(syn, "This item is not a single sound, so it cannot be auditioned."))
             self.safe.setStyleSheet("color:#909090;")
         elif not ready:
             st = self.session.state.get(syn, "absent")

@@ -1,3 +1,28 @@
+Studio Manager 1.49.0
+
+The Iridium joins Patches.
+
+Your 1,248 patches are a library
+  Patches now reads Waldorf .qpat files, so everything in Patches\Iridium\Sources is in the library,
+  searchable, rateable and usable on a song card like any other synth's sounds. The .qpre presets,
+  .wtrs wavetables and .map sample maps are left alone — they are parts of a patch rather than sounds.
+
+  The format was worked out from your own files rather than taken from a specification written for a
+  later version. Checked against 32 patches spanning every file size you have: the reader accounts for
+  every byte of all of them, across the three format versions in your library.
+
+Types come from the attributes
+  Every other synth has to guess a type from the patch name. Your .qpat files say what they are, so
+  "Distant Galaxies Wheel 3" is a Pad because it says so, and "Roslin Pad" is both FX and Pad because it
+  says that too. The author and the bank are searchable but deliberately don't decide the type.
+
+  One rule changed for every synth: "Atmo" now names a Pad, where only "Atmos" did before.
+
+Nothing is ever sent to the Iridium
+  It appears under LIBRARY and SOURCES but not TARGETS, and the audition panel says why rather than
+  claiming the patch isn't a single sound. There is no SysEx route to the instrument — its Computer USB
+  port carries MIDI only and Waldorf publishes no model ID — so the app reads files and never transmits.
+
 Studio Manager 1.48.1
 
 Two fixes, both found by measuring against your own files.
