@@ -14,9 +14,15 @@ from sm.patterns.model import NAMES, SCALES
 class RequestDialog(QDialog):
     """Request patterns (spec Table 11.4). Copy puts the request on the clipboard to paste into the Music Studio chat."""
 
-    def __init__(self, parent, patterns: list, next_ids=None, genre="Psychill", part="Drums", revise=""):
+    def __init__(self, parent, patterns: list, next_ids=None, genre="Psychill", part="Drums", revise="",
+                 songs=None, song_facts=None, song_ids=None, song=""):
         super().__init__(parent)
         self.next_ids = next_ids              # (code, count) -> ['PCBS015', …], from the registry
+        # 1.51: a request is made FOR A SONG by default (Nigel, 12 Dec 2026: *I want to move away from
+        # generic genre-based patterns to song-specific patterns*). `song_ids` mints 'PT02 DR', 'PT02 DR2' …
+        # inside the song's own folder, where the library's genre registry mints 'PTDR001'.
+        self.song_facts = song_facts or (lambda sid: {})
+        self.song_ids = song_ids              # (sid, label, code, n) -> ['PT02 DR', …]
         self.setWindowTitle("Request patterns")
         self.setMinimumWidth(620)
         v = QVBoxLayout(self)
@@ -31,6 +37,16 @@ class RequestDialog(QDialog):
             self.kind.addItem(f"Revise {p.label}", p.pid)
         self.kind.currentIndexChanged.connect(self._update)
         form.addRow("Request", self.kind)
+        self.song = QComboBox()
+        self.song.addItem("No song — one for the library", "")
+        for sid, label in (songs or []):
+            self.song.addItem(label, sid)
+        if song:
+            i = self.song.findData(song)
+            if i >= 0:
+                self.song.setCurrentIndex(i)
+        self.song.currentIndexChanged.connect(self._song_picked)
+        form.addRow("For song", self.song)
         gp = QHBoxLayout()
         self.genre = QComboBox(); self.genre.addItems(request.genre_names()); self.genre.setCurrentText(genre)
         self.part = QComboBox(); self.part.addItems(request.PARTS); self.part.setCurrentText(part)
@@ -91,23 +107,47 @@ class RequestDialog(QDialog):
         self.extra.textChanged.connect(self._update)
         if revise:
             self.kind.setCurrentIndex(max(0, self.kind.findData(revise)))
-        self._update()
+        self._song_picked()
 
     def fields(self) -> dict:
         new = not self.kind.currentData()
-        code = m.pattern_code(self.genre.currentText(), self.part.currentText().lower())
-        ids = self.next_ids(code, self.count.value()) if (new and self.next_ids and code) else []
-        return {"revise": self.kind.currentData(), "revise_what": self.revise.text(), "genre": self.genre.currentText(),
+        sid = self.song.currentData()
+        facts = self.song_facts(sid) if sid else {}
+        part_code = m.PARTS.get(self.part.currentText().lower(), self.part.currentText()[:2].upper())
+        if sid and new and self.song_ids:
+            ids = self.song_ids(sid, facts.get("label") or sid, part_code, self.count.value())
+        else:
+            code = m.pattern_code(self.genre.currentText(), self.part.currentText().lower())
+            ids = self.next_ids(code, self.count.value()) if (new and self.next_ids and code) else []
+        return {"song": facts,
+                "revise": self.kind.currentData(), "revise_what": self.revise.text(), "genre": self.genre.currentText(),
                 "part": self.part.currentText(), "count": self.count.value(), "ids": ids,
                 "key": self.key.currentData() if self.key.currentIndex() == 0 else self.key.currentText(),
                 "scale": self.scale.currentData(), "bars": self.bars.currentText(), "bpm": self.bpm.text().strip(),
                 "style": self.style.text(), "extra": self.extra.toPlainText(),
                 "standards": [b.text() for b in self.stds if b.isChecked()]}
 
+    def _song_picked(self, *_):
+        """A song decides its own genre, key, scale and tempo — they come off its card, so the fields that
+        would contradict it are turned off rather than silently ignored."""
+        sid = self.song.currentData()
+        facts = self.song_facts(sid) if sid else {}
+        self.genre.setEnabled(not sid)
+        for wdg, val in ((self.key, facts.get("key")), (self.scale, facts.get("scale"))):
+            wdg.setEnabled(not sid)
+        self.bpm.setPlaceholderText(f"{facts['bpm']} — the song's own" if facts.get("bpm")
+                                    else "e.g. 95–110, or leave for Claude")
+        self._update()
+
     def _update(self, *_):
         new = not self.kind.currentData()
+        sid = self.song.currentData()
         for wdg in (self.genre, self.part, self.count, self.key, self.scale, self.bars, self.bpm, self.style):
             wdg.setEnabled(new)
+        if new and sid:                        # the song's card wins over these three
+            for wdg in (self.genre, self.key, self.scale):
+                wdg.setEnabled(False)
+        self.song.setEnabled(new)
         drums = self.part.currentText() in ("Drums", "Perc")
         for b in self.stds:
             b.setEnabled(new and drums)

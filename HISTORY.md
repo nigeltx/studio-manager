@@ -1314,3 +1314,43 @@ that had quietly depended on its old shape failed one at a time.** The pattern f
 migration, the rebuild by a crash, the sets by a second crash. What would have found all three at once is
 reading every file Nigel owns through the app's own readers — which is what was done after this one, and all
 21 patterns and 4 sets now load.
+
+## 1.51 — a pattern is written for a song (12 Dec 2026)
+
+> *I want to change my approach to building patterns. I want to move away from generic genre-based patterns
+> to song-specific patterns. My workflow would be to request a pattern for a song, save it to the deluge,
+> try it out, then either keep it or delete it. The pattern may be for a song sketch with zz.*
+
+The library was built on the opposite idea: a pattern is written for a GENRE and any song in that genre can
+use it. Measured against his actual songs, that idea did not pay. Nineteen library patterns, and across all
+six songs with Deluge captures there is **not one exact match** — three near ones at 92%, 93% and 98%, which
+is what a pattern looks like after it has been edited on the instrument to fit the song it is in.
+
+So the request is for a song now. It names the song, takes the key, scale and tempo off the card, asks for
+the files in `Patterns\Songs\<song>`, and points at that song's own feedback.json. The genre, key and scale
+boxes grey out while a song is picked, because the card already answers all three — and a pattern written in
+a key the song is not in is a misfit `studio.misfits` would report straight back at him.
+
+**What is typed still wins, and says so.** A typed tempo reads "Tempo: 120 BPM"; the card's reads "143 BPM —
+the song's own". A test caught the first version captioning a typed key as the song's, which would have been
+a small lie told in every request.
+
+**A song's pattern is named after the song** — `PT02 DR`, `PT02 DR2` — not `PTDR001`. The library mints per
+genre, and a song's pattern belongs to one song.
+
+### Why ZZ is a genre and not a flag
+
+A sketch is a song that does not know what it is yet, and he wanted to start writing for one before naming
+it. The cheap answer would have been a "sketch" flag on the card. The reason it is a genre instead: a song's
+ID says its genre, and **everything in the app is built on that** — `next_id`, the folder names, the song
+copies in five libraries, and `sm/regenre.py`, which already renames a song and everything named after it
+when its genre changes. Make ZZ a genre and `ZZ01` → `PT04` is that rename, unchanged. Make it a flag and it
+is a second mechanism that has to learn the same five libraries.
+
+It is added to his `genres.json` once, through `save_genres` rather than by writing the file — the one path
+that checks the list against the codes IDs already use, and the one that does not lose the race with
+Settings › Genres… holding the list in memory. It goes in **unused**, so he can rename it: a genre locks
+only once an ID uses it, and "Sketch Idea" is a guess at what he would call it.
+
+It is last in `DEFAULT_SUBS`, which three tests had to be told about: they all used `ZZ` as their example of
+a code the genre list does not have, and it is a real genre now. They use `QQ`.

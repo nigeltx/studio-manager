@@ -35,21 +35,46 @@ def build(f: dict) -> str:
         g = f.get("genre") or "Psy Chill"
         part = f.get("part") or "Drums"
         n = int(f.get("count") or 1)
-        lines.append(f"Studio Manager — {n} new {g.lower()} {part.lower()} pattern{'s' if n != 1 else ''}, each on "
-                     "its own, for any song.")
+        song = f.get("song") or {}
+        if song:
+            # 1.51 (Nigel, 12 Dec 2026: *I want to move away from generic genre-based patterns to
+            # song-specific patterns*). The song is the subject, so it is named first and its own key, scale
+            # and tempo are the defaults — a pattern written for a song that is in a different key is a
+            # misfit the card would then report.
+            what = song.get("label") or song.get("id") or ""
+            each = ", each on its own" if n > 1 else ""
+            lines.append(f"Studio Manager — {n} new {part.lower()} pattern{'s' if n != 1 else ''} for "
+                         f"{what}{each}.")
+            if song.get("sketch"):
+                lines.append("This song is a sketch: its ID changes when it becomes a real song, and the app "
+                             "renames the patterns with it, so write them for the song as it is now.")
+        else:
+            each = ", each on its own," if n > 1 else ""
+            lines.append(f"Studio Manager — {n} new {g.lower()} {part.lower()} pattern{'s' if n != 1 else ''}"
+                         f"{each} for any song.")
         if f.get("ids"):
             ids = f["ids"]
             lines.append(f"Use ID {ids[0]}." if len(ids) == 1 else f"Use IDs {ids[0]} to {ids[-1]}.")
-        if f.get("key"):
-            key = f"{f['key']} {f.get('scale') or '(your choice of scale)'}"
-        elif f.get("scale"):
-            key = f"your choice of key, {f['scale']}"
+        k, sc = f.get("key") or "", f.get("scale") or ""
+        # the song's own only where nothing was typed, so a typed key is never captioned as the song's
+        from_song = bool(song) and not (k or sc)
+        if from_song:
+            k, sc = song.get("key") or "", song.get("scale") or ""
+        if k:
+            key = f"{k} {sc or '(your choice of scale)'}"
+        elif sc:
+            key = f"your choice of key, {sc}"
         else:
             key = "your choice of key"
+        if from_song and (k or sc):
+            key += " — the song's own"
         if part not in ("Drums", "Perc"):
             lines.append(f"Key: {key}.")
         lines.append(f"Length: {f.get('bars') or '4 bars'}.")
-        lines.append(f"Tempo: {f['bpm']} BPM." if f.get("bpm") else "Tempo: a range that suits the genre.")
+        typed = f.get("bpm") or ""
+        bpm = typed or song.get("bpm") or ""
+        own = " — the song's own" if bpm and not typed and song else ""
+        lines.append(f"Tempo: {bpm} BPM{own}." if bpm else "Tempo: a range that suits the genre.")
         if f.get("style"):
             lines.append(f"Style: {f['style'].strip()}.")
         lines.append(f"Plays on {PLAYS_ON.get(part, part)}.")
@@ -67,11 +92,17 @@ def build(f: dict) -> str:
                              "pattern it can't take — the checker names the voices it would lose.")
     if f.get("extra"):
         lines.append(f["extra"].strip())
-    g = f.get("genre") or "Psy Chill"
-    folder = ("Studio › Patterns › AI › Claude › " + m.genre_folder(g).replace(os.sep, " › ")
-              + f" › {f.get('part') or 'Drums'}")
-    lines.append("Please read the feedback.json in that genre and part first, check each pattern, and save each one "
-                 f"as its own .pmpat file in {folder}.")
+    song = f.get("song") or {}
+    if song:
+        folder = "Studio › Patterns › Songs › " + (song.get("label") or song.get("id") or "")
+        lines.append("Please read the feedback.json in that song's folder first, check each pattern, and save each "
+                     f"one as its own .pmpat file in {folder}.")
+    else:
+        g = f.get("genre") or "Psy Chill"
+        folder = ("Studio › Patterns › AI › Claude › " + m.genre_folder(g).replace(os.sep, " › ")
+                  + f" › {f.get('part') or 'Drums'}")
+        lines.append("Please read the feedback.json in that genre and part first, check each pattern, and save each "
+                     f"one as its own .pmpat file in {folder}.")
     return "\n".join(lines)
 
 

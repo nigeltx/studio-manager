@@ -379,8 +379,9 @@ def test_thin_means_too_few_voices_to_carry_a_beat(tmp_path):
 def test_an_id_whose_code_this_install_does_not_know_is_not_called_ungenred(tmp_path):
     """A second PC with a stale genres.json. The kit has a genre — the list just hasn't caught up — so
     showing the code beats claiming it has none."""
-    root = _record(tmp_path, {f"{TECHNO}/ZZMP001 Kit.xpm":
-                              _entry("Techno", TECHNO, "ZZMP001 Kit.xpm", id="ZZMP001")})
+    # 1.51: ZZ is the sketch genre now, so QQ is the code this install does not know
+    root = _record(tmp_path, {f"{TECHNO}/QQMP001 Kit.xpm":
+                              _entry("Techno", TECHNO, "QQMP001 Kit.xpm", id="QQMP001")})
     k = MK.read(root)[0]
-    assert k.code == "ZZ"
-    assert k.family == "ZZ", "not 'No genre yet'"
+    assert k.code == "QQ"
+    assert k.family == "QQ", "not 'No genre yet'"

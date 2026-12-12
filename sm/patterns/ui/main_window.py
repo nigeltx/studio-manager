@@ -1127,6 +1127,12 @@ class MainWindow(SendMixin, QMainWindow):
         cur = self.current
         if not genre and cur is not None and cur.genre:
             genre, part = cur.genre_title, PART_NAMES.get(cur.part, "")
+        h, root = self.hooks, (os.path.dirname(self.lib.root) if getattr(self.lib, "root", "") else "")
+        songs = h.songs() if h and hasattr(h, "songs") else []
+        facts = h.song_facts if h and hasattr(h, "song_facts") else None
+        here = h.current_song() if h and hasattr(h, "current_song") else ""
         d = RequestDialog(self, pats, next_ids=self.db.next_ids, genre=genre or "Psychill", part=part or "Drums",
-                          revise=revise or "")
+                          revise=revise or "", songs=songs, song_facts=facts, song=here,
+                          song_ids=(lambda sid, label, code, n:
+                                    L.next_song_ids(self.lib.root, sid, label, code, n)) if self.lib else None)
         d.exec()

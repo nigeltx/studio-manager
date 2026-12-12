@@ -454,6 +454,27 @@ def copy_id(folder: str, song_id: str, code: str) -> str:
         k += 1
 
 
+def next_song_ids(root: str, song_id: str, song_label: str, code: str, n: int = 1) -> list[str]:
+    """The next `n` free pattern IDs inside a song's own folder — 'PT02 DR', 'PT02 DR2' … (1.51).
+
+    A song's pattern is named for the song and the part, not from the library's `PTDR001` registry: the
+    library mints an ID per GENRE, and a song pattern belongs to one song. `copy_id` already answers this
+    for one; this asks for several at once, which is what a request for four patterns needs.
+    """
+    folder = song_folder(root, song_id, song_label)
+    taken, out = set(), []
+    for f in glob.glob(os.path.join(folder, "**", "*" + EXT), recursive=True):
+        taken.add(os.path.splitext(os.path.basename(f))[0].upper())
+    k = 1
+    while len(out) < max(1, n):
+        pid = f"{song_id} {code}" + (str(k) if k > 1 else "")
+        if pid.upper() not in taken:
+            out.append(pid)
+            taken.add(pid.upper())
+        k += 1
+    return out
+
+
 def make_song_copy(root: str, p, song_id: str, song_label: str = "", origin: str = "") -> str:
     """Duplicate a pattern as a song's own copy (spec 11.5). -> the new file's path."""
     code = m.PARTS.get(p.part) or {"kit": "DR", "drum": "PR"}.get(p.kind, "LD")

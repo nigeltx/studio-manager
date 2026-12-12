@@ -1,15 +1,27 @@
-Studio Manager 1.50.2
+Studio Manager 1.51.0
 
-"The library couldn't be read."
+Patterns are written for a song.
 
-  Your archived pattern sets still carry TRIG notes — PT01 has 88, PC01 r2 has 65 — and 1.50 dropped
-  them only from sets written in the old DRUMS-1 layout. Those two are DRUMS-2, so nothing looked at
-  them, and reading the library stopped on the first one.
+Request a pattern for a song
+  Request patterns has a "For song" box at the top. Pick a song and the request is for that song: it
+  names the song, takes the key, scale and tempo off its card, and asks for the files in
+  Patterns\Songs\<the song>. The genre and key boxes grey out, because the card already says both —
+  a pattern written in a key the song isn't in is a misfit the card would then report at you.
 
-  The migration leaves Archive folders alone on purpose: they hold older revisions, and rewriting them
-  would change the hashes that let the app recognise a file on your Deluge card. So Archive is exactly
-  where a set with TRIG notes still lives, which makes this the normal case for a set rather than an
-  odd one. All four of your archived sets read now.
+  The patterns are named after the song and the part — PT02 DR, PT02 DR2 — not PTDR001. The library's
+  own IDs are unchanged, and "No song — one for the library" still works the way it always did.
 
-  A note the current layout hasn't got also names itself and its file instead of stopping the whole
-  library read — "no row 'trig' in DRUMS-2" rather than "'trig' is not in list".
+  Anything you type still wins over the card, and says so: type a tempo and the request says
+  "Tempo: 120 BPM" rather than "143 BPM — the song's own".
+
+Sketches
+  There's a new genre, Sketch Idea, code ZZ, for a song that doesn't know what it is yet. A sketch gets
+  a real song ID — ZZ01 — so everything works on it unchanged, and a request for one tells Claude the
+  ID is going to change so the patterns are written for the song as it is.
+
+  It's added to your genre list the first time 1.51 opens, unused. Rename it in Settings › Genres… if
+  you'd rather it said something else — a genre locks only once a song or pattern ID uses it, so do it
+  before you make your first ZZ song.
+
+Still to come: variations by scene, the keep-or-delete cycle with your feedback, and moving your
+nineteen library patterns into the songs that use them.

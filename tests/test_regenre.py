@@ -56,11 +56,12 @@ def test_the_plan_says_everything_that_would_change(studio):
 
 def test_a_plan_that_cannot_run_says_why(studio):
     s = _song(studio, "EL01", "Elektron")
-    assert "isn't one of your genres" in regenre.plan(studio, s, "ZZ").problems[0]
+    # ZZ is the sketch genre since 1.51, so the unknown code here is QQ
+    assert "isn't one of your genres" in regenre.plan(studio, s, "QQ").problems[0]
     pt = _song(studio, "PT01", "Obsidian Current")
     assert "already Psy › Trance" in regenre.plan(studio, pt, "PT").problems[0]
     with pytest.raises(S.SongError):
-        regenre.run(studio, regenre.plan(studio, s, "ZZ"))
+        regenre.run(studio, regenre.plan(studio, s, "QQ"))
 
 
 def test_a_folder_already_in_the_way_stops_it(studio):

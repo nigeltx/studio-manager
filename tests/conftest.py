@@ -187,3 +187,9 @@ def pump_until(app, ready, seconds: float = 5.0) -> bool:
         _time.sleep(0.005)
     app.processEvents()
     return bool(ready())
+
+
+@pytest.fixture
+def studio_root(tmp_path):
+    """A small Studio folder on disk, for tests that need a real `Studio` rather than a fake one."""
+    return make_studio(str(tmp_path / "Studio"), seed=False)

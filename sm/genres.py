@@ -17,15 +17,23 @@ import os
 import re
 
 # genre letter -> genre name. A genre is one capital letter; its sub-genres are the second letter of a code.
-DEFAULT_FAMILIES = {"P": "Psy", "T": "Techno", "I": "IDM", "E": "Electro"}
+# 1.51: **Z is the sketch family** (Nigel, 12 Dec 2026: *The pattern may be for a song sketch with zz*). A
+# sketch is a song that does not know what it is yet, so it gets a real ID — `ZZ01` — and `sm/regenre.py`
+# turns it into a real one later, renaming the folder, the card and every copy in every library. It is a
+# genre like any other so that every ID rule, every folder rule and the rename all work on it unchanged.
+DEFAULT_FAMILIES = {"P": "Psy", "T": "Techno", "I": "IDM", "E": "Electro", "Z": "Sketch"}
 FAMILIES = dict(DEFAULT_FAMILIES)
 
 # code -> sub-genre name, in the order they are shown. The genre's name comes from FAMILIES[code[0]].
+SKETCH = "ZZ"                          # the one sketch code; `song.is_sketch` is the only reader
 DEFAULT_SUBS = {"PD": "Dub", "PA": "Ambient", "PC": "Chill", "PP": "Prog", "PG": "Goa", "PT": "Trance",
                 "TD": "Detroit", "TN": "Minimal", "TB": "Dub", "TC": "Acid", "TR": "Hard", "TM": "Melodic",
                 "TH": "Hypnotic", "TA": "Ambient",
                 "IB": "Braindance", "IG": "Glitch", "IA": "Ambient", "IF": "Folktronica", "IM": "Melodic",
-                "ED": "Dutch"}
+                "ED": "Dutch",
+                # the sketch genre goes LAST, so it is never the genre picker's first entry: it is a
+                # placeholder for a song that does not know what it is yet, not a genre to write for
+                "ZZ": "Idea"}
 SUBS = dict(DEFAULT_SUBS)
 
 # 1.12's renames, applied once to a list written before the split. Neither code was in use.
@@ -123,6 +131,8 @@ LETTER_RX = re.compile(r"^[A-Z]$")
 LISTENERS = []                         # functions called after apply(), to refresh tables made from GENRES
 # older series that keep their IDs (spec 3.2): PS01 Fractal Dawn was written before the codes
 EXTRA_SERIES = {"PS": "Psy Trance"}
+
+
 def read(path: str):
     """genres.json -> {code: (genre name, sub-genre name)} in its order, or None when there is no usable file.
 
@@ -221,6 +231,11 @@ def save(path: str, table: dict, shorts: dict | None = None):
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(data, f, indent=1)
     os.replace(tmp, path)
+
+
+def is_sketch(sid: str) -> bool:
+    """Is this ID a sketch — a song that does not know what it is yet (1.51)? `ZZ01` is, `PT02` is not."""
+    return str(sid or "")[:2].upper() == SKETCH
 
 
 def whole(code: str, pair) -> str:

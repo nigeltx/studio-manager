@@ -10,6 +10,8 @@ import os
 import re
 import sqlite3
 
+from sm import genres
+
 from sm.patches.library import db as pdb
 
 SONG_SOUND = re.compile(r"^[A-Z]{2}\d{2}[A-Z]?$", re.I)     # PT01, PT01A: a sound saved under a song's ID
@@ -219,6 +221,20 @@ class PatternHooks:
         st = self.win.studio
         s = st.song(sid) if st else None
         return s.label if s else sid
+
+    def song_facts(self, sid) -> dict:
+        """What a song's card says that a pattern written for it has to match (1.51): its key, its scale and
+        its tempo. A pattern in a key the song is not in is a misfit the card would report, so the request
+        carries the song's own rather than asking Nigel to retype them."""
+        st = self.win.studio
+        s = st.song(sid) if st else None
+        if not s:
+            return {}
+        k = s.d.get("key") or {}
+        bpm = s.d.get("bpm")
+        return {"id": s.sid, "label": s.label, "key": str(k.get("root") or ""),
+                "scale": str(k.get("scale") or ""), "bpm": str(bpm) if bpm else "",
+                "sketch": genres.is_sketch(s.sid)}
 
     def songs_using(self, pid) -> list:
         st = self.win.studio

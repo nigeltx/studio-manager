@@ -1,3 +1,32 @@
+Studio Manager 1.51.0
+
+Patterns are written for a song.
+
+Request a pattern for a song
+  Request patterns has a "For song" box at the top. Pick a song and the request is for that song: it
+  names the song, takes the key, scale and tempo off its card, and asks for the files in
+  Patterns\Songs\<the song>. The genre and key boxes grey out, because the card already says both —
+  a pattern written in a key the song isn't in is a misfit the card would then report at you.
+
+  The patterns are named after the song and the part — PT02 DR, PT02 DR2 — not PTDR001. The library's
+  own IDs are unchanged, and "No song — one for the library" still works the way it always did.
+
+  Anything you type still wins over the card, and says so: type a tempo and the request says
+  "Tempo: 120 BPM" rather than "143 BPM — the song's own".
+
+Sketches
+  There's a new genre, Sketch Idea, code ZZ, for a song that doesn't know what it is yet. A sketch gets
+  a real song ID — ZZ01 — so everything works on it unchanged, and a request for one tells Claude the
+  ID is going to change so the patterns are written for the song as it is.
+
+  It's added to your genre list the first time 1.51 opens, unused. Rename it in Settings › Genres… if
+  you'd rather it said something else — a genre locks only once a song or pattern ID uses it, so do it
+  before you make your first ZZ song.
+
+Still to come: variations by scene, the keep-or-delete cycle with your feedback, and moving your
+nineteen library patterns into the songs that use them.
+
+
 Studio Manager 1.50.2
 
 "The library couldn't be read."

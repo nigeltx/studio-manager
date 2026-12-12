@@ -318,7 +318,8 @@ def test_nothing_is_filed_for_a_skipped_or_broken_file(tmp_path, library):
 
 def test_the_genre_comes_from_the_song_id():
     assert dr.genre_from_song("PG04") == "psy goa"
-    assert dr.genre_from_song("ZZ99") == "", "a code the genre list hasn't got"
+    # 1.51: ZZ is the sketch genre now, so it is a code the list HAS. QQ is the unknown one.
+    assert dr.genre_from_song("QQ99") == "", "a code the genre list hasn't got"
 
 
 # ---------------------------------------------------------------- the library reads them back

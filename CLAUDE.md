@@ -115,7 +115,27 @@ printable, and `translated_rows` raises rather than writing it.
 
 **Pattern IDs** — genre + part code + three digits (`PCBS014`); parts are DR BS CH LD PR AR FX. Kept in
 `Patterns\_Studio Manager\ids.json`. Patterns live under `AI\Claude\<Genre>\<Sub-genre>\<Part>` and the Deluge
-path matches.
+path matches. **A SONG's pattern is named after the song instead** — `PT02 DR`, `PT02 DR2` … in
+`Patterns\Songs\<song>\` (`library.next_song_ids`, `copy_id`), because the registry mints per GENRE and a
+song's pattern belongs to one song. Both shapes stay: the library still has its own patterns.
+
+**A request is made FOR A SONG since 1.51** (Nigel, 12 Dec 2026: *I want to move away from generic
+genre-based patterns to song-specific patterns*). `request.build`'s `song` field carries the card's id,
+label, key, scale, bpm and `sketch`, read by `patchlinks.PatternHooks.song_facts`. With a song the request
+names it, asks for the files in the song's folder, points at that folder's feedback.json, and **takes the
+key, scale and tempo off the card** — a pattern in a key the song is not in is a misfit `studio.misfits`
+would then report. What is TYPED still wins and is not captioned as the song's; the Request dialog greys
+out genre, key and scale while a song is picked, because the card already says all three. `song_ids` mints
+the song-shaped IDs. With no song it is the library request it always was.
+
+**`ZZ` is the sketch genre** (1.51, `genres.SKETCH`, `is_sketch`): a song that does not know what it is yet.
+It is a genre like any other **so that every ID rule, every folder rule and `sm/regenre.py`'s rename work on
+it unchanged** — turning `ZZ01` into `PT04` later is the rename that already exists, not a second mechanism.
+`Studio._add_sketch_genre` adds it to an existing `genres.json` once, through `save_genres` — the one path
+that checks the list against the codes IDs already use and does not lose the race with Settings › Genres…
+(the `ui.json` trap). It is added **unused**, so Nigel can still rename it; a genre locks once an ID uses it.
+It is **last** in `DEFAULT_SUBS`, because the genre picker shows the list in its own order and a placeholder
+must never be the default.
 
 **Kit IDs** — sub-genre code + synth code + three digits (`PGDL001`), written into the kit's own kit.json the
 first time it is seen and merged into `Kits\_Studio Manager\ids.json` so another PC agrees. **DL is the only

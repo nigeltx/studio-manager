@@ -98,6 +98,7 @@ class Studio:
         os.makedirs(self.own_dir, exist_ok=True)
         genres.apply(genres.read(self.genres_path) or genres.DEFAULT_GENRES,      # 1.1.3: Settings › Genres
                      {**genres.DEFAULT_SHORTS, **genres.read_shorts(self.genres_path)})
+        self._add_sketch_genre()
         self.ai_songs = set()
         for where, by in self._song_folders():
             d = os.path.basename(where)
@@ -427,6 +428,27 @@ class Studio:
                    [f"{n} pattern{'s' if n != 1 else ''}" for n in [pats.get(c)] if n]
             out[c] = " and ".join(bits) or "earlier IDs"
         return out
+
+    def _add_sketch_genre(self) -> None:
+        """Make sure the sketch genre exists, once (1.51).
+
+        `DEFAULT_GENRES` seeds a NEW install only — Nigel's `genres.json` is the list on his PC, so adding
+        `ZZ` to the defaults does nothing for him. It goes in through `save_genres`, the one path that
+        checks the list against the codes IDs already use, applies it everywhere, saves and journals;
+        writing `genres.json` here would also lose the race with Settings › Genres…, which holds the list in
+        memory while it is open (the `ui.json` trap, 9 Dec 2026).
+
+        It is added UNUSED, so he can rename it in Settings › Genres… — a genre locks only once a song or
+        pattern ID uses it.
+        """
+        if genres.SKETCH in genres.SUBS:
+            return
+        table = {c: (genres.family_of(c), genres.sub_of(c)) for c in genres.SUBS}
+        table[genres.SKETCH] = (genres.DEFAULT_FAMILIES[genres.SKETCH[0]],
+                                genres.DEFAULT_SUBS[genres.SKETCH])
+        problems = self.save_genres(table)
+        if problems:                       # his own list wins; a clash is his to resolve, not ours to force
+            log.warning("Couldn't add the sketch genre: %s", "; ".join(problems))
 
     def save_genres(self, table: dict, shorts: dict | None = None) -> list:
         """Check, write genres.json and use the new list. shorts (1.3): {code: short name}. -> problems (nothing is
