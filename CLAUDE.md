@@ -490,8 +490,17 @@ improvement rather than a regression, and both were found by measuring against h
 origin `"meta"`; `update_type_guesses` reads only origin `"file"`. They are worth finding a patch by and say
 nothing about what it is, and a bank called "Community Patches" must not be allowed to decide.
 
-**It is a LIBRARY, not a TARGET.** `ui/main_window.TARGET_SYNTHS` excludes it, because a target is a device
-the app reads from or writes to and there is no route to this one; the first screenshot of 1.49 listed
+**It is a LIBRARY, not a TARGET, and it is not REBUILT either.** `ui/main_window.TARGET_SYNTHS` excludes it,
+because a target is a device the app reads from or writes to and there is no route to this one; and
+`layout.REBUILT` excludes it for the same reason (1.50.1), because a rebuilt `Patches\<Type>` view is the
+by-type copy you would browse or carry to a device — Nigel's library is 1,248 files and 152 MB, so
+rebuilding it would put a second 152 MB on Drive for a synth nothing can be sent to, while the Patches
+section already lists it by type without copying a byte. `layout.SYNTH_ORDER` still holds it, the same split
+Kits made between `SYNTHS` and `SCANNED` in 1.38. **A table keyed by synth covers EVERY synth in
+`SYNTH_ORDER`**: 1.49 added the Iridium to the library and to five tables but not to `rebuild.EXT`, and
+`targets()` does `EXT[w.synth]`, so the first rebuild after his 1,248 patches were scanned took the app down
+with `KeyError: 'iridium'` — every test passing, because none ran a rebuild over a library that held one.
+`tests/patches/test_qpat.py` asserts the coverage now; the first screenshot of 1.49 listed
 "IRIDIUM (0)" under TARGETS, which promises a transfer that cannot happen. The audition panel has its own
 line for it too - the fallback says "not a single sound", which is false of an Iridium patch and would send
 him looking for a fault in the file. `tests/patches/test_qpat.py` asserts both, and that no driver module

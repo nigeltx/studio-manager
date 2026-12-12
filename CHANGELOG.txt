@@ -1,3 +1,21 @@
+Studio Manager 1.50.1
+
+A crash when the patches library was rebuilt.
+
+  "KeyError: 'iridium'". 1.49 put the Iridium in the library but nothing told the rebuild what a
+  Waldorf patch file is called, so the first rebuild after your 1,248 patches were scanned took the
+  app down. Nothing was written to the Deluge or the synths, and nothing in the library was touched.
+
+  The Iridium is no longer rebuilt at all, which is the same decision 1.49 made for TARGETS and for
+  the same reason: a rebuilt Patches\<Type> view is the copy you would browse or carry to a device,
+  and there is no route to this instrument. Your 1,248 patches are 152 MB, so rebuilding them would
+  have put a second 152 MB on Drive for a synth nothing can be sent to. The Patches section already
+  lists them by type without copying a byte.
+
+  A test now checks that every synth the app knows about has an entry in every table the rebuild
+  keys by synth, so the next instrument cannot repeat this.
+
+
 Studio Manager 1.50.0
 
 TRIG is gone, and so are DRUMS-1 and GM1.

@@ -19,10 +19,14 @@ from dataclasses import dataclass, field
 
 from . import ptypes
 from .formats import FormatError, SYNTH_LABEL, read_file
-from .layout import (IGNORED_FILES, LIB_TYPES, SYNTH_ORDER, app_dir, find_child, patches_dir, sources_dir, stamp,
+from .layout import (IGNORED_FILES, LIB_TYPES, REBUILT, app_dir, find_child, patches_dir, sources_dir, stamp,
                      synth_dir, PATCHES)
 
-EXT = {"take5": ".syx", "sub37": ".syx", "deluge": ".XML"}
+# One entry per synth in SYNTH_ORDER, Iridium included even though `REBUILT` leaves it out: 1.49 put the
+# Iridium in the library and nothing added it here, so the first rebuild after it reached a real library
+# raised `KeyError: 'iridium'` on Nigel's PC. A table keyed by synth covers every synth, and
+# `tests/patches/test_rebuild.py` asserts that rather than trusting it.
+EXT = {"take5": ".syx", "sub37": ".syx", "deluge": ".XML", "iridium": ".qpat"}
 PRIORITY = {t: i for i, t in enumerate(LIB_TYPES)}           # factory, paid, free, user
 BAD_CHARS = '<>:"/\\|?*'
 HAND_FOLDER = "Added by hand"
@@ -141,7 +145,7 @@ def _disk(db, pdir: str, synth: str):
     return out
 
 
-def plan(db, root: str, synths=SYNTH_ORDER) -> Plan:
+def plan(db, root: str, synths=REBUILT) -> Plan:
     pl = Plan(root=root)
     for synth in synths:
         if not os.path.isdir(synth_dir(root, synth)):
@@ -276,7 +280,7 @@ def _record(db, path, h, synth=None, folder=None):
 
 
 def _prune_empty(root):
-    for synth in SYNTH_ORDER:
+    for synth in REBUILT:
         pdir = find_child(synth_dir(root, synth), PATCHES) if os.path.isdir(synth_dir(root, synth)) else None
         if not pdir:
             continue

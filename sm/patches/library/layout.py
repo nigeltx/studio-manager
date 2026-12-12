@@ -28,6 +28,12 @@ LOCKED_TYPES = LIB_TYPES                                      # fingerprinted
 ADDED_TO = ("user", "ai")                                     # …but these two the app adds to, so a new file in
                                                               # them is not "the library changed under us"
 SYNTH_ORDER = ("take5", "sub37", "deluge", "iridium")
+# The synths `rebuild.py` builds a `Patches\<Type>` view for (1.50.1). **The Iridium is not one of them**, the
+# same decision 1.49 made for TARGETS: a rebuilt view is the by-type copy you would browse or carry to a
+# device, and there is no route to this instrument at all. His library is 1,248 `.qpat` files and 152 MB, so
+# rebuilding it would write a second 152 MB onto Drive for a synth nothing can be sent to — and the Patches
+# section already lists it by type without copying a byte.
+REBUILT = tuple(s for s in SYNTH_ORDER if s != "iridium")
 IGNORED_FILES = {"desktop.ini", "thumbs.db", ".ds_store"}
 
 

@@ -355,7 +355,7 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, APP, f"{p.changed + p.missing} file(s) in Sources changed or went missing outside "
                                            "the app. Their sounds are kept as they were until you decide.")
             self.open_alerts()
-        elif root and p.sources_changed and any(layout.is_new_layout(root, s) for s in layout.SYNTH_ORDER):
+        elif root and p.sources_changed and any(layout.is_new_layout(root, s) for s in layout.REBUILT):
             self.open_rebuild(quiet=True)
 
     def _scan_failed(self, msg):
@@ -374,7 +374,7 @@ class MainWindow(QMainWindow):
         root = self._root_or_warn()
         if not root or self.thread is not None:
             return
-        dlg = RebuildDialog(self, self.db, root, synths or layout.SYNTH_ORDER)
+        dlg = RebuildDialog(self, self.db, root, synths or layout.REBUILT)
         if dlg.nothing and quiet:
             return
         if dlg.exec() and dlg.result_:

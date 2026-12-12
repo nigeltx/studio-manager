@@ -256,3 +256,47 @@ def test_the_audition_panel_says_why_rather_than_something_false(qapp):
     assert "not a single sound" not in said
     assert "SysEx" in said and "on the instrument itself" in said
     assert not panel.load_btn.isEnabled()
+
+
+# ---------------------------------------------------------------- the rebuild (1.50.1)
+def test_every_synth_in_synth_order_has_a_file_extension():
+    """The test that would have caught `KeyError: 'iridium'`.
+
+    1.49 put the Iridium in the library and in `layout.SYNTH_ORDER`, and nothing added it to `rebuild.EXT`.
+    Every test passed, because none of them ran a rebuild over a library that actually held an Iridium
+    patch. It surfaced on Nigel's PC the first time a rebuild ran after his 1,248 patches were scanned —
+    `targets()` does `EXT[w.synth]` — and it took the app down with it.
+
+    **A table keyed by synth covers every synth in SYNTH_ORDER.** That is the rule, asserted rather than
+    remembered, so the next instrument cannot repeat it."""
+    from sm.patches.library import layout, rebuild
+    missing = [s for s in layout.SYNTH_ORDER if s not in rebuild.EXT]
+    assert not missing, f"rebuild.EXT has no extension for {missing}"
+    from sm.patches.library.formats import SYNTH_LABEL
+    assert not [s for s in layout.SYNTH_ORDER if s not in SYNTH_LABEL]
+
+
+def test_the_iridium_is_not_rebuilt():
+    """Same decision as TARGETS, and for the same reason: a rebuilt `Patches\\<Type>` view is the by-type
+    copy you would browse or carry to a device, and there is no route to this instrument at all. His library
+    is 1,248 `.qpat` files and 152 MB, so rebuilding it would put a second 152 MB on Drive for a synth
+    nothing can be sent to — while the Patches section already lists it by type without copying a byte."""
+    from sm.patches.library import layout, rebuild
+    assert "iridium" in layout.SYNTH_ORDER
+    assert "iridium" not in layout.REBUILT
+    assert set(layout.REBUILT) | {"iridium"} == set(layout.SYNTH_ORDER)
+    # the default is REBUILT, so a caller that passes nothing never reaches the Iridium
+    import inspect
+    assert inspect.signature(rebuild.plan).parameters["synths"].default == layout.REBUILT
+    src = inspect.getsource(rebuild._prune_empty)
+    assert "REBUILT" in src and "SYNTH_ORDER" not in src, "pruning walks the rebuilt synths only"
+
+
+def test_the_rebuild_window_and_its_offer_use_the_rebuilt_list():
+    """`open_rebuild` and the after-a-scan offer both took `layout.SYNTH_ORDER`, which is how the Iridium
+    reached `plan()` on Nigel's PC even though nothing asked for it."""
+    import inspect
+    from sm.patches.ui import main_window as mw
+    src = inspect.getsource(mw.MainWindow.open_rebuild)
+    assert "layout.REBUILT" in src and "layout.SYNTH_ORDER" not in src
+    assert "layout.REBUILT" in inspect.getsource(mw.MainWindow._scan_done)

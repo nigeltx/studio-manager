@@ -1257,3 +1257,29 @@ note times, which collide; once taking the first drums pattern in a file instead
 being tested. Both produced a confident, wrong difference. It is the same error that produced the false
 velocity finding on 12 Dec, recorded above. **Pair by identity, never by content that can coincide**, and
 `tests/patterns/test_model.py` now says so where it picks PC01's patterns apart.
+
+## 1.50.1 — a table keyed by synth that did not cover every synth (12 Dec 2026)
+
+Nigel updated to 1.50, the migration ran perfectly — all seventeen patterns, every one logged — and then
+the app died with `KeyError: 'iridium'`.
+
+**It was a 1.49 bug, and 1.50 is only what uncovered it.** `rebuild.EXT` maps a synth to the extension its
+patch files carry, and 1.49 added the Iridium to the library, to `layout.SYNTH_ORDER` and to four other
+tables but not to that one. `targets()` does `EXT[w.synth]`. Every test passed, because no test ever ran a
+rebuild over a library that actually held an Iridium patch — the same shape as 1.31.0, where a UI harness
+with an empty library proved nothing about a loop over library rows.
+
+What made it fire now: the TRIG migration marked every section stale, Patches reread its folder, the scan
+finished, and `_scan_done` offered a rebuild. That path had not run since the Iridium arrived.
+
+**The Iridium is not rebuilt at all now.** Once the crash was understood the question was whether to add the
+extension or to leave the synth out, and 1.49 had already answered it for TARGETS: a rebuilt
+`Patches\<Type>` view is the by-type copy you would browse or carry to a device, and there is no route to
+this instrument. His library is 1,248 files and **152 MB**, so rebuilding would have written a second 152 MB
+onto Drive for a synth nothing can be sent to — while the Patches section already lists it by type without
+copying a byte. `layout.REBUILT` is the list, beside `SYNTH_ORDER`, the same split Kits made in 1.38 between
+`SYNTHS` and `SCANNED`.
+
+The extension went in anyway, because the rule worth keeping is wider than this instrument: **a table keyed
+by synth covers every synth in `SYNTH_ORDER`**, and `tests/patches/test_qpat.py` asserts it rather than
+trusting it.
