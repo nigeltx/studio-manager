@@ -1283,3 +1283,34 @@ copying a byte. `layout.REBUILT` is the list, beside `SYNTH_ORDER`, the same spl
 The extension went in anyway, because the rule worth keeping is wider than this instrument: **a table keyed
 by synth covers every synth in `SYNTH_ORDER`**, and `tests/patches/test_qpat.py` asserts it rather than
 trusting it.
+
+## 1.50.2 — the sets in the Archive (12 Dec 2026)
+
+"The library couldn't be read. ValueError: 'trig' is not in list."
+
+1.50 handled a set in a **retired** layout — `set_from_dict` sends it through `convert_d1_to_d2`, which maps
+the rows and drops the TRIG notes. It did nothing at all for a set in a LIVE layout, on the assumption that
+a DRUMS-2 set would not be carrying TRIG notes.
+
+Both of the sets he actually has do. His archived **PT01 is DRUMS-2 with 88**, and `PC01 r2` is DRUMS-2 with
+65. `to_tuple` then tried `rows("DRUMS-2").index("trig")` and raised, and one `ValueError` became the whole
+library failing to read.
+
+**The assumption had it backwards.** The migration leaves Archive folders alone deliberately — they hold the
+older revisions `deluge.match()` names a card file by, and rewriting them would change the hashes that do the
+recognising. Sets were retired into `Claude\Archive\Sets` in 1.19. So Archive is precisely where a set with
+TRIG notes still lives, and that path is the normal one for a set rather than an edge of one.
+`drop_set_triggers` now runs on every set that is not converted, and returns the dict unchanged when there is
+nothing to drop so an ordinary set costs one pass and no copy.
+
+**The second fix is the blast radius rather than the cause.** `to_tuple` raised a bare `ValueError` straight
+out of `.index()` — a message that named neither the file nor the layout, and that stopped the entire library
+read rather than the one pattern. It raises `SetError` naming the row and the layout now. That is the same
+lesson `model._notes_in` learned in 1.47, applied to the other converter; the pair of them are the only two
+places a row name becomes an index.
+
+Three releases in an afternoon, and all three were the same shape: **1.50 changed a standard, and every place
+that had quietly depended on its old shape failed one at a time.** The pattern files were found by the
+migration, the rebuild by a crash, the sets by a second crash. What would have found all three at once is
+reading every file Nigel owns through the app's own readers — which is what was done after this one, and all
+21 patterns and 4 sets now load.

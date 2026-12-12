@@ -350,6 +350,13 @@ def set_from_dict(d: dict, path: str = "") -> PatternSet:
     # the kick, which is what it has always done.
     if standards.retired(d.get("layout") or standards.OLD_DEFAULT):
         d = convert_d1_to_d2(d)
+    else:
+        # 1.50.2: and a set in a LIVE layout needs its TRIG notes dropped too. Nigel's archived PT01 is
+        # DRUMS-2 and carries 88 of them, so the conversion above never looked at it and `to_tuple` then
+        # failed to place row "trig" — one `ValueError` that took down the whole library read. The
+        # migration deliberately leaves Archive alone, which is where every set now lives, so this path
+        # IS the normal one for a set.
+        d = drop_set_triggers(d)
     errs, warns = check(d)
     if errs:
         raise SetError("; ".join(errs[:6]) + (f" (and {len(errs) - 6} more)" if len(errs) > 6 else ""))
@@ -382,7 +389,16 @@ def set_from_dict(d: dict, path: str = "") -> PatternSet:
 
 def to_tuple(n: list, kind: str, layout: str = "") -> tuple:
     t, ln, k, vel, prob, it, fill = n[:7]
-    key = rows(layout).index(k) if kind == "kit" else int(k)
+    if kind == "kit":
+        names = rows(layout)
+        if k not in names:
+            # 1.50.2: a row this layout has not got names itself and the file it is in, instead of raising a
+            # bare `ValueError` out of `.index()` that says only "'trig' is not in list" and takes the whole
+            # library read down with it. Same lesson as `_notes_in` in 1.47.
+            raise SetError(f"no row {k!r} in {layout or DEFAULT_LAYOUT}")
+        key = names.index(k)
+    else:
+        key = int(k)
     return (int(t), int(ln), key, int(vel), int(prob), iter_code(it), FILL_WORDS.get(fill, 0))
 
 
@@ -586,6 +602,33 @@ TRIGGER_VOICES = ("trig",)
 # The row name a pre-1.50 file uses for its trigger row, in DRUMS-2 and in DRUMS-1 alike. Notes stored by
 # NAME, so one constant covers both and no number has to be known.
 RETIRED_ROW = "trig"
+
+
+def drop_set_triggers(d: dict) -> dict:
+    """A set dict with the TRIG notes out of its kit patterns, and retired standard names out of its claims.
+
+    1.50.2. `bring_forward` does this for a `.pmpat`, whose notes sit at the top level; a `.pmset` keeps
+    them per pattern, and only its KIT patterns address rows by name at all. Returns `d` itself when there
+    is nothing to drop, so an ordinary set costs one pass and no copy.
+    """
+    pats = d.get("patterns")
+    if not isinstance(pats, list):
+        return d
+    kits = {p.get("id") for p in (d.get("parts") or []) if p.get("kind") == "kit"}
+    out, changed = None, False
+    for i, pat in enumerate(pats):
+        if pat.get("part") not in kits or not isinstance(pat.get("notes"), list):
+            continue
+        kept = [n for n in pat["notes"]
+                if not (isinstance(n, (list, tuple)) and len(n) > 2 and str(n[2]).lower() == RETIRED_ROW)]
+        if len(kept) == len(pat["notes"]):
+            continue
+        if out is None:
+            out = dict(d)
+            out["patterns"] = list(pats)
+        out["patterns"][i] = dict(pat, notes=kept)
+        changed = True
+    return out if changed else d
 
 
 def bring_forward(d: dict) -> dict:

@@ -1,3 +1,20 @@
+Studio Manager 1.50.2
+
+"The library couldn't be read."
+
+  Your archived pattern sets still carry TRIG notes — PT01 has 88, PC01 r2 has 65 — and 1.50 dropped
+  them only from sets written in the old DRUMS-1 layout. Those two are DRUMS-2, so nothing looked at
+  them, and reading the library stopped on the first one.
+
+  The migration leaves Archive folders alone on purpose: they hold older revisions, and rewriting them
+  would change the hashes that let the app recognise a file on your Deluge card. So Archive is exactly
+  where a set with TRIG notes still lives, which makes this the normal case for a set rather than an
+  odd one. All four of your archived sets read now.
+
+  A note the current layout hasn't got also names itself and its file instead of stopping the whole
+  library read — "no row 'trig' in DRUMS-2" rather than "'trig' is not in list".
+
+
 Studio Manager 1.50.1
 
 A crash when the patches library was rebuilt.

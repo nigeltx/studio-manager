@@ -150,3 +150,70 @@ def test_a_trig_note_never_becomes_a_kick():
     p = PM.pattern_from_dict(d)
     kicks = [n for n in p.notes if n[2] == 0]
     assert len(p.notes) == 2 and len(kicks) == 2, "the click folds onto the kick, the TRIG note goes"
+
+
+# ---------------------------------------------------------------- sets (1.50.2)
+def _set(layout="DRUMS-2", rows=("kick", "snare", "trig")):
+    return {"format": "pattern-manager-set", "schema": 1, "id": "PT01", "name": "Obsidian Current",
+            "genre": "psytrance", "bpm": 138, "key": {"root": "A", "scale": "minor"}, "layout": layout,
+            "parts": [{"id": "drums", "kind": "kit", "voices": 16}],
+            "sections": [{"id": "s1", "name": "Intro", "bars": 1}],
+            "patterns": [{"part": "drums", "section": "s1", "bars": 1,
+                          "notes": [[0, 6, r, 100, 100, None, "fill" if i == 0 else None]
+                                    for i, r in enumerate(rows)]}]}
+
+
+def test_a_set_in_a_live_layout_has_its_trig_notes_dropped_too():
+    """1.50.2, and it took the app down on Nigel's PC.
+
+    `set_from_dict` converted a set in a RETIRED layout and left every other set alone — but his archived
+    PT01 is **DRUMS-2** and carries 88 TRIG notes, and `PC01 r2` is DRUMS-2 with 65. The conversion never
+    looked at them, `to_tuple` could not place row "trig", and one `ValueError` became "The library couldn't
+    be read." The migration leaves Archive alone by design, and Archive is where every set lives, so this is
+    the normal path for a set rather than an edge of one."""
+    s = PM.set_from_dict(_set())
+    kit = s.patterns[0]
+    assert len(kit.notes) == 2, "the TRIG note goes; the kick and snare stay"
+    assert max(n[2] for n in kit.notes) < len(PM.rows("DRUMS-2"))
+    assert s.layout == "DRUMS-2", "a live layout is not converted, only stripped"
+
+
+def test_a_set_with_no_trig_is_not_copied():
+    d = _set(rows=("kick", "snare"))
+    assert PM.drop_set_triggers(d) is d, "an ordinary set costs one pass and no copy"
+
+
+def test_only_kit_patterns_are_stripped():
+    """A melodic pattern addresses notes by number, so nothing in it can be the string "trig" — and a part
+    that is not a kit must not be walked as though it were."""
+    d = _set()
+    d["parts"].append({"id": "bass", "kind": "melodic", "range": [0, 127]})
+    d["patterns"].append({"part": "bass", "section": "s1", "bars": 1,
+                          "notes": [[0, 6, 40, 100, 100, None, None]]})
+    out = PM.drop_set_triggers(d)
+    assert len(out["patterns"][0]["notes"]) == 2
+    assert out["patterns"][1]["notes"] == [[0, 6, 40, 100, 100, None, None]]
+
+
+def test_an_unplaceable_row_names_itself_instead_of_taking_the_library_down():
+    """The blast radius, not the cause. `to_tuple` raised a bare `ValueError: 'trig' is not in list` out of
+    `.index()`, which told Nigel nothing about which file or which row and stopped the whole library read.
+    Same lesson as `_notes_in` in 1.47."""
+    import pytest
+    with pytest.raises(PM.SetError) as e:
+        PM.to_tuple([0, 6, "nonsense", 100, 100, None, None], "kit", "DRUMS-2")
+    assert "nonsense" in str(e.value) and "DRUMS-2" in str(e.value)
+
+
+def test_his_archived_sets_all_read():
+    """The four real sets in his Archive, two of them DRUMS-1 and two DRUMS-2, all carrying TRIG."""
+    import os
+    here = os.path.dirname(__file__)
+    for name in ("PC01.pmset", "real_pt01.pmset"):
+        p = os.path.join(here, "data", name)
+        if not os.path.exists(p):
+            continue
+        s = PM.load_set(p)
+        assert s.layout == "DRUMS-2"
+        for k in (x for x in s.patterns if x.kind == "kit"):
+            assert all(n[2] < len(PM.rows("DRUMS-2")) for n in k.notes)

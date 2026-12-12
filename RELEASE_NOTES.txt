@@ -1,16 +1,15 @@
-Studio Manager 1.50.1
+Studio Manager 1.50.2
 
-A crash when the patches library was rebuilt.
+"The library couldn't be read."
 
-  "KeyError: 'iridium'". 1.49 put the Iridium in the library but nothing told the rebuild what a
-  Waldorf patch file is called, so the first rebuild after your 1,248 patches were scanned took the
-  app down. Nothing was written to the Deluge or the synths, and nothing in the library was touched.
+  Your archived pattern sets still carry TRIG notes — PT01 has 88, PC01 r2 has 65 — and 1.50 dropped
+  them only from sets written in the old DRUMS-1 layout. Those two are DRUMS-2, so nothing looked at
+  them, and reading the library stopped on the first one.
 
-  The Iridium is no longer rebuilt at all, which is the same decision 1.49 made for TARGETS and for
-  the same reason: a rebuilt Patches\<Type> view is the copy you would browse or carry to a device,
-  and there is no route to this instrument. Your 1,248 patches are 152 MB, so rebuilding them would
-  have put a second 152 MB on Drive for a synth nothing can be sent to. The Patches section already
-  lists them by type without copying a byte.
+  The migration leaves Archive folders alone on purpose: they hold older revisions, and rewriting them
+  would change the hashes that let the app recognise a file on your Deluge card. So Archive is exactly
+  where a set with TRIG notes still lives, which makes this the normal case for a set rather than an
+  odd one. All four of your archived sets read now.
 
-  A test now checks that every synth the app knows about has an entry in every table the rebuild
-  keys by synth, so the next instrument cannot repeat this.
+  A note the current layout hasn't got also names itself and its file instead of stopping the whole
+  library read — "no row 'trig' in DRUMS-2" rather than "'trig' is not in list".
