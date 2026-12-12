@@ -12,9 +12,17 @@ from __future__ import annotations
 import os
 import tempfile
 
+import pytest
+from PySide6.QtWidgets import QApplication
+
 from sm import genres
 from sm.patterns import library as L
 from sm.patterns import request
+
+
+@pytest.fixture
+def qapp():
+    return QApplication.instance() or QApplication([])
 
 
 # ---------------------------------------------------------------- the sketch genre
@@ -133,3 +141,95 @@ def test_a_request_with_no_song_is_the_library_request_it_always_was():
 def test_one_pattern_is_not_each_on_its_own():
     assert request.build({"part": "Drums", "count": 1, "song": SONG}).splitlines()[0].endswith("Fractal Dawn.")
     assert ", each on its own" in request.build({"part": "Drums", "count": 2, "song": SONG}).splitlines()[0]
+
+
+# ---------------------------------------------------------------- variations (1.52)
+def test_a_section_is_the_apps_own_word():
+    """Nigel, 12 Dec 2026: *variations on that pattern for scenes like intro, break, rise, chorus, verse*,
+    then *use section*. A song card already carries `section_names` and an `arrangement`, and a `.pmset`
+    numbered its own sections, so there is no second word for this. `Pattern.section` held a SET's section
+    id and sets were retired in 1.50, which is what made the field free."""
+    from sm.patterns import model as m
+    assert m.SECTIONS[0] == "Intro" and m.SECTIONS[-1] == "Outro"
+    for want in ("Intro", "Verse", "Rise", "Chorus", "Break"):
+        assert want in m.SECTIONS, "the five he named are all there"
+
+
+def test_a_variation_carries_its_section_in_the_file_and_the_name():
+    """The NAME matters as much as the field: the Deluge's own file list is where he picks a pattern, and
+    nothing there opens a `.pmpat` to tell him which of four drum patterns is the break."""
+    from sm.patterns import model as m
+    d = {"format": m.PATTERN_FORMAT, "schema": 1, "id": "PT02 DR Break", "name": "Break", "part": "drums",
+         "kind": "kit", "bars": 1, "genre": "psytrance", "layout": "DRUMS-2", "section": "Break",
+         "from": "PT02 DR", "notes": [[0, 6, "kick", 100, 100, None, "fill"]]}
+    p = m.pattern_from_dict(d)
+    assert p.section == "Break" and p.origin == "PT02 DR"
+    assert m.pattern_to_dict(p)["section"] == "Break"
+
+
+def test_a_sections_id_is_the_pattern_plus_the_section():
+    root = tempfile.mkdtemp()
+    assert L.next_song_ids(root, "PT02", "PT02 Fractal Dawn", "DR", 1, "Intro") == ["PT02 DR Intro"]
+    assert L.next_song_ids(root, "PT02", "PT02 Fractal Dawn", "DR", 2, "Break") == \
+        ["PT02 DR Break", "PT02 DR Break2"]
+    assert L.next_song_ids(root, "PT02", "PT02 Fractal Dawn", "DR", 1) == ["PT02 DR"], "no section, no suffix"
+
+
+def test_a_variation_request_names_the_parent_and_every_section():
+    txt = request.build({"vary": "PT02 DR", "sections": ["Intro", "Break", "Rise"], "song": SONG,
+                         "ids": ["PT02 DR Intro", "PT02 DR Break", "PT02 DR Rise"]})
+    assert txt.startswith("Studio Manager — variations of PT02 DR for PT02 Fractal Dawn.")
+    assert "Intro, Break, Rise" in txt
+    assert "Use IDs PT02 DR Intro, PT02 DR Break, PT02 DR Rise." in txt
+    assert '"from" to PT02 DR' in txt
+    assert "Keep what makes it that pattern" in txt
+    assert "Studio › Patterns › Songs › PT02 Fractal Dawn" in txt
+
+
+def test_a_variation_is_not_a_revision():
+    """A revision REPLACES a pattern and keeps its ID, with the old one going to Archive. A variation is a
+    new pattern that keeps the one he liked. Two different things, so the request says two different
+    things and they never share a shape."""
+    vary = request.build({"vary": "PT02 DR", "sections": ["Break"], "song": SONG})
+    rev = request.build({"revise": "PT02 DR", "revise_what": "fewer hats"})
+    assert "Keep its ID" in rev and "Keep its ID" not in vary
+    assert "variations of" in vary and "variations of" not in rev
+
+
+def test_what_to_change_is_carried_into_a_variation():
+    txt = request.build({"vary": "PT02 DR", "sections": ["Break"], "song": SONG,
+                         "vary_what": "the break should drop the kick entirely"})
+    assert "What to change: the break should drop the kick entirely" in txt
+
+
+def test_a_variation_belongs_to_its_parents_song(qapp):
+    """The IDs are minted inside the song's folder and the files are saved there, so the picker following
+    whatever was last selected would put a variation in another song's folder under its name."""
+    from sm.patterns.ui.dialogs import RequestDialog
+    from sm.patterns import model as m
+    root = tempfile.mkdtemp()
+    facts = {"PT02": {"id": "PT02", "label": "PT02 Fractal Dawn"}, "WE01": {"id": "WE01", "label": "WE01"}}
+    pats = [m.Pattern(pid="PT02 DR", name="Drums", kind="kit", bars=4, notes=[], part="drums", song="PT02")]
+    d = RequestDialog(None, pats, next_ids=lambda c, n: [],
+                      songs=[("PT02", "PT02 Fractal Dawn"), ("WE01", "WE01")],
+                      song_facts=lambda s: facts.get(s, {}),
+                      song_ids=lambda sid, lab, code, n, sec="": L.next_song_ids(root, sid, lab, code, n, sec),
+                      song="WE01")                       # opened on the WRONG song
+    assert d.song.currentData() == "WE01"
+    d.kind.setCurrentIndex(1)                            # "Variations of PT02 DR"
+    d.secs[0].setChecked(True)
+    assert d.song.currentData() == "PT02", "the variation follows its parent"
+    assert d.fields()["ids"] == ["PT02 DR Intro"]
+    assert d.fields()["vary"] == "PT02 DR"
+
+
+def test_the_sections_row_is_only_for_variations(qapp):
+    from sm.patterns.ui.dialogs import RequestDialog
+    from sm.patterns import model as m
+    pats = [m.Pattern(pid="PT02 DR", name="Drums", kind="kit", bars=4, notes=[], part="drums", song="PT02")]
+    d = RequestDialog(None, pats, next_ids=lambda c, n: [], songs=[("PT02", "PT02 Fractal Dawn")],
+                      song_facts=lambda s: {"id": s, "label": s},
+                      song_ids=lambda sid, lab, code, n, sec="": ["x"])
+    assert not d.secs_row.isEnabled(), "new patterns have no sections to tick"
+    d.kind.setCurrentIndex(1)
+    assert d.secs_row.isEnabled() and not d.count.isEnabled(), "the count is however many are ticked"

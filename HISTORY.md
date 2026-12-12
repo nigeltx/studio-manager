@@ -1354,3 +1354,31 @@ only once an ID uses it, and "Sketch Idea" is a guess at what he would call it.
 
 It is last in `DEFAULT_SUBS`, which three tests had to be told about: they all used `ZZ` as their example of
 a code the genre list does not have, and it is a real genre now. They use `QQ`.
+
+## 1.52 — variations (12 Dec 2026)
+
+> *I might ask for a drum pattern for a song and i like it, then i can ask for variations on that pattern
+> for scenes like intro, break, rise, chorus, verse, etc.*
+
+Request patterns gained "Variations of <pattern>" beside "Revise", a row of section tick-boxes, and one ID
+per ticked section.
+
+**It was built with a new `scene` field and he said: *use section*.** He was right, and the reason is worth
+keeping: a song card already carries `section_names` and an `arrangement`, and a `.pmset` numbered its own
+sections — so "section" was already the app's word for this in two places. `Pattern.section` held a set's
+section id, and sets were retired in 1.50, which is exactly what left the field free. A second word would
+have meant two names for one idea and a card and a pattern that could not be compared without a translation.
+
+**The section is in the NAME, not only in the file.** `PT02 DR Break`. The Deluge's own file list is where
+he picks a pattern to load, and nothing there opens a `.pmpat` to tell him which of four drum patterns is
+the break.
+
+**A variation is not a revision**, and the app must not blur them: a revision replaces a pattern, keeps its
+ID and sends the old one to Archive; a variation is a new pattern whose `from` points at the parent it keeps.
+Both are in the Request box, one entry each per pattern, and a test asserts the two requests never share a
+shape.
+
+**A variation belongs to its parent's song**, which the dialog enforces rather than trusts: picking one moves
+the For song box to the parent's song. The IDs are minted inside that song's folder and the files are saved
+there, so a picker left on another song would have filed a variation under that song's name — found only
+later, by hand.

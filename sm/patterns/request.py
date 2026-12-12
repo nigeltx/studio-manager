@@ -26,7 +26,30 @@ PLAYS_ON = {"Drums": "the MPC, DRUMS-2 rows", "Perc": "the MPC, DRUMS-2 rows",
 def build(f: dict) -> str:
     """f: genre, part, count, key, scale, bars, bpm, style, ids (list), revise (pattern ID), revise_what, extra."""
     lines = []
-    if f.get("revise"):
+    if f.get("vary"):
+        # 1.52 (Nigel, 12 Dec 2026: *I might ask for a drum pattern for a song and i like it, then i can ask
+        # for variations on that pattern for scenes like intro, break, rise, chorus, verse*). A variation is
+        # a NEW pattern that keeps the one he liked: the request names the parent so Claude reads it, and
+        # names each section so one request covers the whole set of them.
+        secs = [x for x in (f.get("sections") or []) if x]
+        song = f.get("song") or {}
+        what = song.get("label") or song.get("id") or ""
+        lines.append(f"Studio Manager — variations of {f['vary']}"
+                     + (f" for {what}" if what else "") + ".")
+        if secs:
+            lines.append("One for each of these sections, each on its own: " + ", ".join(secs) + ".")
+        else:
+            lines.append(f"{int(f.get('count') or 1)} of them, each on its own.")
+        lines.append("Keep what makes it that pattern — its feel, its kit, its key and its tempo. Change "
+                     "what the section needs: an intro is thinner, a break drops the kick, a rise builds, "
+                     "a fill goes at the end of a phrase.")
+        if f.get("ids"):
+            ids = f["ids"]
+            lines.append(f"Use ID {ids[0]}." if len(ids) == 1 else "Use IDs " + ", ".join(ids) + ".")
+        lines.append(f'Set "section" in each file to the section it is for, and "from" to {f["vary"]}.')
+        if f.get("vary_what"):
+            lines.append(f"What to change: {f['vary_what'].strip()}")
+    elif f.get("revise"):
         lines.append(f"Studio Manager — revise {f['revise']}.")
         if f.get("revise_what"):
             lines.append(f"What to change: {f['revise_what'].strip()}")
@@ -95,6 +118,10 @@ def build(f: dict) -> str:
     song = f.get("song") or {}
     if song:
         folder = "Studio › Patterns › Songs › " + (song.get("label") or song.get("id") or "")
+        if f.get("vary"):
+            lines.append("Please read the feedback.json in that song's folder first, check each pattern, and "
+                         f"save each one as its own .pmpat file in {folder}.")
+            return "\n".join(lines)
         lines.append("Please read the feedback.json in that song's folder first, check each pattern, and save each "
                      f"one as its own .pmpat file in {folder}.")
     else:

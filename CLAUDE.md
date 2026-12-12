@@ -128,6 +128,22 @@ would then report. What is TYPED still wins and is not captioned as the song's; 
 out genre, key and scale while a song is picked, because the card already says all three. `song_ids` mints
 the song-shaped IDs. With no song it is the library request it always was.
 
+**A VARIATION is a new pattern that keeps the one he liked** (1.52, Nigel, 12 Dec 2026: *i can ask for
+variations on that pattern for scenes like intro, break, rise, chorus, verse*, then *use section*).
+`model.SECTIONS` is the vocabulary and `Pattern.section` the field. **Section is the app's own word** — a
+song card carries `section_names` and an `arrangement`, and a `.pmset` numbered its own sections; that field
+held a SET's section id, and sets were retired in 1.50, which is what made it free. A second word meaning
+the same thing was written and then taken out on his instruction.
+**The section goes in the file NAME as well as the file** — `PT02 DR Break` (`library.next_song_ids`'s
+`section`) — because the Deluge's own file list is where he picks a pattern, and nothing there opens a
+`.pmpat` to say which of four drum patterns is the break.
+**A variation is not a revision**: a revision replaces a pattern, keeps its ID and archives the old one;
+a variation is a new pattern with `from` pointing at its parent. The Request dialog has both per pattern,
+and `tests/test_song_patterns.py` asserts the two requests never share a shape.
+**A variation belongs to its PARENT's song**, and the dialog moves the song picker to it: the IDs are minted
+inside that song's folder and the files are saved there, so a picker left on another song would file them
+under its name.
+
 **`ZZ` is the sketch genre** (1.51, `genres.SKETCH`, `is_sketch`): a song that does not know what it is yet.
 It is a genre like any other **so that every ID rule, every folder rule and `sm/regenre.py`'s rename work on
 it unchanged** — turning `ZZ01` into `PT04` later is the rename that already exists, not a second mechanism.

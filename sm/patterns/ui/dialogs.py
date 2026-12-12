@@ -11,6 +11,17 @@ from sm.patterns import request
 from sm.patterns.model import NAMES, SCALES
 
 
+def _part_of(pid: str) -> str:
+    """The part a song pattern's ID names — 'PT02 DR Intro' -> 'drums'. Falls back to "" for anything else,
+    so a library ID (PTDR001) or a name that says nothing leaves the caller's own default in place."""
+    bits = (pid or "").split()
+    code = bits[1].upper() if len(bits) > 1 else ""
+    for part, c in m.PARTS.items():
+        if c == code:
+            return part
+    return ""
+
+
 class RequestDialog(QDialog):
     """Request patterns (spec Table 11.4). Copy puts the request on the clipboard to paste into the Music Studio chat."""
 
@@ -22,7 +33,8 @@ class RequestDialog(QDialog):
         # generic genre-based patterns to song-specific patterns*). `song_ids` mints 'PT02 DR', 'PT02 DR2' …
         # inside the song's own folder, where the library's genre registry mints 'PTDR001'.
         self.song_facts = song_facts or (lambda sid: {})
-        self.song_ids = song_ids              # (sid, label, code, n) -> ['PT02 DR', …]
+        self.song_ids = song_ids              # (sid, label, code, n, section) -> ['PT02 DR Intro', …]
+        self._songs_of = {p.pid: getattr(p, "song", "") for p in patterns}
         self.setWindowTitle("Request patterns")
         self.setMinimumWidth(620)
         v = QVBoxLayout(self)
@@ -33,6 +45,10 @@ class RequestDialog(QDialog):
         form = QFormLayout()
         self.kind = QComboBox()
         self.kind.addItem("New patterns", "")
+        # 1.52: a variation KEEPS the pattern he liked and changes what the section needs, where a revision
+        # replaces it and keeps its ID. Two different things, so two entries per pattern.
+        for p in patterns:
+            self.kind.addItem(f"Variations of {p.label}", ("vary", p.pid))
         for p in patterns:
             self.kind.addItem(f"Revise {p.label}", p.pid)
         self.kind.currentIndexChanged.connect(self._update)
@@ -71,6 +87,16 @@ class RequestDialog(QDialog):
         form.addRow("Style", self.style)
         self.revise = QLineEdit(); self.revise.setPlaceholderText("e.g. fewer ghost hats, more kick variation")
         form.addRow("What to change", self.revise)
+        self.secs: list = []
+        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
+        for name in m.SECTIONS:
+            box = QCheckBox(name)
+            box.stateChanged.connect(self._update)
+            h.addWidget(box)
+            self.secs.append(box)
+        h.addStretch(1)
+        self.secs_row = w
+        form.addRow("Sections", w)
         # 1.20: which standards the new patterns must also suit, so they arrive declaring them
         self.stds: list = []
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
@@ -109,18 +135,35 @@ class RequestDialog(QDialog):
             self.kind.setCurrentIndex(max(0, self.kind.findData(revise)))
         self._song_picked()
 
+    def varying(self) -> str:
+        """The pattern this request makes variations OF, or ""."""
+        d = self.kind.currentData()
+        return d[1] if isinstance(d, tuple) and d and d[0] == "vary" else ""
+
+    def sections(self) -> list:
+        return [b.text() for b in self.secs if b.isChecked()]
+
     def fields(self) -> dict:
+        vary = self.varying()
         new = not self.kind.currentData()
         sid = self.song.currentData()
         facts = self.song_facts(sid) if sid else {}
         part_code = m.PARTS.get(self.part.currentText().lower(), self.part.currentText()[:2].upper())
-        if sid and new and self.song_ids:
+        if vary and sid and self.song_ids:
+            # one ID per ticked section, each minted against what is already in the song's folder
+            secs = self.sections()
+            label = facts.get("label") or sid
+            code = m.PARTS.get(_part_of(vary), part_code)
+            ids = [self.song_ids(sid, label, code, 1, sec)[0] for sec in secs] if secs else \
+                self.song_ids(sid, label, code, self.count.value())
+        elif sid and new and self.song_ids:
             ids = self.song_ids(sid, facts.get("label") or sid, part_code, self.count.value())
         else:
             code = m.pattern_code(self.genre.currentText(), self.part.currentText().lower())
             ids = self.next_ids(code, self.count.value()) if (new and self.next_ids and code) else []
-        return {"song": facts,
-                "revise": self.kind.currentData(), "revise_what": self.revise.text(), "genre": self.genre.currentText(),
+        return {"song": facts, "vary": vary, "vary_what": self.revise.text(), "sections": self.sections(),
+                "revise": self.kind.currentData() if not vary else "",
+                "revise_what": self.revise.text(), "genre": self.genre.currentText(),
                 "part": self.part.currentText(), "count": self.count.value(), "ids": ids,
                 "key": self.key.currentData() if self.key.currentIndex() == 0 else self.key.currentText(),
                 "scale": self.scale.currentData(), "bars": self.bars.currentText(), "bpm": self.bpm.text().strip(),
@@ -140,8 +183,20 @@ class RequestDialog(QDialog):
         self._update()
 
     def _update(self, *_):
+        vary = self.varying()
         new = not self.kind.currentData()
+        # A variation belongs to the song its PARENT belongs to, not to whatever the picker was left on:
+        # the IDs are minted inside that song's folder and the files are saved there, so a stale pick
+        # would put them in another song's folder under its name.
+        if vary:
+            owner = self._songs_of.get(vary) or ""
+            i = self.song.findData(owner) if owner else -1
+            if i >= 0 and i != self.song.currentIndex():
+                self.song.blockSignals(True)
+                self.song.setCurrentIndex(i)
+                self.song.blockSignals(False)
         sid = self.song.currentData()
+        self.secs_row.setEnabled(bool(vary))
         for wdg in (self.genre, self.part, self.count, self.key, self.scale, self.bars, self.bpm, self.style):
             wdg.setEnabled(new)
         if new and sid:                        # the song's card wins over these three
@@ -152,10 +207,15 @@ class RequestDialog(QDialog):
         for b in self.stds:
             b.setEnabled(new and drums)
         self.revise.setEnabled(not new)
+        for wdg in (self.count,):               # a variation's count is however many sections are ticked
+            wdg.setEnabled(new and not vary)
         f = self.fields()
         ids = f["ids"]
-        self.ids_lbl.setText(("" if not ids else ids[0] if len(ids) == 1 else f"{ids[0]} to {ids[-1]}") if new
-                             else self.kind.currentData())
+        if vary:
+            self.ids_lbl.setText(", ".join(ids) if ids else "tick the sections you want")
+        else:
+            self.ids_lbl.setText(("" if not ids else ids[0] if len(ids) == 1 else f"{ids[0]} to {ids[-1]}")
+                                 if new else self.kind.currentData())
         self.out.setPlainText(request.build(f))
 
     def copy(self):

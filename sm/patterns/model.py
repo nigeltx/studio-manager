@@ -101,6 +101,14 @@ PART_CODES = {"drums": "DR", "bass": "BA", "chords": "CH", "lead": "LD", "perc":
 # Studio Manager 1.1 (spec Table 11.2): the parts of the pattern library and their codes in a pattern ID
 PARTS = {"drums": "DR", "bass": "BS", "chords": "CH", "lead": "LD", "perc": "PR", "arp": "AR", "fx": "FX"}
 PART_OF_CODE = {v: k for k, v in PARTS.items()}
+# 1.52: the sections a song pattern can be a variation FOR (Nigel, 12 Dec 2026: *i can ask for variations
+# on that pattern for scenes like intro, break, rise, chorus, verse, etc*, then *use section*). **Section**
+# is already the app's word for this: a song card carries `section_names` and an `arrangement`, and a
+# `.pmset` numbered its own sections. `Pattern.section` held a SET's section id, and sets were retired in
+# 1.50, so the field is free — and one word across the app beats a second one meaning the same thing.
+# It goes in the `.pmpat` and in the file NAME, because the name is what Nigel reads on the Deluge.
+SECTIONS = ("Intro", "Verse", "Build", "Rise", "Chorus", "Drop", "Break", "Fill", "Outro")
+
 PART_TITLES = {"drums": "Drums", "bass": "Bass", "chords": "Chords", "lead": "Lead", "perc": "Perc", "arp": "Arp",
                "fx": "FX"}
 from sm import genres as _genres                                           # noqa: E402 — one table for the app
@@ -197,6 +205,8 @@ class Pattern:
     source: str = "claude"       # claude, imported, user, deluge
     set_id: str = ""
     part: str = ""
+    # a song pattern: which section it is for ("Intro", "Break"); see SECTIONS.
+    # An archived .pmset's pattern: that set's own section id ("s1").
     section: str = ""
     section_no: int = 0
     genre: str = ""
@@ -1083,6 +1093,7 @@ def pattern_from_dict(d: dict, path: str = "", source: str = "claude") -> Patter
                    revision=int(d.get("revision", 1) or 1), layout=layout, key_root=key.get("root", ""),
                    suits=[x for x in (d.get("standards") or []) if x != layout],
                    scale=key.get("scale", ""), bpm=tuple(bpm), style=list(d.get("style") or []),
+                   section=str(d.get("section") or ""),
                    song=d.get("song", "") or "", origin=d.get("from") or "", data=d)
 
 
@@ -1121,4 +1132,6 @@ def pattern_to_dict(p: Pattern) -> dict:
         d["bpm"] = list(p.bpm)
     if p.style:
         d["style"] = p.style
+    if p.section:
+        d["section"] = p.section
     return d

@@ -1,3 +1,26 @@
+Studio Manager 1.52.0
+
+Variations of a pattern you like.
+
+  Request patterns has "Variations of <pattern>" at the top, beside "Revise". Pick a drum pattern you
+  kept, tick the sections you want — Intro, Verse, Build, Rise, Chorus, Drop, Break, Fill, Outro — and
+  the request asks for one of each, keeping what makes it that pattern and changing what the section
+  needs. "What to change" still works, so you can say "the break should drop the kick entirely".
+
+  They come back named PT02 DR Intro, PT02 DR Break. The section is in the name as well as inside the
+  file, because the Deluge's own file list is where you pick a pattern, and nothing there opens a file
+  to tell you which of four drum patterns is the break.
+
+  A variation belongs to the song its parent belongs to. Pick one and the song follows automatically,
+  whatever the For song box was left on — the files are saved in that song's folder.
+
+  A variation is not a revision. A revision replaces a pattern and keeps its ID, with the old one going
+  to Archive. A variation is a new pattern that keeps the one you liked.
+
+Still to come: the keep-or-delete cycle with your feedback, moving your nineteen library patterns into
+the songs that use them, and the song rename.
+
+
 Studio Manager 1.51.0
 
 Patterns are written for a song.

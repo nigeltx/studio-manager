@@ -1,27 +1,21 @@
-Studio Manager 1.51.0
+Studio Manager 1.52.0
 
-Patterns are written for a song.
+Variations of a pattern you like.
 
-Request a pattern for a song
-  Request patterns has a "For song" box at the top. Pick a song and the request is for that song: it
-  names the song, takes the key, scale and tempo off its card, and asks for the files in
-  Patterns\Songs\<the song>. The genre and key boxes grey out, because the card already says both —
-  a pattern written in a key the song isn't in is a misfit the card would then report at you.
+  Request patterns has "Variations of <pattern>" at the top, beside "Revise". Pick a drum pattern you
+  kept, tick the sections you want — Intro, Verse, Build, Rise, Chorus, Drop, Break, Fill, Outro — and
+  the request asks for one of each, keeping what makes it that pattern and changing what the section
+  needs. "What to change" still works, so you can say "the break should drop the kick entirely".
 
-  The patterns are named after the song and the part — PT02 DR, PT02 DR2 — not PTDR001. The library's
-  own IDs are unchanged, and "No song — one for the library" still works the way it always did.
+  They come back named PT02 DR Intro, PT02 DR Break. The section is in the name as well as inside the
+  file, because the Deluge's own file list is where you pick a pattern, and nothing there opens a file
+  to tell you which of four drum patterns is the break.
 
-  Anything you type still wins over the card, and says so: type a tempo and the request says
-  "Tempo: 120 BPM" rather than "143 BPM — the song's own".
+  A variation belongs to the song its parent belongs to. Pick one and the song follows automatically,
+  whatever the For song box was left on — the files are saved in that song's folder.
 
-Sketches
-  There's a new genre, Sketch Idea, code ZZ, for a song that doesn't know what it is yet. A sketch gets
-  a real song ID — ZZ01 — so everything works on it unchanged, and a request for one tells Claude the
-  ID is going to change so the patterns are written for the song as it is.
+  A variation is not a revision. A revision replaces a pattern and keeps its ID, with the old one going
+  to Archive. A variation is a new pattern that keeps the one you liked.
 
-  It's added to your genre list the first time 1.51 opens, unused. Rename it in Settings › Genres… if
-  you'd rather it said something else — a genre locks only once a song or pattern ID uses it, so do it
-  before you make your first ZZ song.
-
-Still to come: variations by scene, the keep-or-delete cycle with your feedback, and moving your
-nineteen library patterns into the songs that use them.
+Still to come: the keep-or-delete cycle with your feedback, moving your nineteen library patterns into
+the songs that use them, and the song rename.

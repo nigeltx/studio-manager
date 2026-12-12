@@ -454,20 +454,26 @@ def copy_id(folder: str, song_id: str, code: str) -> str:
         k += 1
 
 
-def next_song_ids(root: str, song_id: str, song_label: str, code: str, n: int = 1) -> list[str]:
+def next_song_ids(root: str, song_id: str, song_label: str, code: str, n: int = 1,
+                  section: str = "") -> list[str]:
     """The next `n` free pattern IDs inside a song's own folder — 'PT02 DR', 'PT02 DR2' … (1.51).
 
     A song's pattern is named for the song and the part, not from the library's `PTDR001` registry: the
     library mints an ID per GENRE, and a song pattern belongs to one song. `copy_id` already answers this
     for one; this asks for several at once, which is what a request for four patterns needs.
+
+    **With a `section` the ID carries it** — `PT02 DR Intro` (1.52). The section is in the NAME and not only
+    in the file, because the name is what Nigel reads on the Deluge's own file list, where nothing opens a
+    `.pmpat` to tell him which of four drum patterns is the break.
     """
     folder = song_folder(root, song_id, song_label)
     taken, out = set(), []
     for f in glob.glob(os.path.join(folder, "**", "*" + EXT), recursive=True):
         taken.add(os.path.splitext(os.path.basename(f))[0].upper())
+    stem = f"{song_id} {code}" + (f" {section.strip()}" if section and section.strip() else "")
     k = 1
     while len(out) < max(1, n):
-        pid = f"{song_id} {code}" + (str(k) if k > 1 else "")
+        pid = stem + (str(k) if k > 1 else "")
         if pid.upper() not in taken:
             out.append(pid)
             taken.add(pid.upper())
