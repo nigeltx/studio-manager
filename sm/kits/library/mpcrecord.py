@@ -38,6 +38,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import re
 import shutil
 import time
 
@@ -98,6 +99,18 @@ def key_of(pack_id: str, name: str) -> str:
     names the originals folder, because a human has to find it.
     """
     return f"{pack_id}/{name}" if pack_id else name
+
+
+# 1.48: reading a program's name back. `-1` is what the MPC appends when a program name would collide with
+# one already in the project; it is only ever stripped as a second attempt (see `Record.by_program_name`).
+_DEDUP = re.compile(r"-\d+$")
+
+
+def _stem(path: str) -> str:
+    """The file name of a recorded path, without its extension. '' for a missing field."""
+    if not path:
+        return ""
+    return os.path.splitext(os.path.basename(str(path).replace("\\", "/")))[0]
 
 
 def pack_id_for(path: str) -> str:
@@ -198,6 +211,50 @@ class Record:
             entry["id"] = kid
         self.entries[key_of(plan.pack_id, plan.name)] = entry
         return entry
+
+    def by_program_name(self, name: str) -> dict | None:
+        """The entry for a program named `name`, whichever of its two names that is (1.48).
+
+        A project embeds a COPY of the program, and that copy keeps whatever the program was called when the
+        project was saved — so one of two names reaches us, and the record knows both: `name` is the file as
+        the app left it (`KEMP011 SFM 727 Natural 118.xtd`) and `original` points at Akai's untouched copy,
+        whose own file name is what the program was called before the 1.37 rename
+        (`Kit-SFM 727 Natural 118.xtd`). Both are matched, and the live name is tried first, because that is
+        the one an ID can be read straight off.
+
+        The MPC appends `-1`, `-2` … when a program name would collide with one already in the project, so
+        Nigel's HT01 embeds `TPMP038 Zion Am 126-1`. The suffix is stripped **only when the name carries an
+        MPC kit ID**, and trying the whole name first is not enough on its own: `Techno-Kit-1` is a real kit
+        name that ends the same way, so a record holding `Techno-Kit` would match the stripped form and hand
+        back a kit that has nothing to do with it. An ID is the evidence that the APP wrote this file name,
+        which makes a trailing `-N` the MPC's addition rather than part of the name — and a name with no ID
+        was never ours to reinterpret. (A test asserted the weaker rule and caught exactly this.)
+
+        The ID itself never needs the strip: `mpcids.id_in_name` reads it off the prefix either way. What
+        the strip buys is the kit's filed NAME, which is why it is worth having at all.
+
+        Returns None when no entry claims the name. Several entries claiming it is not possible for the live
+        name (it carries a unique ID) and is possible for Akai's (32 of Nigel's kits are the same name in two
+        packs), so an ambiguous original match returns None rather than a guess.
+        """
+        want = (name or "").strip()
+        if not want:
+            return None
+        probes = [want]
+        if mpcids.id_in_name(want):                 # ours, so a trailing -N is the MPC's own addition
+            probes.append(_DEDUP.sub("", want))
+        for probe in probes:
+            if not probe:
+                continue
+            hits = [e for e in self.entries.values() if _stem(e.get("name")) == probe]
+            if len(hits) == 1:
+                return hits[0]
+            hits = [e for e in self.entries.values() if _stem(e.get("original")) == probe]
+            if len(hits) == 1:
+                return hits[0]
+            if hits:
+                return None                 # the same name in two packs: say nothing rather than pick one
+        return None
 
     def forget(self, pack_id: str, name: str) -> None:
         self.entries.pop(key_of(pack_id, name), None)

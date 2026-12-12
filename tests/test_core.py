@@ -83,7 +83,11 @@ def test_names_and_slots_come_from_the_patch_manager(studio):
     assert S.parse_slot("take5", "u9-1") == [9, 1] and S.parse_slot("sub37", "5-1") == [5, 1]
     assert s.setup_line() == "open Deluge song PT01"
     s.set_kit("PTDL001")
-    assert s.setup_line() == "open Deluge song PT01 · kit PTDL001"
+    # 1.48: "MPC kit", which the 1.47 relabel missed here. The bare ID is the fallback; once the MPC project
+    # has been read the line carries the kit's name instead, which is what can be found on the instrument.
+    assert s.setup_line() == "open Deluge song PT01 · MPC kit PTDL001"
+    s.d["mpc"] = {"kit": {"id": "PTMP019", "name": "PTMP019 Glory D#m 126"}}
+    assert s.setup_line() == "open Deluge song PT01 · MPC kit PTMP019 Glory D#m 126"
 
 
 def test_song_copy_of_a_song(studio):

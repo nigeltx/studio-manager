@@ -276,34 +276,3 @@ def test_a_scale_the_list_has_not_got_is_kept_not_cleared(qapp):
     assert v.scale.currentText() == ""
 
 
-def test_a_fractional_tempo_survives_the_card(qapp):
-    """The Deluge keeps its tempo as a tick length, so it can hold 143.75 as easily as 143. The field was a
-    whole-number spin box until the Deluge started filling it in — and it writes 143, not 143.00, because a
-    trailing .00 reads like a measurement rather than a tempo."""
-    from sm.ui.card import CardView
-    v = CardView()
-    for value, shown in ((143.75, "143.75"), (143.0, "143"), (128.0, "128"), (0.0, "—")):
-        v.bpm.setValue(value)
-        assert v.bpm.value() == value and v.bpm.text() == shown
-
-
-def test_the_kit_list_is_the_songs_genre_of_mpc_kits(studio, monkeypatch):
-    """1.47: an MPC kit is not filed per song the way a Deluge kit was, so the list is narrowed by the song's
-    own sub-genre through the ID — song PG04 offers the PGMP… kits, and nobody else's."""
-    from sm.ui.main_window import MainWindow
-
-    class _K:
-        def __init__(self, kid, name):
-            self.kid, self.name = kid, name
-
-        @property
-        def code(self):
-            return self.kid[:2]
-
-    kits = [_K("PGMP001", "Goa Kit"), _K("PGMP002", "Goa Two"), _K("TMMP001", "Techno Kit"), _K("", "No ID")]
-    monkeypatch.setattr("sm.kits.library.mpckits.read", lambda root: kits)
-    w = MainWindow.__new__(MainWindow)
-    w.studio = studio
-    assert MainWindow._kits_for_song(w, "PG04") == [("PGMP001", "PGMP001  Goa Kit"), ("PGMP002", "PGMP002  Goa Two")]
-    assert MainWindow._kits_for_song(w, "TM01") == [("TMMP001", "TMMP001  Techno Kit")]
-    assert MainWindow._kits_for_song(w, "") == []

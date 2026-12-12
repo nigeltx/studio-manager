@@ -157,7 +157,7 @@ def places() -> list[tuple[str, str]]:
 
 
 # ------------------------------------------------------------------ reading one
-def _load(path: str):
+def load(path: str):
     """The project's JSON, or None when it is the XML flavour that embeds nothing."""
     with open(path, "rb") as fh:
         first = fh.read(5)
@@ -224,7 +224,7 @@ def check(path: str, where: str = "") -> Project:
     """One project file. Opens it, reads nothing else, writes nothing at all."""
     out = Project(path, where)
     try:
-        d = _load(path)
+        d = load(path)
     except Exception as e:                                  # a half-written or foreign file is not a crash
         out.problem = str(e) or e.__class__.__name__
         return out

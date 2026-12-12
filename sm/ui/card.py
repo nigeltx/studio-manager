@@ -163,9 +163,13 @@ class CardView(QWidget):
         # the scales the pattern checker itself understands — so the card and the checker cannot disagree.
         self.scale = QComboBox(); self.scale.addItems(SCALES)
         self.scale.activated.connect(lambda *_: self._save_fields())
-        self.kit = QComboBox()
-        self._fill_kits("")
-        self.kit.activated.connect(lambda *_: self._save_fields())
+        # 1.48 (Nigel, 12 Dec 2026: *The MPC kit should not be a drop-down but a read-only id and name from
+        # the actual kit in the MPC project with the song name*). It was a genre-filtered dropdown for one
+        # release; the MPC itself is the better answer, because a project embeds the kit it actually plays.
+        # Read-only means there is no `_save_fields` for it either: `_save_fields` must leave `kit` alone, or
+        # opening a card with the MPC unplugged would blank what the last read found.
+        self.kit = QLabel("—")
+        self.kit.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.rating = style.Stars()
         self.rating.changed.connect(lambda *_: self._save_fields())
         self.tags = QLineEdit(); self.tags.setPlaceholderText("dark, driving …")
@@ -225,6 +229,21 @@ class CardView(QWidget):
             row.addWidget(b)
         row.addStretch(1)
         v.addLayout(row)
+
+        # 1.48: what the song's MPC project plays, read off the project itself and never typed here
+        # (Nigel: *If the MPC uses an instrument, get that and the preset. If the MPC uses a sample, get
+        # that as well*). The track name is his own word for the part, so it leads the row — "Lead" is what
+        # he reads; the plugin and its preset are what he reloads.
+        v.addWidget(_heading("On the MPC"))
+        self.mpc_label = QLabel()
+        self.mpc_label.setWordWrap(True)
+        v.addWidget(self.mpc_label)
+        self.mpc = _table(["Part", "Instrument", "Preset"])
+        self.mpc.setToolTip("The plugin instruments the song's MPC project loads, and the preset each is on")
+        v.addWidget(self.mpc)
+        self.mpc_samples = style.muted(QLabel())
+        self.mpc_samples.setWordWrap(True)
+        v.addWidget(self.mpc_samples)
 
         v.addWidget(_heading("Samples"))
         self.smp_label = QLabel()
@@ -336,7 +355,7 @@ class CardView(QWidget):
         k = d.get("key") or {}
         self.root.setCurrentText(k.get("root", ""))
         self._set_scale(k.get("scale", ""))
-        self._fill_kits(card.kit)
+        self._show_kit(card)
         self.arr.setText(", ".join(f"{card.section_label(sec)} {bars}" for sec, bars in card.arrangement()))
         self.rating.set(d.get("rating") or 0)
         self.tags.setText(", ".join(d.get("tags") or []))
@@ -345,6 +364,7 @@ class CardView(QWidget):
         self.mix.setText(mix.get("notes", ""))
         self.notes.setPlainText(d.get("notes", ""))
         self._fill_sounds()
+        self._fill_mpc(card)
         self._fill_patterns()
         self._fill_samples()
         self._fill_recordings()
@@ -360,22 +380,74 @@ class CardView(QWidget):
             i = self.scale.count() - 1
         self.scale.setCurrentIndex(max(0, i))
 
-    def _fill_kits(self, current):
-        """The MPC kits this song can pick from — its genre's (1.47). `MainWindow._kits_for_song` chooses
-        them; a kit the card already names is kept in the list even when the library hasn't got it, so
-        opening a card on a PC that hasn't read the kits never quietly drops what it says."""
-        self.kit.clear()
-        self.kit.addItem("—", "")
-        for kid, label in (self.kits_for(self.card.sid) if self.card else []):
-            self.kit.addItem(label, kid)
-        if current and self.kit.findData(current) < 0:
-            self.kit.addItem(f"{current} (not in the library)", current)
-        self.kit.setCurrentIndex(max(0, self.kit.findData(current)))
+    def _fill_mpc(self, card):
+        """The song's MPC project: its instruments, and a line saying what was read (1.48)."""
+        mpc = (card.d.get("mpc") or {}) if card else {}
+        insts = mpc.get("instruments") or []
+        self.mpc.setRowCount(len(insts))
+        for i, x in enumerate(insts):
+            preset = x.get("preset") or ""
+            # `edited` is carried because a preset name on a sheet is a wrong answer once the sound has been
+            # moved off it, not a rounded one.
+            if preset and x.get("edited"):
+                preset += " (edited)"
+            for j, val in enumerate((x.get("track") or "", x.get("instrument") or "", preset)):
+                self.mpc.setItem(i, j, _item(val))
+        _fit(self.mpc, 0)                   # or the table keeps its default height under two rows
+        bits = []
+        if mpc.get("project"):
+            bits.append(f"Project <b>{mpc['project']}</b>")
+        elif mpc.get("read"):
+            bits.append(f"No MPC project found for {card.sid}")
+        else:
+            bits.append("The MPC hasn't been read here yet")
+        if mpc.get("problem"):
+            bits.append(mpc["problem"])
+        smp = mpc.get("samples") or []
+        if smp:
+            bits.append(f"{len(smp)} sample{'' if len(smp) == 1 else 's'}")
+        if mpc.get("midi"):
+            bits.append("sequences " + ", ".join(mpc["midi"]))
+        if mpc.get("passed_over"):
+            # A second project for one song is not an error, but a card that silently showed the newest
+            # would hide that a choice was made.
+            bits.append("also for this song: " + ", ".join(mpc["passed_over"]))
+        if mpc.get("read"):
+            bits.append(f"read {mpc['read'].replace('T', ' ')}")
+        self.mpc_label.setText(" · ".join(bits))
+        # Named, not just counted (Nigel: *If the MPC uses a sample, get that as well*). On the card there
+        # is room and it scrolls; the sheet prints the count, because sixteen drum one-shots at a music
+        # stand are noise and the kit's name already says which they are.
+        # Sorted for reading only. The stored order is the project's own sample-pool order, which carries no
+        # meaning (it is not pad order), so sorting loses nothing and makes sixteen names scannable.
+        self.mpc_samples.setText("Samples: " + ", ".join(sorted(os.path.splitext(x)[0] for x in smp))
+                                 if smp else "")
+        self.mpc_samples.setVisible(bool(smp))
 
-    def kits_for(self, sid: str) -> list:
-        """[(kit ID, label)] for a song. Set by the window; empty until the Kits library has been read."""
-        fn = getattr(self, "_kits_fn", None)
-        return fn(sid) if fn else []
+    def _show_kit(self, card):
+        """The MPC kit, read off the song's own MPC project (1.48).
+
+        Three answers, and the third is why this is not simply blank-or-filled. The project says which kit
+        it plays, so a project that was found gives the kit's ID and name. A look that found no project for
+        this song says so — his choice, because a blank field cannot be told from one nobody has filled. And
+        **no look at all is a fourth state that must not be reported as the second**: a card opened with the
+        MPC unplugged has to keep what the last read found rather than claim the instrument has no project,
+        so the absence of an `mpc` block reads as "not read yet".
+        """
+        mpc = (card.d.get("mpc") or {}) if card else {}
+        kit = mpc.get("kit") or {}
+        if kit.get("name") or kit.get("id"):
+            self.kit.setText(kit.get("name") or kit.get("id"))
+            return
+        if mpc.get("problem"):
+            self.kit.setText(f"— ({mpc['problem']})")
+        elif mpc.get("read"):
+            self.kit.setText(f"— (no MPC project named {card.sid}" + (" has a kit)" if mpc.get("project")
+                                                                      else " was found)"))
+        elif (card.d.get("kit") or {}).get("id"):
+            self.kit.setText((card.d["kit"]["id"]) + " (from the card; the MPC hasn't been read here)")
+        else:
+            self.kit.setText("— (the MPC hasn't been read yet)")
 
     # ---------------------------------------------------------------- recordings (1.1.5)
     def _fill_recordings(self):
@@ -619,8 +691,8 @@ class CardView(QWidget):
         arr, names = parse_arrangement(self.arr.text(), self.card.section_names())
         if arr or not self.arr.text().strip():
             d["arrangement"], d["section_names"] = arr, names
-        # 1.26: a Deluge kit ID in its own field. The old `syntakt` block is left in the file, unread.
-        d["kit"] = {"id": self.kit.currentData() or ""} if self.kit.currentData() else {}
+        # 1.48: the kit comes off the MPC project and is written by `mpcsong.apply`, so the card view never
+        # writes it. Touching it here would blank it whenever a card is opened with the MPC unplugged.
         d["rating"] = self.rating.value
         d["tags"] = [x.strip() for x in self.tags.text().split(",") if x.strip()]
         d.setdefault("mix", {})["cq_scene"] = self.cq.text().strip()

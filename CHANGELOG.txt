@@ -1,3 +1,32 @@
+Studio Manager 1.48.0
+
+The song card now takes its key, scale and kit from the instruments instead of being told them.
+
+Read Deluge also reads the key and scale
+  The Deluge stores the root as a MIDI note number and the scale as a list of intervals, not as names.
+  PT01 reads as F# minor. The match is exact: the Deluge lets any note of the scale be switched off, so a
+  set the app has no name for takes the root, leaves your scale alone, and says what it read rather than
+  guessing at the nearest scale.
+
+Read MPC — a new button in Songs
+  Reads the MPC's projects and fills in each song's kit, instruments and samples from the project named
+  after the song.
+
+  - The MPC kit is now a read-only field, filled from the project rather than picked from a list. It shows
+    the kit's ID and name, resolved even when the project was saved before the kit was renamed.
+  - Plugin instruments come through as the part you named, the instrument and its preset — and say so when
+    the preset has been edited.
+  - The samples the project uses are listed on the card and counted on the sheet.
+  - Two projects for one song: the newest wins, and the card names the other.
+  - A project with no kit, or an empty Drum 001 placeholder, is handled rather than mistaken for the kit.
+
+  With no MPC plugged in nothing is written: the card keeps what the last read found and says so, rather
+  than claiming the instrument has no project for the song.
+
+The song sheet
+  Prints the kit's name, an "On the MPC" table of instruments and presets, and "MPC kit" in the To play
+  line, which the 1.47 relabel had missed.
+
 Studio Manager 1.47.0
 
 The song card takes more from the Deluge

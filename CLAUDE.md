@@ -91,10 +91,10 @@ number is never given to anything else.
 **A song card** keeps its genre and sub-genre as its own fields (`Song.genre_family` / `.subgenre`), but **its
 ID is the truth**. **A card's kit is an MPC kit's ID** since 1.47 (Nigel, 12 Dec 2026: *it should use the term
 MPC kit instead of deluge kit because now it is mpc*), in its own `kit` field; `Song.kit` / `set_kit`. It was a
-Deluge kit's ID from 1.26, and the change is not only the label: **an MPC kit is not filed per song**, where a
-Deluge kit was, so the list cannot be "this song's kits". `MainWindow._kits_for_song` narrows the flat MPC
-library by the song's own sub-genre through the ID - song `PG04` offers the `PGMP…` kits - which is the ID
-scheme doing the work it was built for. The old `syntakt` block is left in the file, untouched and unread.
+Deluge kit's ID from 1.26. **Since 1.48 it is not chosen at all**: 1.47 offered the flat MPC library narrowed
+by the song's sub-genre through the ID, and the instrument turned out to be the better answer, because a
+project embeds the kit it actually plays. The field is a read-only label filled by Read MPC, and
+`_kits_for_song` is gone. The old `syntakt` block is left in the file, untouched and unread.
 
 **Song copies** — one workflow in every section: right-click › Make a song copy… (`sm/ui/song_copy.py`). Each
 copy remembers where it came from in a `from` field.
@@ -236,9 +236,23 @@ replacing 0.7.1's `_migrate_identity`; it is safe because that database is deriv
 Drive. **The journal is not touched** (a record is not edited because an instrument left) and neither is
 `pid_last`, so a Syntakt patch ID can never come to mean a Take 5 sound.
 
-### What Read Deluge takes from the song file (1.47)
+### What Read Deluge takes from the song file (1.47, and the key in 1.48)
 
-Two things the card used to be told by hand now come off the instrument, both asked for on 12 Dec 2026.
+Three things the card used to be told by hand now come off the instrument, all asked for on 12 Dec 2026.
+
+**The key and scale** (1.48, `deluge.key_of`). Neither attribute is a name. **`rootNote` is a MIDI NOTE
+NUMBER**, not a pitch class - his PT01 holds 66, which is F#4 - so the key is `rootNote % 12`, and the
+octave it happened to be typed in is not part of a key. **The scale is a list of intervals**,
+`<modeNotes><modeNote>` text values from the root; PT01's are `[0, 2, 3, 5, 7, 8, 10]`, an exact match for
+`minor` in `patterns.model.SCALES`. So the Deluge says PT01 is **F# minor**.
+
+**The match is exact, never nearest.** The Deluge lets any note of the scale be switched off, so a seven-note
+set one note away from minor is a scale the app has no name for - and `studio.misfits` compares the card's
+scale against each pattern's BY NAME, so calling it minor would judge every pattern against a scale the song
+is not in. An unnamed set takes the root, leaves the card's scale alone and says what it read. Worth knowing
+before writing a test for this: **eight of the twelve one-note moves off minor land on another scale in the
+table** - two drafts of that test "failed" by correctly reading dorian and then harmonic-minor - so
+`tests/test_song_from_mpc.py` computes an unnamed set rather than guessing one.
 
 **The tempo — and the Deluge does not store a BPM.** It stores how long a timer tick lasts, in audio samples
 at 44,100 Hz: `timePerTimerTick` is the whole part, `timerTickFraction` the fraction scaled by 2^32, and
@@ -279,6 +293,82 @@ and only this needs it.
 `ValueError` straight out of `int()` until 1.47, which was harmless while it only read pattern files whose
 caller caught everything; on the Read Deluge path one bad row in one clip would have taken down the whole
 song's read.
+
+### What Read MPC takes from the project (1.48) — `sm/mpcsong.py`
+
+Nigel, 12 Dec 2026: *There will be an MPC song whose first few characters will match a song name ... The MPC
+kit should not be a drop-down but a read-only id and name from the actual kit in the MPC project ... If the
+MPC uses an instrument, get that and the preset. If the MPC uses a sample, get that as well.*
+
+This is the MPC's half of what `sm/deluge.py` does for the Deluge. **Reads only**, and `mpcprojects.places()`
+is the list it reads from - the MPC's own drive, which the app must never write to. Proven on **all twelve of
+his projects, 12 Dec 2026** (five are captured in `tests/data/mpcprojects`). Every one of these contradicts
+something it would have been reasonable to assume:
+
+- **A project is matched by the song ID its FILE NAME starts with** (`song.id_in`). The project's own
+  `data["key"]` is `"C Major"` in all twelve - he never sets it - and `masterTempoEnabled` is false in nine,
+  so **the project's key and tempo are not evidence** and are deliberately not read. The Deluge supplies both.
+- **One song can have TWO projects.** `IM02 Electric Choir` and `IM02 Glass Choir` are both IM02, so
+  `for_song` is a choice and not a lookup: the **newest by file date** wins, and the others are named on the
+  card (`passed_over`), or a stale project would quietly supply a kit.
+- **"Only one kit" needs the empty one skipped.** `HT01` embeds two drum programs: `Drum 001`, which the MPC
+  puts in every new project and which holds no samples, and the real kit. **The kit is the drum program that
+  HAS samples.**
+- **A project need not have a kit at all.** `TR01 HIGH CIRRUS` has none - its `Drums` track is `type 4`
+  (MIDI), because that song's drums were an external machine. Ordinary, not a failed read. A read that finds
+  no kit **leaves the card's existing kit alone**: Read MPC is not a reason to throw away what was there.
+- **Program types**: 0 drum, 1 keygroup, 3 plugin, 4 MIDI; **7, 8 and 9 are returns, submixes and outputs**.
+  Every one of a project's 28 mixer tracks carries a `padNoteMap`, so the TYPE is the filter - the same trap
+  `mpcprojects` records.
+- **An instrument is a plugin and the preset sits beside it**: `plugin.plugin.description.name` (Jura,
+  TubeSynth, Mellotron), `plugin.plugin.presetName`, and **`presetEdited`**, which is carried because a
+  preset name on a sheet is a WRONG answer once the sound has moved off it, not a rounded one. The TRACK's
+  name is his own word for the part (`Keys`, `Pluck`, `Lead`), so both are kept.
+- **Samples carry bare file names** - no separator anywhere, as the 10 Dec sample bench test found - with
+  `metadata` holding tempo, rootNote and key.
+
+**The embedded kit's name is a COPY and may predate the rename**, so resolving it is its own problem, solved
+by `mpcrecord.by_program_name`. All three shapes are in his projects: `TPMP019 Glory D#m 126` carries its ID,
+`Kit-SFM 727 Natural 118` is Akai's name from before the 1.37 rename (resolved through the record's
+`original`), and `Techno-Kit-1` is a kit he built himself that is in no pack and has no ID - which keeps its
+name and is shown as it is. **The MPC's `-N` collision suffix is stripped only when the name carries a kit
+ID**: trying the whole name first is NOT enough on its own, because `Techno-Kit-1` is a real name ending the
+same way and a record holding `Techno-Kit` would match the stripped form and hand back an unrelated kit. A
+test asserted the weaker rule and caught exactly that. The ID itself never needs the strip -
+`mpcids.id_in_name` reads it off the prefix either way.
+
+**`looked` is the state the card must not collapse.** "No MPC project for this song" is a claim about the
+instrument and is a lie when nothing was plugged in, so `mpcsong.apply(..., looked=False)` writes nothing and
+`_mpc_read` writes nothing when `places()` is empty. The card therefore has four kit states, not two: read
+and found, read and none, never read here (it shows the stored ID), and never read at all.
+
+**The card's kit field is a read-only label** (1.48), and `_save_fields` must never write `d["kit"]` - or
+editing any other field with the MPC unplugged would blank what the last read found. The 1.47 genre-filtered
+dropdown and its `_kits_for_song` / `kits_for` / `_kits_fn` plumbing are gone with it. `card.d["kit"]` is
+still written by `mpcsong.apply`, so everything that already reads a card's kit ID goes on working.
+
+### The Waldorf Iridium MK2 — there is NO SysEx patch dump
+
+Checked 12 Dec 2026 against **his own copy of the manual** (236 pages, `Studio\Equipment\Waldorf Iridium
+MKII`), and independently against Waldorf's published material. Write this down so nobody designs a driver
+against a protocol that does not exist:
+
+- **The only mention of SysEx in the whole manual** is a list of which **MIDI 2.0 UMP message types** the
+  instrument carries (1 MIDI 1UP, 2 System, **3 SysEx**, 4 Channel Voice, 15 Streaming). That is a transport
+  capability, not a sound-dump protocol.
+- **The Computer USB port is MIDI only**, in the manual's own words: *The Computer USB connection of Iridium
+  MK2 allows transmitting and receiving of MIDI data.* The PC never sees the instrument's Flash. There is no
+  mass-storage or disk mode to enter. The **other** USB port is a HOST port: the Iridium reads storage you
+  plug into IT.
+- Waldorf's manufacturer ID is `0x3E`, but **no model ID is published for the Iridium or the Quantum**, so an
+  Iridium SysEx message cannot be constructed even in principle. **Do not sweep for one** - this is the Sub 37
+  lesson, and here there is not even a known-safe opcode to vary.
+- **Patches are files.** The documented route is `Load > Actions > Export` to a USB stick or MicroSD card,
+  which also writes the patch's samples to a `samples` sub-directory; Import reads them back, and Waldorf's
+  own backup advice is to use Export. His `Iridium_Factories.zip` on Drive is 1.82 GB, which is an export of
+  exactly this kind and is itself evidence that a patch carries sample content.
+- The file format is **not named in the manual**. Third-party work says `.qpat`; **that is unverified here**
+  and must be proven against one of his real exports before anything is built on it.
 
 ### The Sub 37 — `sm/patches/library/sub37*.py`
 
@@ -333,6 +423,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
 
 ## The sections
 
+- **`sm/mpcsong.py`** — Read MPC: the project named after a song, and what it says (see the facts above).
 - **`sm/song.py`** — the card (`PG04.song` JSON; unknown fields are kept), slot text and programs, `patterns[]`
   (`{"id", "from"}`, plus `clip` and `not_in_song` since 1.47 — see Read Deluge above), `tidy_bpm`, its own
   arrangement. **The card's scale is a dropdown since 1.47** (`ui/card.py` `SCALES`, from

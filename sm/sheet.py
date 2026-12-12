@@ -17,13 +17,23 @@ def _e(t) -> str:
     return html.escape(str(t if t is not None else ""))
 
 
+def _kit_text(card) -> str:
+    """The MPC kit for the facts line: its name when the MPC has been read, else the bare ID (1.48).
+
+    The ID alone is what a card held before the project was read, and it is still worth printing - the name
+    is nicer to read at a music stand, but "TPMP019" is enough to find the kit on the instrument.
+    """
+    kit = ((card.d.get("mpc") or {}).get("kit") or {})
+    return kit.get("name") or kit.get("id") or card.kit or ""
+
+
 def build_html(card, studio) -> str:
     d = card.d
     key = card.key_text()
     facts = " · ".join(x for x in [genres.genre_for(S.split_id(card.sid)[0]) or card.genre,
                                     f"{d.get('bpm')} BPM" if d.get("bpm") else "", key,
                                     f"swing {d.get('swing')}" if d.get("swing") not in (None, 50) else "",
-                                    f"MPC kit {card.kit}" if card.kit else "",
+                                    f"MPC kit {_kit_text(card)}" if _kit_text(card) else "",
                                     S.STATUS_LABELS.get(card.status, card.status)] if x)
     h = [f"<h1>{_e(card.sid)} {_e(card.name)}</h1><p class='facts'>{_e(facts)}</p>",
          f"<p class='setup'><b>To play:</b> {_e(card.setup_line())}</p>"]
@@ -74,6 +84,22 @@ def build_html(card, studio) -> str:
             h.append(f"<tr><td>{_e(name)}</td><td>{_e(part)}</td>"
                      f"<td>{_e(bars)}</td><td>{_e(where)}</td></tr>")
         h.append("</table>")
+    # 1.48: what the song's MPC project loads. The part name is his own, so it leads the row; `edited` is
+    # printed because a preset name on a sheet is wrong, not approximate, once the sound has moved off it.
+    mpc = d.get("mpc") or {}
+    insts = mpc.get("instruments") or []
+    if insts:
+        h.append("<h2>On the MPC</h2><table width='100%' cellpadding='3' cellspacing='0'>"
+                 "<tr><th>Part</th><th>Instrument</th><th>Preset</th></tr>")
+        for x in insts:
+            preset = x.get("preset") or ""
+            if preset and x.get("edited"):
+                preset += " (edited)"
+            h.append(f"<tr><td>{_e(x.get('track', ''))}</td><td>{_e(x.get('instrument', ''))}</td>"
+                     f"<td>{_e(preset)}</td></tr>")
+        h.append("</table>")
+        if mpc.get("project"):
+            h.append(f"<p class='small'>Project {_e(mpc['project'])}</p>")
     if card.samples():
         h.append("<h2>Samples</h2><p class='small'>" + "; ".join(
             _e(studio.label_for(x["id"]) if x.get("id") else os.path.basename(x.get("path", "")) + " (not in the library)")

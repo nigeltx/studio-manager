@@ -196,7 +196,7 @@ def test_the_walk_skips_what_the_program_walk_skips(tmp_path):
 def test_the_walk_opens_nothing(tmp_path, monkeypatch):
     write_project(str(tmp_path / "Song.xpj"), [("Kit", _program(KIT, _chromatic()))])
     opened = []
-    monkeypatch.setattr(P, "_load", lambda p: opened.append(p))
+    monkeypatch.setattr(P, "load", lambda p: opened.append(p))
     assert len(P.find_projects(str(tmp_path))) == 1
     assert opened == []
 

@@ -962,3 +962,93 @@ A smaller version of the same thing: `PLAYS_ON` in `request.py` told Claude that
 kit". That is a **Deluge kit named SYNTAKT**, on his card — the name is a string on the Deluge, not Syntakt
 code, and the app never writes it. It now says the MPC, which is the truth; renaming the kit itself is his to
 do on the instrument, and the app follows either way.
+
+## 1.48 — the card reads the instruments (12 Dec 2026)
+
+Nigel, 12 Dec 2026, in one message that set out a whole workflow:
+
+> Get the key and scale selections from the actual ones on the deluge. There will be an MPC song whose first
+> few characters will match a song name. The MPC kit should not be a drop-down but a read-only id and name
+> from the actual kit in the MPC project with the song name (there will only be one kit). If the MPC uses an
+> instrument, get that and the preset. If the MPC uses a sample, get that as well. Patches on the Sub37,
+> Take 5, and Iridium will all have patches with the song id, so bring those in as well.
+
+This release is the first two parts. Patches by song ID and the Iridium are their own work.
+
+### The key and scale
+
+Straightforward once the two attributes are read for what they are rather than what they look like.
+`rootNote` is a MIDI note number, not a pitch class, and the scale is a list of intervals rather than a
+name. His PT01 gave the proof: 66 with `[0, 2, 3, 5, 7, 8, 10]`, which is F# minor exactly.
+
+The decision worth recording is that the interval match is **exact**. Nearest-match is tempting and wrong:
+the Deluge lets any note of the scale be switched off, and `studio.misfits` compares the card's scale
+against each pattern's by name, so rounding an unnamed set to minor would make every pattern read as a key
+misfit against a scale the song is not in. An unnamed set takes the root and leaves the typed scale alone.
+
+Writing the test for that was instructive. Two drafts picked a "nearly minor" set by hand and both failed by
+correctly reading another scale — dorian, then harmonic-minor. Eight of the twelve one-note moves off minor
+land on something else in the table. The test now computes an unnamed set and asserts it is unnamed, which
+is what makes it a test of the reader rather than of arithmetic.
+
+### Read MPC
+
+All twelve of his projects were read before any of this was designed, and five are now in
+`tests/data/mpcprojects` because each is the only example of something. Nearly every reasonable assumption
+turned out to be wrong somewhere:
+
+- *"There will only be one kit"* — `HT01` has two drum programs, because the MPC puts an empty `Drum 001` in
+  every new project. The kit is the drum program that has samples.
+- *A project has a kit* — `TR01 HIGH CIRRUS` has none; its `Drums` track is a MIDI track, because that
+  song's drums were an external machine.
+- *A song has a project* — `IM02` has two, `Electric Choir` and `Glass Choir`. So picking one is a choice,
+  the newest wins, and the card names what it passed over.
+- *The project knows its key and tempo* — it does not. `data["key"]` is `"C Major"` in all twelve and
+  `masterTempoEnabled` is false in nine. Reading either would have overwritten a correct answer from the
+  Deluge with a default. They are deliberately not read.
+
+The kit's name was the subtlest part. A project embeds a copy of the program, so the name in it is whatever
+the program was called when the project was saved, and all three shapes are in his projects: one carrying
+its ID, one under Akai's name from before the 1.37 rename, and one he built himself that is in no pack at
+all. `mpcrecord.by_program_name` resolves the first two.
+
+The MPC appends `-1` on a name collision, and the first version handled that by trying the whole name first
+and the stripped name second — with a docstring claiming this protected `Techno-Kit-1`, a real kit name
+ending the same way. **The test written to prove that claim disproved it**: a record holding `Techno-Kit`
+matches the stripped form and hands back an unrelated kit. The rule is now that the suffix is stripped only
+when the name carries a kit ID, which is the evidence that the app wrote the name and a trailing `-N` is
+therefore the MPC's addition. Worth remembering that the claim was written confidently and was wrong, and
+that writing the test is what found it.
+
+`presetEdited` is carried onto the card because a preset name is a wrong answer once the sound has moved off
+it, not an approximate one — his `Psychill` project has a Jura on *Dejavu* that is edited.
+
+The state that took the most care is the one that is not a state at all: **nobody looked**. "No MPC project
+for this song" is a claim about the instrument, and it is a lie when nothing was plugged in. So
+`apply(..., looked=False)` writes nothing, `_mpc_read` writes nothing when no drive was found, and the card
+distinguishes four kit states rather than two.
+
+### The dropdown, one release old
+
+1.47 shipped a genre-filtered dropdown of MPC kits, built the previous afternoon. It is gone: the instrument
+is a better answer than a list, because a project embeds the kit it actually plays. `_kits_for_song`,
+`kits_for` and `_kits_fn` went with it. The field is a read-only label, and `_save_fields` must never write
+`d["kit"]` — otherwise editing any other field with the MPC unplugged would blank what the last read found.
+The test for that drives a real save rather than reading the source, because a source-text assertion would
+pass on a `_save_fields` that wrote the kit under another name.
+
+### The Iridium, and why it is not in this release
+
+He chose to read its patches over USB. **That is not possible**, and the evidence is in his own manual,
+which he pointed at. Across 236 pages the only mention of SysEx is a list of MIDI 2.0 UMP message types the
+instrument carries, and the Computer USB port is explicitly MIDI only — the PC never sees the instrument's
+storage. Waldorf publishes a manufacturer ID but no model ID for the Iridium or the Quantum, so a message
+cannot be constructed even in principle, and unlike the Sub 37 there is not even a known-safe opcode to
+vary. The documented route is `Load > Actions > Export` to a USB stick or MicroSD card. That is a file
+library, like the Take 5 and Sub 37 Sources, and it waits on a real export to build against.
+
+### The screenshot earned its place again
+
+Three faults, none of which any test would have caught: the new table never called `_fit` and sat at its
+default height under two rows; `setup_line` still said "kit" rather than "MPC kit", which the 1.47 relabel
+had missed; and the sixteen sample names were being counted rather than shown.

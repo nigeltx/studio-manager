@@ -13,7 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
                                QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget, QDialog, QDialogButtonBox)
 
-from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, migrations, search, sheet
+from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, migrations, mpcsong, search, sheet
 from sm import song as S
 from sm.logs import log_dir, open_folder
 from sm.studio import is_studio, open_studio
@@ -79,6 +79,8 @@ class MainWindow(QMainWindow):
         for text, fn, tip, key in (
                 ("New song…", self.new_song, "A new song: the next free ID in its genre", "Ctrl+N"),
                 ("Read Deluge", self.read_deluge, "Read the songs on the Deluge and fill in their cards", ""),
+                ("Read MPC", self.read_mpc, "Read the MPC's projects and fill in each song's kit, "
+                                            "instruments and samples", ""),
                 ("Song sheet", self.song_sheet, "The selected card as a PDF for the music stand", ""),
                 ("Rescan", self.rescan, "Read Studio › Songs and the libraries again (F5)", "F5")):
             a = QAction(text, self)
@@ -226,8 +228,6 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(sp)
         # page 2: a card
         self.card = CardView()
-        # 1.26: the card's kit list is the Deluge kits read for that song, which live in the Kits library.
-        self.card._kits_fn = self._kits_for_song
         self.card.changed.connect(self._card_changed)
         self.card.selected.connect(self._inspect)
         self.card.action.connect(self._card_action)
@@ -935,6 +935,67 @@ class MainWindow(QMainWindow):
             return
         run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
 
+    def read_mpc(self):
+        """Read the MPC's projects and fill in each song's kit, instruments and samples (1.48).
+
+        On a job, not inline. Twelve projects is twelve gzip files opened and parsed, and this section has
+        twice shipped a read on the UI thread that Windows painted as "Not Responding" (Kits in 1.28.1, the
+        MPC survey in 1.40). A read that finds no drive at all is quiet rather than an error: the MPC not
+        being plugged in is the ordinary state, and nothing is written to a card unless a drive was found.
+        """
+        if not self.studio:
+            return
+        prog = QProgressDialog("Reading the MPC's projects…", None, 0, 0, self)
+        prog.setWindowTitle("Read MPC")
+        prog.setMinimumDuration(300)
+        prog.setWindowModality(Qt.WindowModal)
+
+        def progress(i, n, s):
+            prog.setMaximum(n)
+            prog.setValue(i)
+            prog.setLabelText(f"Reading {s}…")
+
+        def done(res):
+            prog.close()
+            self._mpc_read(*res)
+
+        def failed(msg):
+            prog.close()
+            QMessageBox.warning(self, "Read MPC", f"Couldn't read the MPC.\n\n{msg}")
+        run_job(Job(self._mpc_projects, wants_progress=True), done, failed, progress)
+
+    def _mpc_projects(self, progress=None):
+        """(places, projects) off the MPC. Runs on a job; opens the record once for every project."""
+        from sm.kits.library import layout as KL
+        from sm.kits.library import mpcprojects as MP
+        from sm.kits.library import mpcrecord as MR
+        places = MP.places()
+        if not places:
+            return [], []
+        rec = MR.Record(KL.kits_root(self.studio.root)).load()
+        return places, mpcsong.read_all(places, rec, progress)
+
+    def _mpc_read(self, places, projects):
+        """Put each song's own project on its card. Nothing is written when no drive was found."""
+        if not places:
+            self.statusBar().showMessage("No MPC found - plug the card in, or put the MPC in controller mode")
+            return
+        filled, said = [], 0
+        for song in self.studio.songs:
+            pr = mpcsong.for_song(song.sid, projects)
+            words = mpcsong.apply(song, pr)
+            song.save()
+            if pr:
+                filled.append(song.sid)
+            said += len(words)
+        self.studio.journal("read mpc", ",".join(filled), f"{len(projects)} projects")
+        spare = [p.name for p in projects if not p.sid or not self.studio.song(p.sid)]
+        self._fill_tree()
+        self._show_current()
+        pl = lambda n, w: f"{n} {w}{'' if n == 1 else 's'}"
+        self.statusBar().showMessage(f"Read {pl(len(projects), 'project')} from the MPC · "
+                                     f"{pl(len(filled), 'card')} filled in · {len(spare)} with no card")
+
     def _deluge_read(self, files, how):
         self.dl_files = files
         self.dl_how = f"{how} {deluge.when_text(time.time())}"
@@ -1544,30 +1605,6 @@ class MainWindow(QMainWindow):
         self.holders[dev] = None
         if self.patches is not None:
             self.patches.session.resume(dev)
-
-    def _kits_for_song(self, sid: str) -> list:
-        """[(kit ID, label)] — the MPC kits a song can pick from (1.47, Nigel: *it should use the term MPC kit
-        instead of deluge kit because now it is mpc*).
-
-        **Narrowed by genre, because an MPC kit is not filed per song.** A Deluge kit was: 1.26 pointed a card
-        at one read from the song's own folder, so the list was that song's one or two. Akai's are one flat
-        library of several hundred, so the list here is the kits whose ID carries the song's own sub-genre —
-        song `PG04` offers the `PGMP…` kits — which is the ID scheme doing the work it was built for.
-
-        Read from Drive on demand, from the RECORD rather than a walk, so the card need not have the card
-        plugged in. A kit the card names is kept in the list even when the library hasn't got it, so opening a
-        song on a second PC never quietly drops what the card says."""
-        if not self.studio or not sid:
-            return []
-        code = S.split_id(sid)[0]
-        try:
-            from sm.kits.library import layout as KL
-            from sm.kits.library import mpckits as MK
-            kits = MK.read(KL.kits_root(self.studio.root))
-        except OSError as e:
-            log.warning("Couldn't read the MPC kits for %s: %s", sid, e)
-            return []
-        return [(k.kid, f"{k.kid}  {k.name}") for k in kits if k.kid and k.code == code]
 
     def take_deluge(self, who) -> bool:
         return self.take_device("deluge", who)

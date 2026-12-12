@@ -170,12 +170,17 @@ class Song:
         return {x for x in out if x}
 
     def setup_line(self) -> str:
-        """What to do before playing: the Deluge song, and the Deluge kit it uses. The synths follow the Deluge
-        song's program changes, which you set on its MIDI clips from the numbers on the card."""
+        """What to do before playing: the Deluge song, and the MPC kit it plays. The synths follow the Deluge
+        song's program changes, which you set on its MIDI clips from the numbers on the card.
+
+        1.48: the kit's NAME when the MPC project has been read, because "MPC kit TPMP019 Glory D#m 126" can
+        be found on the instrument by eye and "TPMP019" has to be looked up. The bare ID is the fallback.
+        """
         dl = (self.d.get("deluge") or {}).get("file", "")
         parts = [f"open Deluge song {os.path.splitext(os.path.basename(dl))[0] if dl else self.sid}"]
-        if self.kit:
-            parts.append(f"kit {self.kit}")
+        named = ((self.d.get("mpc") or {}).get("kit") or {}).get("name")
+        if named or self.kit:
+            parts.append(f"MPC kit {named or self.kit}")
         return " · ".join(parts)
 
     # ---------------------------------------------------------------- file

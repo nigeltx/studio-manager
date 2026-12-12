@@ -38,6 +38,9 @@ class DelugeSong:
     midi: list = field(default_factory=list)         # {channel, bank, sub, pgm, name}
     bpm: float = 0.0                                 # 1.47: the song's tempo, worked out from the timer tick
     clips: list = field(default_factory=list)        # 1.47: SongClips that have notes (sm.patterns.model)
+    root: str = ""                                   # 1.48: the song's key, off <song rootNote>
+    scale: str = ""                                  # 1.48: its scale, named from <modeNotes>
+    mode: list = field(default_factory=list)         # 1.48: the raw intervals, when they name no scale we know
 
     @property
     def base(self) -> str:
@@ -76,6 +79,41 @@ def bpm_of(tpt, frac, magnitude) -> float:
     if per_tick <= 0 or ticks_per_beat <= 0:
         return 0.0
     return round(60 * 44100 / (per_tick * ticks_per_beat), 2)
+
+
+def key_of(song) -> tuple[str, str, list]:
+    """The song's key and scale off the `<song>` element (1.48, Nigel: *Get the key and scale selections from
+    the actual ones on the deluge*).
+
+    Two attributes, and neither is a name. **`rootNote` is a MIDI note number**, not a pitch class: Nigel's
+    PT01 holds 66, which is F#4 — so the key is `rootNote % 12`, and the octave it was typed in is not part
+    of a key. **The scale is a list of intervals**, `<modeNotes><modeNote>` text values from the root, which
+    is the Deluge's own way of storing it: PT01's are [0, 2, 3, 5, 7, 8, 10], an exact match for `minor` in
+    `patterns.model.SCALES`. So the Deluge says PT01 is F# minor.
+
+    Matching the intervals is EXACT, never nearest. The Deluge lets you switch any note of the scale on and
+    off, so a set of intervals that is one note away from minor is a scale the app has no name for, not
+    minor — and calling it minor would make `studio.misfits` judge every pattern against the wrong scale.
+    Such a set comes back as the root, an empty scale and the intervals themselves, and the caller leaves
+    the card's scale alone and says what it read.
+
+    Returns ("", "", []) when the song does not say.
+    """
+    if song is None:
+        return "", "", []
+    pc = _int(song.get("rootNote"))
+    root = PM.NAMES[pc % 12] if pc is not None else ""
+    mode = []
+    el = song.find("modeNotes")
+    if el is not None:
+        for c in el:
+            if c.tag != "modeNote":
+                continue
+            v = _int((c.text or "").strip() or c.get("value"))
+            if v is not None:
+                mode.append(v % 12)
+    scale = next((n for n, iv in PM.SCALES.items() if iv == mode), "") if mode else ""
+    return root, scale, mode
 
 
 def _int(v):
@@ -125,6 +163,7 @@ def parse(data: bytes, path: str = "", size: int = 0, mtime: float = 0.0) -> Del
     if song is not None:
         ds.bpm = bpm_of(song.get("timePerTimerTick"), song.get("timerTickFraction"),
                         song.get("inputTickMagnitude", "0"))
+        ds.root, ds.scale, ds.mode = key_of(song)
     try:
         ds.clips = PM.clips_in_song(data)
     except PM.PatternFileError as e:            # a clip we cannot read is not a reason to lose the whole song
@@ -258,10 +297,38 @@ def apply(card, ds: DelugeSong, studio) -> list[str]:
         if was != now:
             said.append(f"BPM {now}" + (f" (was {was})" if was else ""))
         card.d["bpm"] = now
+    said += _apply_key(card, ds)
     said += _apply_patterns(card, ds, studio)
     card.d["deluge"] = {"file": ds.path, "read": time.strftime("%Y-%m-%dT%H:%M"), "size": ds.size,
                         "hash": ds.hash, "midi": ds.midi, "kits": ds.kits}
     keep_copy(card, ds)
+    return said
+
+
+def _apply_key(card, ds: DelugeSong) -> list[str]:
+    """Put the Deluge's key and scale on the card (1.48). The instrument wins, as it does for the tempo.
+
+    Two things are deliberately NOT blanked. A song that does not say its root leaves the card's key alone,
+    the same rule the tempo follows. And a scale whose intervals name nothing in `model.SCALES` leaves the
+    card's SCALE alone while still taking the root: the Deluge can hold a seven-note set the app has no name
+    for, and overwriting a scale Nigel typed with "" would lose it to a reading that had nothing to offer in
+    its place. What it reads is said either way, so a scale the app cannot name is visible rather than silent.
+    """
+    said = []
+    if not ds.root:
+        return said
+    k = dict(card.d.get("key") or {})
+    was = f"{k.get('root', '')} {k.get('scale', '')}".strip()
+    k["root"] = ds.root
+    if ds.scale:
+        k["scale"] = ds.scale
+    card.d["key"] = k
+    now = f"{k.get('root', '')} {k.get('scale', '')}".strip()
+    if now != was:
+        said.append(f"Key {now}" + (f" (was {was})" if was else ""))
+    if ds.mode and not ds.scale:
+        said.append("the Deluge's scale is " + ", ".join(str(i) for i in ds.mode)
+                    + " from the root, which is no scale the app knows - its own scale is kept")
     return said
 
 
