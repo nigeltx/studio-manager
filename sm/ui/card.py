@@ -10,14 +10,17 @@ from PySide6.QtCore import QTimer, QUrl, Qt, Signal
 from PySide6.QtGui import QDesktopServices, QKeySequence, QShortcut
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame, QGridLayout, QHBoxLayout, QHeaderView,
                                QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
-                               QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
+                               QDoubleSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from sm import genres
 from sm import recordings as R
 from sm import song as S
+from sm.patterns.model import SCALES as _SCALES
 from sm.ui import style
 
 ROOTS = ["", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
+# 1.47: the scales the pattern checker knows (sm.patterns.model.SCALES), in its own order.
+SCALES = [""] + list(_SCALES)
 
 
 def _item(text, data=None, tip=None):
@@ -70,6 +73,16 @@ def parse_arrangement(text: str, names: dict) -> tuple[list, dict]:
         out[sid] = name
         arr.append([sid, bars])
     return arr, out
+
+
+class _Bpm(QDoubleSpinBox):
+    """A tempo box that writes 143 rather than 143.00 (1.47).
+
+    It takes two decimals because the Deluge's tempo is a tick length and can land on 143.75, but most songs
+    are a whole number and a trailing .00 reads like a measurement rather than a tempo."""
+
+    def textFromValue(self, v: float) -> str:
+        return f"{v:g}"
 
 
 class CardView(QWidget):
@@ -138,11 +151,18 @@ class CardView(QWidget):
         for k in S.STATUSES:
             self.status.addItem(S.STATUS_LABELS[k], k)
         self.status.activated.connect(lambda *_: self._save_fields())
-        self.bpm = QSpinBox(); self.bpm.setRange(0, 300); self.bpm.setSpecialValueText("—")
+        # 1.47: a QSpinBox until Read Deluge started filling this in. The Deluge keeps its tempo as a tick
+        # length, not a whole number, so it can hold 143.75 as easily as 143 — an int box would have rounded
+        # the instrument's own tempo on the way onto the sheet.
+        self.bpm = _Bpm(); self.bpm.setRange(0, 300); self.bpm.setDecimals(2)
+        self.bpm.setSpecialValueText("—"); self.bpm.setKeyboardTracking(False)
         self.bpm.editingFinished.connect(self._save_fields)
         self.root = QComboBox(); self.root.addItems(ROOTS); self.root.activated.connect(lambda *_: self._save_fields())
-        self.scale = QLineEdit(); self.scale.setPlaceholderText("minor, phrygian …")
-        self.scale.editingFinished.connect(self._save_fields)
+        # 1.47: a dropdown, not free text. `studio.misfits` compares this against each pattern's scale by
+        # name, so a typo here quietly made every pattern read as a key misfit. The list is model.SCALES —
+        # the scales the pattern checker itself understands — so the card and the checker cannot disagree.
+        self.scale = QComboBox(); self.scale.addItems(SCALES)
+        self.scale.activated.connect(lambda *_: self._save_fields())
         self.kit = QComboBox()
         self._fill_kits("")
         self.kit.activated.connect(lambda *_: self._save_fields())
@@ -161,7 +181,7 @@ class CardView(QWidget):
         for i, (lab, wid) in enumerate([("Name", self.name), ("Status", self.status), ("BPM", self.bpm),
                                         ("Key", self._pair(self.root, self.scale)),
                                         ("Genre", self._with_button(self.genre, self.genre_btn)),
-                                        ("Deluge kit", self.kit),
+                                        ("MPC kit", self.kit),
                                         ("Rating", self.rating), ("Tags", self.tags)]):
             grid.addWidget(QLabel(lab), i // 2, (i % 2) * 2)
             grid.addWidget(wid, i // 2, (i % 2) * 2 + 1)
@@ -312,10 +332,10 @@ class CardView(QWidget):
         self._shown_sid = card.sid
         self.name.setText(card.name)
         self.status.setCurrentIndex(max(0, self.status.findData(card.status)))
-        self.bpm.setValue(int(d.get("bpm") or 0))
+        self.bpm.setValue(float(d.get("bpm") or 0))
         k = d.get("key") or {}
         self.root.setCurrentText(k.get("root", ""))
-        self.scale.setText(k.get("scale", ""))
+        self._set_scale(k.get("scale", ""))
         self._fill_kits(card.kit)
         self.arr.setText(", ".join(f"{card.section_label(sec)} {bars}" for sec, bars in card.arrangement()))
         self.rating.set(d.get("rating") or 0)
@@ -330,18 +350,26 @@ class CardView(QWidget):
         self._fill_recordings()
         self._loading = False
 
-    def _fill_kits(self, current):
-        """The Deluge kits read for this song (1.26, Nigel: *the kit will now reference a Deluge kit*).
+    def _set_scale(self, scale: str):
+        """Pick a scale in the list, keeping one the list hasn't got rather than silently clearing it — a card
+        written before 1.47 can hold anything that was typed."""
+        scale = (scale or "").strip()
+        i = self.scale.findText(scale)
+        if scale and i < 0:
+            self.scale.addItem(scale)
+            i = self.scale.count() - 1
+        self.scale.setCurrentIndex(max(0, i))
 
-        A song's kits are filed under it in Kits › Deluge › Songs, so the list is that song's own and usually
-        has one or two entries. A card's existing kit is kept in the list even when the library hasn't got it,
-        so opening a card on a PC that hasn't read the Deluge never quietly drops what it says."""
+    def _fill_kits(self, current):
+        """The MPC kits this song can pick from — its genre's (1.47). `MainWindow._kits_for_song` chooses
+        them; a kit the card already names is kept in the list even when the library hasn't got it, so
+        opening a card on a PC that hasn't read the kits never quietly drops what it says."""
         self.kit.clear()
         self.kit.addItem("—", "")
         for kid, label in (self.kits_for(self.card.sid) if self.card else []):
             self.kit.addItem(label, kid)
         if current and self.kit.findData(current) < 0:
-            self.kit.addItem(f"{current} (not read yet)", current)
+            self.kit.addItem(f"{current} (not in the library)", current)
         self.kit.setCurrentIndex(max(0, self.kit.findData(current)))
 
     def kits_for(self, sid: str) -> list:
@@ -508,18 +536,34 @@ class CardView(QWidget):
         t, c = self.patterns, self.card
         lines = c.patterns()
         t.setRowCount(0)
-        self.pat_label.setText("" if lines else "None yet — Add pattern… picks from the library, and Make a song copy "
-                                                "in Patterns adds the song's own.")
+        self.pat_label.setText("" if lines else "None yet — Read Deluge fills these in from the song's own clips; "
+                                                "Add pattern… picks from the library.")
         for i, x in enumerate(lines):
             pid = x.get("id", "")
             p = self.studio.pattern(pid)
             mis = self.studio.misfits(c, pid)
             fits = "" if p is None else ("⚠ " + " and ".join(mis) + " differ" if mis else "yes")
             origin = x.get("from") or (p.origin if p else "")
-            vals = [p.label if p else f"{pid}  (not in the library)", (p.part.title() if p else ""),
-                    (str(p.bars) if p and p.bars else ""), (p.key_text if p else ""),
-                    ("–".join(f"{b:g}" for b in sorted(set(p.bpm))) if p and p.bpm else ""),
-                    (f"song copy, from {origin}" if S.is_copy_id(pid) else origin), fits]
+            # 1.47: three states, and all three can be true at once on one card — a clip in the song that is
+            # in the library, a clip that is not (edited on the Deluge, or never from it), and a pattern on
+            # the card the song does not use. Each says which it is rather than looking like the others.
+            clip = x.get("clip") or {}
+            if not pid and clip:
+                name = f"Clip {clip.get('n', '?')}  (not in the library)"
+                part = (clip.get("kind") or "").title()
+                bars, key, bpm = str(clip.get("bars") or ""), "", ""
+                origin = f"the Deluge — {clip.get('kit')}" if clip.get("kit") else "the Deluge"
+                fits = ""
+            else:
+                name = p.label if p else f"{pid}  (not in the library)"
+                part = p.part.title() if p else ""
+                bars = str(p.bars) if p and p.bars else ""
+                key = p.key_text if p else ""
+                bpm = "–".join(f"{b:g}" for b in sorted(set(p.bpm))) if p and p.bpm else ""
+                origin = f"song copy, from {origin}" if S.is_copy_id(pid) else origin
+            if x.get("not_in_song"):
+                origin = f"{origin} · not in the song" if origin else "not in the song"
+            vals = [name, part, bars, key, bpm, origin, fits]
             t.insertRow(i)
             for j, v in enumerate(vals):
                 t.setItem(i, j, _item(v, i if j == 0 else None, "The pattern's key or tempo isn't the song's"
@@ -570,8 +614,8 @@ class CardView(QWidget):
         d = self.card.d
         d["name"] = self.name.text().strip() or d.get("name", "")
         d["status"] = self.status.currentData()
-        d["bpm"] = self.bpm.value() or None
-        d["key"] = {"root": self.root.currentText(), "scale": self.scale.text().strip()} if self.root.currentText() else {}
+        d["bpm"] = S.tidy_bpm(self.bpm.value())
+        d["key"] = {"root": self.root.currentText(), "scale": self.scale.currentText().strip()} if self.root.currentText() else {}
         arr, names = parse_arrangement(self.arr.text(), self.card.section_names())
         if arr or not self.arr.text().strip():
             d["arrangement"], d["section_names"] = arr, names

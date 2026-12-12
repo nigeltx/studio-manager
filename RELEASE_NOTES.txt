@@ -1,35 +1,46 @@
-Studio Manager 1.46.1
+Studio Manager 1.47.0
 
-The dead-code sweep, and two gaps it found
+The song card takes more from the Deluge
 
-The tidy-up half of yesterday's removal, kept separate so a regression from either half would be easy to
-attribute. 34 files lost an unused import, three dead local variables went, and three f-strings that had
-nothing to interpolate lost their f. No behaviour was meant to change, and the tests agree: 1,069 pass.
+Four things you asked for on the card and the song sheet.
 
-One of those "unused variables" was not cosmetic. Every click on a node under TARGETS > MPC was running
-SELECT * FROM sid — one row for every sample in your library that has an ID, 88,564 of them — building a
-dictionary out of it and then not using it. That is the same thing as the two freezes fixed in 1.45, and it
-only turned up because the sweep asked which variables were never read. It is gone.
+The scale is a dropdown now instead of a typing field. It offers the eight scales the pattern checker itself
+knows — major, minor, dorian, phrygian, lydian, mixolydian, harmonic-minor, chromatic — which matters more
+than it sounds: the card's scale is compared against each pattern's scale by name, so one typo quietly made
+every pattern on the card read as a key misfit. A scale the list hasn't got is kept rather than cleared, so
+nothing you typed into an older card disappears.
 
-The sweep also found two things that are missing features rather than dead code, and I have left both alone
-rather than deleting the evidence:
+The kit field says MPC kit, and it means it. It was pointing at Deluge kits read for that song. An MPC kit
+isn't filed per song the way those were — it's one flat library of several hundred — so the list is now the
+kits whose ID carries the song's own sub-genre. Song PG04 offers the PGMP kits and nobody else's, which is
+what the ID scheme was built for.
 
-The kit page is handed a way to read your pattern list and drops it. Kits passes patterns_fn to the kit view,
-which keeps the other two functions it is given and not that one. Deleting the parameter would have made the
-code tidy and the gap permanent.
+The sheet pulls the tempo off the Deluge. Worth saying how, because the Deluge doesn't store a BPM at all: it
+stores how long a timer tick lasts in audio samples, and you work the tempo back out of that. The part I
+couldn't guess was a sign, and your PT01 settled it — read one way the file gives exactly 143.0000, read the
+other it gives 143.7458, and an exact integer is not a coincidence. So the formula is right and the tempo it
+reports is real. You told me PT01 shows 145, and that file is from 28 November, so you've nudged it since;
+read your Deluge and the card will say whatever it says now. The Deluge wins when it's read, as you chose.
+A song file that doesn't give a tempo leaves the card's alone rather than blanking it, and a whole tempo stays
+whole — 143, not 143.00.
 
-Three sample lists ask to be shown the folder and are not. "Unused on the card", "Won't play on the Deluge"
-and the Tags version of the first all pass show_dir=True, and the list ignores it and shows only the bottom
-folder. Those are the lists where the full path is what tells two files with the same name apart.
+The patterns come from the song itself. This one needed a decision, because a Deluge clip carries its notes
+and nothing else: no name, and no link to the pattern file it was loaded from — every clip name in your PT01
+is empty. So each clip is matched to the library by its notes. The card now says three things, and all three
+can be true at once: a clip that is a library pattern, a clip that matches nothing, and a pattern on the card
+that the song doesn't play. Nothing is hidden and nothing you added by hand is thrown away — a clip you edited
+on the Deluge after loading it matches nothing, and a card that quietly dropped it would be claiming the song
+has fewer parts than it has.
 
-Tell me if either is worth fixing and I will do it properly.
+Three things about a clip had to be read off your real song rather than assumed, and all three would have
+failed silently: a clip says how long it is in a different attribute than a pattern file does; a kit clip is
+known by its preset folder, not by the field a pattern file uses; and a kit clip numbers its rows by drum
+index, where a file uses display row. That last one is the one that mattered — read the file's way, both your
+clips collapse from eleven and seven drum rows onto a single row, which would have matched nothing and told
+you so without ever explaining why.
 
-Four unused names are deliberate and now say so in writing, because a future sweep would otherwise remove
-them. The one that matters: p2 in the Windows MIDI input callback is part of the signature the driver calls,
-so dropping it would break MIDI input from a thread that could not report why. The other three are the kit
-patterns_fn and show_dir above, and a synth hint that read_file genuinely does not need, since a .syx
-identifies itself from its manufacturer ID.
+One bug found on the way: a note row that was the right length but not valid hex crashed out of the reader
+rather than being reported. Harmless while that code only read pattern files; on this path one bad row in one
+clip would have taken down the whole song's read.
 
-Also: the documentation said the app writes to MPC\ on the card. It has written to Samples\ since 1.31.1 and
-adopts the old folder when it opens a card set up before that. The docs were three releases behind the code;
-they match it now.
+1,093 tests pass.

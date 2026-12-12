@@ -246,6 +246,22 @@ def from_set(pset: dict, sid: str | None = None) -> Song:
 
 
 # ---------------------------------------------------------------- slots and programs
+def tidy_bpm(bpm):
+    """A tempo as the card should hold it: 143 stays a whole number, 143.75 keeps its decimals (1.47).
+
+    The Deluge keeps its tempo as a tick length, so reading one gives a float even when the song is at a
+    round 143 - and "143.0 BPM" on a song sheet reads like a measurement rather than a tempo. Both the card's
+    own field and Read Deluge go through here, so the file never holds one shape in one case and the other in
+    the other. 0 and None come back as None: the card has no tempo, rather than a tempo of nothing."""
+    try:
+        v = float(bpm or 0)
+    except (TypeError, ValueError):
+        return None
+    if not v:
+        return None
+    return int(v) if v.is_integer() else round(v, 2)
+
+
 def slot_text(synth: str, slot) -> str:
     if not slot:
         return ""

@@ -1,3 +1,51 @@
+Studio Manager 1.47.0
+
+The song card takes more from the Deluge
+
+Four things you asked for on the card and the song sheet.
+
+The scale is a dropdown now instead of a typing field. It offers the eight scales the pattern checker itself
+knows — major, minor, dorian, phrygian, lydian, mixolydian, harmonic-minor, chromatic — which matters more
+than it sounds: the card's scale is compared against each pattern's scale by name, so one typo quietly made
+every pattern on the card read as a key misfit. A scale the list hasn't got is kept rather than cleared, so
+nothing you typed into an older card disappears.
+
+The kit field says MPC kit, and it means it. It was pointing at Deluge kits read for that song. An MPC kit
+isn't filed per song the way those were — it's one flat library of several hundred — so the list is now the
+kits whose ID carries the song's own sub-genre. Song PG04 offers the PGMP kits and nobody else's, which is
+what the ID scheme was built for.
+
+The sheet pulls the tempo off the Deluge. Worth saying how, because the Deluge doesn't store a BPM at all: it
+stores how long a timer tick lasts in audio samples, and you work the tempo back out of that. The part I
+couldn't guess was a sign, and your PT01 settled it — read one way the file gives exactly 143.0000, read the
+other it gives 143.7458, and an exact integer is not a coincidence. So the formula is right and the tempo it
+reports is real. You told me PT01 shows 145, and that file is from 28 November, so you've nudged it since;
+read your Deluge and the card will say whatever it says now. The Deluge wins when it's read, as you chose.
+A song file that doesn't give a tempo leaves the card's alone rather than blanking it, and a whole tempo stays
+whole — 143, not 143.00.
+
+The patterns come from the song itself. This one needed a decision, because a Deluge clip carries its notes
+and nothing else: no name, and no link to the pattern file it was loaded from — every clip name in your PT01
+is empty. So each clip is matched to the library by its notes. The card now says three things, and all three
+can be true at once: a clip that is a library pattern, a clip that matches nothing, and a pattern on the card
+that the song doesn't play. Nothing is hidden and nothing you added by hand is thrown away — a clip you edited
+on the Deluge after loading it matches nothing, and a card that quietly dropped it would be claiming the song
+has fewer parts than it has.
+
+Three things about a clip had to be read off your real song rather than assumed, and all three would have
+failed silently: a clip says how long it is in a different attribute than a pattern file does; a kit clip is
+known by its preset folder, not by the field a pattern file uses; and a kit clip numbers its rows by drum
+index, where a file uses display row. That last one is the one that mattered — read the file's way, both your
+clips collapse from eleven and seven drum rows onto a single row, which would have matched nothing and told
+you so without ever explaining why.
+
+One bug found on the way: a note row that was the right length but not valid hex crashed out of the reader
+rather than being reported. Harmless while that code only read pattern files; on this path one bad row in one
+clip would have taken down the whole song's read.
+
+1,093 tests pass.
+
+
 Studio Manager 1.46.1
 
 The dead-code sweep, and two gaps it found

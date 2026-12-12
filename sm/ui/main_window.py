@@ -1546,18 +1546,28 @@ class MainWindow(QMainWindow):
             self.patches.session.resume(dev)
 
     def _kits_for_song(self, sid: str) -> list:
-        """[(kit ID, label)] — the Deluge kits read for this song (1.26). Read from Drive on demand: a kit.json
-        is small and there are rarely more than a couple per song, so there is no index to keep in step."""
+        """[(kit ID, label)] — the MPC kits a song can pick from (1.47, Nigel: *it should use the term MPC kit
+        instead of deluge kit because now it is mpc*).
+
+        **Narrowed by genre, because an MPC kit is not filed per song.** A Deluge kit was: 1.26 pointed a card
+        at one read from the song's own folder, so the list was that song's one or two. Akai's are one flat
+        library of several hundred, so the list here is the kits whose ID carries the song's own sub-genre —
+        song `PG04` offers the `PGMP…` kits — which is the ID scheme doing the work it was built for.
+
+        Read from Drive on demand, from the RECORD rather than a walk, so the card need not have the card
+        plugged in. A kit the card names is kept in the list even when the library hasn't got it, so opening a
+        song on a second PC never quietly drops what the card says."""
         if not self.studio or not sid:
             return []
+        code = S.split_id(sid)[0]
         try:
-            from sm.kits.library import kits as K
             from sm.kits.library import layout as KL
-            root = KL.kits_root(self.studio.root)
-            return [(k.kid, f"{k.kid}  {k.name}") for k in K.by_song(K.scan(root)).get(sid, []) if k.kid]
+            from sm.kits.library import mpckits as MK
+            kits = MK.read(KL.kits_root(self.studio.root))
         except OSError as e:
-            log.warning("Couldn't read the kits for %s: %s", sid, e)
+            log.warning("Couldn't read the MPC kits for %s: %s", sid, e)
             return []
+        return [(k.kid, f"{k.kid}  {k.name}") for k in kits if k.kid and k.code == code]
 
     def take_deluge(self, who) -> bool:
         return self.take_device("deluge", who)

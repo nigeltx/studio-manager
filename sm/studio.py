@@ -93,6 +93,7 @@ class Studio:
     # ---------------------------------------------------------------- scan
     def scan(self) -> "Studio":
         self.songs, self.folders, self.patterns, self.problems, self.notes = [], {}, {}, [], []
+        self._pat_hashes = None
         os.makedirs(self.own_dir, exist_ok=True)
         genres.apply(genres.read(self.genres_path) or genres.DEFAULT_GENRES,      # 1.1.3: Settings › Genres
                      {**genres.DEFAULT_SHORTS, **genres.read_shorts(self.genres_path)})
@@ -142,6 +143,7 @@ class Studio:
     def read_patterns(self):
         """1.1: every library pattern and song copy, from their files (cheap: small JSON files)."""
         self.patterns = {}
+        self._pat_hashes = None                  # 1.47: dropped with the patterns, so it cannot go stale
         for where in (PATTERNS_AI, "Songs"):
             for path in sorted(glob.glob(os.path.join(self.patterns_dir, where, "**", "*.pmpat"), recursive=True)):
                 if "archive" in [x.lower() for x in os.path.relpath(path, self.patterns_dir).split(os.sep)]:
@@ -163,6 +165,34 @@ class Studio:
 
     def pattern(self, pid: str):
         return self.patterns.get(pid)
+
+    def pattern_hashes(self) -> dict:
+        """{content hash: pattern ID} for every library pattern and song copy (1.47).
+
+        This is how a clip inside a Deluge song finds its way back to the library: a clip has no name and no
+        reference to the file it came from, so its notes are all there is. Every standard a pattern can be
+        written in is indexed (`model.all_translated_hashes`), because the file on the card may have been
+        translated on the way out - the same reason Patterns indexes them.
+
+        **Built on demand and cached**, not in `read_patterns`: it opens every .pmpat and hashes it, and the
+        only thing that needs it is Read Deluge. `read_patterns` runs on every rescan, and the app has paid
+        for work put on a path like that more than once. The cache is dropped whenever the patterns are read
+        again, so it cannot go stale behind a rescan."""
+        if self._pat_hashes is not None:
+            return self._pat_hashes
+        from sm.patterns import model as PM
+        out: dict = {}
+        for pid, info in self.patterns.items():
+            try:
+                with open(info.path, encoding="utf-8") as f:
+                    d = json.load(f)
+                p = PM.pattern_from_dict(d, info.path)
+            except (OSError, ValueError, KeyError, TypeError, PM.PatternFileError):
+                continue
+            for h in PM.all_translated_hashes(p):
+                out.setdefault(h, pid)
+        self._pat_hashes = out
+        return out
 
     def misfits(self, song, pid: str) -> list[str]:
         """1.1 (spec 3.3): 'key', 'tempo' when a pattern's key or tempo range doesn't fit the song's."""

@@ -587,6 +587,45 @@ class PatternFileError(ValueError):
     pass
 
 
+def _notes_in(el, kit: bool, drum_index: bool = False) -> list:
+    """The notes of every `noteRow` under `el`, as (pos, len, key, vel, prob, iter, fill).
+
+    Shared by `read_deluge` (a saved pattern file) and `clips_in_song` (a clip inside a song), because the row
+    format is the same in both. What differs is **which attribute names a kit row**: a pattern file writes
+    `yDisplay`, and a clip inside a song writes `drumIndex` (checked on Nigel's PT01, 12 Dec 2026). Reading a
+    clip's rows by `yDisplay` puts every note on row 0 (checked: both of PT01's kit clips collapse from
+    eleven and seven rows to one), so the pattern is a flattened fiction that matches nothing in the
+    library - `drum_index` is what makes a clip's identity real, not a detail."""
+    out = []
+    for r in el.iter("noteRow"):
+        data_hex = (r.get("noteDataWithSplitProb") or r.get("noteDataWithLift") or r.get("noteData") or "")
+        data_hex = data_hex[2:] if data_hex.lower().startswith("0x") else data_hex
+        per = 28 if r.get("noteDataWithSplitProb") else 20 if r.get("noteDataWithLift") else 18
+        try:
+            yd = int(r.get("drumIndex", "0") if drum_index else r.get("yDisplay", "0"))
+            yn = int(r.get("yNote", "0"))
+        except ValueError as e:
+            raise PatternFileError(f"bad row ({e})") from e
+        if len(data_hex) % per:
+            raise PatternFileError(f"row {yd}: note data is cut short")
+        for i in range(0, len(data_hex), per):
+            h = data_hex[i:i + per]
+            # Right length, wrong characters: a corrupt row used to raise ValueError straight out of int(),
+            # which nothing above caught. Since 1.47 this runs over a SONG's clips on the Read Deluge path,
+            # where one bad row would take down the whole read, so it raises the error this module documents.
+            try:
+                pos, ln, vel = int(h[0:8], 16), int(h[8:16], 16), int(h[16:18], 16)
+                prob, it, fill = 100, 0, 0
+                if per == 28:
+                    pr = int(h[20:22], 16) & 0x7F
+                    prob = max(5, min(100, pr * 5))
+                    it, fill = int(h[22:26], 16), int(h[26:28], 16)
+            except ValueError as e:
+                raise PatternFileError(f"row {yd}: note data isn't hex ({e})") from e
+            out.append((pos, ln, yd if kit else yn, vel, prob, it, fill))
+    return out
+
+
 def read_deluge(data: bytes, name: str = "", kind_hint: str = "") -> Pattern:
     """Parse a Deluge pattern file (Community Firmware 1.3). kind_hint 'drum' for files under RHYTHMIC/DRUM."""
     try:
@@ -605,32 +644,64 @@ def read_deluge(data: bytes, name: str = "", kind_hint: str = "") -> Pattern:
     except ValueError as e:
         raise PatternFileError(f"bad attributes ({e})") from e
     kit = scale == 2
-    notes = []
-    for r in root.iter("noteRow"):
-        data_hex = (r.get("noteDataWithSplitProb") or r.get("noteDataWithLift") or r.get("noteData") or "")
-        data_hex = data_hex[2:] if data_hex.lower().startswith("0x") else data_hex
-        per = 28 if r.get("noteDataWithSplitProb") else 20 if r.get("noteDataWithLift") else 18
-        try:
-            yd = int(r.get("yDisplay", "0"))
-            yn = int(r.get("yNote", "0"))
-        except ValueError as e:
-            raise PatternFileError(f"bad row ({e})") from e
-        if len(data_hex) % per:
-            raise PatternFileError(f"row {yd}: note data is cut short")
-        for i in range(0, len(data_hex), per):
-            h = data_hex[i:i + per]
-            pos, ln, vel = int(h[0:8], 16), int(h[8:16], 16), int(h[16:18], 16)
-            prob, it, fill = 100, 0, 0
-            if per == 28:
-                pr = int(h[20:22], 16) & 0x7F
-                prob = max(5, min(100, pr * 5))
-                it, fill = int(h[22:26], 16), int(h[26:28], 16)
-            key = yd if kit else yn
-            notes.append((pos, ln, key, vel, prob, it, fill))
+    notes = _notes_in(root, kit)
     bars = max(1, -(-width // BAR))
     kind = "melodic" if not kit else ("drum" if kind_hint == "drum" else "kit")
     return Pattern(pid="", name=name, kind=kind, bars=bars, notes=notes, root=bottom if not kit else 0,
                    source="deluge", width=width)
+
+
+@dataclass
+class SongClip:
+    """One clip inside a Deluge SONG file, for matching against the pattern library (1.47)."""
+    index: int                   # its position among the song's clips
+    section: int                 # the Deluge's song section
+    pattern: "Pattern"
+    kit_name: str = ""           # instrumentPresetName, e.g. the kit a drum clip plays
+    midi_channel: int = 0        # 1-16 for a MIDI clip, 0 otherwise
+
+
+def clips_in_song(data: bytes) -> list:
+    """Every clip in a Deluge song that HAS notes, as SongClips (1.47, Nigel: *populate the pattern based on
+    what is actually in the deluge*).
+
+    A song's clips carry their notes inline. They have **no name and no reference to the pattern file they
+    were loaded from** - every `clipName` in Nigel's PT01 is empty - so the only way back to the library is
+    the notes themselves, through `content_hash`. That is why this returns Patterns: the caller hashes them
+    and looks each one up.
+
+    Three things a clip does differently from a saved pattern file, all checked on PT01 (12 Dec 2026):
+      * **`length`, not `screenWidth`**, holds how long it is (1536 = four bars).
+      * **A kit clip is known by `instrumentPresetFolder="KITS"`**, not by `scaleType`, which clips do not
+        carry at all. Reading `scaleType` would call every kit clip melodic and hash it on `yNote`.
+      * **Kit rows are numbered by `drumIndex`** (see `_notes_in`).
+
+    Clips with no notes are left out rather than returned empty: four of PT01's seven are empty, and an empty
+    clip has nothing to match and would hash the same as every other empty one."""
+    try:
+        body = re.sub(rb"<\?xml[^>]*\?>", b"", data)
+        root = ET.fromstring(b"<deluge-file>" + body + b"</deluge-file>")
+    except ET.ParseError as e:
+        raise PatternFileError(f"not readable XML ({e})") from e
+    out = []
+    for i, c in enumerate(root.iter("instrumentClip")):
+        kit = (c.get("instrumentPresetFolder") or "").upper() == "KITS" or c.find("kitParams") is not None
+        try:
+            width = int(c.get("length") or c.get("screenWidth") or BAR)
+            bottom = int(c.get("yNoteOfBottomRow", "0"))
+            section = int(c.get("section", "0"))
+            ch = int(c.get("midiChannel", "-1"))
+        except ValueError:
+            continue
+        notes = _notes_in(c, kit, drum_index=kit)
+        if not notes:
+            continue
+        p = Pattern(pid="", name="", kind="kit" if kit else "melodic", bars=max(1, -(-width // BAR)),
+                    notes=notes, root=0 if kit else bottom, source="deluge", width=width)
+        out.append(SongClip(index=i, section=section, pattern=p,
+                            kit_name=c.get("instrumentPresetName") or "",
+                            midi_channel=ch + 1 if ch >= 0 else 0))
+    return out
 
 
 def convert_d1_to_d2(d: dict) -> dict:

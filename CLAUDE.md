@@ -89,9 +89,12 @@ code handed out since 1.26**; SY stays in the table so an existing `PCSY001` sti
 number is never given to anything else.
 
 **A song card** keeps its genre and sub-genre as its own fields (`Song.genre_family` / `.subgenre`), but **its
-ID is the truth**. **A card's kit is a Deluge kit's ID** since 1.26 (Nigel: *the kit will now reference a
-Deluge kit*), in its own `kit` field; `Song.kit` / `set_kit`, and the list it picks from is
-`kits.by_song(...)[sid]`. The old `syntakt` block is left in the file, untouched and unread.
+ID is the truth**. **A card's kit is an MPC kit's ID** since 1.47 (Nigel, 12 Dec 2026: *it should use the term
+MPC kit instead of deluge kit because now it is mpc*), in its own `kit` field; `Song.kit` / `set_kit`. It was a
+Deluge kit's ID from 1.26, and the change is not only the label: **an MPC kit is not filed per song**, where a
+Deluge kit was, so the list cannot be "this song's kits". `MainWindow._kits_for_song` narrows the flat MPC
+library by the song's own sub-genre through the ID - song `PG04` offers the `PGMP…` kits - which is the ID
+scheme doing the work it was built for. The old `syntakt` block is left in the file, untouched and unread.
 
 **Song copies** — one workflow in every section: right-click › Make a song copy… (`sm/ui/song_copy.py`). Each
 copy remembers where it came from in a `from` field.
@@ -233,6 +236,50 @@ replacing 0.7.1's `_migrate_identity`; it is safe because that database is deriv
 Drive. **The journal is not touched** (a record is not edited because an instrument left) and neither is
 `pid_last`, so a Syntakt patch ID can never come to mean a Take 5 sound.
 
+### What Read Deluge takes from the song file (1.47)
+
+Two things the card used to be told by hand now come off the instrument, both asked for on 12 Dec 2026.
+
+**The tempo — and the Deluge does not store a BPM.** It stores how long a timer tick lasts, in audio samples
+at 44,100 Hz: `timePerTimerTick` is the whole part, `timerTickFraction` the fraction scaled by 2^32, and
+`inputTickMagnitude` says a beat is `24 << magnitude` ticks. `deluge.bpm_of`:
+
+    BPM = 60 x 44,100 / (samples per tick x 24 x 2^magnitude)
+
+**`timerTickFraction` is UNSIGNED**, and that is the part that had to be proven rather than assumed. His PT01
+holds 192 / -1096267876 / 2. Read unsigned it gives **exactly 143.0000**; read as a signed negative it gives
+143.7458, which is not a tempo anybody sets. An exact integer to ten significant figures is the evidence.
+Nigel said PT01 shows 145, so he has nudged it since that capture of 28 Nov - the formula is right, the file
+is older. A reading of 0 means the file did not say, and the card keeps what it had rather than being blanked;
+**the Deluge otherwise wins** (his choice), so the sheet always says what actually plays. `song.tidy_bpm` is
+the one rule for the shape stored, used by the card's own field too: 143 stays whole, 143.75 keeps its
+decimals, because "143.0 BPM" on a sheet reads like a measurement.
+
+**The patterns, matched by content.** A clip carries its notes inline and **nothing else** - no name, no
+reference to the pattern file it was loaded from; every `clipName` in PT01 is empty. So `model.clips_in_song`
+reads each clip as a Pattern and `deluge._apply_patterns` hashes it against `Studio.pattern_hashes`. Three
+facts about a clip, all checked on PT01 and none of them true of a saved pattern file:
+
+- **`length`, not `screenWidth`**, is how long it is (1536 = four bars).
+- **A kit clip is known by `instrumentPresetFolder="KITS"`**, not by `scaleType`, which clips do not carry at
+  all. Reading `scaleType` would call every kit clip melodic and hash it on `yNote`.
+- **Kit rows are numbered by `drumIndex`**, where a file uses `yDisplay`. Read by `yDisplay` his two clips
+  collapse from eleven and seven rows onto row 0 - a flattened fiction matching nothing in the library.
+
+The card then says **three things, and all three can be true at once**: a clip that matched the library, a
+clip that matched nothing (listed, not hidden - Nigel's choice; a clip edited on the Deluge matches nothing,
+and hiding it would make the card claim the song has fewer parts than it has), and a pattern on the card that
+the song does not play (`not_in_song`, kept rather than dropped - Read Deluge is not a reason to throw away
+what he typed). Clips are numbered **among the ones with notes**, because four of PT01's seven are empty and
+a card saying "Clip 4" with no 1-3 would point at nothing he can see. `Studio.pattern_hashes` is built **on
+demand and cached**, never in `read_patterns`, which runs on every rescan - it opens and hashes every .pmpat
+and only this needs it.
+
+**`model._notes_in` raises `PatternFileError` on a row that is the right length but not hex.** It raised
+`ValueError` straight out of `int()` until 1.47, which was harmless while it only read pattern files whose
+caller caught everything; on the Read Deluge path one bad row in one clip would have taken down the whole
+song's read.
+
 ### The Sub 37 — `sm/patches/library/sub37*.py`
 
 164 saved parameters with Moog's own names, in 745 data bytes: 73 three-byte groups, and 91 bit fields of six
@@ -287,7 +334,13 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
 ## The sections
 
 - **`sm/song.py`** — the card (`PG04.song` JSON; unknown fields are kept), slot text and programs, `patterns[]`
-  (`{"id", "from"}`, song copies first), its own arrangement.
+  (`{"id", "from"}`, plus `clip` and `not_in_song` since 1.47 — see Read Deluge above), `tidy_bpm`, its own
+  arrangement. **The card's scale is a dropdown since 1.47** (`ui/card.py` `SCALES`, from
+  `patterns.model.SCALES`): `studio.misfits` compares it against each pattern's scale **by name**, so free
+  text meant one typo quietly made every pattern read as a key misfit. A scale the list hasn't got is kept
+  rather than cleared, because a card written earlier can hold anything that was typed. **BPM is a
+  `QDoubleSpinBox`** for the same release, because the Deluge's tempo is a tick length and can land on
+  143.75; it writes `143`, not `143.00`.
 - **`sm/studio.py`** — the Studio folder: Songs (one folder per song `"<ID> <name>"`, card plus
   Deluge/Sheets/Recordings; an old folder like TR01 gets its card in place), the patterns' `.pmpat` files
   (`read_patterns`, `misfits`), the patch and sample lists from the two databases (`read_libraries`), the ID

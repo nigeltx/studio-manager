@@ -23,7 +23,7 @@ def build_html(card, studio) -> str:
     facts = " · ".join(x for x in [genres.genre_for(S.split_id(card.sid)[0]) or card.genre,
                                     f"{d.get('bpm')} BPM" if d.get("bpm") else "", key,
                                     f"swing {d.get('swing')}" if d.get("swing") not in (None, 50) else "",
-                                    f"Kit {card.kit}" if card.kit else "",
+                                    f"MPC kit {card.kit}" if card.kit else "",
                                     S.STATUS_LABELS.get(card.status, card.status)] if x)
     h = [f"<h1>{_e(card.sid)} {_e(card.name)}</h1><p class='facts'>{_e(facts)}</p>",
          f"<p class='setup'><b>To play:</b> {_e(card.setup_line())}</p>"]
@@ -55,10 +55,24 @@ def build_html(card, studio) -> str:
         h.append("<h2>Patterns</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Pattern</th><th>Part</th>"
                  "<th>Bars</th><th>On the Deluge</th></tr>")
         for x in card.patterns():
-            p = studio.pattern(x.get("id", ""))
-            folder = card.label if S.is_copy_id(x.get("id", "")) else (p.genre.title() if p else "")
-            h.append(f"<tr><td>{_e(p.label if p else x.get('id', ''))}</td><td>{_e(p.part.title() if p else '')}</td>"
-                     f"<td>{_e(p.bars if p else '')}</td><td>{_e('PATTERNS … / ' + folder if folder else '')}</td></tr>")
+            pid = x.get("id", "")
+            p = studio.pattern(pid)
+            clip = x.get("clip") or {}
+            # 1.47: the sheet says the same three things the card does — a clip matched to the library, a clip
+            # that matches nothing, and a pattern on the card the song does not play.
+            if not pid and clip:
+                name, part, bars = f"Clip {clip.get('n', '?')}", (clip.get("kind") or "").title(), clip.get("bars", "")
+                where = f"in the song, section {clip.get('section', 0)} — not in the library"
+            else:
+                folder = card.label if S.is_copy_id(pid) else (p.genre.title() if p else "")
+                name, part, bars = (p.label if p else pid), (p.part.title() if p else ""), (p.bars if p else "")
+                where = ("PATTERNS … / " + folder) if folder else ""
+                if clip:
+                    where = f"in the song, section {clip.get('section', 0)}" + (f" · {where}" if where else "")
+            if x.get("not_in_song"):
+                where = (where + " · not in the song") if where else "not in the song"
+            h.append(f"<tr><td>{_e(name)}</td><td>{_e(part)}</td>"
+                     f"<td>{_e(bars)}</td><td>{_e(where)}</td></tr>")
         h.append("</table>")
     if card.samples():
         h.append("<h2>Samples</h2><p class='small'>" + "; ".join(

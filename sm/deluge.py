@@ -17,6 +17,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
 from sm import song as S
+from sm.patterns import model as PM
 
 log = logging.getLogger("sm.deluge")
 TOP = "SONGS"
@@ -35,6 +36,8 @@ class DelugeSong:
     synths: list = field(default_factory=list)       # preset names of the song's synths
     kits: list = field(default_factory=list)
     midi: list = field(default_factory=list)         # {channel, bank, sub, pgm, name}
+    bpm: float = 0.0                                 # 1.47: the song's tempo, worked out from the timer tick
+    clips: list = field(default_factory=list)        # 1.47: SongClips that have notes (sm.patterns.model)
 
     @property
     def base(self) -> str:
@@ -47,6 +50,32 @@ class DelugeSong:
     @property
     def hash(self) -> str:
         return hashlib.sha1(self.data).hexdigest() if self.data else ""
+
+
+def bpm_of(tpt, frac, magnitude) -> float:
+    """The Deluge's tempo as a BPM number. It does not store one (1.47).
+
+    What it stores is how long a timer tick lasts, in AUDIO SAMPLES at 44,100 Hz: `timePerTimerTick` is the
+    whole part and `timerTickFraction` the fraction, scaled by 2^32. `inputTickMagnitude` says how many ticks
+    go to a beat, as 24 << magnitude.
+
+        BPM = 60 x 44,100 / (samples per tick x 24 x 2^magnitude)
+
+    **`timerTickFraction` is UNSIGNED**, which is the one thing worth proving rather than assuming: Nigel's
+    PT01 holds timePerTimerTick=192, timerTickFraction=-1096267876, inputTickMagnitude=2. Read unsigned it
+    gives exactly 143.0000 BPM; read as a signed negative it gives 143.7458, which is not a tempo anybody
+    sets. An exact integer to ten significant figures is the proof that the unsigned reading is right.
+
+    Returns 0.0 when the attributes are missing or nonsense, and the caller leaves the card's BPM alone."""
+    try:
+        tpt, frac, mag = int(tpt), int(frac), int(magnitude)
+    except (TypeError, ValueError):
+        return 0.0
+    per_tick = tpt + (frac % 2 ** 32) / 2 ** 32
+    ticks_per_beat = 24 * 2 ** mag
+    if per_tick <= 0 or ticks_per_beat <= 0:
+        return 0.0
+    return round(60 * 44100 / (per_tick * ticks_per_beat), 2)
 
 
 def _int(v):
@@ -92,6 +121,14 @@ def parse(data: bytes, path: str = "", size: int = 0, mtime: float = 0.0) -> Del
         vals = {k: _int(el.get(a)) for k, a in (("bank", "midiBank"), ("sub", "midiSub"), ("pgm", "midiPGM"))}
         vals = {k: (None if v is None or v == NONE else v) for k, v in vals.items()}
         ds.midi.append({"channel": ch + 1, **vals, "name": el.get("clipName") or ""})
+    song = root.find("song") if root.tag != "song" else root
+    if song is not None:
+        ds.bpm = bpm_of(song.get("timePerTimerTick"), song.get("timerTickFraction"),
+                        song.get("inputTickMagnitude", "0"))
+    try:
+        ds.clips = PM.clips_in_song(data)
+    except PM.PatternFileError as e:            # a clip we cannot read is not a reason to lose the whole song
+        log.warning("Couldn't read the clips in %s: %s", path, e)
     return ds
 
 
@@ -213,9 +250,67 @@ def apply(card, ds: DelugeSong, studio) -> list[str]:
                        and p.get("name", "").lower() == name.lower()), "")
         card.sounds().append({"synth": "deluge", "name": name, "origin": origin, "role": "", "plays_in": []})
         said.append(f"Deluge sound {name}")
+    # 1.47: the tempo (Nigel: *the song sheet should also pull bpm from the deluge*). The instrument wins, so
+    # the sheet always says what actually plays; a reading of 0 means the file did not say, and the card keeps
+    # what it had rather than being blanked.
+    if ds.bpm:
+        now, was = S.tidy_bpm(ds.bpm), card.d.get("bpm")
+        if was != now:
+            said.append(f"BPM {now}" + (f" (was {was})" if was else ""))
+        card.d["bpm"] = now
+    said += _apply_patterns(card, ds, studio)
     card.d["deluge"] = {"file": ds.path, "read": time.strftime("%Y-%m-%dT%H:%M"), "size": ds.size,
                         "hash": ds.hash, "midi": ds.midi, "kits": ds.kits}
     keep_copy(card, ds)
+    return said
+
+
+def _apply_patterns(card, ds: DelugeSong, studio) -> list[str]:
+    """Put the song's own clips on the card (1.47, Nigel: *populate the pattern based on what is actually in
+    the deluge*).
+
+    A clip carries its notes and nothing else - no name, no link to the pattern file it came from - so each
+    one is hashed and looked up in the library (`Studio.pattern_hashes`). What the card gets is one line per
+    clip, in the song's own order:
+
+      * a clip that matches a library pattern is that pattern, `from` "deluge";
+      * **a clip that matches nothing is still listed** (Nigel's choice), with what is known about it - which
+        section it is in, how many bars, which kit it plays. A clip edited on the Deluge after it was loaded
+        matches nothing, and hiding it would make the card claim the song has fewer parts than it has.
+
+    A line already on the card that no clip matches is **kept, not dropped**, and marked `not_in_song`: it is
+    something Nigel added by hand, often a pattern he means to use, and Read Deluge is not a reason to throw
+    away what he typed. So the card can say three things - in the song, in the song but not in the library,
+    and on the card but not in the song - and all three are true at once."""
+    want = studio.pattern_hashes() if ds.clips else {}
+    lines, matched = [], set()
+    # Numbered 1..n among the clips that HAVE notes, not by their raw position in the file: PT01's two are
+    # the 5th and 6th instrumentClips, and a card that said "Clip 4" and "Clip 5" with no 1-3 anywhere would
+    # be pointing at something Nigel cannot see. `SongClip.index` keeps the real position for a log.
+    for n, c in enumerate(ds.clips, 1):
+        pid = ""
+        for h in PM.all_translated_hashes(c.pattern):
+            if h in want:
+                pid = want[h]
+                break
+        line = {"id": pid, "from": "deluge",
+                "clip": {"n": n, "at": c.index, "section": c.section, "bars": c.pattern.bars,
+                         "notes": len(c.pattern.notes), "kit": c.kit_name, "kind": c.pattern.kind}}
+        if pid:
+            matched.add(pid)
+            old = next((x for x in card.patterns() if x.get("id") == pid), None)
+            if old:                               # keep whatever was typed against it
+                line = {**old, **line}
+        lines.append(line)
+    kept = [{**x, "not_in_song": True} for x in card.patterns()
+            if x.get("id") and x.get("id") not in matched]
+    card.d["patterns"] = lines + kept
+    said = []
+    if ds.clips:
+        n_matched = sum(1 for x in lines if x.get("id"))
+        said.append(f"{len(lines)} clip{'' if len(lines) == 1 else 's'} ({n_matched} in the library)")
+    if kept:
+        said.append(f"{len(kept)} pattern{'' if len(kept) == 1 else 's'} on the card the song doesn't use")
     return said
 
 
