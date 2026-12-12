@@ -22,6 +22,7 @@ from sm.logs import open_folder
 from sm.patterns.settings import Settings
 from sm.patterns.ui.dialogs import AssignDialog, RequestDialog
 from sm.patterns.ui.send_ui import SendMixin
+from sm.patterns.ui.takeback_ui import TakeBackMixin
 from sm.patterns.ui.tosongs_ui import ToSongsMixin
 from sm.patches.ui.theme import tone
 from sm.ui import style
@@ -57,7 +58,7 @@ def stars(n: int) -> str:
     return STARS[max(0, min(5, int(n or 0)))]
 
 
-class MainWindow(SendMixin, ToSongsMixin, QMainWindow):
+class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
     def __init__(self, settings: Settings, db: DB | None = None, hooks=None):
         super().__init__()
         self.settings = settings
@@ -1180,6 +1181,7 @@ class MainWindow(SendMixin, ToSongsMixin, QMainWindow):
                 menu.addAction("Open the song card", lambda: self.hooks.open_song(d[1]))
         if d and d[0] == "deluge":
             menu.addAction("Read the Deluge again", lambda: self.hooks.read_all() if self.hooks else self.read_deluge())
+            menu.addAction("Changed on the Deluge…", lambda: self.offer_takeback(quiet=False))   # 1.56
         if not menu.isEmpty():
             menu.exec(self.tree.viewport().mapToGlobal(pos))
 

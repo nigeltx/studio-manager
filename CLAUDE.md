@@ -233,6 +233,39 @@ operation would make the two failures hard to tell apart.
 a `problem` — so it is invisible to this plan. True of three of the four fixtures before the test gave its
 Studio his genres, which is why that test builds them.
 
+**Changes made on the Deluge cycle back into the pattern** (1.56, `sm/patterns/takeback.py` +
+`ui/takeback_ui.py`; Nigel, 12 Dec 2026: *Patterns will be developed and cycled, and at some point will be
+modified on the deluge. The changes should cycle back into the original pattern... There needs to be a way
+to keep them in sync*). Read Deluge already worked out that a clip is 93% of its own pattern and then did
+nothing with it; this is the other direction.
+**The change lives in the CLIP, not in a file on the card** (his choice), so the source is the song's own
+XML — the dated copy `deluge.keep_copy` keeps in `Songs\<song>\Deluge\` — which means the offer can be
+made any time after a read, not only in the instant one finishes.
+**The old version is archived and the ID is kept** (his choice): `IM02 DR` stays `IM02 DR`, gains a
+revision, and what it played goes to the song folder's `Archive`, the same folder `library.retire_copy`
+uses and `deluge.match()` reads old revisions out of. **A revision replaces the content, never the
+identity** — ID, name, part, section, song, `from`, key, tempo and style all survive, because the song's
+card points at them.
+**The rows are translated back, and the standard is MEASURED rather than assumed.** A send writes the
+pattern translated (`DEFAULT_SENDS` is MPC), so a clip loaded from that file comes back in MPC's rows,
+where the kick is row 1 and DRUMS-2 has it on row 0 — taking it in as though the rows were the pattern's
+own would move every voice in his library, silently, and the result would still look like a pattern.
+`model.standard_of` tries the pattern translated into each standard and takes the best fit;
+`model.rows_back` inverts it; a clip whose standard cannot be established is refused.
+**`rows_back` cannot be one-to-one**: two voices may share one place (DRUMS-2's three Perc / FX voices
+do), so a shared row comes back as the first voice in `VOICE_ORDER` — the rule `row_names` already uses —
+and a row with no voice is named rather than guessed at.
+**`model.notes_to_dict` is shared** by `pattern_to_dict` and by the take-back, which rewrites only a
+file's notes and leaves everything else as it was, so the two encodings cannot drift apart.
+**One clip answers for one pattern and the other way round**, taken best score first, or a song with two
+similar drum patterns would have both take back the same clip and the second would lose what it had.
+**`FLOOR` 0.5 is what is worth showing and `SURE` 0.85 is what is ticked**: below SURE it is a different
+pattern rather than a changed one, so pressing Do it without reading does the safe thing. `closeness` is
+shared-over-union, so one moved note in an eight-note pattern scores 0.78 while one in his real 85-note
+IM02 scores 0.93 — **a test fixture that is too small makes a tweak look like a different pattern**.
+**It says nothing when nothing has changed**, which is what makes it safe to run after every read.
+`tests/test_takeback.py` proves it end to end on `tests/data/real_pt01.XML`, his own song file.
+
 **`ZZ` is the sketch genre** (1.51, `genres.SKETCH`, `is_sketch`): a song that does not know what it is yet.
 It is a genre like any other **so that every ID rule, every folder rule and `sm/regenre.py`'s rename work on
 it unchanged** — turning `ZZ01` into `PT04` later is the rename that already exists, not a second mechanism.

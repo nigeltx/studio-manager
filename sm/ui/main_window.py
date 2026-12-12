@@ -1021,6 +1021,12 @@ class MainWindow(QMainWindow):
             self._deluge_read(files, how)
             if self.patterns is not None:          # one Read Deluge: the patterns too (spec 11.4)
                 self.patterns.read_deluge()
+            # 1.56: the read has just worked out that a clip is a changed version of its own pattern, which
+            # is the one moment worth asking about it. Quiet when there is nothing to take, or it would be
+            # a dialog after every read that he learned to dismiss without looking.
+            w = self._patterns_window()
+            if w is not None and w.lib is not None:
+                w.offer_takeback()
 
         def failed(msg):
             prog.close()

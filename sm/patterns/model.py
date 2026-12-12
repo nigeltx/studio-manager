@@ -762,6 +762,79 @@ def closeness(a: frozenset, b: frozenset) -> float:
     return len(a & b) / len(a | b)
 
 
+def translated_positions(p: Pattern, to: str = "") -> frozenset:
+    """Where this pattern's notes sit ONCE TRANSLATED into `to` — row, start, length, triggers left out.
+    What a clip read back off the Deluge has to be compared against, because the file it was loaded from
+    was written in a standard and its rows are that standard's, not the pattern's own."""
+    notes, _left = translated_notes(p, to)
+    rows = trigger_rows(standards.resolve(to) or p.kit_layout)
+    return frozenset((n[2], n[0], n[1]) for n in notes if n[2] not in rows)
+
+
+def standard_of(p: Pattern, clip: Pattern) -> tuple:
+    """Which standard a clip's rows are in, judged against this pattern. -> (name, score).
+
+    A send writes the pattern TRANSLATED (`DEFAULT_SENDS` is MPC), so a clip loaded from that file comes
+    back in the target's rows — MPC puts the kick on row 1 where DRUMS-2 has it on row 0, and every voice
+    above it moves too. Reading such a clip back as if it were the pattern's own rows would scramble the
+    voices silently, which is the one failure that would be worth more than the feature.
+
+    So the standard is MEASURED, never assumed: the pattern is translated into each in turn and the one
+    whose rows line up best with the clip wins. "" is the pattern's own standard and is tried first, so a
+    file sent untranslated needs no guessing at all.
+    """
+    mine = note_positions(clip)
+    if not mine or p.kind not in ("kit", "drum"):
+        return "", closeness(mine, note_positions(p))
+    best, score = "", closeness(mine, translated_positions(p, ""))
+    for name in kit_standards():
+        if standards.resolve(name) == standards.resolve(p.kit_layout):
+            continue
+        try:
+            s = closeness(mine, translated_positions(p, name))
+        except PatternFileError:
+            continue
+        if s > score:
+            best, score = name, s
+    return best, round(score, 3)
+
+
+def rows_back(notes, frm: str, own_layout: str = "") -> tuple:
+    """Notes whose rows are `frm`'s put back into `own_layout`'s own rows. -> ([notes], {row: why not}).
+
+    The inverse of `translated_rows`, and it cannot be perfect in one direction: two voices may SHARE one
+    place (DRUMS-2's three Perc / FX voices do), so a row that several voices map onto comes back as the
+    first of them in `VOICE_ORDER` — the same rule `row_names` already uses to decide which voice names a
+    shared row. A row the standard has no voice for is reported rather than guessed at.
+    """
+    own = STANDARDS.get(standards.resolve(own_layout)) or STANDARDS[standards.WRITTEN_IN]
+    if not frm or standards.resolve(frm) == standards.resolve(own_layout or standards.WRITTEN_IN):
+        return list(notes), {}
+    tgt = STANDARDS.get(standards.resolve(frm))
+    if tgt is None:
+        raise PatternFileError(f"unknown standard '{frm}'")
+    voice_at: dict = {}
+    for v in standards.VOICE_ORDER:
+        row = standards.row_for(tgt, v)
+        if row is not None:
+            voice_at.setdefault(row, v)
+    names = standards.row_names(own)
+    own_row = {}
+    for i, n in enumerate(names):
+        own_row.setdefault(standards.voice_of(own, n), i)
+    out, left = [], {}
+    for n in notes:
+        voice = voice_at.get(n[2])
+        at = own_row.get(voice) if voice else None
+        if at is None:
+            left.setdefault(n[2], f"{frm} row {n[2]} has no voice "
+                                  + (f"'{voice}' in {own_layout or standards.WRITTEN_IN}" if voice
+                                     else "at all"))
+            continue
+        out.append((n[0], n[1], at) + tuple(n[3:]))
+    return out, left
+
+
 def all_translated_hashes(p: Pattern) -> dict:
     """1.21: {hash: standard} for every standard this pattern can be sent to the Deluge in, its own included.
     What the app matches a file on the card against, so a pattern sent in two standards is recognised as itself
@@ -1106,18 +1179,27 @@ def load_pattern(path: str, source: str = "claude") -> Pattern:
     return pattern_from_dict(d, path, source)
 
 
+def notes_to_dict(notes, kind: str, layout: str = "") -> list:
+    """In-memory notes as a .pmpat writes them: a row NAME rather than an index, the iteration as its text
+    and the fill as its word. Shared by `pattern_to_dict` and by anything that rewrites only the notes of a
+    file it is otherwise leaving alone (1.56), so the two can never drift apart."""
+    kit = kind in ("kit", "drum")
+    names = rows(layout) if kit else []
+    out = []
+    for t, ln, k, vel, prob, it, fill in notes:
+        key = names[k] if kit and isinstance(k, int) and k < len(names) else (k if not kit else names[-1])
+        txt = iter_text(it) if it else ""
+        out.append([t, ln, key, vel, prob, (it if txt.startswith("?") else txt) or None,
+                    {1: "notfill", 2: "fill"}.get(fill)])
+    return out
+
+
 def pattern_to_dict(p: Pattern) -> dict:
     """A .pmpat for any pattern — one Claude wrote, or one read from the Deluge or a MIDI file."""
     if p.data and p.data.get("format") == PATTERN_FORMAT:
         return json.loads(json.dumps(p.data))
     kit = p.kind in ("kit", "drum")
-    names = rows(p.kit_layout) if kit else []
-    notes = []
-    for t, ln, k, vel, prob, it, fill in p.notes:
-        key = names[k] if kit and k < len(names) else (k if not kit else names[-1])
-        txt = iter_text(it) if it else ""
-        notes.append([t, ln, key, vel, prob, (it if txt.startswith("?") else txt) or None,
-                      {1: "notfill", 2: "fill"}.get(fill)])
+    notes = notes_to_dict(p.notes, p.kind, p.kit_layout)
     d = {"format": PATTERN_FORMAT, "schema": 1, "id": p.pid, "name": p.name, "revision": p.revision or 1,
          "genre": p.genre, "part": p.part, "kind": p.kind, "bars": p.bars, "notes": notes}
     if kit:

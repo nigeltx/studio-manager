@@ -1528,3 +1528,49 @@ reasoning about it, after two wrong guesses in a row.
 **And the one it proves.** `test_not_one_of_his_songs_plays_a_library_pattern_exactly` holds his real card
 data and asserts the finding this whole release rests on. If that ever stops being true, the feature needs
 a third and stronger grade before it is used again.
+
+## 1.56 — changes made on the Deluge cycle back (12 Dec 2026)
+
+Nigel, after the library moved into songs: *Patterns will be developed and cycled, and at some point will
+be modified on the deluge. The changes should cycle back into the original pattern. For example, for IM02,
+IM02 DR Drums was slightly modified but is definitely used in the song. There needs to be a way to keep
+them in sync.*
+
+He had spotted something the app already knew and was wasting. Read Deluge had been reporting "clip 8 is
+93% of WEDR002" since 1.48.1 — which is the app saying *this song plays a changed version of its own
+pattern* and then doing nothing whatever about it. The information was on the card; only the offer was
+missing.
+
+**Three decisions, asked before any of it was built.** The change lives in the CLIP, not in a pattern file
+saved back out on the card — so the source is the song's own XML, which `deluge.keep_copy` has been keeping
+a dated copy of since 1.47, which in turn means the offer can be made at any time rather than only in the
+instant a read finishes. The old version is ARCHIVED and the ID kept, so `IM02 DR` stays `IM02 DR` and the
+song's card goes on pointing at it. And it is offered after Read Deluge, which is the one moment the app
+already knows the answer.
+
+**The part that had to be got right is the rows, and it was nearly got wrong.** A send writes the pattern
+TRANSLATED — his `DEFAULT_SENDS` is MPC — so a clip loaded from one of those files comes back in MPC's
+rows. Measured on his own data: a DRUMS-2 pattern on rows `[0, 2, 4, 5, 6, 13]` goes out on MPC rows
+`[1, 3, 4, 7, 11, 16]`. Taking such a clip in as though its rows were the pattern's own would move every
+voice in his library by one or more rows, silently, and the result would still parse, still open, still
+look like a pattern. It is the worst shape of bug this app can have and it would have been the default
+implementation.
+
+So `model.standard_of` MEASURES which standard a clip is in — translating the pattern into each and
+keeping the best fit — and `model.rows_back` inverts it. The round trip is exact in both standards, which
+is the first test in the file and the one to re-read before touching any of it.
+
+**The inverse cannot be one-to-one, and says so.** DRUMS-2's three Perc / FX voices share one row, so a row
+that several voices map onto comes back as the first of them in `VOICE_ORDER` — the same rule `row_names`
+already uses to decide which voice names a shared row. A row with no voice at all is reported, not guessed.
+
+**Two things the tests taught rather than confirmed.** `closeness` is shared-over-union, so the SIZE of a
+pattern decides what a tweak scores: one moved note in an eight-note fixture is 0.78, which is below the
+0.85 tick bar, while one in his real 85-note IM02 is 0.93. The first draft used eight notes and read as
+"a tweak looks like a different pattern" — a fact about the fixture, not about the feature. And the window
+test runs on `tests/data/real_pt01.XML`, his own song as the Deluge saved it on 28 Nov, because a song file
+built by hand would have been testing the builder.
+
+**`model.notes_to_dict` came out of `pattern_to_dict`** so both writers share one encoding. The take-back
+rewrites only a file's notes and leaves every other field alone, and a second copy of that loop would have
+been a thing to keep in step for ever.

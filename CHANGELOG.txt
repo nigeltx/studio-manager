@@ -1,24 +1,25 @@
-Studio Manager 1.55.0
-Move the library into songs
+Studio Manager 1.56.0
+Changes made on the Deluge cycle back
 
-The last step of the move to song-specific patterns: the nineteen patterns already in the library go
-into the songs that use them, and the rest go to the library's trash.
+Read Deluge already works out that a clip is 93% of its own pattern. Until now it said so and did
+nothing about it. Now it offers to take the change in.
 
 Patterns
-- LIBRARY › right-click › "Move these 19 into songs…". One plan, every pattern listed with where it
-  goes and WHY, each tickable, and the trash half is undoable from History › Deleted as always.
-- A moved pattern becomes that song's own copy — renamed IB01 DR, with "from" keeping its library ID,
-  so what it came from is never lost.
-- Two kinds of evidence, and the plan says which is which, because they are not the same claim:
-  "on the song's card" is a line you typed yourself; "a clip on the song is close to it (93%)" is the
-  matcher's guess. A line that says not_in_song still counts as yours — that flag means the song does
-  not PLAY the pattern, not that you withdrew the link.
-- Nothing is removed by this feature itself. Everything goes through the same delete that every other
-  section uses, so Undo is the one way back.
+- After a Read Deluge, any song that plays a changed version of its own pattern is listed, with how
+  much of it the Deluge has. Take them in and each keeps its ID and gains a revision; what it played
+  before goes to the song folder's Archive, exactly as a revision Claude writes already does.
+- Nothing is said when nothing has changed, so this is quiet once things are in sync. To ask on
+  purpose: TARGETS › DELUGE › right-click › "Changed on the Deluge…".
+- A tweak (85% or more) is ticked for you; anything looser is listed but left for you to judge,
+  because below that it is a different pattern rather than a changed one.
+- A pattern keeps what it IS and takes only what it PLAYS: the ID, name, section, song, "from", key,
+  tempo and style all survive, so the song's card goes on pointing at the same pattern.
 
-What it leaves on the Deluge
-- A moved pattern's file is still on the card under its old name in its genre folder, and so are the
-  trashed ones. The plan says how many, and sending the moved ones again puts them in their song's
-  folder. The card is deliberately not rewritten here: a bulk move on Drive and a bulk move on the
-  instrument in one operation would make the two failures hard to tell apart.
+The part that had to be got right
+- A send writes the pattern translated — MPC by default — so a clip loaded from that file comes back
+  in MPC's rows, where the kick sits on row 1 and DRUMS-2 has it on row 0. Taking such a clip in as
+  though its rows were the pattern's own would have moved every voice in the library, silently, and
+  the result would still have looked like a pattern.
+- So the standard is measured, not assumed, and inverted. A clip whose standard can't be established
+  is refused rather than guessed at, and a row that has no voice to come back to is named.
 
