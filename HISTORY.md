@@ -1486,3 +1486,45 @@ a witness that will fail for the wrong reason eventually.
 And the first draft of the rename tests reached for `studio.songs[0]` and skipped themselves when it was
 empty: `make_studio` lays down two bare song FOLDERS and no cards. Seven tests passed by not running. They
 build their own songs now — a skipped test is worse than a failing one, because it reports as green.
+
+## 1.55 — the library moves into songs (12 Dec 2026)
+
+The last step of the change he asked for on 12 Dec: *I want to move away from generic genre-based
+patterns to song-specific patterns.* Nineteen patterns were already in the library under the old scheme,
+and his answer to what should become of them was to move the ones a song uses into that song's folder and
+get rid of the rest.
+
+**It waited for a Read Deluge, and the read is what settled the shape of it.** On 12 Dec at 16:21 he
+updated to 1.54 and read the instrument, and all nine cards came back saying the same thing: **not one of
+his songs plays a library pattern exactly.** Forty-two clip lines, zero exact matches, two near matches
+(IB01's clip 6 → IBDR001 at 92%, IM02's clip 8 → WEDR002 at 93%) and two typed lines (IBDR001 on IB01,
+WEDR001 on WE01). Three patterns named out of nineteen, and none of them by the strongest evidence there
+could have been.
+
+So the feature is built around **grading the evidence rather than hiding it**. A line he typed on a card
+is his own association; a near match is the matcher's guess; the plan says which, per pattern, and each
+row is tickable. A plan that said only "moves to IB01" for both would have been a plan that looked more
+certain than the facts.
+
+**`not_in_song` counts as his.** It was tempting to read it as "this song does not use this pattern", and
+it says nearly the opposite: the pattern is on the card because he put it there, and the flag records that
+the song's clips do not play it. WEDR001's entire case for going to WE01 is one of those lines.
+
+**The card is left alone, and that is a choice.** A moved pattern's file is still on the Deluge under its
+old name in its genre folder, and so are the sixteen trashed ones. 1.54 had just built the machinery to
+move a song's folder on the card, so doing it here was available — and a bulk move on Drive and a bulk
+move on the instrument inside one operation would make the two failures hard to tell apart, with the
+instrument's being the one that fails for reasons outside the app. The dialog says how many files are
+affected and that sending the moved ones again puts them right.
+
+**Three things about getting the test right, all the same shape.** The window test first built its four
+fixture patterns with identical notes, so they shared a content hash and the scan kept one — the same
+mistake the 1.53 screenshot harness made four hours earlier. Then three of the four were rejected outright
+with *"'WEDR001' isn't a pattern ID"*, because `make_studio` ships the built-in genre list and **WE, IB and
+PA are his, not Studio Manager's** — a pattern whose genre code an install does not know is filed as a
+problem and never reaches `lib.claude` at all. Both were found by instrumenting the real window rather than
+reasoning about it, after two wrong guesses in a row.
+
+**And the one it proves.** `test_not_one_of_his_songs_plays_a_library_pattern_exactly` holds his real card
+data and asserts the finding this whole release rests on. If that ever stops being true, the feature needs
+a third and stronger grade before it is used again.

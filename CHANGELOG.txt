@@ -1,24 +1,24 @@
-Studio Manager 1.54.0
-The song name is read-only, and renaming reaches the Deluge
+Studio Manager 1.55.0
+Move the library into songs
 
-A song's folder is "<ID> <name>" in four places at once: Studio\Songs, each library's Songs folder,
-and — the one that was being missed — the Deluge's card, where a song's pattern folder is named after
-the whole label and not the bare ID. So renaming a song was never a field you could type into.
+The last step of the move to song-specific patterns: the nineteen patterns already in the library go
+into the songs that use them, and the rest go to the library's trash.
 
-Songs
-- The Name is read-only with an Edit… button beside it, the same shape Genre has had since 1.16.
-  Songs › right-click › Rename… does the same thing.
-- One confirmation, which names every folder that moves: the song's own, each library's copy folder,
-  and the song's pattern folder on the Deluge.
-- The Deluge has to be connected. It is read and moved FIRST, so if it can't be reached nothing has
-  happened at all — rather than Drive being renamed and the instrument left showing a song under a
-  name nothing in the library has, with the next send filling a second folder beside it.
-- Change genre does the same now. It always moved the ID in the file names on Drive; it never moved
-  anything on the card, so every genre change since 1.15 left the song's pattern folder behind under
-  its old name.
-- The card's move is ordinary send lines, so it shows up in Patterns › History and Undo reverses it.
+Patterns
+- LIBRARY › right-click › "Move these 19 into songs…". One plan, every pattern listed with where it
+  goes and WHY, each tickable, and the trash half is undoable from History › Deleted as always.
+- A moved pattern becomes that song's own copy — renamed IB01 DR, with "from" keeping its library ID,
+  so what it came from is never lost.
+- Two kinds of evidence, and the plan says which is which, because they are not the same claim:
+  "on the song's card" is a line you typed yourself; "a clip on the song is close to it (93%)" is the
+  matcher's guess. A line that says not_in_song still counts as yours — that flag means the song does
+  not PLAY the pattern, not that you withdrew the link.
+- Nothing is removed by this feature itself. Everything goes through the same delete that every other
+  section uses, so Undo is the one way back.
 
-Fixed
-- Typing in the Name box and tabbing away used to rename the song in the card and nowhere else, so
-  the folders on Drive and the folder on the Deluge kept the old name with no warning.
+What it leaves on the Deluge
+- A moved pattern's file is still on the card under its old name in its genre folder, and so are the
+  trashed ones. The plan says how many, and sending the moved ones again puts them in their song's
+  folder. The card is deliberately not rewritten here: a bulk move on Drive and a bulk move on the
+  instrument in one operation would make the two failures hard to tell apart.
 

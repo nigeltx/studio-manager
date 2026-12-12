@@ -222,6 +222,12 @@ class PatternHooks:
         s = st.song(sid) if st else None
         return s.label if s else sid
 
+    def song_cards(self) -> list:
+        """Every song card itself (1.55), for `tosongs`: it needs each card's `patterns[]` lines to work out
+        which library pattern a song names, and `songs()` gives only ids and labels."""
+        st = self.win.studio
+        return sorted(st.songs, key=lambda s: s.sid) if st else []
+
     def song_facts(self, sid) -> dict:
         """What a song's card says that a pattern written for it has to match (1.51): its key, its scale and
         its tempo. A pattern in a key the song is not in is a misfit the card would report, so the request

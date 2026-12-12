@@ -22,6 +22,7 @@ from sm.logs import open_folder
 from sm.patterns.settings import Settings
 from sm.patterns.ui.dialogs import AssignDialog, RequestDialog
 from sm.patterns.ui.send_ui import SendMixin
+from sm.patterns.ui.tosongs_ui import ToSongsMixin
 from sm.patches.ui.theme import tone
 from sm.ui import style
 from sm.ui.jobs import Job, run_job
@@ -56,7 +57,7 @@ def stars(n: int) -> str:
     return STARS[max(0, min(5, int(n or 0)))]
 
 
-class MainWindow(SendMixin, QMainWindow):
+class MainWindow(SendMixin, ToSongsMixin, QMainWindow):
     def __init__(self, settings: Settings, db: DB | None = None, hooks=None):
         super().__init__()
         self.settings = settings
@@ -443,6 +444,7 @@ class MainWindow(SendMixin, QMainWindow):
         self.tree.clear()
         lib = self.lib
         h = self._head("LIBRARY")
+        h.setData(0, Qt.UserRole, ("libraryroot",))     # 1.55: so it can be right-clicked
         genres = lib.genres()
         for genre, parts in genres.items():
             n = sum(len(v) for v in parts.values())
@@ -1165,6 +1167,9 @@ class MainWindow(SendMixin, QMainWindow):
             menu.addAction("Request more like these…", lambda: self._request(genre=d[1], part=PART_NAMES.get(d[2])))
             menu.addAction(f"Send these {len(ps)} to the Deluge…", lambda: self.send_patterns(ps, f"{d[1]} {d[2]}"))
             menu.addAction("Open the folder", lambda: open_folder(folder))
+        if d and d[0] == "libraryroot" and self.lib and self.lib.claude:
+            n = len(self.lib.claude)
+            menu.addAction(f"Move these {n} into songs…", self.move_library_into_songs)   # 1.55
         if d and d[0] == "source":
             sub = "Songs" if d[1] == "song" else d[1].title()
             menu.addAction("Open the folder", lambda: open_folder(os.path.join(root, sub)))

@@ -207,6 +207,32 @@ back on every save is a silent revert waiting for its first chance.
 started from a window someone was looking at, and Songs can now ask for a folder to be moved on the card
 before Patterns has ever been opened.
 
+**The library's own patterns move into the songs that use them** (1.55, `sm/patterns/tosongs.py` +
+`ui/tosongs_ui.py`, Patterns › LIBRARY › right-click). The last step of the move to song-specific
+patterns: his nineteen go into song folders or to the library's trash, once.
+**Not one of his nine songs plays a library pattern exactly** — checked against every card after the
+12 Dec read — so the strongest evidence available is a line he typed, and the plan grades what it has:
+`TYPED` (the song's card carries that ID) beats `NEAR` (a clip matched it above `deluge.NEAR` without
+being it), and the plan NAMES which, because they are not the same claim.
+**`not_in_song` still counts as TYPED**: that flag means the song does not PLAY the pattern, which is a
+fact about the clips, not a retraction of the link he made. On his library that is the whole of WEDR001's
+case for going to WE01.
+**A moved pattern becomes a song's own** through `library.make_song_copy` — renamed `IB01 DR`, with `from`
+keeping the library ID — and **the copies are made before anything is removed**, so a failure part-way
+leaves the library whole with a few extra song copies rather than patterns in neither place.
+**Nothing is removed by that module**: `run` takes a `delete` callable and `tests/test_library_to_songs.py`
+reads the source for `os.remove` and friends, so `sm/deletion.py` stays the one way out of a library and
+Undo the one way back. The plan dialog is the confirmation — it names every pattern, where it goes and why
+— so `delete_dialog`'s second confirmation is skipped, because it would come AFTER the copies were made
+and has no answer for being refused there.
+**The card is deliberately not rewritten.** A moved pattern's file is still on the Deluge under its old
+name in its genre folder; `stale_on_card` says which and the dialog says how many, and sending the moved
+ones again is what puts them right. A bulk move on Drive and a bulk move on the instrument in one
+operation would make the two failures hard to tell apart.
+**A pattern whose genre code this install does not know never reaches `lib.claude`** — the scan files it as
+a `problem` — so it is invisible to this plan. True of three of the four fixtures before the test gave its
+Studio his genres, which is why that test builds them.
+
 **`ZZ` is the sketch genre** (1.51, `genres.SKETCH`, `is_sketch`): a song that does not know what it is yet.
 It is a genre like any other **so that every ID rule, every folder rule and `sm/regenre.py`'s rename work on
 it unchanged** — turning `ZZ01` into `PT04` later is the rename that already exists, not a second mechanism.
