@@ -1,3 +1,29 @@
+Studio Manager 1.48.1
+
+Two fixes, both found by measuring against your own files.
+
+Read MPC now finds your projects
+  It only ever looked in MPC Documents\Projects. Your twelve projects are at the card's root
+  (E:\Projects), while F:\MPC Documents\Projects exists and is empty — so it found the empty one and read
+  nothing. Both layouts are searched now, and when nothing is found the status line says where it looked
+  instead of reporting zero projects.
+
+  Check MPC projects in Kits had the same blind spot and has been silently finding nothing since your
+  projects moved off F:.
+
+Drum patterns match again
+  Every drum pattern in your library carries 16 notes on the TRIG row — DRUMS-2's row 15, which used to
+  trigger the Syntakt. Your Deluge clips haven't carried that row since the Syntakt was removed, so
+  sixteen notes of difference in a row that plays nothing made every pattern miss. With TRIG set aside,
+  both of PT01's drum clips are their library patterns exactly.
+
+  Matching now tries three things in order: the pattern exactly, then the same hits played with different
+  velocities (shown as "same notes"), then the closest pattern — so a clip you edited on the Deluge reads
+  "closest to PCDR002 Velvet Drop (84%)" rather than "not in the library".
+
+  The hash used to recognise files on the card is unchanged; this is a second index for a different
+  question.
+
 Studio Manager 1.48.0
 
 The song card now takes its key, scale and kit from the instruments instead of being told them.

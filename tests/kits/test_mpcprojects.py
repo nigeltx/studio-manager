@@ -202,14 +202,43 @@ def test_the_walk_opens_nothing(tmp_path, monkeypatch):
 
 
 def test_places_finds_a_drive_by_the_layout_the_mpc_writes(tmp_path, monkeypatch):
-    """Not by a drive letter, and not by asking which drive is "the internal one" — his projects are on F:
-    and his kits on E:, and which is which is not something this module should claim to know."""
+    """Not by a drive letter, and not by asking which drive is "the internal one" — which drive holds what
+    has already changed once, so this module must not claim to know."""
     drive = tmp_path / "F"
-    (drive / P.PROJECTS_AT).mkdir(parents=True)
+    (drive / P.PROJECTS_AT[0]).mkdir(parents=True)
     (tmp_path / "E" / "Expansions").mkdir(parents=True)
     from sm.samples.mpc import card as mpccard
     monkeypatch.setattr(mpccard, "drives", lambda: [str(drive), str(tmp_path / "E")])
-    assert P.places() == [(str(drive), str(drive / P.PROJECTS_AT))]
+    assert P.places() == [(str(drive), str(drive / P.PROJECTS_AT[0]))]
+
+
+def test_places_finds_projects_at_a_card_root_too(tmp_path, monkeypatch):
+    """1.48.1, and the whole of "Read MPC is not working". An SD card has no required layout and the MPC
+    writes where it is pointed: his twelve projects are at `E:\\Projects`, while `F:\\MPC Documents\\Projects`
+    exists and is EMPTY. Looking only under `MPC Documents` found the empty one and reported zero projects.
+
+    Both are returned, and the empty one is kept - a place that was looked in is what lets the caller tell
+    "no projects" from "nowhere to look"."""
+    f, e = tmp_path / "F", tmp_path / "E"
+    (f / P.PROJECTS_AT[0]).mkdir(parents=True)              # exists, empty, exactly as on his PC
+    (e / "Projects").mkdir(parents=True)
+    write_project(str(e / "Projects" / "IE01 Emerge.xpj"), [("Kit", 0)])
+    from sm.samples.mpc import card as mpccard
+    monkeypatch.setattr(mpccard, "drives", lambda: [str(f), str(e)])
+    places = P.places()
+    assert (str(e), str(e / "Projects")) in places
+    assert (str(f), str(f / P.PROJECTS_AT[0])) in places
+    found = [x for _label, folder in places for x in P.find_projects(folder)]
+    assert [os.path.basename(x) for x in found] == ["IE01 Emerge.xpj"]
+
+
+def test_a_drive_with_both_layouts_gives_both(tmp_path, monkeypatch):
+    drive = tmp_path / "E"
+    (drive / P.PROJECTS_AT[0]).mkdir(parents=True)
+    (drive / "Projects").mkdir(parents=True)
+    from sm.samples.mpc import card as mpccard
+    monkeypatch.setattr(mpccard, "drives", lambda: [str(drive)])
+    assert len(P.places()) == 2
 
 
 def test_places_is_not_the_write_list(tmp_path):
@@ -272,7 +301,7 @@ def _run_check(tmp_path, monkeypatch, projects):
     from sm.kits.ui.main_window import MainWindow
 
     drive = tmp_path / "F"
-    folder = drive / P.PROJECTS_AT
+    folder = drive / P.PROJECTS_AT[0]
     folder.mkdir(parents=True)
     for name, programs in projects:
         write_project(str(folder / f"{name}.xpj"), programs)

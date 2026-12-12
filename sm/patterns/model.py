@@ -17,7 +17,7 @@ import json
 import os
 import re
 import xml.etree.ElementTree as ET
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from sm.patterns import standards
 
@@ -546,6 +546,74 @@ def kit_standards() -> list:
     """1.21: the standards a kit pattern can be written to the Deluge in — the ones that address Deluge kit rows.
     A standard that addresses another device's pads is not one of them."""
     return [n for n, std in STANDARDS.items() if standards.is_deluge_kit(std)]
+
+
+# 1.48.1: voices that TRIGGER another machine rather than making a sound of their own. They are not part of
+# a pattern's musical identity, and a Deluge clip does not carry them once the machine is gone.
+TRIGGER_VOICES = ("trig",)
+
+
+def trigger_rows(layout: str = "") -> set:
+    """The row indices the trigger voices occupy in `layout`."""
+    voices = LAYOUTS.get(layout or DEFAULT_LAYOUT, ((), ()))[0]
+    return {i for i, v in enumerate(voices) if v in TRIGGER_VOICES}
+
+
+def without_triggers(p: Pattern) -> Pattern:
+    """`p` with its trigger-row notes dropped, for matching against a Deluge clip (1.48.1).
+
+    **Only the NOTES go, never the row.** DRUMS-2 keeps TRIG last (row 15) but DRUMS-1 has it at row 8 of
+    13, so removing the row itself would shift every voice above it and match nothing at all. Dropping the
+    notes leaves every other index exactly where it was, which is why the rest of the pattern still lines up.
+    """
+    if p.kind not in ("kit", "drum"):
+        return p
+    rows = trigger_rows(p.kit_layout)
+    if not rows:
+        return p
+    kept = [n for n in p.notes if n[2] not in rows]
+    if len(kept) == len(p.notes):
+        return p
+    out = replace(p, notes=kept)
+    out._hash = ""
+    return out
+
+
+def song_hashes(p: Pattern) -> dict:
+    """{hash: standard} for matching a pattern against a clip inside a Deluge SONG (1.48.1).
+
+    Everything `all_translated_hashes` gives, **plus the same again with the trigger voices dropped**, so a
+    pattern written when the Syntakt existed still matches the clip his Deluge plays now.
+
+    This is why it is a separate function and `content_hash` was not touched. That hash is the identity the
+    send history records and `deluge.match()` compares card files on, and a standard changing shape under it
+    has already cost one release (1.33.4). Song matching is a different question - *is this clip this
+    pattern?* - and gets its own index.
+
+    Nigel's PT01 is the proof: both of its drum clips are a set pattern **exactly, in every field**, once
+    that pattern's 16 TRIG notes are set aside - a row that triggered an instrument he no longer owns.
+    Exact matching is kept; only the trigger row goes.
+    """
+    out = dict(all_translated_hashes(p))
+    bare = without_triggers(p)
+    if bare is not p:
+        for h, std in all_translated_hashes(bare).items():
+            out.setdefault(h, std)
+    return out
+
+
+def note_positions(p: Pattern) -> frozenset:
+    """Where a pattern's notes are - row, start, length - with the trigger rows left out. What "how close is
+    this clip to that pattern" is measured on, so velocity and probability do not count."""
+    bare = without_triggers(p)
+    return frozenset((n[2], n[0], n[1]) for n in bare.notes)
+
+
+def closeness(a: frozenset, b: frozenset) -> float:
+    """How alike two note-position sets are, 0..1 (shared / between them)."""
+    if not a and not b:
+        return 0.0
+    return len(a & b) / len(a | b)
 
 
 def all_translated_hashes(p: Pattern) -> dict:

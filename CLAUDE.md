@@ -289,6 +289,32 @@ a card saying "Clip 4" with no 1-3 would point at nothing he can see. `Studio.pa
 demand and cached**, never in `read_patterns`, which runs on every rescan - it opens and hashes every .pmpat
 and only this needs it.
 
+**Matching a clip to a library pattern is NOT the content hash (1.48.1).** 1.47 hashed the full tuple and
+reported his entire drum library as "not in the library" (12 Dec 2026: *the pattern matching for drum
+patterns is poor*). The reason is **TRIG**: every drum pattern he owns carries 16 notes on DRUMS-2's row 15,
+which triggered the Syntakt, and his Deluge clips have not carried that row since the Syntakt went in 1.26
+and 1.46. Sixteen notes of difference, in a row that plays nothing, missed every pattern. With TRIG set
+aside both of his PT01 clips are their patterns **exactly, in every field**.
+
+`model.without_triggers` drops the trigger-row NOTES and **never the row**: DRUMS-2 keeps `trig` last (row
+15) but DRUMS-1 has it at row 8 of 13, so removing the row would shift every voice above it and match
+nothing at all. `model.song_hashes` is `all_translated_hashes` plus the same again trigger-free, and
+`deluge.match_clip` tries three steps - the hash, then the same note POSITIONS (a safety net for velocity
+edited on the instrument, said on the card as "same notes"), then the nearest pattern above `NEAR` = 0.5,
+which the card shows as "closest to PCDR002 Velvet Drop (84%)" instead of a bare "not in the library".
+
+**`content_hash` is untouched and must stay that way.** It answers a different question - *is this card file
+the one we wrote?* - the send history is full of its values, and a standard changing shape under it already
+cost a release (1.33.4). Song matching is a second index, not a loosening of the first.
+
+**Two process notes from getting this wrong.** The first diagnosis claimed the Deluge also gave back
+different velocities and probabilities; it does not, and that measurement had compared a clip against the
+wrong pattern (the third DRUM pattern rather than the set's third). And a test fixture that built patterns
+from a `.pmset` by hand kept the iteration code as the string `'2,4/4'` where the Deluge stores `1034`,
+which read as a mismatch that was not there - so `tests/test_clip_matching.py` goes through `model.to_tuple`,
+the app's own converter. **A fixture that does not use the real converter is testing the converter it
+replaced**, the same shape as 1.42's fake program files.
+
 **`model._notes_in` raises `PatternFileError` on a row that is the right length but not hex.** It raised
 `ValueError` straight out of `int()` until 1.47, which was harmless while it only read pattern files whose
 caller caught everything; on the Read Deluge path one bad row in one clip would have taken down the whole
@@ -305,6 +331,15 @@ is the list it reads from - the MPC's own drive, which the app must never write 
 his projects, 12 Dec 2026** (five are captured in `tests/data/mpcprojects`). Every one of these contradicts
 something it would have been reasonable to assume:
 
+- **Where projects live is TWO layouts, and only one was looked at until 1.48.1.** The internal drive has
+  Akai's fixed `MPC Documents\Projects`, but an SD card has no required layout and the MPC writes where it
+  is pointed: his twelve are at `E:\Projects`, the card root, while `F:\MPC Documents\Projects` exists and
+  is EMPTY. Looking only under `MPC Documents` found the empty one, read zero projects and said so in a
+  status line nobody would read as a fault - which is the whole of *Read MPC is not working* (12 Dec 2026).
+  `PROJECTS_AT` is now both, **every** candidate that exists is returned (an empty place is still a place
+  that was looked in, which is what tells "no projects" from "nowhere to look"), and `_mpc_read` names the
+  folders it searched when it finds none. **Check MPC projects (1.41) had the same bug**, silently, since
+  his projects moved off `F:`.
 - **A project is matched by the song ID its FILE NAME starts with** (`song.id_in`). The project's own
   `data["key"]` is `"C Major"` in all twelve - he never sets it - and `masterTempoEnabled` is false in nine,
   so **the project's key and tempo are not evidence** and are deliberately not read. The Deluge supplies both.

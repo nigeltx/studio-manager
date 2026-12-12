@@ -621,7 +621,13 @@ class CardView(QWidget):
             # the card the song does not use. Each says which it is rather than looking like the others.
             clip = x.get("clip") or {}
             if not pid and clip:
-                name = f"Clip {clip.get('n', '?')}  (not in the library)"
+                # 1.48.1: a clip that matched nothing says what it is CLOSEST to when that is worth saying.
+                # "Not in the library" is true of a pattern he edited and of one written from scratch, and
+                # those are very different things to read at a music stand.
+                near = x.get("near") or {}
+                np = self.studio.pattern(near.get("id", "")) if near else None
+                name = (f"Clip {clip.get('n', '?')}  (closest to {np.label}, {near['score']:.0%})" if np
+                        else f"Clip {clip.get('n', '?')}  (not in the library)")
                 part = (clip.get("kind") or "").title()
                 bars, key, bpm = str(clip.get("bars") or ""), "", ""
                 origin = f"the Deluge — {clip.get('kit')}" if clip.get("kit") else "the Deluge"
@@ -633,6 +639,10 @@ class CardView(QWidget):
                 key = p.key_text if p else ""
                 bpm = "–".join(f"{b:g}" for b in sorted(set(p.bpm))) if p and p.bpm else ""
                 origin = f"song copy, from {origin}" if S.is_copy_id(pid) else origin
+            if clip.get("how") == "same notes":
+                # Matched on where the hits are, not on every field: the Deluge hands back its own
+                # velocities, so this is the ordinary state for a pattern that has been played.
+                origin = f"{origin} · same notes" if origin else "same notes"
             if x.get("not_in_song"):
                 origin = f"{origin} · not in the song" if origin else "not in the song"
             vals = [name, part, bars, key, bpm, origin, fits]

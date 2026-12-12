@@ -350,19 +350,23 @@ def _apply_patterns(card, ds: DelugeSong, studio) -> list[str]:
     away what he typed. So the card can say three things - in the song, in the song but not in the library,
     and on the card but not in the song - and all three are true at once."""
     want = studio.pattern_hashes() if ds.clips else {}
+    near_to = studio.pattern_notes() if ds.clips else {}
     lines, matched = [], set()
     # Numbered 1..n among the clips that HAVE notes, not by their raw position in the file: PT01's two are
     # the 5th and 6th instrumentClips, and a card that said "Clip 4" and "Clip 5" with no 1-3 anywhere would
     # be pointing at something Nigel cannot see. `SongClip.index` keeps the real position for a log.
     for n, c in enumerate(ds.clips, 1):
-        pid = ""
-        for h in PM.all_translated_hashes(c.pattern):
-            if h in want:
-                pid = want[h]
-                break
-        line = {"id": pid, "from": "deluge",
+        pid, how, score = match_clip(c.pattern, want, near_to)
+        line = {"id": pid if how in ("hash", "notes") else "", "from": "deluge",
                 "clip": {"n": n, "at": c.index, "section": c.section, "bars": c.pattern.bars,
                          "notes": len(c.pattern.notes), "kit": c.kit_name, "kind": c.pattern.kind}}
+        if how == "notes":
+            # The same hits, played with the instrument's own velocities. Said on the card, because "the
+            # same pattern" and "the same pattern exactly" are different things to know.
+            line["clip"]["how"] = "same notes"
+        if how == "near":
+            line["near"] = {"id": pid, "score": score}
+            pid = ""
         if pid:
             matched.add(pid)
             old = next((x for x in card.patterns() if x.get("id") == pid), None)
@@ -379,6 +383,52 @@ def _apply_patterns(card, ds: DelugeSong, studio) -> list[str]:
     if kept:
         said.append(f"{len(kept)} pattern{'' if len(kept) == 1 else 's'} on the card the song doesn't use")
     return said
+
+
+NEAR = 0.5          # below this, "closest to" says nothing useful and the clip is simply not in the library
+
+
+def match_clip(clip, want: dict, notes_by_id: dict) -> tuple:
+    """Which library pattern a clip is, and how that was decided. `(pattern ID, how, score)` (1.48.1).
+
+    Three steps, strictest first:
+
+    1. **the same in every field** - the content hash, trigger rows set aside (`model.song_hashes`);
+    2. **the same hits** - the same rows at the same times for the same lengths, which is `how` = "notes";
+    3. **the closest thing to it** - `how` = "near", with the score, and only above `NEAR`.
+
+    **Step 1 with the trigger rows out is what fixes his library.** 1.47 hashed the full tuple, TRIG
+    included, and every drum pattern he owns carries 16 notes on that row - DRUMS-2's row 15, which
+    triggered the Syntakt. His Deluge clips no longer have it, so nothing matched and the card called his
+    whole library "not in the library" (what he called poor on 12 Dec 2026). With TRIG set aside his two
+    PT01 clips are their patterns EXACTLY, in every field.
+
+    **Step 2 is a safety net, not what his files needed.** Editing velocity on the instrument is a real
+    thing to do, and then the hits are still the pattern while the tuple is not. It is tried only after the
+    exact hash and is said on the card, because "the same pattern" and "the same pattern exactly" are
+    different things to know. Velocity and probability stay part of `content_hash`, which answers a
+    different question - *is this card file the one we wrote?* - and is left exactly as it was.
+
+    A first pass at this reported velocity and probability drift on his own files. That was wrong: it
+    compared a clip against the wrong pattern. The step stays because it is cheap and sound, not because
+    his library needed it.
+
+    Step 3 does not guess: under half the notes in common, the nearest pattern is not evidence of anything.
+    """
+    for h in PM.song_hashes(clip):
+        if h in want:
+            return want[h], "hash", 1.0
+    mine = PM.note_positions(clip)
+    if not mine:
+        return "", "", 0.0
+    best, score = "", 0.0
+    for pid, theirs in notes_by_id.items():
+        if theirs == mine:
+            return pid, "notes", 1.0
+        s = PM.closeness(mine, theirs)
+        if s > score:
+            best, score = pid, s
+    return (best, "near", round(score, 3)) if best and score >= NEAR else ("", "", 0.0)
 
 
 def keep_copy(card, ds: DelugeSong) -> str:

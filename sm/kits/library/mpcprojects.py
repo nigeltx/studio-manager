@@ -48,7 +48,12 @@ SKIP_DIRS = {"$recycle.bin", "system volume information", "[previews]", "tempora
 
 # Where a drive keeps its projects. The MPC writes nowhere else, and walking a whole card for `.xpj` would
 # re-walk 454 programs' folders to find nine files.
-PROJECTS_AT = os.path.join("MPC Documents", "Projects")
+# Where the MPC keeps projects. **Two layouts, and his real one was missing until 1.48.1.** The internal
+# drive has Akai's fixed `MPC Documents\Projects`, but an SD card has no required layout and the MPC writes
+# wherever it is pointed - Nigel's twelve projects are at `E:\Projects`, the card root. Looking only under
+# `MPC Documents` found his EMPTY `F:\MPC Documents\Projects` and reported zero projects, which is exactly
+# what "Read MPC is not working" looked like. Every candidate that exists is returned, not one per drive.
+PROJECTS_AT = (os.path.join("MPC Documents", "Projects"), "Projects")
 
 
 class Kit:
@@ -139,9 +144,14 @@ def places() -> list[tuple[str, str]]:
     cannot be put back. Projects live on that drive, and reading is not writing — the same line Samples' Get
     from the MPC has always stood on.
 
-    A drive is found by the layout the MPC itself writes, `MPC Documents\\Projects`, rather than by a letter
-    or by asking which drive is "the internal one". Nigel's projects are on `F:` and his kits on `E:`, and
-    which is which is not a thing this module should claim to know.
+    A drive is found by the layouts the MPC itself writes (`PROJECTS_AT`), rather than by a letter or by
+    asking which drive is "the internal one" - which drive holds what has already changed once: on 9 Dec his
+    projects were on `F:` and on 12 Dec they were on `E:`, and this module should not claim to know.
+
+    **Every candidate folder that exists is returned, including an empty one.** His `F:` has an EMPTY
+    `MPC Documents/Projects` and his `E:` holds twelve at the root, so stopping at the first hit per drive, or
+    taking only one layout, finds nothing. An empty place is still a place that was looked in, which is what
+    lets the caller tell "no projects" from "nowhere to look".
     """
     out = []
     try:
@@ -150,9 +160,10 @@ def places() -> list[tuple[str, str]]:
     except Exception:                                       # Samples not built yet, or no drive
         return out
     for root in roots:
-        folder = os.path.join(root, PROJECTS_AT)
-        if os.path.isdir(folder):
-            out.append((root, folder))
+        for rel in PROJECTS_AT:
+            folder = os.path.join(root, rel)
+            if os.path.isdir(folder):
+                out.append((root, folder))
     return out
 
 

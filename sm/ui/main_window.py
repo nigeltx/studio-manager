@@ -980,6 +980,12 @@ class MainWindow(QMainWindow):
         if not places:
             self.statusBar().showMessage("No MPC found - plug the card in, or put the MPC in controller mode")
             return
+        if not projects:
+            # 1.48.1: this used to read "Read 0 projects", which is what "Read MPC is not working" looked
+            # like. Where it looked is the whole of what the next step needs.
+            where = ", ".join(folder for _label, folder in places)
+            self.statusBar().showMessage(f"No MPC projects found. Looked in: {where}")
+            return
         filled, said = [], 0
         for song in self.studio.songs:
             pr = mpcsong.for_song(song.sid, projects)

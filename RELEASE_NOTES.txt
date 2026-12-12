@@ -1,28 +1,25 @@
-Studio Manager 1.48.0
+Studio Manager 1.48.1
 
-The song card now takes its key, scale and kit from the instruments instead of being told them.
+Two fixes, both found by measuring against your own files.
 
-Read Deluge also reads the key and scale
-  The Deluge stores the root as a MIDI note number and the scale as a list of intervals, not as names.
-  PT01 reads as F# minor. The match is exact: the Deluge lets any note of the scale be switched off, so a
-  set the app has no name for takes the root, leaves your scale alone, and says what it read rather than
-  guessing at the nearest scale.
+Read MPC now finds your projects
+  It only ever looked in MPC Documents\Projects. Your twelve projects are at the card's root
+  (E:\Projects), while F:\MPC Documents\Projects exists and is empty — so it found the empty one and read
+  nothing. Both layouts are searched now, and when nothing is found the status line says where it looked
+  instead of reporting zero projects.
 
-Read MPC — a new button in Songs
-  Reads the MPC's projects and fills in each song's kit, instruments and samples from the project named
-  after the song.
+  Check MPC projects in Kits had the same blind spot and has been silently finding nothing since your
+  projects moved off F:.
 
-  - The MPC kit is now a read-only field, filled from the project rather than picked from a list. It shows
-    the kit's ID and name, resolved even when the project was saved before the kit was renamed.
-  - Plugin instruments come through as the part you named, the instrument and its preset — and say so when
-    the preset has been edited.
-  - The samples the project uses are listed on the card and counted on the sheet.
-  - Two projects for one song: the newest wins, and the card names the other.
-  - A project with no kit, or an empty Drum 001 placeholder, is handled rather than mistaken for the kit.
+Drum patterns match again
+  Every drum pattern in your library carries 16 notes on the TRIG row — DRUMS-2's row 15, which used to
+  trigger the Syntakt. Your Deluge clips haven't carried that row since the Syntakt was removed, so
+  sixteen notes of difference in a row that plays nothing made every pattern miss. With TRIG set aside,
+  both of PT01's drum clips are their library patterns exactly.
 
-  With no MPC plugged in nothing is written: the card keeps what the last read found and says so, rather
-  than claiming the instrument has no project for the song.
+  Matching now tries three things in order: the pattern exactly, then the same hits played with different
+  velocities (shown as "same notes"), then the closest pattern — so a clip you edited on the Deluge reads
+  "closest to PCDR002 Velvet Drop (84%)" rather than "not in the library".
 
-The song sheet
-  Prints the kit's name, an "On the MPC" table of instruments and presets, and "MPC kit" in the To play
-  line, which the 1.47 relabel had missed.
+  The hash used to recognise files on the card is unchanged; this is a second index for a different
+  question.

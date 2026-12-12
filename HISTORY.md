@@ -1052,3 +1052,66 @@ library, like the Take 5 and Sub 37 Sources, and it waits on a real export to bu
 Three faults, none of which any test would have caught: the new table never called `_fit` and sat at its
 default height under two rows; `setup_line` still said "kit" rather than "MPC kit", which the 1.47 relabel
 had missed; and the sixteen sample names were being counted rather than shown.
+
+## 1.48.1 — two things that were not working, and one claim that was wrong (12 Dec 2026)
+
+Nigel, an hour after 1.48 shipped: *Read MPC is not working, and the pattern matching for drum patterns is
+poor.*
+
+### Read MPC found the wrong folder
+
+`mpcprojects.places()` looked only under `MPC Documents\Projects`. That was right when it was written on
+9 December, when his projects were on `F:`. By 12 December they were on the SD card at `E:\Projects` — the
+card root, because an SD card has no required layout and the MPC writes where it is pointed — and
+`F:\MPC Documents\Projects` still existed and was **empty**. So the look succeeded, found the empty folder,
+read nothing, and reported "Read 0 projects". A status line, not an error, which is exactly why it read as
+"not working" rather than as "no projects here".
+
+Both layouts are searched now, every candidate that exists is returned rather than one per drive, and an
+empty place is deliberately kept in the list: a place that was looked in is what lets the caller tell "no
+projects" from "nowhere to look". The message names the folders it searched.
+
+**Check MPC projects, shipped in 1.41, had the same bug** and had been silently finding nothing since his
+projects moved. One function, two features, and nothing said so — the docstring even recorded "his projects
+are on F: and his kits on E:" as though which drive held what were a fact about the world rather than a
+fact about that week.
+
+### The drum patterns: TRIG
+
+This one is tidy once seen. Every drum pattern he owns carries 16 notes on the `trig` row — DRUMS-2's row
+15, which existed to trigger the Syntakt. The Syntakt went in 1.26 and 1.46. His Deluge clips have not
+carried that row since, so each clip was sixteen notes short of its own pattern, in a row that plays
+nothing, and the 1.47 content hash missed every one of them. The card called his entire library "not in the
+library".
+
+`without_triggers` drops the trigger-row **notes and never the row** — DRUMS-2 keeps `trig` last at row 15
+but DRUMS-1 has it at row 8 of 13, so removing the row itself would shift every voice above it and match
+nothing at all.
+
+`content_hash` was deliberately not touched. It answers *is this card file the one we wrote?*, the send
+history is full of its values, and a standard changing shape under it already cost a release in 1.33.4.
+Song matching is a second index for a second question.
+
+Two further steps were added while the matcher was open, both cheap: the same note positions (a safety net
+for velocity edited on the instrument), and the nearest pattern above half. "Closest to PCDR002 Velvet Drop
+(84%)" tells him he edited something; "not in the library" does not.
+
+### The claim that was wrong
+
+The first diagnosis also reported that the Deluge hands back different velocities and probabilities —
+"velocity 116 where the pattern says 120, probability 80 where it says 85, in every note" — and that was
+told to Nigel as fact. **It was not true.** The measurement had compared a clip against the wrong pattern:
+the third *drum* pattern in the set rather than the set's third pattern, two unrelated grooves. With the
+right pattern the clips match exactly in every field once TRIG is out.
+
+What caught it was writing the test. The assertion that velocity differed failed, because it did not.
+
+A second fixture bug sat underneath: patterns built from a `.pmset` by hand kept the iteration code as the
+string `'2,4/4'` where the Deluge stores the integer `1034`, which looked like a mismatch that was not
+there. The fixture now goes through `model.to_tuple`, the app's own converter — the same lesson as 1.42's
+fake program files, in a new place. **A fixture that does not use the real converter is testing the
+converter it replaced.**
+
+The velocity step stays in the matcher, because editing velocity on the instrument is a real thing to do.
+It stays as a safety net that his files have never needed, which is a different claim from the one first
+made for it, and the docstring says so.

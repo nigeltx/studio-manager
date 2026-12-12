@@ -72,13 +72,18 @@ def build_html(card, studio) -> str:
             # that matches nothing, and a pattern on the card the song does not play.
             if not pid and clip:
                 name, part, bars = f"Clip {clip.get('n', '?')}", (clip.get("kind") or "").title(), clip.get("bars", "")
-                where = f"in the song, section {clip.get('section', 0)} — not in the library"
+                near = x.get("near") or {}
+                np = studio.pattern(near.get("id", "")) if near else None
+                what = (f"closest to {np.label} ({near['score']:.0%})" if np else "not in the library")
+                where = f"in the song, section {clip.get('section', 0)} — {what}"
             else:
                 folder = card.label if S.is_copy_id(pid) else (p.genre.title() if p else "")
                 name, part, bars = (p.label if p else pid), (p.part.title() if p else ""), (p.bars if p else "")
                 where = ("PATTERNS … / " + folder) if folder else ""
                 if clip:
                     where = f"in the song, section {clip.get('section', 0)}" + (f" · {where}" if where else "")
+                if clip.get("how") == "same notes":
+                    where = f"{where} · same notes" if where else "same notes"
             if x.get("not_in_song"):
                 where = (where + " · not in the song") if where else "not in the song"
             h.append(f"<tr><td>{_e(name)}</td><td>{_e(part)}</td>"

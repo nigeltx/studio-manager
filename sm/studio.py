@@ -94,6 +94,7 @@ class Studio:
     def scan(self) -> "Studio":
         self.songs, self.folders, self.patterns, self.problems, self.notes = [], {}, {}, [], []
         self._pat_hashes = None
+        self._pat_notes = None
         os.makedirs(self.own_dir, exist_ok=True)
         genres.apply(genres.read(self.genres_path) or genres.DEFAULT_GENRES,      # 1.1.3: Settings › Genres
                      {**genres.DEFAULT_SHORTS, **genres.read_shorts(self.genres_path)})
@@ -143,7 +144,8 @@ class Studio:
     def read_patterns(self):
         """1.1: every library pattern and song copy, from their files (cheap: small JSON files)."""
         self.patterns = {}
-        self._pat_hashes = None                  # 1.47: dropped with the patterns, so it cannot go stale
+        self._pat_hashes = None
+        self._pat_notes = None                  # 1.47: dropped with the patterns, so it cannot go stale
         for where in (PATTERNS_AI, "Songs"):
             for path in sorted(glob.glob(os.path.join(self.patterns_dir, where, "**", "*.pmpat"), recursive=True)):
                 if "archive" in [x.lower() for x in os.path.relpath(path, self.patterns_dir).split(os.sep)]:
@@ -182,6 +184,7 @@ class Studio:
             return self._pat_hashes
         from sm.patterns import model as PM
         out: dict = {}
+        notes: dict = {}
         for pid, info in self.patterns.items():
             try:
                 with open(info.path, encoding="utf-8") as f:
@@ -189,10 +192,20 @@ class Studio:
                 p = PM.pattern_from_dict(d, info.path)
             except (OSError, ValueError, KeyError, TypeError, PM.PatternFileError):
                 continue
-            for h in PM.all_translated_hashes(p):
+            for h in PM.song_hashes(p):
                 out.setdefault(h, pid)
+            notes[pid] = PM.note_positions(p)
         self._pat_hashes = out
+        self._pat_notes = notes
         return out
+
+    def pattern_notes(self) -> dict:
+        """{pattern ID: where its notes are} - what a clip that matched nothing is measured against (1.48.1).
+
+        Filled by `pattern_hashes`, which already opens every pattern, so saying how close a clip is costs
+        set arithmetic rather than a second pass over the library."""
+        self.pattern_hashes()
+        return self._pat_notes or {}
 
     def misfits(self, song, pid: str) -> list[str]:
         """1.1 (spec 3.3): 'key', 'tempo' when a pattern's key or tempo range doesn't fit the song's."""
