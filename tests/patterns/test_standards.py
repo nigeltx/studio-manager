@@ -8,6 +8,7 @@ standard, and the translation happens on the way out).
 """
 import json
 import os
+import tempfile
 
 import pytest
 
@@ -82,10 +83,6 @@ def test_the_general_midi_note_map_outlives_the_gm1_standard():
     assert midifile.GM_ROWS == S.GM_ACCEPTS and len(midifile.GM_ROWS) > 25
 
 
-
-
-
-
 def test_a_voice_can_be_shared_and_that_is_not_a_gap():
     d2 = S.load()["DRUMS-2"]
     assert S.place(d2, "perc") == S.place(d2, "perc2") == S.place(d2, "perc3")
@@ -129,8 +126,6 @@ def test_the_vocabulary_is_wider_than_any_one_layout():
     a = S.load()
     assert len(S.VOICES) > len(S.row_names(a["DRUMS-2"]))
     assert "perc2" in S.VOICE_LABELS and "click" in S.VOICE_LABELS
-
-
 
 
 def test_a_notes_standard_can_be_a_deluge_kit_and_a_pads_one_cannot():
@@ -710,6 +705,14 @@ def test_the_list_cell_names_the_standards_only_when_there_is_more_than_one():
 # From the design review of 3 December 2026: search still answered "on the Deluge" with one state per pattern,
 # so a pattern on the card in DRUMS-2 but missing its MPC file read as fully there — and nothing showed which
 # standards a pattern's voices actually place in.
+def _real_db():
+    """The app's own DB, not a stub of it. Two of these tests used a two-method fake, and 1.53's `all_verdicts`
+    broke both — the fake had drifted from the class it stood in for. The subject here is standards, so the
+    database is a detail, and a real one in a temp folder costs nothing and cannot drift."""
+    from sm.patterns.db import DB as RealDB
+    return RealDB(os.path.join(tempfile.mkdtemp(), "library.db"))
+
+
 def test_search_finds_a_pattern_missing_one_of_the_standards_you_send():
     from sm.patterns import deluge as dl
     from sm.patterns import search as srch
@@ -717,13 +720,8 @@ def test_search_finds_a_pattern_missing_one_of_the_standards_you_send():
     p = _drum()
     lib = _lib([p])
 
-    class DB:
-        @staticmethod
-        def all_meta():
-            return {}
-
     def run(card, sending, q):
-        return srch.run(lib, DB(), dl.states_by_pattern(card, lib), q, None, None,
+        return srch.run(lib, _real_db(), dl.states_by_pattern(card, lib), q, None, None,
                         dl.standards_by_pattern(card, lib), sending)
 
     d2 = [_file(send.target_path(p, lib, ""), m.translated_hash(p, ""))]
@@ -743,18 +741,13 @@ def test_search_can_ask_which_standard_a_pattern_is_on_the_card_in():
     p = _drum()
     lib = _lib([p])
 
-    class DB:
-        @staticmethod
-        def all_meta():
-            return {}
-
     card = [_file(send.target_path(p, lib, "MPC"), m.translated_hash(p, "MPC"))]
-    got = srch.run(lib, DB(), dl.states_by_pattern(card, lib), "in:mpc", None, None,
+    got = srch.run(lib, _real_db(), dl.states_by_pattern(card, lib), "in:mpc", None, None,
                    dl.standards_by_pattern(card, lib), ["", "MPC"])
     assert got == [p]
     # a retired standard's name still PARSES as a search term - the names stay recognised - and finds
     # nothing, rather than being read as a word to match against a pattern's name
-    none = srch.run(lib, DB(), dl.states_by_pattern(card, lib), "in:drums-1", None, None,
+    none = srch.run(lib, _real_db(), dl.states_by_pattern(card, lib), "in:drums-1", None, None,
                     dl.standards_by_pattern(card, lib), ["", "MPC"])
     assert none == []
 
@@ -893,7 +886,3 @@ def test_a_send_to_the_mpc_writes_its_own_file():
     assert [ln.kind for ln in plan.lines] == ["new", "new"]
     assert sorted(os.path.basename(ln.path) for ln in plan.lines) == \
         [f"{p.label} MPC.XML", f"{p.label}.XML"]
-
-
-
-

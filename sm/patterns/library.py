@@ -9,6 +9,7 @@
     _Pattern Manager\\ids.json                          the last number used in each series, shared across PCs
 
 Scanning reads and checks; the only writes are making missing folders, feedback.json in a genre-and-part folder,
+feedback.json in a song's folder (1.53),
 Keep on PC (a Deluge pattern copied into User), song copies, and moves into Archive.
 """
 from __future__ import annotations
@@ -364,6 +365,7 @@ def scan(root: str, db: DB, progress=None) -> Library:
                     continue
                 p.song = p.song or sid
                 lib.copies.append(p)
+    load_song_verdicts(lib, db)       # 1.53: each song's feedback.json is the copy that counts
     return lib
 
 
@@ -404,6 +406,122 @@ def write_feedback(lib: Library, db: DB, genre: str, part: str) -> str:
         json.dump(out, f, indent=1)
     os.replace(tmp, path)
     return path
+
+
+# ------------------------------------------------------------------ the keep-or-delete cycle (1.53)
+# Nigel, 12 Dec 2026: *request a pattern for a song, save it to the deluge, try it out, then either keep it or
+# delete it*, and *give feedback such as: too busy, not enough percussion*.
+#
+# 1.51 told Claude to read "the feedback.json in that song's folder" and nothing wrote one: `write_feedback`
+# only ever wrote a genre-and-part folder, and the window's `_write_feedback` returns early for anything whose
+# source is not "claude". So the request pointed at a file that never existed. This is that file.
+#
+# **A gone pattern's entry is the only record of it.** The file is in the library's trash, which every scanner
+# skips, so nothing can rebuild "PT02 DR2 — hats too busy" from the disk; and that line is worth more to the
+# next request than any of the kept ones, because it is the mistake not to repeat. So `gone` is MERGED from
+# whatever the file already holds rather than rebuilt from the live patterns, and the verdict is written
+# BEFORE the delete moves the file — the same ordering `migrations._syntakt_sound_lines` keeps, and for the
+# same reason.
+#
+# **A live pattern wins over a gone entry of the same ID**, which is what makes Undo need no code of its own:
+# the file comes back, the scan sees it, and the next write takes it out of `gone`.
+FEEDBACK = "feedback.json"
+
+
+def song_feedback_path(root: str, song_id: str, song_label: str = "") -> str:
+    return os.path.join(song_folder(root, song_id, song_label), FEEDBACK)
+
+
+def read_song_feedback(path: str) -> dict:
+    """The song's feedback.json as it stands, or {} — never raising: a hand-edited file must not stop a scan."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def write_song_feedback(lib: Library, db: DB, song_id: str, song_label: str = "", going=()) -> str:
+    """One song's patterns, their verdicts and his own words, in its own folder, for Claude to read before
+    writing more for that song. -> the file's path.
+
+    `going`: the IDs of patterns being deleted right now. Their files are still on the disk — the record is
+    written BEFORE anything moves, the same ordering `migrations._syntakt_sound_lines` keeps — so without
+    this they would read as live and the `gone` entry, which is the line the next request actually reads,
+    would not appear until some later edit happened to trigger a write.
+    """
+    folder = lib.song_folders.get(song_id) or song_folder(lib.root, song_id, song_label)
+    path = os.path.join(folder, FEEDBACK)
+    was = read_song_feedback(path)
+    going = {x for x in going if x}
+    live, leaving = {}, {}
+    for p in lib.copies:
+        if p.song != song_id or not p.pid:
+            continue
+        mt, vd = db.meta(p.pid), db.verdict(p.pid)
+        e = {k: mt[k] for k in ("rating", "tags", "notes")}
+        if p.section:
+            e["section"] = p.section
+        if p.origin:
+            e["from"] = p.origin
+        if vd["verdict"]:
+            e["verdict"], e["why"], e["decided"] = vd["verdict"], vd["why"], vd["decided"]
+        # This write NEVER drops a gone verdict, even for a pattern whose file is right there: a caller that
+        # forgot `going` would otherwise destroy the one record of why a pattern was thrown away, silently.
+        # Fail-safe costs a duplicated line for one write; the scan is what clears a stale verdict, because
+        # only the scan can tell "it came back" from "it is on its way out".
+        (leaving if (p.pid in going or vd["verdict"] == "gone") else live)[p.pid] = e
+    # A gone entry is the only record of a pattern that is no longer in the library, so it is MERGED from
+    # what the file already holds rather than rebuilt from the live patterns. Without the merge the first
+    # write on a second PC — or after a lost database — would quietly erase every reason he has ever given.
+    gone = {k: v for k, v in (was.get("gone") or {}).items() if k not in live}
+    gone.update(leaving)
+    for pid, vd in db.verdicts_for(song_id).items():
+        if vd["verdict"] == "gone" and pid not in live:
+            gone[pid] = dict(gone.get(pid) or {}, verdict="gone", why=vd["why"], decided=vd["decided"])
+    out = {"song": song_id, "label": song_label or song_id, "patterns": live, "gone": gone,
+           "written": time.strftime("%Y-%m-%d %H:%M")}
+    os.makedirs(folder, exist_ok=True)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(out, f, indent=1)
+    os.replace(tmp, path)
+    return path
+
+
+def load_song_verdicts(lib: Library, db: DB) -> int:
+    """At scan: fill the database from each song's feedback.json. The file is the copy that counts — a lost
+    database, or a second PC, still knows what was kept and what was thrown away and why. A newer `decided`
+    wins, so this can never undo a verdict given here a moment ago. -> how many were taken in.
+
+    The scan is also where a stale "gone" is cleared. A pattern whose file is on the disk has not been thrown
+    away, so an Undo needs no code of its own: the file comes back, the scan sees it, the verdict goes. This
+    belongs here and not in the write because only here is the disk the truth — during a delete the file is
+    still there while the record is being written, and clearing it then would lose the reason.
+    """
+    n = 0
+    for sid, folder in lib.song_folders.items():
+        d = read_song_feedback(os.path.join(folder, FEEDBACK))
+        if not d:
+            continue
+        entries = dict(d.get("patterns") or {})
+        for pid, e in (d.get("gone") or {}).items():
+            entries.setdefault(pid, dict(e, verdict="gone"))
+        for pid, e in entries.items():
+            if not isinstance(e, dict) or not e.get("verdict"):
+                continue
+            have = db.verdict(pid)
+            if have["verdict"] and have["decided"] >= (e.get("decided") or ""):
+                continue
+            db.set_verdict(pid, sid, str(e["verdict"]), str(e.get("why") or ""), str(e.get("decided") or ""))
+            n += 1
+    # Last, so it also clears a stale "gone" the file just put back: a pattern whose file is on the disk has
+    # not been thrown away.
+    for p in lib.copies:
+        if p.pid and db.verdict(p.pid)["verdict"] == "gone":
+            db.set_verdict(p.pid, p.song, "")
+    return n
 
 
 # ------------------------------------------------------------------ Keep on PC (spec 6.5, 11.3)

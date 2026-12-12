@@ -26,7 +26,7 @@ class RequestDialog(QDialog):
     """Request patterns (spec Table 11.4). Copy puts the request on the clipboard to paste into the Music Studio chat."""
 
     def __init__(self, parent, patterns: list, next_ids=None, genre="Psychill", part="Drums", revise="",
-                 songs=None, song_facts=None, song_ids=None, song=""):
+                 songs=None, song_facts=None, song_ids=None, song="", song_feedback=None):
         super().__init__(parent)
         self.next_ids = next_ids              # (code, count) -> ['PCBS015', …], from the registry
         # 1.51: a request is made FOR A SONG by default (Nigel, 12 Dec 2026: *I want to move away from
@@ -34,6 +34,9 @@ class RequestDialog(QDialog):
         # inside the song's own folder, where the library's genre registry mints 'PTDR001'.
         self.song_facts = song_facts or (lambda sid: {})
         self.song_ids = song_ids              # (sid, label, code, n, section) -> ['PT02 DR Intro', …]
+        # 1.53: the song's feedback.json as it stands, so the request can name what was kept and what was
+        # thrown away. Read at build time rather than held, because he judges patterns between requests.
+        self.song_feedback = song_feedback or (lambda sid: {})
         self._songs_of = {p.pid: getattr(p, "song", "") for p in patterns}
         self.setWindowTitle("Request patterns")
         self.setMinimumWidth(620)
@@ -161,7 +164,8 @@ class RequestDialog(QDialog):
         else:
             code = m.pattern_code(self.genre.currentText(), self.part.currentText().lower())
             ids = self.next_ids(code, self.count.value()) if (new and self.next_ids and code) else []
-        return {"song": facts, "vary": vary, "vary_what": self.revise.text(), "sections": self.sections(),
+        return {"song": facts, "feedback": self.song_feedback(sid) if sid else {},
+                "vary": vary, "vary_what": self.revise.text(), "sections": self.sections(),
                 "revise": self.kind.currentData() if not vary else "",
                 "revise_what": self.revise.text(), "genre": self.genre.currentText(),
                 "part": self.part.currentText(), "count": self.count.value(), "ids": ids,

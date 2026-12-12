@@ -1,21 +1,25 @@
-Studio Manager 1.52.0
+Studio Manager 1.53.0
+Keep it or delete it
 
-Variations of a pattern you like.
+The other half of the pattern cycle: request a pattern for a song, send it to the Deluge, try it
+there, then come back and say whether it stays — and why. Your words go where the next request for
+that song will read them.
 
-  Request patterns has "Variations of <pattern>" at the top, beside "Revise". Pick a drum pattern you
-  kept, tick the sections you want — Intro, Verse, Build, Rise, Chorus, Drop, Break, Fill, Outro — and
-  the request asks for one of each, keeping what makes it that pattern and changing what the section
-  needs. "What to change" still works, so you can say "the break should drop the kick entirely".
+Patterns
+- A song's pattern now has a verdict. Pick one and the inspector asks "Tried it on the Deluge?":
+  Keep it, or Delete it… Keeping is one click and takes whatever is in Your notes as the reason.
+  Deleting asks why, and the pattern goes to the library's trash as before — Undo still puts it back.
+- Your reason outlives the pattern. A deleted pattern's entry stays in the song's feedback.json, so
+  the next request for that song is told what was already tried and thrown away. That line is worth
+  more than any of the kept ones: it is the mistake not to repeat.
+- Two new smart lists. "Waiting on a verdict" is a song's pattern that is on the Deluge and has not
+  been judged yet — your audition queue. "Kept" is the ones that stayed. Both work in search as
+  `waiting` and `kept`.
+- The request names them. A new request for a song now carries the thrown-away ones with your
+  reasons and the kept ones with theirs, as well as pointing at the file.
 
-  They come back named PT02 DR Intro, PT02 DR Break. The section is in the name as well as inside the
-  file, because the Deluge's own file list is where you pick a pattern, and nothing there opens a file
-  to tell you which of four drum patterns is the break.
-
-  A variation belongs to the song its parent belongs to. Pick one and the song follows automatically,
-  whatever the For song box was left on — the files are saved in that song's folder.
-
-  A variation is not a revision. A revision replaces a pattern and keeps its ID, with the old one going
-  to Archive. A variation is a new pattern that keeps the one you liked.
-
-Still to come: the keep-or-delete cycle with your feedback, moving your nineteen library patterns into
-the songs that use them, and the song rename.
+Fixed
+- 1.51 and 1.52 told Claude to "read the feedback.json in that song's folder" and nothing ever wrote
+  one — feedback was only ever written for the library's own genre-and-part folders, and a song
+  pattern was skipped entirely. Ratings, tags and notes on a song's pattern now reach its song.
+- Notes typed on two different songs' patterns in one go only saved one of them.

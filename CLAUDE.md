@@ -100,7 +100,8 @@ list of others it is good for, checked when it was saved. `model.LAYOUTS` and `D
 from the registry (`rebuild_from_standards()` after an edit). The translation happens at exactly one seam since 1.26:
 `model.deluge_xml(p, to)` / `translated_rows` for the Deluge. (`demo.track_of` was a second seam until 1.26.) A voice the
 target can't express is **named on the plan's line**, and one that is `standards.CRITICAL` (the kick) blocks
-the send. `sm/patterns/ui/mapping.py` is the card and `sm/patterns/mapsheet.py` prints it.
+the send. `sm/patterns/ui/mapping.py` is the card and `sm/patterns/mapsheet.py` prints it. `library.write_song_feedback` / `load_song_verdicts` and
+`db.verdict` are the keep-or-delete cycle (see the model above).
 
 **Every send writes a Deluge kit, and `base` is the whole path to an external drum machine.** A Deluge kit row
 can be a `<midiOutput channel note>` row, so the Deluge sequences and the MPC makes the sound. That is what a
@@ -143,6 +144,39 @@ and `tests/test_song_patterns.py` asserts the two requests never share a shape.
 **A variation belongs to its PARENT's song**, and the dialog moves the song picker to it: the IDs are minted
 inside that song's folder and the files are saved there, so a picker left on another song would file them
 under its name.
+
+**A pattern is KEPT or DELETED after he has tried it** (1.53, Nigel, 12 Dec 2026: *save it to the deluge,
+try it out, then either keep it or delete it*, and *give feedback such as: too busy, not enough percussion*;
+he judges it on the instrument, not here — *No not listen in the app, i would first copy it to the deluge to
+audition*). `db.verdict` / `set_verdict` holds "kept" or "gone" with his own words, keyed by pattern ID like
+`meta`; `library.write_song_feedback` copies it into `Patterns\Songs\<song>\feedback.json` and
+`load_song_verdicts` reads it back at every scan.
+**1.51 and 1.52 told Claude to read that file and nothing wrote one** — `write_feedback` only ever wrote a
+genre-and-part folder and the window's `_write_feedback` returned early for any source but "claude", so the
+request pointed at a file that never existed. That is what 1.53 is.
+**The file is the copy that counts**, as tags.json is in Samples: a gone pattern's entry is the ONLY record
+of it, because the file itself is in the library's trash which every scanner skips. So `gone` is **merged**
+from what the file already holds rather than rebuilt from the live patterns — otherwise the first write on a
+second PC, or after a lost database, would erase every reason he has ever given.
+**The record is written BEFORE the file moves**, the same ordering `migrations._syntakt_sound_lines` keeps,
+which is what `write_song_feedback`'s **`going`** is for: at that moment the file is still on the disk and
+would read as live, and the entry has to land under `gone` straight away because that is the line the next
+request reads.
+**The write never drops a gone verdict, even for a pattern whose file is right there.** A caller that forgot
+`going` would otherwise destroy the one record of why a pattern went, silently. Fail-safe costs a duplicated
+line for one write. **Clearing a stale verdict belongs to the SCAN**, because only there is the disk the
+truth — a pattern whose file is present has not been thrown away — and that is what makes **Undo need no
+code of its own**: the file comes back, the scan sees it, the verdict goes. During a delete the file is also
+present, which is why the write must not make that judgement.
+**Every delete path leaves a record**, not just the inspector's button: `_delete_patterns` files whatever is
+in Your notes for any song pattern it takes, so the right-click route cannot lose the reason, and puts the
+verdict back if the confirmation is called off.
+**"Waiting on a verdict" is a song pattern that is ON the Deluge and unjudged** (`search` states `waiting`
+and `kept`). Being on the card is what makes a verdict due, because that is his workflow; one he has not
+sent yet is not waiting on him, and `notondeluge` already finds those. The library's own patterns are never
+waiting — they are not auditioned and thrown away, they are the library.
+**The request names them inline as well as pointing at the file** (`request.verdict_lines`): "read the
+feedback.json" is a step that can be done loosely, a line in the request itself cannot be missed.
 
 **`ZZ` is the sketch genre** (1.51, `genres.SKETCH`, `is_sketch`): a song that does not know what it is yet.
 It is a genre like any other **so that every ID rule, every folder rule and `sm/regenre.py`'s rename work on

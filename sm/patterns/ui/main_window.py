@@ -8,7 +8,7 @@ import os
 
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtGui import QAction, QKeySequence, QShortcut
-from PySide6.QtWidgets import QAbstractItemView, QFormLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QAbstractItemView, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QPushButton, QScrollArea, QSplitter, QStackedWidget, QTableWidget, QTableWidgetItem, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget
 
 from sm import __version__ as APP_VERSION           # 1.19: the app's version, not the folded-in app's
 from sm.patterns import APP_NAME
@@ -244,6 +244,30 @@ class MainWindow(SendMixin, QMainWindow):
         self.used_in.linkActivated.connect(self._song_link)
         form.addRow("Used in", self.used_in)
         il.addLayout(form)
+        # 1.53: the verdict on a song's pattern. Only a song pattern has one — the library's own patterns are
+        # not auditioned and thrown away, they are the library.
+        self.verdict_box = QWidget()
+        vb = QVBoxLayout(self.verdict_box); vb.setContentsMargins(0, 6, 0, 0); vb.setSpacing(4)
+        vb.addWidget(style.heading("Tried it on the Deluge?"))
+        self.verdict_lbl = QLabel(); self.verdict_lbl.setWordWrap(True)
+        vb.addWidget(self.verdict_lbl)
+        vrow = QHBoxLayout(); vrow.setContentsMargins(0, 0, 0, 0)
+        self.keep_this = QPushButton("Keep it")
+        self.keep_this.setToolTip("It works: keep it for this song. Your notes go in the song's feedback.json, "
+                                  "which the next request for this song reads.")
+        self.keep_this.clicked.connect(self._keep_this)
+        self.drop_this = QPushButton("Delete it…")
+        self.drop_this.setToolTip("It doesn't work: say why, and it goes to the library's trash. Your reason "
+                                  "stays in the song's feedback.json so the next request doesn't repeat it.")
+        self.drop_this.clicked.connect(self._drop_this)
+        self.undecide = QPushButton("Not yet")
+        self.undecide.setToolTip("Take the verdict back: it is waiting to be judged again")
+        self.undecide.clicked.connect(self._undecide)
+        for b in (self.keep_this, self.drop_this, self.undecide):
+            vrow.addWidget(b)
+        vrow.addStretch()
+        vb.addLayout(vrow)
+        il.addWidget(self.verdict_box)
         self.copy_btn = QPushButton("Make a song copy…")
         self.copy_btn.setToolTip("A copy named after a song (PG01 DR) that you can change for that song alone")
         self.copy_btn.clicked.connect(lambda: self.make_song_copy())
@@ -741,6 +765,7 @@ class MainWindow(SendMixin, QMainWindow):
             lb.setText("")
         self.rating.setEnabled(False); self.tags.setEnabled(False); self.notes.setEnabled(False)
         self.tags.setText(""); self.notes.setText(""); self.rating.set(0)
+        self.verdict_box.setVisible(False)
         self.on_deluge.setText("")
         self.plays_on.setText("")
         self.used_in.setText("")
@@ -786,6 +811,7 @@ class MainWindow(SendMixin, QMainWindow):
         self.rating.set(mt["rating"])
         self.tags.setText(", ".join(mt["tags"]))
         self.notes.setText(mt["notes"])
+        self._show_verdict(p)
         links = []
         if p.source == "song":
             label = self.hooks.song_label(p.song) if self.hooks else p.song
@@ -903,7 +929,9 @@ class MainWindow(SendMixin, QMainWindow):
             else:
                 self.db.set_meta(key, notes=text)
             if pattern is not None:
-                touched[(pattern.genre, pattern.part)] = pattern
+                # 1.53: the song is part of the key — a song pattern has no genre or part, so two songs'
+                # patterns edited together would collapse onto one entry and only one file would be written.
+                touched[(pattern.source, pattern.song, pattern.genre, pattern.part)] = pattern
         for p in touched.values():
             self._write_feedback(p)
 
@@ -913,13 +941,108 @@ class MainWindow(SendMixin, QMainWindow):
             self.tags.setText(", ".join(self.db.meta(self.current.pid)["tags"]))
 
     def _write_feedback(self, p):
-        """feedback.json in the pattern's genre-and-part folder, for Claude (spec 11.4); library patterns only."""
-        if not self.lib or p is None or p.source != "claude" or not p.genre or not p.part:
+        """feedback.json for Claude: a song pattern's goes in its song's folder (1.53), a library pattern's in
+        its genre-and-part folder (spec 11.4)."""
+        if not self.lib or p is None:
+            return
+        if p.source == "song":
+            self._write_song_feedback(p.song)
+            return
+        if p.source != "claude" or not p.genre or not p.part:
             return
         try:
             L.write_feedback(self.lib, self.db, p.genre, p.part)
         except OSError as e:
             self.statusBar().showMessage(f"Couldn't write feedback.json: {e}")
+
+    # ------------------------------------------------------------------ the keep-or-delete cycle (1.53)
+    # Nigel, 12 Dec 2026: *request a pattern for a song, save it to the deluge, try it out, then either keep it
+    # or delete it*, and *give feedback such as: too busy, not enough percussion*. He judges it on the
+    # instrument, not here (*No not listen in the app, i would first copy it to the deluge to audition*), so
+    # the app's part is to take the verdict and his words and put them where the next request will read them.
+    def _show_verdict(self, p):
+        on = p.source == "song" and bool(p.pid)
+        self.verdict_box.setVisible(on)
+        if not on:
+            return
+        vd = self.db.verdict(p.pid)
+        st = self.dstates.get(p.pid)
+        if vd["verdict"] == "kept":
+            txt = f"<b>Kept</b>{' — ' + vd['why'] if vd['why'] else ''}"
+            if vd["decided"]:
+                txt += f" <span style='color:{MUTED().name()}'>({vd['decided']})</span>"
+        elif vd["verdict"] == "gone":
+            txt = f"<b>Deleted</b>{' — ' + vd['why'] if vd['why'] else ''}"
+        elif st == "current":
+            txt = "On the Deluge and not judged yet."
+        elif st == "old":
+            txt = "An older revision is on the Deluge. Send this one, then judge it."
+        else:
+            txt = "Send it to the Deluge first, then say whether it stays."
+        self.verdict_lbl.setText(txt)
+        self.keep_this.setEnabled(vd["verdict"] != "kept")
+        self.drop_this.setEnabled(True)
+        self.undecide.setVisible(bool(vd["verdict"]))
+
+    def _keep_this(self):
+        """Keeping is one click: the reason is whatever is already in Your notes, because a pattern that works
+        rarely needs explaining and asking for a sentence would make the quick half of the cycle the slow one."""
+        p = self.current
+        if p is None or p.source != "song" or not p.pid:
+            return
+        self.flush_edits()
+        why = self.notes.text().strip()
+        self.db.set_verdict(p.pid, p.song, "kept", why)
+        self._write_song_feedback(p.song)
+        self._show_verdict(p)
+        self.statusBar().showMessage(f"{p.label}: kept." + (f" {why}" if why else ""))
+        self._refresh_view()
+
+    def _drop_this(self):
+        """Deleting asks for the reason, because that reason is the whole point of the cycle — and it is
+        recorded BEFORE the file moves. Once the delete has run the pattern is out of lib.copies and a
+        feedback write built from the live patterns would have nothing to write it against."""
+        p = self.current
+        if p is None or p.source != "song" or not p.pid:
+            return
+        self.flush_edits()
+        why, ok = QInputDialog.getText(self, "Delete it", f"Why is {p.label} no good?\n"
+                                       "This stays in the song's feedback.json, so the next request knows.",
+                                       text=self.notes.text().strip())
+        if not ok:
+            return
+        # The verdict goes down before anything moves — `_delete_patterns` then writes the record with
+        # `going`, because the file is still on the disk at that point and the entry has to land under
+        # "gone" straight away: that is the line the next request reads.
+        self.db.set_verdict(p.pid, p.song, "gone", why)
+        if not self._delete_patterns([p]):
+            self._show_verdict(p)
+
+    def _undecide(self):
+        p = self.current
+        if p is None or not p.pid:
+            return
+        self.db.set_verdict(p.pid, p.song, "")
+        self._write_song_feedback(p.song)
+        self._show_verdict(p)
+        self._refresh_view()
+
+    def _song_feedback(self, song: str) -> dict:
+        """1.53: the song's feedback.json for the request to read out."""
+        if not self.lib or not song:
+            return {}
+        label = (self.hooks.song_label(song) if self.hooks else "") or song
+        return L.read_song_feedback(L.song_feedback_path(self.lib.root, song, label))
+
+    def _write_song_feedback(self, song: str, going=()):
+        """The song's own feedback.json (1.53). 1.51 asked Claude to read this file and nothing wrote one."""
+        if not self.lib or not song:
+            return
+        label = self.hooks.song_label(song) if self.hooks else ""
+        try:
+            L.write_song_feedback(self.lib, self.db, song, label or song, going=going)
+        except OSError as e:
+            self.statusBar().showMessage(f"Couldn't write the song's feedback.json: {e}")
 
     def closeEvent(self, ev):
         self.shutdown()
@@ -1076,6 +1199,10 @@ class MainWindow(SendMixin, QMainWindow):
                 if p.origin:
                     menu.addAction(f"Show {p.origin}, the pattern it came from", lambda: self.show_pattern_id(p.origin))
                 menu.addAction("Revise with Claude…", lambda: self._request(revise=p.pid))
+                menu.addSeparator()
+                menu.addAction("Keep it", lambda: (self._show_pattern(p), self._keep_this()))
+                menu.addAction("Delete it…", lambda: (self._show_pattern(p), self._drop_this()))
+                menu.addSeparator()
                 menu.addAction("Retire", lambda: self.retire_copy(p))
             keep = [x for x in sel if x.path]              # 1.30: your own patterns, whatever the source
             if keep:
@@ -1087,15 +1214,33 @@ class MainWindow(SendMixin, QMainWindow):
 
     def _delete_patterns(self, patterns):
         """Delete patterns from the library (1.30). The ratings, tags and notes stay in the database, keyed by
-        pattern ID and content hash, so an Undo — or reading the same pattern in again later — gets them back."""
+        pattern ID and content hash, so an Undo — or reading the same pattern in again later — gets them back.
+
+        1.53: a song pattern leaves a "gone" record behind whichever way it is deleted. `_drop_this` asks for
+        the reason; this path is the right-click one, so it files whatever is already in Your notes rather
+        than nothing — the record is what the next request for that song reads."""
         from sm.ui import delete_dialog as DD
         sroot = DD.studio_root(self)
         if not sroot:
-            return
+            return False
+        songs = {}
+        for p in patterns:
+            if p.source == "song" and p.pid and p.song:
+                if not self.db.verdict(p.pid)["verdict"]:
+                    self.db.set_verdict(p.pid, p.song, "gone", self.db.meta(p.pid)["notes"])
+                songs.setdefault(p.song, []).append(p.pid)
+        for song, pids in songs.items():
+            self._write_song_feedback(song, going=pids)
         plan = DD.D.plan_files(sroot, "Patterns", [p.path for p in patterns], what="Patterns")
         plan.title = patterns[0].label if len(patterns) == 1 else f"{len(patterns):,} patterns"
         if DD.do_delete(self, plan):
             self.scan()
+            return True
+        for song, pids in songs.items():          # called off: the patterns are still there
+            for pid in pids:
+                self.db.set_verdict(pid, song, "")
+            self._write_song_feedback(song)
+        return False
 
     def _selected_list_patterns(self) -> list:
         out = []
@@ -1135,5 +1280,6 @@ class MainWindow(SendMixin, QMainWindow):
                           revise=revise or "", songs=songs, song_facts=facts, song=here,
                           song_ids=(lambda sid, label, code, n, sec="":
                                     L.next_song_ids(self.lib.root, sid, label, code, n, sec))
-                          if self.lib else None)
+                          if self.lib else None,
+                          song_feedback=self._song_feedback if self.lib else None)
         d.exec()

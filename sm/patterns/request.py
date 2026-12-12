@@ -23,8 +23,32 @@ PLAYS_ON = {"Drums": "the MPC, DRUMS-2 rows", "Perc": "the MPC, DRUMS-2 rows",
             "Arp": "the Take 5 or the Deluge", "FX": "the Deluge"}
 
 
+def verdict_lines(fb: dict) -> list:
+    """1.53: what the song's feedback.json already says, as lines for the request. The DELETED ones are named
+    with his reason and the KEPT ones with theirs, because a request that repeats a pattern he has already
+    thrown away is the one failure this cycle exists to prevent — and "read the feedback.json" is a step that
+    can be done loosely, while a line in the request itself cannot be missed."""
+    if not fb:
+        return []
+    out = []
+    gone = [(k, (v or {}).get("why") or "") for k, v in sorted((fb.get("gone") or {}).items())]
+    if gone:
+        out.append("Already tried and thrown away for this song — don't write these again: "
+                   + "; ".join(f"{k}" + (f" ({w})" if w else "") for k, w in gone) + ".")
+    kept = []
+    for k, v in sorted((fb.get("patterns") or {}).items()):
+        if not isinstance(v, dict) or v.get("verdict") != "kept":
+            continue
+        why = v.get("why") or v.get("notes") or ""
+        kept.append(f"{k}" + (f" ({why})" if why else ""))
+    if kept:
+        out.append("Kept for this song, so these are the feel to stay with: " + "; ".join(kept) + ".")
+    return out
+
+
 def build(f: dict) -> str:
-    """f: genre, part, count, key, scale, bars, bpm, style, ids (list), revise (pattern ID), revise_what, extra."""
+    """f: genre, part, count, key, scale, bars, bpm, style, ids (list), revise (pattern ID), revise_what,
+    extra; song (1.51) and feedback (1.53, the song's feedback.json as read)."""
     lines = []
     if f.get("vary"):
         # 1.52 (Nigel, 12 Dec 2026: *I might ask for a drum pattern for a song and i like it, then i can ask
@@ -118,10 +142,7 @@ def build(f: dict) -> str:
     song = f.get("song") or {}
     if song:
         folder = "Studio › Patterns › Songs › " + (song.get("label") or song.get("id") or "")
-        if f.get("vary"):
-            lines.append("Please read the feedback.json in that song's folder first, check each pattern, and "
-                         f"save each one as its own .pmpat file in {folder}.")
-            return "\n".join(lines)
+        lines += verdict_lines(f.get("feedback") or {})
         lines.append("Please read the feedback.json in that song's folder first, check each pattern, and save each "
                      f"one as its own .pmpat file in {folder}.")
     else:

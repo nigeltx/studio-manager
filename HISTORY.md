@@ -1382,3 +1382,63 @@ shape.
 the For song box to the parent's song. The IDs are minted inside that song's folder and the files are saved
 there, so a picker left on another song would have filed a variation under that song's name — found only
 later, by hand.
+
+## 1.53 — keep it or delete it (12 Dec 2026)
+
+The other half of what he described on 12 Dec: *My workflow would be to request a pattern for a song, save it
+to the deluge, try it out, then either keep it or delete it*, and *The create pattern, listen, and assess
+cycle should be a natural workflow within the app so i can also give feedback such as: too busy, not enough
+percussion, etc.* — with one correction that shaped the whole thing: *No not listen in the app, i would first
+copy it to the deluge to audition.* So the app never judges a pattern and never plays one. It does the two
+ends: put it where he can hear it, and take the verdict and his words afterwards.
+
+**It started as a bug, not a feature.** 1.51 and 1.52 both end their request with "read the feedback.json in
+that song's folder" — and nothing wrote one. `library.write_feedback` only ever wrote
+`AI\Claude\<Genre>\<Sub-genre>\<Part>\feedback.json`, and the window's `_write_feedback` began with a return
+for anything whose source was not `claude`, which is every song pattern there is. Two releases pointed Claude
+at a file that did not exist, and nothing failed, because the instruction was in prose for a human-shaped
+reader to follow. `test_the_request_points_at_a_file_that_now_exists` is the test for that, and it is the
+first one in the file.
+
+**A verdict is "kept" or "gone", with his own words.** It is keyed by pattern ID in `db.verdict`, next to the
+ratings and notes that were already there, and copied into `Patterns\Songs\<song>\feedback.json`, which the
+scan reads back. The file is the copy that counts, the same arrangement Samples has with tags.json.
+
+**The gone entry is the point of the release.** A deleted pattern's file is in the library's trash, which
+every scanner skips, so nothing can rebuild "PT02 DR2 — hats too busy" from the disk. That one line is worth
+more to the next request than any of the kept ones, because it is the mistake not to repeat. Three rules
+protect it, and each was arrived at by getting it wrong first:
+
+- **`gone` is merged from the file, never rebuilt from the live patterns.** The live patterns say nothing
+  about a pattern that is not there any more, so a write on a second PC — or after a lost database — would
+  have quietly erased every reason he had ever given.
+- **The record goes down before the file moves** (`write_song_feedback`'s `going`). The first version wrote
+  it and then deleted, which looks right and is not: at write time the file is still on the disk, so the
+  pattern reads as live and its entry went under `patterns` instead of `gone`. It would have been corrected
+  by the next write for any reason at all — and until then `request.verdict_lines` would have read an empty
+  `gone` and the request would not have mentioned the pattern he had just thrown away. The whole release,
+  silently not working. My own test caught it.
+- **The write never drops a gone verdict, and the SCAN is what clears a stale one.** The second version
+  cleared the verdict for any live pattern, as the self-heal for Undo. That makes forgetting `going` destroy
+  the record, silently, which is the same class of fault again one layer down. Only the scan can tell "the
+  file came back" from "the file is on its way out", because only there is the disk the truth. Moving it
+  there is also what makes **Undo need no code of its own**: the file returns, the scan sees it, the verdict
+  goes, and the inspector stops calling a pattern he can see "deleted".
+
+**Every delete path leaves a record, not just the button.** `_delete_patterns` is the right-click route and
+it files whatever is in Your notes for any song pattern it takes. A feature whose value depends on the user
+having used one particular button is a feature that will be missing exactly when it matters.
+
+**"Waiting on a verdict" is on the Deluge and unjudged.** Being on the card is what makes a verdict due,
+because that is his workflow; a pattern he has not sent is not waiting on him, and "Not on the Deluge"
+already found those. No new manual state to set, and so none to forget. The library's own patterns are never
+waiting: they are not auditioned and thrown away, they are the library.
+
+**The request names them inline as well as pointing at the file.** "Read the feedback.json" is a step that
+can be done loosely; a line in the request itself cannot be missed. The thrown-away ones come with his
+reasons under "don't write these again", the kept ones under "the feel to stay with".
+
+**And two stub databases in `tests/patterns/test_standards.py` became the real one.** Both were two-method
+fakes, and adding `all_verdicts` to `search.run` broke both — the fake had drifted from the class it stood in
+for, which is the trap this file already records three times in `mpcnorm`. The subject of those tests is
+standards, so a real `DB` in a temp folder costs nothing and cannot drift.

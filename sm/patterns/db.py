@@ -22,6 +22,8 @@ CREATE TABLE IF NOT EXISTS deluge (path TEXT PRIMARY KEY, size INTEGER, mtime RE
                                    problem TEXT, data BLOB);
 CREATE TABLE IF NOT EXISTS state (k TEXT PRIMARY KEY, v TEXT);
 CREATE TABLE IF NOT EXISTS assign (hash TEXT PRIMARY KEY, genre TEXT, part TEXT);
+CREATE TABLE IF NOT EXISTS verdict (key TEXT PRIMARY KEY, song TEXT, verdict TEXT, why TEXT,
+                                    decided TEXT);
 """
 
 
@@ -61,6 +63,47 @@ class DB:
                            (key, m["rating"], ",".join(m["tags"]), m["notes"], m["played"]))
             self.c.commit()
         return m
+
+    # ---------------------------------------------------------------- the verdict on a song's pattern (1.53)
+    # Nigel, 12 Dec 2026: *request a pattern for a song, save it to the deluge, try it out, then either keep it
+    # or delete it* and *give feedback such as: too busy, not enough percussion*. A verdict is "kept" or "gone",
+    # with his own words for why. Keyed by pattern ID, like `meta`.
+    #
+    # A GONE pattern's row is the only thing left of it: the file has been moved to the library's trash, which
+    # every scanner skips, so nothing can rebuild this from the disk. That is why `library.write_song_feedback`
+    # copies it into the song's own feedback.json and the scan reads it back — the file is the copy that counts,
+    # as tags.json is in Samples.
+    def verdict(self, key: str) -> dict:
+        with self.lock:
+            r = self.c.execute("SELECT verdict, why, decided, song FROM verdict WHERE key=?", (key,)).fetchone()
+        if not r:
+            return {"verdict": "", "why": "", "decided": "", "song": ""}
+        return {"verdict": r[0] or "", "why": r[1] or "", "decided": r[2] or "", "song": r[3] or ""}
+
+    def all_verdicts(self) -> dict:
+        with self.lock:
+            rows = self.c.execute("SELECT key, verdict, why, decided, song FROM verdict").fetchall()
+        return {k: {"verdict": v or "", "why": w or "", "decided": d or "", "song": sg or ""}
+                for k, v, w, d, sg in rows}
+
+    def verdicts_for(self, song: str) -> dict:
+        with self.lock:
+            rows = self.c.execute("SELECT key, verdict, why, decided FROM verdict WHERE song=?", (song,)).fetchall()
+        return {k: {"verdict": v or "", "why": w or "", "decided": d or ""} for k, v, w, d in rows}
+
+    def set_verdict(self, key: str, song: str, verdict: str, why: str = "", decided: str = ""):
+        """verdict: "kept", "gone", or "" to take it back to undecided."""
+        if not verdict:
+            with self.lock:
+                self.c.execute("DELETE FROM verdict WHERE key=?", (key,))
+                self.c.commit()
+            return {"verdict": "", "why": "", "decided": "", "song": song}
+        row = (key, song, verdict, (why or "").strip(), decided or time.strftime("%Y-%m-%d %H:%M"))
+        with self.lock:
+            self.c.execute("INSERT OR REPLACE INTO verdict (key, song, verdict, why, decided) VALUES (?,?,?,?,?)",
+                           row)
+            self.c.commit()
+        return {"verdict": row[2], "why": row[3], "decided": row[4], "song": song}
 
     # ---------------------------------------------------------------- IDs for imported and user patterns
     def id_for(self, h: str, code: str, source: str) -> str:

@@ -9,6 +9,8 @@
   tag:dark               a tag you gave
   in:GM1                 on the Deluge in that standard (1.23)
   ondeluge notondeluge missing outofdate unrated imported insong innosong songcopy needsid   states
+  waiting kept              a song's pattern that is on the Deluge and not judged yet, and one
+                            you kept after trying it (1.53)
 """
 from __future__ import annotations
 
@@ -16,8 +18,9 @@ import re
 import time
 
 STATES = ("ondeluge", "notondeluge", "missing", "outofdate", "unrated", "imported", "recent", "insong", "innosong",
-          "songcopy", "needsid")
-BUILTIN = [("Unrated", "unrated"), ("Not on the Deluge", "notondeluge"),
+          "songcopy", "needsid", "waiting", "kept")
+BUILTIN = [("Waiting on a verdict", "waiting"), ("Kept", "kept"), ("Unrated", "unrated"),
+           ("Not on the Deluge", "notondeluge"),
            ("Missing a standard on the Deluge", "missing"), ("Out of date on the Deluge", "outofdate"),
            ("Imported this week", "recent")]
 
@@ -59,8 +62,10 @@ def _bpm_fits(expr: str, bpm: tuple) -> bool:
 
 
 def matches(p, ctx: dict, q: dict) -> bool:
-    """ctx: meta (dict), state ('current' | 'old' | None), songs (set of song IDs using it), mtime."""
+    """ctx: meta (dict), verdict (dict, 1.53), state ('current' | 'old' | None), songs (set of song IDs using
+    it), mtime."""
     meta = ctx.get("meta", {})
+    verdict = ctx.get("verdict") or {}
     songs = ctx.get("songs") or set()
     tags = set(meta.get("tags", []))
     hay = " ".join([p.label, p.name, p.part, p.genre, " ".join(p.style), meta.get("notes", ""), " ".join(tags),
@@ -119,6 +124,13 @@ def matches(p, ctx: dict, q: dict) -> bool:
             return False
         if w == "needsid" and p.pid:
             return False
+        # 1.53: the keep-or-delete cycle. "Waiting" is the audition queue — his own workflow is to send a
+        # pattern to the Deluge and judge it there, so being ON the card is what makes a verdict due. A song
+        # pattern he has not sent yet is not waiting on him; "notondeluge" already finds those.
+        if w == "waiting" and not (p.source == "song" and st == "current" and not verdict.get("verdict")):
+            return False
+        if w == "kept" and verdict.get("verdict") != "kept":
+            return False
     return True
 
 
@@ -143,11 +155,13 @@ def run(lib, db, deluge_states: dict, query: str, mtimes: dict | None = None, so
     ticked on the mapping card. Together they say whether a pattern is on the card in everything a send writes."""
     q = parse(query)
     meta = db.all_meta()
+    verdicts = db.all_verdicts()
     out = []
     for p in lib.patterns():
         there = (deluge_standards or {}).get(p.pid, [])
         want = wanted_standards(p, sending or [])
         ctx = {"meta": meta.get(p.pid, {}), "state": deluge_states.get(p.pid), "mtime": (mtimes or {}).get(p.path, 0),
+               "verdict": verdicts.get(p.pid, {}),
                "songs": (songs_of(p.pid) if songs_of and p.pid else set()),
                "standards": there,
                "missing": bool(there) and any(n not in there for n in want)}
