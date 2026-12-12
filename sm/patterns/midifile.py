@@ -5,10 +5,13 @@ from __future__ import annotations
 import os
 
 from sm.patterns import model as m
+from sm.patterns import standards
 
-# 1.20: General MIDI is a standard in the registry now, so the notes an import understands and the notes a send
-# writes are the same table rather than two that could drift apart.
-GM_ROWS: dict = dict(m.STANDARDS.get("GM1", {}).get("accepts") or {})
+# 1.50: General MIDI left the registry (Nigel: *get rid of gm, i'm never going to use it*), so the note map
+# lives in `standards.GM_ACCEPTS`. It is still needed here whatever the registry holds: GM note numbers are
+# what the drum notes in any MIDI file MEAN, not a device that was chosen. Reading it off the registry with a
+# `.get("GM1", {})` default is what would have made retiring GM1 empty this table in silence.
+GM_ROWS: dict = dict(standards.GM_ACCEPTS)   # 1.50: frozen in standards.py, not read off a registry entry
 MAX_BARS = 8
 
 

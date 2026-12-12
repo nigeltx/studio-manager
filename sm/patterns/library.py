@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 from sm import genres as _genres
 from sm.patterns import model as m
+from sm.patterns import standards as S
 from sm.patterns.db import DB
 
 log = logging.getLogger("sm.patterns.library")
@@ -500,3 +501,71 @@ def copy_song_copies(root: str, old_id: str, new_id: str, new_label: str) -> lis
         path = make_song_copy(root, p, new_id, new_label, origin=p.pid)
         out.append((os.path.splitext(os.path.basename(path))[0], p.pid))
     return out
+
+
+# ------------------------------------------------------------------ TRIG out of the library (1.50)
+TRIG_ROW_NAME = "trig"
+
+
+def drop_trig_rows(root: str) -> list[str]:
+    """Take the TRIG notes out of every pattern file in the library. -> what changed (relative paths).
+
+    1.50, Nigel 12 Dec 2026: *remove the TRIG row, I'm never going to use it*. DRUMS-2 went from sixteen rows
+    to fifteen, so a note on row 15 now addresses a row the standard has not got. His library held 219 such
+    notes across seventeen patterns.
+
+    **It matches on the row NAME, not on an index.** A `.pmpat` stores each note's row by name (`"trig"`), and
+    `pattern_to_dict` hands a loaded file's own dict straight back, so the strip is done on the raw JSON: that
+    way every other field, and every field this app has never heard of, survives untouched. Matching on the
+    name also means one rule covers DRUMS-2 (TRIG was row 15) and DRUMS-1 (row 8) without knowing either
+    number — and a file whose layout is missing or retired is handled by the same line.
+
+    **Archive folders are left alone.** They are older revisions, kept so `deluge.match()` can still name a
+    file on the card as a revision of a pattern; rewriting them would change the hashes that recognise them.
+    `model.trigger_rows` reads `standards.WAS_TRIGGER_ROW`, so those revisions still match a clip.
+
+    Idempotent: a file with no TRIG note is not opened for writing, so running this again does nothing.
+    """
+    from sm import trash
+    done = []
+    for d in SOURCES:
+        base = os.path.join(root, d)
+        for dirpath, dirs, files in os.walk(base):
+            rel = os.path.relpath(dirpath, root)
+            dirs[:] = [x for x in dirs if x not in marker.SKIP and x not in trash.ALL
+                       and x.lower() != "archive"]
+            if _archived(rel):
+                continue
+            for f in files:
+                if not f.lower().endswith(EXT):
+                    continue
+                p = os.path.join(dirpath, f)
+                try:
+                    with open(p, encoding="utf-8") as fh:
+                        dd = json.load(fh)
+                except (OSError, ValueError) as e:
+                    log.warning("Couldn't read %s for the TRIG strip: %s", p, e)
+                    continue
+                notes = dd.get("notes")
+                if not isinstance(notes, list):
+                    continue
+                kept = [n for n in notes
+                        if not (isinstance(n, (list, tuple)) and len(n) > 2
+                                and str(n[2]).lower() == TRIG_ROW_NAME)]
+                claim = dd.get("standards")
+                live = [s for s in claim if not S.retired(str(s))] if isinstance(claim, list) else None
+                if len(kept) == len(notes) and (live is None or live == claim):
+                    continue
+                dd["notes"] = kept
+                if live is not None:
+                    dd["standards"] = live
+                try:
+                    with open(p, "w", encoding="utf-8") as fh:
+                        json.dump(dd, fh, indent=1)
+                except OSError as e:
+                    log.warning("Couldn't rewrite %s: %s", p, e)
+                    continue
+                gone = len(notes) - len(kept)
+                done.append(os.path.relpath(p, root) + (f" ({gone} TRIG notes)" if gone else " (standards)"))
+                log.info("Took %d TRIG note(s) out of %s", gone, p)
+    return done

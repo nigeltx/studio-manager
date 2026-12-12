@@ -48,9 +48,13 @@ VOICES: list = [
     ("crash", "Crash"),
     ("ride", "Ride"),
     ("vocal", "Vocal"),
-    ("trig", "TRIG"),
 ]
-VOICE_LABELS: dict = dict(VOICES)
+# 1.50: TRIG left the vocabulary with the row. `VOICES` is the union of what the standards place, and no
+# live standard places it any more, so keeping it only put a dead row on the mapping card — on the one
+# screen Nigel reads mappings from, labelled with the thing he asked to remove. `VOICE_LABELS.get` falls
+# back to the raw name, which is what `standards.D1_VOICES` needs when it brings a DRUMS-1 file across.
+RETIRED_VOICES: dict = {"trig": "TRIG"}
+VOICE_LABELS: dict = dict(VOICES, **RETIRED_VOICES)
 VOICE_ORDER: list = [v for v, _ in VOICES]
 CRITICAL = ("kick",)            # a voice whose loss stops a send rather than warning about it
 
@@ -65,56 +69,19 @@ KINDS = ("rows", "notes", "pads")
 
 BUILT_IN: dict = {
     "DRUMS-2": {
-        "kind": "rows", "device": "Deluge kit", "positions": 16, "written_in": True,
-        "about": "The library's own layout (28 Nov 2026, widened to sixteen rows 3 Dec 2026): the eight "
-                 "most-played voices on the Deluge's first screen, a vocal row at 15 and TRIG on 16. "
-                 "Sixteen rows is also exactly one MPC bank, so a pad and a row line up.",
+        "kind": "rows", "device": "Deluge kit", "positions": 15, "written_in": True,
+        "about": "The library's own layout (28 Nov 2026, widened to sixteen rows 3 Dec 2026, back to fifteen "
+                 "in 1.50 when TRIG went): the eight most-played voices on the Deluge's first screen, and a "
+                 "vocal row at 15.",
         # the names this standard's own files use for its rows, bottom row first
         "row_names": ["kick", "kick2", "snare", "rim", "clap", "chat", "ohat", "shaker", "perc", "tomh", "tomm",
-                      "toml", "crash", "ride", "vocal", "trig"],
+                      "toml", "crash", "ride", "vocal"],
         "places": {"kick": 0, "kick2": 1, "snare": 2, "rim": 3, "clap": 4, "chat": 5, "ohat": 6, "shaker": 7,
                    "perc": 8, "perc2": 8, "perc3": 8, "tomh": 9, "tomm": 10, "toml": 11, "crash": 12, "ride": 13,
-                   "vocal": 14, "trig": 15},
-        "cant": {"click": "DRUMS-2 has no kick click row — a click belongs in the kick sample"},
-    },
-    "DRUMS-1": {
-        "kind": "rows", "device": "Deluge kit", "positions": 13,
-        "about": "The first layout. Patterns without a standard are read as this one.",
-        # DRUMS-1's files call the mid tom "tom" and the three Perc / FX rows "fx1".."fx3"; those names stay
-        # readable for ever, because every pattern written before 1.1 uses them
-        "row_names": ["kick", "snare", "clap", "chat", "ohat", "tom", "ride", "shaker", "trig", "fx1", "fx2",
-                      "fx3", "click"],
-        "row_labels": ["Kick", "Snare", "Clap", "Closed hat", "Open hat", "Tom / zap", "Ride", "Shaker", "TRIG",
-                       "Perc / FX 1", "Perc / FX 2", "Perc / FX 3", "Kick click"],
-        "places": {"kick": 0, "snare": 1, "clap": 2, "chat": 3, "ohat": 4, "tomm": 5, "ride": 6, "shaker": 7,
-                   "trig": 8, "perc": 9, "perc2": 10, "perc3": 11, "click": 12},
-        "cant": {"kick2": "DRUMS-1 has no rumble row", "rim": "DRUMS-1 has no rim row",
-                 "tomh": "DRUMS-1 has one tom row, and it is the mid tom",
-                 "toml": "DRUMS-1 has one tom row, and it is the mid tom",
-                 "crash": "DRUMS-1 has a ride but no crash",
-                 "vocal": "DRUMS-1 has no vocal row - it predates one"},
-    },
-    "GM1": {
-        "kind": "notes", "device": "a General MIDI kit", "positions": 47,
-        # A GM kit built on the Deluge has its rows in GM's own order, so the bottom row is the first note of
-        # the map. Change this if yours starts elsewhere — it decides which row each note lands on.
-        "base": 35,
-        "about": "General MIDI Level 1's drum map: 47 sounds, notes 35 to 81, on channel 10. The one established "
-                 "standard in drum mapping, and what a pad controller's usual 4x4 arrangement is built on.",
-        "places": {"kick": 36, "snare": 38, "rim": 37, "clap": 39, "chat": 42, "ohat": 46, "shaker": 70,
-                   "perc": 75, "perc2": 54, "perc3": 56, "tomh": 50, "tomm": 47, "toml": 43, "crash": 49,
-                   "ride": 51},
-        "cant": {"kick2": "GM has no sustained sub — its two bass drums are alternates, not a kick and a rumble. "
-                          "On a GM machine a rumble is a bass part, not a kit row",
-                 "click": "GM has no kick click",
-                 "vocal": "GM's 47 sounds are all percussion; none of them is a voice",
-                 "trig": "TRIG is not a drum voice"},
-        # notes GM1 (and the GS extensions) use that this vocabulary can take in, for reading a MIDI file
-        "accepts": {35: "kick", 36: "kick", 37: "rim", 38: "snare", 39: "clap", 40: "snare", 41: "toml",
-                    42: "chat", 43: "toml", 44: "chat", 45: "tomm", 46: "ohat", 47: "tomm", 48: "tomh",
-                    49: "crash", 50: "tomh", 51: "ride", 52: "crash", 53: "ride", 54: "perc2", 55: "crash",
-                    56: "perc3", 57: "crash", 59: "ride", 69: "shaker", 70: "shaker", 75: "perc", 76: "perc",
-                    77: "perc", 82: "shaker"},
+                   "vocal": 14},
+        "cant": {"click": "DRUMS-2 has no kick click row — a click belongs in the kick sample",
+                 "trig": "DRUMS-2 has had no TRIG row since 1.50 (Nigel, 12 Dec 2026: *remove the TRIG row, "
+                         "I'm never going to use it*) — the Syntakt it triggered went in 1.26"},
     },
     "MPC": {
         "kind": "notes", "device": "Akai MPC, kit normalized by this app", "positions": 128,
@@ -149,7 +116,7 @@ BUILT_IN: dict = {
                  "perc2": "not placed; one perc note is written, on 56",
                  "perc3": "not placed; one perc note is written, on 56",
                  "vocal": "not placed; no kit was normalized with a vocal pad",
-                 "trig": "TRIG is not a drum voice"},
+                 "trig": "TRIG went with the Syntakt in 1.26 and left DRUMS-2 in 1.50"},
     },
 }
 WRITTEN_IN = "DRUMS-2"          # what a pattern is written in when it doesn't say
@@ -163,6 +130,57 @@ OLD_DEFAULT = "DRUMS-1"         # what a pattern with no standard at all is read
 #           Akai's factory kits agree on; the normalization made every kit answer the full map, so a pattern
 #           that was good for the guess is good for the real thing.
 OLD_NAMES = {"MPC DRUMS-2": "MPC", "MPC Factory": "MPC"}
+
+# ---------------------------------------------------------------- retired in 1.50, and still recognised
+# Nigel, 12 Dec 2026: *remove the TRIG row, I'm never going to use it*, *why are we keeping drums-1?* and
+# *get rid of gm, i'm never going to use it*. Both left the registry, so neither is on the mapping card and
+# neither can be sent. **The names stay for ever**, the same rule as `marker.OLD` and `trash.OLD`: a name is
+# written into a `.pmpat`'s `standards` claim, into a saved `send_standards`, and into the file name a send
+# gave a translation on the card. A retired name is recognised and REPORTED, never half-read.
+RETIRED = {
+    "DRUMS-1": "DRUMS-1 was retired in 1.50. A pattern in it can be brought across to DRUMS-2.",
+    "GM1": "GM1 was retired in 1.50. Its note map is still what a MIDI file's drum notes are read as.",
+}
+
+# DRUMS-1's thirteen rows, bottom row first, **with TRIG still on row 8**. That is the whole reason DRUMS-1
+# was retired rather than having TRIG taken out of it: TRIG at row 8 of 13 is load-bearing in the files that
+# declare DRUMS-1, because removing the row would shift Perc / FX 1-3 and the kick click down one. A DRUMS-1
+# that cannot read a DRUMS-1 file is worse than no DRUMS-1 at all. Read by exactly one thing,
+# `model.convert_d1_to_d2`, which brings a stray old file across.
+D1_ROWS = ["kick", "snare", "clap", "chat", "ohat", "tom", "ride", "shaker", "trig", "fx1", "fx2", "fx3",
+           "click"]
+# DRUMS-1's own row names -> this vocabulary's voices. Its files call the mid tom "tom" and the three
+# Perc / FX rows "fx1".."fx3"; those names stay readable for ever, because every pattern written before 1.1
+# uses them.
+D1_VOICES = {"kick": "kick", "snare": "snare", "clap": "clap", "chat": "chat", "ohat": "ohat", "tom": "tomm",
+             "ride": "ride", "shaker": "shaker", "trig": "trig", "fx1": "perc", "fx2": "perc2",
+             "fx3": "perc3", "click": "click"}
+
+# General MIDI Level 1's drum map as a note -> voice table: notes 35 to 81 on channel 10, plus the GS
+# extensions this vocabulary can take in. **This is not a device Nigel chose** - it is what the drum notes in
+# ANY MIDI file mean, so the MIDI import needs it whatever is in the registry. `midifile.py` is its only
+# reader, and it read it off the GM1 standard until 1.50; a `.get("GM1", {})` default meant retiring GM1
+# would have left the map EMPTY and every imported drum file landing nowhere, in silence.
+GM_ACCEPTS = {35: "kick", 36: "kick", 37: "rim", 38: "snare", 39: "clap", 40: "snare", 41: "toml",
+              42: "chat", 43: "toml", 44: "chat", 45: "tomm", 46: "ohat", 47: "tomm", 48: "tomh",
+              49: "crash", 50: "tomh", 51: "ride", 52: "crash", 53: "ride", 54: "perc2", 55: "crash",
+              56: "perc3", 57: "crash", 59: "ride", 69: "shaker", 70: "shaker", 75: "perc", 76: "perc",
+              77: "perc", 82: "shaker"}
+
+
+# Where a trigger row USED to be, by standard. DRUMS-2 lost TRIG from row 15 in 1.50 and DRUMS-1 is retired
+# with TRIG on row 8, so neither standard can be asked where its trigger row is any more - but the files are
+# full of them. Nigel's library alone held 219 TRIG notes in seventeen patterns, and anything sent to the card
+# before 1.50, kept in an Archive revision, restored from a library's trash, or written by a second PC that
+# has not migrated yet still carries them. 1.48.1's clip matching works by setting those notes aside
+# (`model.without_triggers`), so without this table `trigger_rows` would come back empty and his whole drum
+# library would read as "not in the library" again - which is the bug 1.48.1 existed to fix.
+WAS_TRIGGER_ROW = {"DRUMS-2": 15, "DRUMS-1": 8}
+
+
+def retired(name: str) -> str:
+    """Why `name` is no longer a standard, or "" if it is one (or was never heard of)."""
+    return RETIRED.get(resolve(name), "")
 
 
 def resolve(name: str) -> str:

@@ -85,8 +85,8 @@ def test_the_real_steps_are_all_there_and_in_the_right_order():
     assert "the library folders' one name" == names[0]
     assert "the kits into the Kits library" == names[1]
     assert "the MPC originals into the right tier" in names
-    assert "the Syntakt's sound lines out of the song cards" == names[-1]
-    assert migrations.LEVEL == len(migrations.STEPS) == 7
+    assert "the TRIG notes out of the pattern library" == names[-1]
+    assert migrations.LEVEL == len(migrations.STEPS) == 8
 
 
 def test_the_real_steps_run_on_a_real_studio(tmp_path):

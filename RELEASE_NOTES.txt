@@ -1,24 +1,32 @@
-Studio Manager 1.49.0
+Studio Manager 1.50.0
 
-The Iridium joins Patches.
+TRIG is gone, and so are DRUMS-1 and GM1.
 
-Your 1,248 patches are a library
-  Patches now reads Waldorf .qpat files, so everything in Patches\Iridium\Sources is in the library,
-  searchable, rateable and usable on a song card like any other synth's sounds. The .qpre presets,
-  .wtrs wavetables and .map sample maps are left alone — they are parts of a patch rather than sounds.
+No more TRIG row
+  DRUMS-2 is fifteen rows instead of sixteen. TRIG triggered the Syntakt, which left the app in 1.26,
+  so for six releases every drum pattern carried a row that played nothing — 219 notes across
+  seventeen of your nineteen patterns.
 
-  The format was worked out from your own files rather than taken from a specification written for a
-  later version. Checked against 32 patches spanning every file size you have: the reader accounts for
-  every byte of all of them, across the three format versions in your library.
+  Those notes are taken out of your library the first time 1.50 opens. Archive folders are left as
+  they are: they hold older revisions, and the app still recognises a TRIG row in them so a file on
+  the card is still matched to the pattern it came from.
 
-Types come from the attributes
-  Every other synth has to guess a type from the patch name. Your .qpat files say what they are, so
-  "Distant Galaxies Wheel 3" is a Pad because it says so, and "Roslin Pad" is both FX and Pad because it
-  says that too. The author and the bank are searchable but deliberately don't decide the type.
+  Your patterns keep the identity they already had. Every one of your nineteen hashes the same before
+  and after, so nothing already sent to the Deluge is orphaned and a second PC that hasn't updated
+  still agrees with this one.
 
-  One rule changed for every synth: "Atmo" now names a Pad, where only "Atmos" did before.
+DRUMS-1 retired
+  It existed to read patterns written before 1.1, and taking TRIG out of it — where it sat at row 8 of
+  13 — would have shifted Perc/FX 1-3 and the kick click down a row and misread the very files it was
+  there for. So it goes instead. A pattern or set that still declares it is brought across to DRUMS-2
+  on the way in rather than refused, with its TRIG notes dropped and its Perc/FX rows folded into one.
 
-Nothing is ever sent to the Iridium
-  It appears under LIBRARY and SOURCES but not TARGETS, and the audition panel says why rather than
-  claiming the patch isn't a single sound. There is no SysEx route to the instrument — its Computer USB
-  port carries MIDI only and Waldorf publishes no model ID — so the app reads files and never transmits.
+GM1 retired
+  It was a send target you never used. General MIDI note numbers are still what the drum notes in any
+  MIDI file mean, so importing a MIDI file is unchanged.
+
+  Both names stay recognised for good. A pattern that claims DRUMS-1 or GM1 is told so plainly instead
+  of being read as something else or rejected.
+
+The mapping card
+  Two columns now, DRUMS-2 and MPC, and no TRIG row anywhere on it or in the step view.

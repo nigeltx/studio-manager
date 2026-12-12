@@ -42,11 +42,29 @@ def _layouts() -> dict:
 
 LAYOUTS = _layouts()
 DEFAULT_LAYOUT = standards.WRITTEN_IN      # for patterns that don't come from a set: Deluge files, imports
-# DRUMS-1 rows moved to DRUMS-2 (used to bring an old set across; extra Perc / FX rows fold into one)
-D1_TO_D2 = {n: (standards.row_names(STANDARDS["DRUMS-2"])[standards.place(STANDARDS["DRUMS-2"], v)]
-                if standards.place(STANDARDS["DRUMS-2"], v) is not None else "kick")
-            for n, v in ((n, standards.voice_of(STANDARDS["DRUMS-1"], n))
-                         for n in standards.row_names(STANDARDS["DRUMS-1"]))}
+
+
+def _d1_to_d2(std: dict | None = None) -> dict:
+    """DRUMS-1's row names -> DRUMS-2's, for bringing a stray old file across (`convert_d1_to_d2`).
+
+    DRUMS-1 left the registry in 1.50, so this is built from `standards.D1_ROWS` / `D1_VOICES` rather than
+    from a registry entry. **A row DRUMS-2 cannot express maps to "" and its notes are DROPPED, with one
+    named exception: the kick click folds into the kick**, because a click belongs in the kick sample. Until
+    1.50 anything unplaceable fell back to "kick", which was right for the click and for nothing else — and
+    with TRIG gone from DRUMS-2 that fallback would have turned all 219 TRIG notes in the library into kicks.
+    A row that triggered a machine that is no longer here plays nothing; it does not play a kick.
+    """
+    d2 = std or STANDARDS.get("DRUMS-2")
+    if not d2:
+        return {}
+    names, out = standards.row_names(d2), {}
+    for n in standards.D1_ROWS:
+        at = standards.place(d2, standards.D1_VOICES.get(n, n))
+        out[n] = names[at] if at is not None else ("kick" if n == "click" else "")
+    return out
+
+
+D1_TO_D2 = _d1_to_d2()
 
 
 def rebuild_from_standards() -> None:
@@ -54,13 +72,7 @@ def rebuild_from_standards() -> None:
     this after a standard is edited, before anything asks for a row order again (1.20)."""
     global LAYOUTS, D1_TO_D2
     LAYOUTS = _layouts()
-    d2, d1 = STANDARDS.get("DRUMS-2"), STANDARDS.get("DRUMS-1")
-    if d2 and d1:
-        d2_rows = standards.row_names(d2)
-        D1_TO_D2 = {}
-        for n in standards.row_names(d1):
-            at = standards.place(d2, standards.voice_of(d1, n))
-            D1_TO_D2[n] = d2_rows[at] if at is not None else "kick"
+    D1_TO_D2 = _d1_to_d2()
 
 
 def reload_standards(root: str = "") -> None:
@@ -68,15 +80,15 @@ def reload_standards(root: str = "") -> None:
     global STANDARDS
     STANDARDS = standards.load(root)
     rebuild_from_standards()
-ROWS, ROW_LABELS = LAYOUTS["DRUMS-1"]          # kept for old code paths and tests
+ROWS, ROW_LABELS = LAYOUTS[DEFAULT_LAYOUT]      # kept for old code paths and tests
 
 
 def rows(layout: str = "") -> list:
-    return LAYOUTS.get(layout or "DRUMS-1", LAYOUTS["DRUMS-1"])[0]
+    return LAYOUTS.get(layout or DEFAULT_LAYOUT, LAYOUTS[DEFAULT_LAYOUT])[0]
 
 
 def row_labels(layout: str = "") -> list:
-    return LAYOUTS.get(layout or "DRUMS-1", LAYOUTS["DRUMS-1"])[1]
+    return LAYOUTS.get(layout or DEFAULT_LAYOUT, LAYOUTS[DEFAULT_LAYOUT])[1]
 
 
 SCALES = {"major": [0, 2, 4, 5, 7, 9, 11], "minor": [0, 2, 3, 5, 7, 8, 10], "dorian": [0, 2, 3, 5, 7, 9, 10],
@@ -283,7 +295,7 @@ class PatternSet:
     sections: list = field(default_factory=list)       # [(id, name, bars)]
     parts: list = field(default_factory=list)          # part dicts
     warnings: list = field(default_factory=list)
-    layout: str = "DRUMS-1"
+    layout: str = standards.OLD_DEFAULT      # a set with no layout field is DRUMS-1 by history (retired 1.50)
     drum_kit: str = ""                                  # carried from an archived .pmset; unread since 1.26
 
     @property
@@ -330,13 +342,21 @@ def set_from_dict(d: dict, path: str = "") -> PatternSet:
     for k in ("id", "name", "genre", "bpm", "key", "parts", "sections", "patterns"):
         if k not in d:
             raise SetError(f"missing field '{k}'")
+    # 1.50: a set in a retired layout is brought across rather than refused. Every set written before 1.1 is
+    # DRUMS-1, a set with no `layout` field at all is DRUMS-1 by history, and the sets were retired into
+    # Claude\Archive\Sets in 1.19 — so refusing them would make the whole archive unreadable, and the
+    # PC01.pmset that ships with the app for the self-test along with it. `convert_d1_to_d2` moves the kit
+    # rows across and drops the TRIG notes; the three Perc / FX rows fold into one and the kick click into
+    # the kick, which is what it has always done.
+    if standards.retired(d.get("layout") or standards.OLD_DEFAULT):
+        d = convert_d1_to_d2(d)
     errs, warns = check(d)
     if errs:
         raise SetError("; ".join(errs[:6]) + (f" (and {len(errs) - 6} more)" if len(errs) > 6 else ""))
     s = PatternSet(sid=d["id"], name=d["name"], genre=d["genre"], bpm=d["bpm"], swing=d.get("swing", 50),
                    root=d["key"]["root"], scale=d["key"]["scale"], revision=d.get("revision", 1), path=path, data=d,
                    sections=[(x["id"], x["name"], x.get("bars", 0)) for x in d["sections"]], parts=d["parts"],
-                   warnings=warns, layout=d.get("layout") or "DRUMS-1",
+                   warnings=warns, layout=d.get("layout") or standards.OLD_DEFAULT,
                    drum_kit=str(d.get("drum_kit") or ""))
     parts = {p["id"]: p for p in d["parts"]}
     order = [x["id"] for x in d["sections"]]
@@ -360,7 +380,7 @@ def set_from_dict(d: dict, path: str = "") -> PatternSet:
     return s
 
 
-def to_tuple(n: list, kind: str, layout: str = "DRUMS-1") -> tuple:
+def to_tuple(n: list, kind: str, layout: str = "") -> tuple:
     t, ln, k, vel, prob, it, fill = n[:7]
     key = rows(layout).index(k) if kind == "kit" else int(k)
     return (int(t), int(ln), key, int(vel), int(prob), iter_code(it), FILL_WORDS.get(fill, 0))
@@ -373,9 +393,13 @@ def check(s: dict):
         scale = {(NOTE[s["key"]["root"]] + i) % 12 for i in SCALES[s["key"]["scale"]]}
     except KeyError:
         return [f"unknown key {s.get('key')}"], []
-    layout = s.get("layout") or "DRUMS-1"
+    layout = s.get("layout") or standards.OLD_DEFAULT
     if layout not in LAYOUTS:
-        return [f"unknown kit layout '{layout}'"], []
+        # A retired standard is RECOGNISED and reported, never read as something else. A set with no layout
+        # field at all is DRUMS-1 by history, so it lands here too — and saying so is the point: read as
+        # DRUMS-2 instead, eleven of its thirteen rows would play the wrong voice.
+        why = standards.retired(layout)
+        return [why or f"unknown kit layout '{layout}'"], []
     kit_rows = rows(layout)
     # 1.26: drum_kit used to be checked against another machine's kit patterns. There are none to check
     # against now, and refusing a field the app no longer uses would reject the archived sets that carry it.
@@ -411,7 +435,15 @@ def check(s: dict):
                 errs.append(f"{where}: fill must be fill or notfill {n}")
             any_fill |= fill == "fill"
             if p["kind"] == "kit":
-                if k not in kit_rows:
+                if str(k).lower() == RETIRED_ROW:
+                    # A pre-1.50 file: TRIG was row 15 of DRUMS-2 and row 8 of DRUMS-1. The row went, the
+                    # files did not, so this is RECOGNISED and the notes are dropped on the way in
+                    # (`drop_retired_rows`) — never an error. Refusing the file instead would have made
+                    # every Archive revision, every pattern restored from a library's trash and every file
+                    # from a PC that has not migrated unreadable, and the migration a prerequisite for
+                    # opening the app rather than a tidy-up.
+                    warn.append(f"{where}: TRIG notes, dropped — the row went in 1.50")
+                elif k not in kit_rows:
                     errs.append(f"{where}: no row '{k}' in {layout}")
             else:
                 lo, hi = p.get("range", [0, 127])
@@ -551,20 +583,81 @@ def kit_standards() -> list:
 # 1.48.1: voices that TRIGGER another machine rather than making a sound of their own. They are not part of
 # a pattern's musical identity, and a Deluge clip does not carry them once the machine is gone.
 TRIGGER_VOICES = ("trig",)
+# The row name a pre-1.50 file uses for its trigger row, in DRUMS-2 and in DRUMS-1 alike. Notes stored by
+# NAME, so one constant covers both and no number has to be known.
+RETIRED_ROW = "trig"
+
+
+def bring_forward(d: dict) -> dict:
+    """`d` brought up to date — the pattern dict a pre-1.50 file holds (1.50).
+
+    Two things went in 1.50: TRIG left DRUMS-2, and DRUMS-1 was retired. So a `.pmpat` written before it can
+    carry a `"trig"` note on a row no live standard has, a `layout` of `"DRUMS-1"`, or a `standards` claim
+    naming either. It is brought across on the way IN rather than refused, which is what lets an Archive
+    revision, a pattern restored from a library's trash, an old file under Imported or User, and a file from
+    a PC that has not run the migration all still load.
+
+    **The rows are remapped before the TRIG notes are dropped**, because DRUMS-1's TRIG is row 8 and the
+    remap is what identifies it; doing it the other way round would leave four voices shifted. It edits
+    `notes`, `layout` and `standards` only, so every other field — including any this app has never heard
+    of — survives, and `pattern_to_dict` can go on handing a loaded file's own dict straight back.
+    """
+    notes = d.get("notes")
+    if not isinstance(notes, list):
+        return d
+    out, changed = dict(d), False
+    if standards.retired(d.get("layout") or ""):
+        moved = []
+        for n in notes:
+            if not (isinstance(n, (list, tuple)) and len(n) > 2):
+                moved.append(n)
+                continue
+            to = D1_TO_D2.get(str(n[2]).lower())
+            if to is None:                       # a row name DRUMS-1 never had: leave it to the checker
+                moved.append(n)
+                continue
+            if not to:                           # TRIG, and nothing else
+                continue
+            n = list(n)
+            n[2] = to
+            moved.append(n)
+        notes, out["layout"], changed = moved, standards.WRITTEN_IN, True
+    kept = [n for n in notes
+            if not (isinstance(n, (list, tuple)) and len(n) > 2 and str(n[2]).lower() == RETIRED_ROW)]
+    claim = d.get("standards")
+    live = [x for x in claim if not standards.retired(str(x))] if isinstance(claim, list) else None
+    if len(kept) != len(notes) or changed or (live is not None and live != claim):
+        out["notes"] = kept
+        if live is not None:
+            out["standards"] = live
+        return out
+    return d
 
 
 def trigger_rows(layout: str = "") -> set:
-    """The row indices the trigger voices occupy in `layout`."""
-    voices = LAYOUTS.get(layout or DEFAULT_LAYOUT, ((), ()))[0]
-    return {i for i, v in enumerate(voices) if v in TRIGGER_VOICES}
+    """The row indices a trigger voice occupies in `layout`, **now or before 1.50**.
+
+    No standard has a trigger row any more — DRUMS-2 lost TRIG from row 15 in 1.50 and DRUMS-1 was retired
+    with TRIG on row 8 — so the live registry alone would answer "none" and leave 1.48.1's clip matching
+    comparing a saved pattern's TRIG notes against a Deluge clip that has none. `standards.WAS_TRIGGER_ROW`
+    is why this still answers for a file written before the migration ran.
+    """
+    name = layout or DEFAULT_LAYOUT
+    voices = LAYOUTS.get(name, ((), ()))[0]
+    out = {i for i, v in enumerate(voices) if v in TRIGGER_VOICES}
+    was = standards.WAS_TRIGGER_ROW.get(standards.resolve(name))
+    if was is not None:
+        out.add(was)
+    return out
 
 
 def without_triggers(p: Pattern) -> Pattern:
     """`p` with its trigger-row notes dropped, for matching against a Deluge clip (1.48.1).
 
-    **Only the NOTES go, never the row.** DRUMS-2 keeps TRIG last (row 15) but DRUMS-1 has it at row 8 of
-    13, so removing the row itself would shift every voice above it and match nothing at all. Dropping the
-    notes leaves every other index exactly where it was, which is why the rest of the pattern still lines up.
+    **Only the NOTES go, never the row.** DRUMS-2 kept TRIG last (row 15) until 1.50 but DRUMS-1 has it at
+    row 8 of 13, so removing the row itself would shift every voice above it and match nothing at all.
+    Dropping the notes leaves every other index exactly where it was, which is why the rest of the pattern
+    still lines up. A file brought in since 1.50 has no TRIG notes to drop, so this is for the ones that do.
     """
     if p.kind not in ("kit", "drum"):
         return p
@@ -777,8 +870,11 @@ def convert_d1_to_d2(d: dict) -> dict:
     Perc / FX rows into one). Notes that land on the same row and tick keep the louder one."""
     import copy
     out = copy.deepcopy(d)
-    if (out.get("layout") or "DRUMS-1") != "DRUMS-1":
+    if (out.get("layout") or standards.OLD_DEFAULT) != "DRUMS-1":
         return out
+    out["standards"] = [x for x in (out.get("standards") or []) if not standards.retired(str(x))] or None
+    if out["standards"] is None:
+        out.pop("standards")
     kits = {p["id"] for p in out["parts"] if p["kind"] == "kit"}
     for pat in out["patterns"]:
         if pat["part"] not in kits:
@@ -786,7 +882,9 @@ def convert_d1_to_d2(d: dict) -> dict:
         best: dict = {}
         for n in pat["notes"]:
             n = list(n)
-            n[2] = D1_TO_D2[n[2]]
+            n[2] = D1_TO_D2.get(n[2], "")
+            if not n[2]:                      # a row DRUMS-2 cannot express: TRIG, and nothing else
+                continue
             k = (n[2], n[0])
             if k not in best or n[3] > best[k][3]:
                 best[k] = n
@@ -897,7 +995,15 @@ def check_standards(d: dict) -> tuple[list, list]:
             continue
         tgt = STANDARDS.get(standards.resolve(name))
         if tgt is None:
-            errs.append(f"unknown standard '{name}' (this app knows {', '.join(standards.names(STANDARDS))})")
+            # A RETIRED name is recognised, so it is a warning and the claim is simply dropped
+            # (`bring_forward` prunes it). An UNKNOWN name is a typo and stays an error. Reading the two
+            # the same way would have made every pre-1.50 pattern that claims GM1 refuse to load.
+            why = standards.retired(name)
+            if why:
+                warns.append(why)
+            else:
+                errs.append(f"unknown standard '{name}' "
+                            f"(this app knows {', '.join(standards.names(STANDARDS))})")
             continue
         left = standards.unplaced(voices, tgt)
         stops = standards.blocked(voices, tgt)
@@ -916,6 +1022,7 @@ def pattern_from_dict(d: dict, path: str = "", source: str = "claude") -> Patter
     for k in ("id", "name", "part", "bars", "notes"):
         if k not in d:
             raise SetError(f"missing field '{k}'")
+    d = bring_forward(d)
     errs, _w = check_pattern(d)
     if errs:
         raise SetError("; ".join(errs[:6]) + (f" (and {len(errs) - 6} more)" if len(errs) > 6 else ""))

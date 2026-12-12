@@ -103,13 +103,16 @@ def test_step_view_labels_follow_the_layout():
     from sm.patterns import model as m
     from sm.patterns.ui.step_view import StepView
     QApplication.instance() or QApplication([])
+    # 1.50: DRUMS-1 was retired, so a Pattern built with that layout has no row names of its own and falls
+    # back to DRUMS-2's — row 8 is the one Perc / FX row. A real DRUMS-1 file is converted on the way in
+    # (`model.bring_forward`), so this is the only way such a Pattern can still be constructed.
     p1 = m.Pattern(pid="", name="a", kind="kit", bars=1, notes=[(0, 24, 8, 100, 100, 0, 0)], layout="DRUMS-1")
-    p2 = m.Pattern(pid="", name="b", kind="kit", bars=1, notes=[(0, 24, 15, 100, 100, 0, 0)], layout="DRUMS-2")
+    p2 = m.Pattern(pid="", name="b", kind="kit", bars=1, notes=[(0, 24, 14, 100, 100, 0, 0)], layout="DRUMS-2")
     r1, r2 = StepView._rows(p1), StepView._rows(p2)
-    assert r1[0] == (8, "TRIG") and r1[-1] == (0, "Kick")
-    assert r2[0] == (15, "TRIG") and r2[-2] == (1, "Kick 2 (rumble)")   # relabelled in 1.20, Nigel: "Kick 2 would be the rumble slot"
-    # 1.25: the view runs from the top row in use down to the kick, so TRIG on 16 brings Vocal with it
-    assert r2[1] == (14, "Vocal") and len(r2) == 16
+    assert r1[0] == (8, "Perc / FX") and r1[-1] == (0, "Kick")
+    assert r2[0] == (14, "Vocal") and r2[-2] == (1, "Kick 2 (rumble)")   # relabelled in 1.20, Nigel: "Kick 2 would be the rumble slot"
+    # 1.25 added the vocal row and 1.50 took TRIG off the top of it, so the vocal is now the highest row
+    assert len(r2) == 15
     p3 = m.Pattern(pid="", name="c", kind="kit", bars=1, notes=[(0, 24, 0, 100, 100, 0, 0)])   # a Deluge file
     assert [lab for _, lab in StepView._rows(p3)][:2] == ["Shaker", "Open hat"]   # DRUMS-2 first screen
 
@@ -129,9 +132,9 @@ def test_the_mapping_card_shows_every_voice_against_every_standard():
     assert c.table.rowCount() == len(S.VOICES)
     assert c.table.columnCount() == len(m.STANDARDS) + 1
     heads = [c.table.horizontalHeaderItem(i).text() for i in range(c.table.columnCount())]
-    assert heads[0] == "Voice" and "GM1" in heads
+    assert heads[0] == "Voice" and "MPC" in heads
     row = [v for v, _l in S.VOICES].index("chat")
-    col = heads.index("GM1")
+    col = heads.index("MPC")
     assert c.table.item(row, col).text() == "note 42"
 
 
@@ -140,16 +143,19 @@ def test_the_card_marks_what_a_translation_would_cost_this_pattern():
     from sm.patterns import standards as S
     d = {"format": "pattern-manager-pattern", "schema": 1, "id": "PCDR001", "name": "T", "part": "drums",
          "kind": "kit", "bars": 1, "genre": "psychill", "layout": "DRUMS-2",
-         "notes": [[0, 6, "kick", 100, 100, None, None], [0, 96, "kick2", 90, 100, None, None]]}
+         "notes": [[0, 6, "kick", 100, 100, None, None], [0, 96, "kick2", 90, 100, None, None],
+                   [0, 96, "vocal", 90, 100, None, None]]}
     p = m.pattern_from_dict(d)
     c = _card(p, [p])
     voices = [v for v, _l in S.VOICES]
     heads = [c.table.horizontalHeaderItem(i).text() for i in range(c.table.columnCount())]
-    gm = next(i for i, h in enumerate(heads) if h.startswith("GM1"))
-    assert c.table.item(voices.index("kick2"), gm).text() == "—  left out"
+    gm = next(i for i, h in enumerate(heads) if h.startswith("MPC"))
+    assert c.table.item(voices.index("kick2"), gm).text() == "note 35", "the MPC does place the rumble"
+    # the vocal is what the MPC genuinely cannot place, and the pattern uses it, so the cost is marked
+    assert c.table.item(voices.index("vocal"), gm).text() == "—  left out"
     assert c.table.item(voices.index("kick"), 0).font().bold(), "a voice the pattern uses is marked"
     assert not c.table.item(voices.index("ride"), 0).font().bold()
-    assert "leaves out kick 2 (rumble)" in c.note.text()
+    assert "leaves out vocal" in c.note.text()
     assert "written in" in heads[1], "the standard it was written in says so"
 
 
@@ -159,15 +165,16 @@ def test_editing_a_cell_changes_the_standard_and_the_tables():
     c = _card()
     voices = [v for v, _l in S.VOICES]
     heads = [c.table.horizontalHeaderItem(i).text() for i in range(c.table.columnCount())]
-    # 1.26: this used to type into the Syntakt Kits column. GM1 is a built-in of another kind and makes the
-    # same point — an edit reaches the registry, rebuilds the model's tables, and marks the standard as his.
-    col = heads.index("GM1")
+    # 1.26: this used to type into the Syntakt Kits column; 1.50: GM1 went, so it is the MPC column. A
+    # built-in of the notes kind makes the same point — an edit reaches the registry, rebuilds the model's
+    # tables, and marks the standard as his, so a built-in can be corrected without a release.
+    col = heads.index("MPC")
     try:
         c.table.item(voices.index("kick"), col).setText("note 41")
-        assert S.place(m.STANDARDS["GM1"], "kick") == 41
-        assert S.row_for(m.STANDARDS["GM1"], "kick") == 41 - 35, "the derived row follows the edit"
-        assert m.STANDARDS["GM1"]["mine"] is True, "an edited built-in becomes his"
+        assert S.place(m.STANDARDS["MPC"], "kick") == 41
+        assert S.row_for(m.STANDARDS["MPC"], "kick") == 41 - 35, "the derived row follows the edit"
+        assert m.STANDARDS["MPC"]["mine"] is True, "an edited built-in becomes his"
     finally:
-        S.set_place(m.STANDARDS["GM1"], "kick", 36)
-        m.STANDARDS["GM1"].pop("mine", None)
+        S.set_place(m.STANDARDS["MPC"], "kick", 36)
+        m.STANDARDS["MPC"].pop("mine", None)
         m.rebuild_from_standards()

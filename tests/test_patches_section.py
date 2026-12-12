@@ -83,6 +83,7 @@ def win(tmp_path, monkeypatch):
     for name in ("information", "warning", "question"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(lambda *a, **k: shown.append(a[2] if len(a) > 2 else "")
                                                              or QMessageBox.Ok))
+    from sm import migrations
     from sm.settings import Settings
     from sm.ui.main_window import MainWindow
     root = make_studio(str(tmp_path / "Studio"), seed=False)
@@ -91,7 +92,12 @@ def win(tmp_path, monkeypatch):
     pm.mkdir(parents=True)
     _patch_db(str(pm / "library.db"), root)
     s = Settings.load()
-    s.update({"studio_root": root, "first_run_done": True, "deluge": str(tmp_path), "update_check": "manual"})
+    s.update({"studio_root": root, "first_run_done": True, "deluge": str(tmp_path), "update_check": "manual",
+              # 1.50: this Studio is already up to date, so the window under test is not in its first run
+              # after an update. `_migrate` marks every section stale when a migration reports a change, so
+              # without this the freshness test below fails whenever a migration is ADDED — which is what
+              # happened when the TRIG strip went in, and would happen again for the next one.
+              migrations.KEY: migrations.LEVEL})
     w = MainWindow(s)
     w.show()
     app.processEvents()

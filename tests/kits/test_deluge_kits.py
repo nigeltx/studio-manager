@@ -139,7 +139,7 @@ def test_a_kit_built_to_drums_2_passes():
              for i, v in enumerate(S.row_names(S.load()["DRUMS-2"]))]
     v = dk.check(built)
     assert v.ok, f"a kit in DRUMS-2 order should pass, got {v.notes + v.extra}"
-    assert v.placed == 16 and v.positions == 16
+    assert v.placed == 15 and v.positions == 15      # 1.50: TRIG left DRUMS-2, so fifteen rows
 
 
 def test_a_midi_row_is_never_matched_against_a_voice():
@@ -179,7 +179,7 @@ def test_an_unassigned_midi_row_is_called_out_as_not_silent():
 
 def test_a_short_kit_says_which_voices_have_no_row():
     v = dk.check(rows("Syntakt"))
-    assert any("no row for Vocal / TRIG" in x for x in v.extra), v.extra
+    assert any("no row for Vocal" in x for x in v.extra), v.extra
 
 
 def test_a_row_past_the_end_is_reported_per_row():
@@ -192,7 +192,7 @@ def test_the_congas_where_the_vocal_and_trig_belong_are_found():
     """What his template actually gets wrong against the new DRUMS-2."""
     v = dk.check(rows("Template"))
     assert any(n.startswith("row 15 wants Vocal") for n in v.notes)
-    assert any(n.startswith("row 16 wants TRIG") for n in v.notes)
+    assert not any("TRIG" in n for n in v.notes), "1.50: DRUMS-2 has no TRIG row to want"
 
 
 def test_a_tom_where_a_tom_belongs_is_given_the_benefit_of_the_doubt():

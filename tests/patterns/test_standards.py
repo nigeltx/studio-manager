@@ -27,33 +27,63 @@ def _pat(notes, layout="DRUMS-2", suits=()):
 # ---------------------------------------------------------------- the registry
 def test_the_built_in_standards_are_the_ones_we_said():
     a = S.load()
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC"}, \
-        "Syntakt Kits went in 1.26; MPC DRUMS-2 arrived in 1.33; TR-8S went in 1.46 with the machine"
+    assert set(a) == {"DRUMS-2", "MPC"}, \
+        "Syntakt Kits went in 1.26; MPC DRUMS-2 arrived in 1.33; TR-8S went in 1.46 with the machine; " \
+        "DRUMS-1 and GM1 went in 1.50"
     assert a["DRUMS-2"]["written_in"] is True
     assert S.names(a)[0] == "DRUMS-2"                     # what the library is written in comes first
 
 
-def test_gm1_is_general_midi_level_1():
-    gm = S.load()["GM1"]
-    assert gm["positions"] == 47                           # notes 35 to 81 inclusive
-    assert all(35 <= n <= 81 for n in gm["places"].values())
-    assert gm["places"]["kick"] == 36 and gm["places"]["snare"] == 38 and gm["places"]["chat"] == 42
-    assert 82 in gm["accepts"], "82 is the GS shaker: tolerated on the way in, never sent"
-    assert 82 not in gm["places"].values()
+def test_drums_2_has_no_trig_row():
+    """1.50, Nigel: *remove the TRIG row, I'm never going to use it*. TRIG was row 15, the sixteenth, and it
+    triggered the Syntakt, which went in 1.26. It is named as unplaceable WITH its reason rather than being
+    quietly absent, so a pattern that still carries TRIG notes is told why they go."""
+    d2 = S.load()["DRUMS-2"]
+    assert d2["positions"] == 15 and len(S.row_names(d2)) == 15
+    assert "trig" not in S.row_names(d2)
+    assert S.place(d2, "trig") is None and "1.50" in S.why_not(d2, "trig")
+    assert S.row_names(d2)[-1] == "vocal", "the vocal row is the top one now"
 
 
-def test_gm_has_no_home_for_the_rumble_or_trig():
-    """Nigel: *Kick 2 would be the rumble slot*. A rumble is a sustained sub, and GM has no such thing — so it
-    is named as unplaceable with the reason, not put on the acoustic bass drum."""
-    gm = S.load()["GM1"]
-    assert S.place(gm, "kick2") is None
-    assert "sustained sub" in S.why_not(gm, "kick2")
-    assert S.place(gm, "trig") is None and "not a drum" in S.why_not(gm, "trig")
-    # of DRUMS-2's sixteen voices, thirteen place: all but the rumble, the vocal and TRIG
-    d2 = [S.voice_of(S.load()["DRUMS-2"], n) for n in S.row_names(S.load()["DRUMS-2"])]
-    assert [v for v in d2 if S.place(gm, v) is None] == ["kick2", "vocal", "trig"]
-    assert "all percussion" in S.why_not(gm, "vocal")
-    assert len([v for v in d2 if S.place(gm, v) is not None]) == 13
+def test_drums_1_and_gm1_are_retired_and_still_recognised():
+    """They left the registry in 1.50, so neither is on the mapping card and neither can be sent. The NAMES
+    stay for ever, the same rule as `marker.OLD` and `trash.OLD`: a name is written into a `.pmpat`'s
+    `standards` claim, into a saved `send_standards` and into the file name a send gave a translation on the
+    card. A retired name is recognised and REPORTED, never half-read as something else."""
+    a = S.load()
+    assert "DRUMS-1" not in a and "GM1" not in a
+    for name in ("DRUMS-1", "GM1"):
+        assert S.retired(name) and "1.50" in S.retired(name)
+    assert not S.retired("DRUMS-2") and not S.retired("MPC")
+    assert not S.retired("nonsense"), "a name never heard of is not a retired one"
+
+
+def test_drums_1s_rows_are_frozen_with_trig_still_on_row_8():
+    """Why DRUMS-1 was RETIRED rather than having TRIG taken out of it (Nigel: *why are we keeping drums-1?*).
+    TRIG sat at row 8 of 13, so removing the row would shift Perc / FX 1-3 and the kick click down one and
+    misread every file that declares DRUMS-1 - a DRUMS-1 that cannot read a DRUMS-1 file is worse than none.
+    The row order is frozen instead, TRIG included, and read only to bring a stray old file across."""
+    assert len(S.D1_ROWS) == 13 and S.D1_ROWS[8] == "trig"
+    assert S.D1_ROWS[:3] == ["kick", "snare", "clap"]
+    # DRUMS-1's own names for the mid tom and the three perc rows stay readable for ever
+    assert S.D1_VOICES["tom"] == "tomm" and S.D1_VOICES["fx2"] == "perc2"
+    assert S.D1_VOICES["kick"] == "kick" and S.D1_VOICES["trig"] == "trig"
+
+
+def test_the_general_midi_note_map_outlives_the_gm1_standard():
+    """GM1 left the registry, but GM note numbers are what the drum notes in ANY MIDI file MEAN - not a
+    device that was chosen - so the map is still needed. `midifile.py` read it off the GM1 standard with a
+    `.get("GM1", {})` default until 1.50: retiring GM1 would have left that table EMPTY and every imported
+    drum file landing nowhere, in silence."""
+    from sm.patterns import midifile
+    assert S.GM_ACCEPTS[36] == "kick" and S.GM_ACCEPTS[38] == "snare" and S.GM_ACCEPTS[42] == "chat"
+    assert S.GM_ACCEPTS[82] == "shaker", "82 is the GS shaker: tolerated on the way in, never sent"
+    assert all(35 <= n <= 82 for n in S.GM_ACCEPTS)
+    assert midifile.GM_ROWS == S.GM_ACCEPTS and len(midifile.GM_ROWS) > 25
+
+
+
+
 
 
 def test_a_voice_can_be_shared_and_that_is_not_a_gap():
@@ -66,6 +96,19 @@ def test_a_voice_can_be_shared_and_that_is_not_a_gap():
 # 1.46: a TRACKS fixture lived here, for the "tracks" kind. The kind itself is gone — the Syntakt was its
 # only device and Send demo its only writer, both gone since 1.26 — so a standard of that kind can no longer
 # be built at all. PADS stands in wherever a not-a-Deluge-kit standard is what a test needs.
+# 1.50: GM1 left the registry, but "a standard that cannot place some voice, with a reason" is a mechanism
+# worth testing and GM was the fixture for it. So the fixture is local now. A rumble is a sustained sub and
+# General MIDI has no such thing — its two bass drums are alternates — which is exactly the case the
+# `cant` machinery exists for.
+GM_LIKE = {"kind": "notes", "device": "a General MIDI kit", "positions": 47, "base": 35,
+           "about": "General MIDI Level 1's drum map, as a standard of the tests' own.",
+           "places": {"kick": 36, "snare": 38, "rim": 37, "clap": 39, "chat": 42, "ohat": 46, "shaker": 70,
+                      "perc": 75, "perc2": 54, "perc3": 56, "tomh": 50, "tomm": 47, "toml": 43, "crash": 49,
+                      "ride": 51},
+           "cant": {"kick2": "GM has no sustained sub — its two bass drums are alternates, not a kick and a "
+                             "rumble", "click": "GM has no kick click",
+                    "vocal": "GM's 47 sounds are all percussion; none of them is a voice"}}
+
 PADS = {"kind": "pads", "device": "Akai MPC", "positions": 128,
         "about": "A pads standard of the tests' own.",
         "places": {"kick": 1, "snare": 2, "tomm": 8},
@@ -75,9 +118,10 @@ PADS = {"kind": "pads", "device": "Akai MPC", "positions": 128,
 def test_each_standard_says_where_a_voice_lands_in_its_own_terms():
     a = S.load()
     assert S.text(a["DRUMS-2"], "kick") == "row 1"          # the card counts rows from 1, as the Deluge does
-    assert S.text(a["GM1"], "chat") == "note 42"
+    assert S.text(a["MPC"], "chat") == "note 42"
     assert S.text(PADS, "tomm") == "pad 8"
-    assert S.text(a["GM1"], "kick2") == ""
+    assert S.text(GM_LIKE, "kick2") == "", "a voice the standard cannot place leaves the cell blank"
+    assert S.text(a["MPC"], "kick2") == "note 35", "the MPC does place the rumble, on the note GM1 left free"
 
 
 def test_the_vocabulary_is_wider_than_any_one_layout():
@@ -87,19 +131,13 @@ def test_the_vocabulary_is_wider_than_any_one_layout():
     assert "perc2" in S.VOICE_LABELS and "click" in S.VOICE_LABELS
 
 
-def test_old_row_names_still_read():
-    """Every pattern written before 1.1 calls the mid tom "tom" and the perc rows "fx1".."fx3"."""
-    d1 = S.load()["DRUMS-1"]
-    assert S.row_names(d1)[5] == "tom" and S.voice_of(d1, "tom") == "tomm"
-    assert S.voice_of(d1, "fx2") == "perc2"
-    assert S.voice_of(d1, "kick") == "kick"
 
 
 def test_a_notes_standard_can_be_a_deluge_kit_and_a_pads_one_cannot():
     a = S.load()
-    assert S.is_deluge_kit(a["DRUMS-2"]) and S.is_deluge_kit(a["GM1"])
+    assert S.is_deluge_kit(a["DRUMS-2"]) and S.is_deluge_kit(a["MPC"])
     assert not S.is_deluge_kit(PADS)
-    assert S.row_for(a["GM1"], "kick") == 1                 # base 35, so note 36 is the second row
+    assert S.row_for(a["MPC"], "kick") == 1                 # base 35, so note 36 is the second row
     assert S.row_for(a["DRUMS-2"], "ride") == 13
 
 
@@ -111,24 +149,24 @@ def test_mine_is_kept_on_drive_and_wins(tmp_path):
     S.save(root, mine)
     a = S.load(root)
     assert "MPC Kit" in a and a["MPC Kit"]["mine"] is True
-    assert set(a) == {"DRUMS-1", "DRUMS-2", "GM1", "MPC"} | {"MPC Kit"}
+    assert set(a) == {"DRUMS-2", "MPC"} | {"MPC Kit"}
     # a built-in corrected here is the one that counts, so a fix survives the next release
-    S.save(root, {"GM1": {"kind": "notes", "device": "a General MIDI kit", "base": 36,
+    S.save(root, {"MPC": {"kind": "notes", "device": "a General MIDI kit", "base": 36,
                           "places": {"kick": 36}, "cant": {}}})
-    assert S.load(root)["GM1"]["base"] == 36
+    assert S.load(root)["MPC"]["base"] == 36
 
 
 def test_parse_reads_a_cell_in_the_standards_own_words():
     a = S.load()
     assert S.parse(a["DRUMS-2"], "row 3") == 2
-    assert S.parse(a["GM1"], "note 42") == 42
+    assert S.parse(a["MPC"], "note 42") == 42
     assert S.parse(PADS, "11") == 11
     assert S.parse(a["DRUMS-2"], "") is None
 
 
 def test_set_place_takes_a_voice_out_with_its_reason():
     a = S.load()
-    gm = a["GM1"]
+    gm = a["MPC"]
     S.set_place(gm, "crash", None, "my kit has no crash")
     assert S.place(gm, "crash") is None and S.why_not(gm, "crash") == "my kit has no crash"
     assert gm["mine"] is True
@@ -138,14 +176,17 @@ def test_set_place_takes_a_voice_out_with_its_reason():
 
 # ---------------------------------------------------------------- the model's tables
 def test_the_models_tables_are_built_from_the_registry():
-    """LAYOUTS and D1_TO_D2 are views over the standards now, and must still be exactly what they were."""
-    assert m.LAYOUTS["DRUMS-1"][0] == ["kick", "snare", "clap", "chat", "ohat", "tom", "ride", "shaker", "trig",
-                                       "fx1", "fx2", "fx3", "click"]
-    assert m.LAYOUTS["DRUMS-1"][1][5] == "Tom / zap"
+    """LAYOUTS is a view over the standards, and D1_TO_D2 over the frozen DRUMS-1 rows (1.50)."""
+    assert set(m.LAYOUTS) == {"DRUMS-2"}, "DRUMS-1 was retired in 1.50 and GM1 is not a rows standard"
+    assert m.LAYOUTS["DRUMS-2"][0] == S.row_names(S.load()["DRUMS-2"])
+    assert m.LAYOUTS["DRUMS-2"][1][0] == "Kick"
     assert m.LAYOUTS["DRUMS-2"][0][:4] == ["kick", "kick2", "snare", "rim"]
     assert m.LAYOUTS["DRUMS-2"][1][1] == "Kick 2 (rumble)"
+    # 1.50: TRIG maps to "" and its notes are DROPPED. Until then anything DRUMS-2 could not place fell
+    # back to "kick", which is right for the kick click and for nothing else — and with TRIG gone from
+    # DRUMS-2 that fallback would have turned every TRIG note in the library into a kick.
     assert m.D1_TO_D2 == {"kick": "kick", "snare": "snare", "clap": "clap", "chat": "chat", "ohat": "ohat",
-                          "tom": "tomm", "ride": "ride", "shaker": "shaker", "trig": "trig", "fx1": "perc",
+                          "tom": "tomm", "ride": "ride", "shaker": "shaker", "trig": "", "fx1": "perc",
                           "fx2": "perc", "fx3": "perc", "click": "kick"}
 
 
@@ -165,16 +206,16 @@ def test_editing_a_standard_rebuilds_them():
 
 # ---------------------------------------------------------------- what a pattern declares
 def test_a_pattern_keeps_the_standards_it_suits():
-    p = m.pattern_from_dict(_pat(["kick", "chat"], suits=["GM1", "MPC Factory"]))
-    assert p.kit_layout == "DRUMS-2" and p.suits == ["GM1", "MPC Factory"]
+    p = m.pattern_from_dict(_pat(["kick", "chat"], suits=["MPC", "MPC Factory"]))
+    assert p.kit_layout == "DRUMS-2" and p.suits == ["MPC", "MPC Factory"]
     d = m.pattern_to_dict(m.Pattern(**{**p.__dict__, "data": {}, "_hash": ""}))
-    assert d["standards"] == ["GM1", "MPC Factory"] and d["layout"] == "DRUMS-2"
+    assert d["standards"] == ["MPC", "MPC Factory"] and d["layout"] == "DRUMS-2"
 
 
 def test_the_checker_warns_about_a_voice_a_declared_standard_would_lose():
-    errs, warns = m.check_pattern(_pat(["kick", "kick2"], suits=["GM1"]))
+    errs, warns = m.check_pattern(_pat(["kick", "vocal"], suits=["MPC"]))
     assert not errs
-    assert warns == ["GM1 leaves out kick 2 (rumble)"]
+    assert warns == ["MPC leaves out vocal"]
 
 
 def test_the_checker_refuses_a_standard_it_does_not_know():
@@ -194,9 +235,17 @@ def test_a_standard_that_cannot_take_the_kick_is_an_error_not_a_warning():
         m.STANDARDS.pop("No Kick")
 
 
-def test_voices_of_reads_a_pattern_in_its_own_standard():
-    p = m.pattern_from_dict(_pat(["kick", "fx2", "tom"], layout="DRUMS-1"))
-    assert m.voices_of(p) == ["kick", "perc2", "tomm"]
+def test_a_pattern_in_a_retired_layout_is_brought_across_on_the_way_in():
+    """1.50: a `.pmpat` declaring DRUMS-1 is converted, not refused — which is what lets an old file under
+    Imported or User, an Archive revision and a pattern restored from a library's trash all still load.
+    DRUMS-1's own row names come across (`fx2`, `tom`), its TRIG notes go, and a retired name is pruned from
+    the standards claim. The three Perc / FX rows fold into one because DRUMS-2 HAS one, shared by all
+    three — that fold is DRUMS-2's shape, not a choice made here."""
+    p = m.pattern_from_dict(_pat(["kick", "fx2", "tom", "trig"], layout="DRUMS-1", suits=["GM1", "MPC"]))
+    assert p.kit_layout == "DRUMS-2" and p.suits == ["MPC"]
+    assert m.voices_of(p) == ["kick", "perc", "tomm"], "fx2 lands on DRUMS-2's one perc row"
+    assert len(p.notes) == 3, "the TRIG note is dropped, not folded onto another row"
+    assert m.rows("DRUMS-2")[max(n[2] for n in p.notes)] == "tomm"
 
 
 # ---------------------------------------------------------------- the translation at the seam
@@ -207,16 +256,16 @@ def test_a_send_to_its_own_standard_is_unchanged():
 
 def test_translating_to_another_standard_moves_the_rows():
     p = m.pattern_from_dict(_pat(["kick", "chat"]))
-    rows, left = m.translated_rows(p, "GM1")
+    rows, left = m.translated_rows(p, "MPC")
     assert left == {}
-    assert sorted(rows) == [S.row_for(m.STANDARDS["GM1"], "kick"), S.row_for(m.STANDARDS["GM1"], "chat")]
-    assert 'yDisplay="7"' in m.deluge_xml(p, "GM1")        # the closed hat: note 42, base 35
+    assert sorted(rows) == [S.row_for(m.STANDARDS["MPC"], "kick"), S.row_for(m.STANDARDS["MPC"], "chat")]
+    assert 'yDisplay="7"' in m.deluge_xml(p, "MPC")        # the closed hat: note 42, base 35
 
 
 def test_a_voice_with_no_place_is_left_out_and_named():
-    p = m.pattern_from_dict(_pat(["kick", "kick2", "chat"]))
-    rows, left = m.translated_rows(p, "GM1")
-    assert list(left) == ["kick2"] and "sustained sub" in left["kick2"]
+    p = m.pattern_from_dict(_pat(["kick", "vocal", "chat"]))
+    rows, left = m.translated_rows(p, "MPC")
+    assert list(left) == ["vocal"] and "no kit was normalized" in left["vocal"]
     assert len(rows) == 2, "the rumble's notes are not written somewhere else"
 
 
@@ -246,12 +295,12 @@ def test_the_send_plan_names_what_a_translation_leaves_out():
         def patterns():
             return []
 
-    p = m.pattern_from_dict(_pat(["kick", "kick2", "chat"]))
+    p = m.pattern_from_dict(_pat(["kick", "vocal", "chat"]))
     p.genre = "psychill"
-    plan = send.make_plan([p], [], Lib(), "GM1")
-    assert plan.standards == ["GM1"]
+    plan = send.make_plan([p], [], Lib(), "MPC")
+    assert plan.standards == ["MPC"]
     assert len(plan.lines) == 1 and plan.lines[0].kind == "new"
-    assert "no place in the target for: kick 2 (rumble)" in plan.lines[0].note
+    assert "no place in the target for: vocal" in plan.lines[0].note
 
 
 def test_the_send_blocks_a_pattern_that_would_lose_its_kick():
@@ -280,12 +329,14 @@ def test_the_send_blocks_a_pattern_that_would_lose_its_kick():
 # ---------------------------------------------------------------- the printed card
 def test_the_printed_card_holds_the_grid_and_the_reasons(tmp_path):
     from sm.patterns import mapsheet
-    html = mapsheet.build_html(m.STANDARDS, m.pattern_from_dict(_pat(["kick", "kick2"])))
+    html = mapsheet.build_html(m.STANDARDS, m.pattern_from_dict(_pat(["kick", "vocal"])))
     assert "Drum mapping standards" in html
     for name in m.STANDARDS:
         assert name in html
     assert "row 1" in html and "note 36" in html
-    assert "sustained sub" in html, "the reason a standard cannot express a voice is printed, not left blank"
+    assert "no kit was normalized" in html, \
+        "the reason a standard cannot express a voice is printed, not left blank"
+    assert "1.50" in html, "and DRUMS-2's own reason for having no TRIG row is printed too"
     assert "left out" in html, "the selected pattern's losses are marked"
 
 
@@ -301,7 +352,7 @@ def test_the_printed_card_is_a_pdf(tmp_path):
 # ---------------------------------------------------------------- 1.21: one pattern, two standards, two files
 #
 # Nigel, 3 December 2026: *How are the patterns sent to the deluge differentiated by configuration, such as the
-# same pattern for both DRUMS-2 and GM1* — they were not. The standard was in neither the name nor the identity,
+# same pattern for both DRUMS-2 and MPC* — they were not. The standard was in neither the name nor the identity,
 # so both versions wanted one file, and the hash the plan compared was the pattern's own rather than the written
 # file's. He chose the standard in the file name.
 def _lib(patterns, old=None):
@@ -356,7 +407,7 @@ def test_translated_hash_is_what_the_written_file_really_hashes_to():
 
 
 def test_only_a_deluge_kit_standard_can_be_sent():
-    assert sorted(m.kit_standards()) == ["DRUMS-1", "DRUMS-2", "GM1", "MPC"]
+    assert sorted(m.kit_standards()) == ["DRUMS-2", "MPC"]
     m.STANDARDS["Test Pads"] = dict(PADS)
     try:
         assert "Test Pads" not in m.kit_standards(), "a pads standard is not Deluge kit rows"
@@ -371,7 +422,7 @@ def test_a_translation_carries_the_standard_in_its_name_and_the_original_does_no
     plain = send.target_path(p, lib, "DRUMS-2")
     assert plain == send.target_path(p, lib), "a pattern in its own standard keeps the name it has always had"
     assert plain.endswith(f"{p.label}.XML")
-    assert send.target_path(p, lib, "GM1").endswith(f"{p.label} GM1.XML")
+    assert send.target_path(p, lib, "MPC").endswith(f"{p.label} MPC.XML")
     assert send.target_path(p, lib, "DRUMS-1").endswith(f"{p.label} DRUMS-1.XML")
 
 
@@ -383,11 +434,11 @@ def test_a_melodic_pattern_is_never_renamed_by_the_send_standard():
     p = m.pattern_from_dict(d)
     p.source = "claude"
     lib = _lib([p])
-    assert send.target_path(p, lib, "GM1") == send.target_path(p, lib), "a standard maps drums, not notes"
+    assert send.target_path(p, lib, "MPC") == send.target_path(p, lib), "a standard maps drums, not notes"
 
 
 def test_sending_as_gm1_writes_its_own_file_instead_of_calling_the_drums_2_one_up_to_date():
-    """1.21's bug was that a GM1 send over a DRUMS-2 file compared the library's hash against the file's,
+    """1.21's bug was that a MPC send over a DRUMS-2 file compared the library's hash against the file's,
     called it up to date and wrote NOTHING. What it writes changed in 1.33.3 - one ticked standard takes the
     plain name, so this is a replace rather than a second file - but it must still write."""
     from sm.patterns import send
@@ -395,9 +446,9 @@ def test_sending_as_gm1_writes_its_own_file_instead_of_calling_the_drums_2_one_u
     lib = _lib([p])
     plain = send.target_path(p, lib, "DRUMS-2")
     card = [_file(plain, m.translated_hash(p, "DRUMS-2"))]
-    line = send.make_plan([p], card, lib, "GM1").lines[0]
-    assert line.kind == "replace" and line.path == plain, "one standard: the GM1 file takes the plain name"
-    assert line.hash == m.translated_hash(p, "GM1"), "and it is the GM1 file that gets written"
+    line = send.make_plan([p], card, lib, "MPC").lines[0]
+    assert line.kind == "replace" and line.path == plain, "one standard: the MPC file takes the plain name"
+    assert line.hash == m.translated_hash(p, "MPC"), "and it is the MPC file that gets written"
     assert send.make_plan([p], card, lib, "DRUMS-2").lines[0].kind == "uptodate"
 
 
@@ -408,9 +459,9 @@ def test_two_ticked_standards_still_put_two_files_on_the_card():
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
-    both = ["DRUMS-2", "GM1"]
+    both = ["DRUMS-2", "MPC"]
     paths = [ln.path for ln in send.make_plan([p], [], lib, both).lines]
-    assert sorted(os.path.basename(x) for x in paths) == [f"{p.label} GM1.XML", f"{p.label}.XML"]
+    assert sorted(os.path.basename(x) for x in paths) == [f"{p.label} MPC.XML", f"{p.label}.XML"]
     card = [_file(send.target_path(p, lib, s, many=True), m.translated_hash(p, s)) for s in both]
     assert [ln.kind for ln in send.make_plan([p], card, lib, both).lines] == ["uptodate", "uptodate"]
     states = dl.match(card, lib)
@@ -441,13 +492,13 @@ def test_a_translated_file_left_at_the_plain_name_by_1_20_is_moved_to_its_own_na
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
-    stray = [_file(send.target_path(p, lib, "DRUMS-2"), m.translated_hash(p, "GM1"))]
-    line = send.make_plan([p], stray, lib, ["DRUMS-2", "GM1"]).lines[1]
-    assert line.kind == "rename" and line.path.endswith(f"{p.label} GM1.XML")
-    back = send.make_plan([p], stray, lib, ["DRUMS-2", "GM1"]).lines[0]
-    assert back.kind == "replace" and "the same pattern in GM1" in back.note, \
+    stray = [_file(send.target_path(p, lib, "DRUMS-2"), m.translated_hash(p, "MPC"))]
+    line = send.make_plan([p], stray, lib, ["DRUMS-2", "MPC"]).lines[1]
+    assert line.kind == "rename" and line.path.endswith(f"{p.label} MPC.XML")
+    back = send.make_plan([p], stray, lib, ["DRUMS-2", "MPC"]).lines[0]
+    assert back.kind == "replace" and "the same pattern in MPC" in back.note, \
         "it is not an older revision, and the plan says so"
-    alone = send.make_plan([p], stray, lib, "GM1").lines[0]
+    alone = send.make_plan([p], stray, lib, "MPC").lines[0]
     assert alone.kind == "uptodate", "one standard: that file is already at the name this send would use"
 
 
@@ -455,8 +506,8 @@ def test_the_plan_line_holds_the_written_files_hash_so_undo_still_matches():
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
-    line = send.make_plan([p], [], lib, "GM1").lines[0]
-    assert line.hash == m.translated_hash(p, "GM1") != p.hash
+    line = send.make_plan([p], [], lib, "MPC").lines[0]
+    assert line.hash == m.translated_hash(p, "MPC") != p.hash
     record = {"lines": [{"kind": "new", "path": line.path, "label": line.label, "hash": line.hash,
                          "result": "done", "old": "", "trash": ""}]}
     step = send.undo_plan(record)[0]
@@ -481,28 +532,28 @@ def test_an_older_revision_is_remembered_in_every_standard():
     old = _drum(voices=("kick", "snare"))
     lib_obj = library.Library(root="")
     library._remember_old(lib_obj, old)
-    assert m.translated_hash(old, "GM1") in lib_obj.old_hashes
+    assert m.translated_hash(old, "MPC") in lib_obj.old_hashes
     lib = _lib([p], old=lib_obj.old_hashes)
-    stale = [_file(send.target_path(p, lib, "GM1"), m.translated_hash(old, "GM1"))]
-    line = send.make_plan([p], stale, lib, "GM1").lines[0]
+    stale = [_file(send.target_path(p, lib, "MPC"), m.translated_hash(old, "MPC"))]
+    line = send.make_plan([p], stale, lib, "MPC").lines[0]
     assert line.kind == "replace" and "older revision" in line.note, \
-        "an older GM1 file is a revision to replace, not a file of Nigel's own"
+        "an older MPC file is a revision to replace, not a file of Nigel's own"
 
 
 # ---------------------------------------------------------------- 1.22: several standards in one send
 #
-# Nigel, 3 December 2026: *make it multi-select and default to GM1*. One send keeps two machines' files both
+# Nigel, 3 December 2026: *make it multi-select and default to MPC*. One send keeps two machines' files both
 # current, instead of two passes with the setting flipped between them.
 def test_one_send_writes_a_pattern_in_several_standards():
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
-    plan = send.make_plan([p], [], lib, ["", "GM1"])
-    assert plan.standards == ["", "GM1"]
+    plan = send.make_plan([p], [], lib, ["", "MPC"])
+    assert plan.standards == ["", "MPC"]
     assert [ln.kind for ln in plan.lines] == ["new", "new"]
     assert sorted(os.path.basename(ln.path) for ln in plan.lines) == \
-        [f"{p.label} GM1.XML", f"{p.label}.XML"]
-    assert sorted(ln.standard for ln in plan.lines) == ["", "GM1"]
+        [f"{p.label} MPC.XML", f"{p.label}.XML"]
+    assert sorted(ln.standard for ln in plan.lines) == ["", "MPC"]
     assert len({ln.hash for ln in plan.lines}) == 2, "each file has its own identity"
 
 
@@ -510,27 +561,27 @@ def test_a_pattern_is_planned_once_when_two_ticks_mean_the_same_file():
     from sm.patterns import send
     p = _drum(layout="DRUMS-2")
     lib = _lib([p])
-    plan = send.make_plan([p], [], lib, ["", "DRUMS-2", "GM1"])
+    plan = send.make_plan([p], [], lib, ["", "DRUMS-2", "MPC"])
     assert len(plan.lines) == 2, "its own standard and DRUMS-2 are one file for a DRUMS-2 pattern"
-    assert sorted(os.path.basename(ln.path) for ln in plan.lines) == [f"{p.label} GM1.XML", f"{p.label}.XML"]
+    assert sorted(os.path.basename(ln.path) for ln in plan.lines) == [f"{p.label} MPC.XML", f"{p.label}.XML"]
 
 
 def test_a_single_standard_is_still_accepted_as_a_string():
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
-    assert send.make_plan([p], [], lib, "GM1").standards == ["GM1"]
-    assert len(send.make_plan([p], [], lib, "GM1").lines) == 1
+    assert send.make_plan([p], [], lib, "MPC").standards == ["MPC"]
+    assert len(send.make_plan([p], [], lib, "MPC").lines) == 1
 
 
 def test_each_standards_files_are_judged_on_their_own():
-    """The DRUMS-2 file already there, the GM1 one not: one line says so, the other writes."""
+    """The DRUMS-2 file already there, the MPC one not: one line says so, the other writes."""
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
     card = [_file(send.target_path(p, lib, ""), m.translated_hash(p, ""))]
-    kinds = {ln.standard: ln.kind for ln in send.make_plan([p], card, lib, ["", "GM1"]).lines}
-    assert kinds == {"": "uptodate", "GM1": "new"}
+    kinds = {ln.standard: ln.kind for ln in send.make_plan([p], card, lib, ["", "MPC"]).lines}
+    assert kinds == {"": "uptodate", "MPC": "new"}
 
 
 def test_the_default_is_gm1_and_the_1_20_setting_is_honoured(monkeypatch):
@@ -546,10 +597,10 @@ def test_the_default_is_gm1_and_the_1_20_setting_is_honoured(monkeypatch):
     del store["send_standards"]
     store["send_standard"] = "DRUMS-1"                       # a 1.20 install
     assert mapping.chosen_standards() == ["DRUMS-1"]
-    store["send_standards"] = ["", "GM1"]                    # 1.22 wins once it is set
-    assert mapping.chosen_standards() == ["", "GM1"]
-    mapping.set_chosen_standards(["GM1"])
-    assert store["send_standards"] == ["GM1"]
+    store["send_standards"] = ["", "MPC"]                    # 1.22 wins once it is set
+    assert mapping.chosen_standards() == ["", "MPC"]
+    mapping.set_chosen_standards(["MPC"])
+    assert store["send_standards"] == ["MPC"]
 
 
 def test_the_default_send_is_sendable_and_agrees_with_the_normalized_kits():
@@ -560,9 +611,9 @@ def test_the_default_send_is_sendable_and_agrees_with_the_normalized_kits():
     (`row = note - base`, which is the path to an external drum machine: the Deluge sends MIDI from a kit's
     rows, so the ROW is what leaves the app and the kit decides the note).
 
-    And it has to agree with the 441 kits the normalizer wrote, voice for voice. The one number the standards
-    disagree on is perc: 56 on every normalized kit, 75 in GM1. A default whose perc were 75 would put every
-    percussion hit on whatever pad 75 was parked on."""
+    And it has to agree with the 441 kits the normalizer wrote, voice for voice. The one number it and
+    General MIDI disagree on is perc: 56 on every normalized kit, 75 in GM. A default whose perc were 75
+    would put every percussion hit on whatever pad 75 was parked on."""
     from sm.patterns.ui import mapping
     from sm.patterns import standards as S
     from sm.kits.library import mpcnorm
@@ -578,7 +629,8 @@ def test_the_default_send_is_sendable_and_agrees_with_the_normalized_kits():
         "the normalizer and the default send have to name the same standard"
     norm = a[mpcnorm.STANDARD]
     assert S.place(norm, "perc") == 56, "every normalized kit answers 56 for perc"
-    assert S.place(a["GM1"], "perc") == 75, "GM1's perc is the number that does NOT match the kits"
+    assert S.GM_ACCEPTS[75] == "perc", "75 is General MIDI's perc - the number that does NOT match the kits"
+    assert S.place(norm, "perc") != 75
 
 
 def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_path):
@@ -586,19 +638,19 @@ def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_pa
     QApplication.instance() or QApplication([])
     from sm.patterns.ui import mapping
     from sm.ui import style
-    store = {"send_standards": ["GM1"]}
+    store = {"send_standards": ["MPC"]}
     monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
     card = mapping.MappingCard(None, str(tmp_path), None, [_drum()])
-    assert set(card.sends) == {"", "DRUMS-2", "DRUMS-1", "GM1", "MPC"}
-    assert [n for n, b in card.sends.items() if b.isChecked()] == ["GM1"]
+    assert set(card.sends) == {"", "DRUMS-2", "MPC"}
+    assert [n for n, b in card.sends.items() if b.isChecked()] == ["MPC"]
     # 1.33.3: with one ticked there is no suffix, so the footer must not promise one
     assert "writes 1 file" in card.naming.text() and "plain name" in card.naming.text()
-    assert "GM1.XML" not in card.naming.text(), "one standard writes PCDR014 Drums.XML, not a GM1 file"
+    assert "MPC.XML" not in card.naming.text(), "one standard writes PCDR014 Drums.XML, not a MPC file"
     card.sends["DRUMS-2"].setChecked(True)
-    assert sorted(store["send_standards"]) == ["DRUMS-2", "GM1"]
+    assert sorted(store["send_standards"]) == ["DRUMS-2", "MPC"]
     assert "writes 2 files" in card.naming.text()
-    assert "GM1.XML" in card.naming.text(), "the example names a standard the library is not written in"
+    assert "MPC.XML" in card.naming.text(), "the example names a standard the library is not written in"
     assert "DRUMS-2.XML" not in card.naming.text(), "a DRUMS-2 pattern sent as DRUMS-2 keeps its plain name"
     for b in card.sends.values():
         b.setChecked(False)
@@ -609,16 +661,16 @@ def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_pa
 #
 # Nigel, 3 December 2026: *where does it show that i have two or more files on the deluge for the same pattern?*
 # It didn't. The list showed one dot for both, and the inspector matched on the pattern's own hash alone — so the
-# GM1 file was invisible, and a pattern sent only in GM1 read as "Not on the Deluge".
+# MPC file was invisible, and a pattern sent only in MPC read as "Not on the Deluge".
 def test_the_standards_a_pattern_is_on_the_deluge_in_are_listed():
     from sm.patterns import deluge as dl
     from sm.patterns import send
     p = _drum()
     lib = _lib([p])
-    both = [_file(send.target_path(p, lib, s), m.translated_hash(p, s)) for s in ("", "GM1")]
-    assert dl.standards_by_pattern(both, lib) == {p.pid: ["DRUMS-2", "GM1"]}, "its own standard first"
+    both = [_file(send.target_path(p, lib, s), m.translated_hash(p, s)) for s in ("", "MPC")]
+    assert dl.standards_by_pattern(both, lib) == {p.pid: ["DRUMS-2", "MPC"]}, "its own standard first"
     assert dl.standards_by_pattern(both[:1], lib) == {p.pid: ["DRUMS-2"]}
-    assert dl.standards_by_pattern(both[1:], lib) == {p.pid: ["GM1"]}
+    assert dl.standards_by_pattern(both[1:], lib) == {p.pid: ["MPC"]}
     assert dl.standards_by_pattern([], lib) == {}
 
 
@@ -629,14 +681,14 @@ def test_the_inspector_finds_every_file_of_a_pattern_not_just_its_own(tmp_path, 
     from sm.patterns.ui.main_window import MainWindow
     p = _drum()
     lib = _lib([p])
-    both = [_file(send.target_path(p, lib, s), m.translated_hash(p, s)) for s in ("", "GM1")]
+    both = [_file(send.target_path(p, lib, s), m.translated_hash(p, s)) for s in ("", "MPC")]
     win = MainWindow.__new__(MainWindow)                 # the method under test needs only these two attributes
     win.dfiles = both
     found = MainWindow.deluge_files_for(win, p)
-    assert [std for _f, std in found] == ["DRUMS-2", "GM1"]
-    assert [os.path.basename(f["path"]) for f, _s in found] == [f"{p.label}.XML", f"{p.label} GM1.XML"]
+    assert [std for _f, std in found] == ["DRUMS-2", "MPC"]
+    assert [os.path.basename(f["path"]) for f, _s in found] == [f"{p.label}.XML", f"{p.label} MPC.XML"]
     win.dfiles = both[1:]
-    assert len(MainWindow.deluge_files_for(win, p)) == 1, "sent only in GM1 is still on the Deluge"
+    assert len(MainWindow.deluge_files_for(win, p)) == 1, "sent only in MPC is still on the Deluge"
 
 
 def test_the_list_cell_names_the_standards_only_when_there_is_more_than_one():
@@ -647,16 +699,16 @@ def test_the_list_cell_names_the_standards_only_when_there_is_more_than_one():
     win = MainWindow.__new__(MainWindow)
     win.dstds = {p.pid: ["DRUMS-2"]}
     assert MainWindow._deluge_cell(win, p, "current") == "● up to date"
-    win.dstds = {p.pid: ["DRUMS-2", "GM1"]}
-    assert MainWindow._deluge_cell(win, p, "current") == "● up to date · DRUMS-2, GM1"
-    assert MainWindow._deluge_cell(win, p, "old") == "● older · DRUMS-2, GM1"
+    win.dstds = {p.pid: ["DRUMS-2", "MPC"]}
+    assert MainWindow._deluge_cell(win, p, "current") == "● up to date · DRUMS-2, MPC"
+    assert MainWindow._deluge_cell(win, p, "old") == "● older · DRUMS-2, MPC"
     assert MainWindow._deluge_cell(win, p, None) == ""
 
 
 # ---------------------------------------------------------------- 1.23: finding and showing the second file
 #
 # From the design review of 3 December 2026: search still answered "on the Deluge" with one state per pattern,
-# so a pattern on the card in DRUMS-2 but missing its GM1 file read as fully there — and nothing showed which
+# so a pattern on the card in DRUMS-2 but missing its MPC file read as fully there — and nothing showed which
 # standards a pattern's voices actually place in.
 def test_search_finds_a_pattern_missing_one_of_the_standards_you_send():
     from sm.patterns import deluge as dl
@@ -675,11 +727,11 @@ def test_search_finds_a_pattern_missing_one_of_the_standards_you_send():
                         dl.standards_by_pattern(card, lib), sending)
 
     d2 = [_file(send.target_path(p, lib, ""), m.translated_hash(p, ""))]
-    both = d2 + [_file(send.target_path(p, lib, "GM1"), m.translated_hash(p, "GM1"))]
-    assert run(d2, ["", "GM1"], "missing") == [p], "the GM1 file is not there yet"
-    assert run(both, ["", "GM1"], "missing") == [], "both files are there"
+    both = d2 + [_file(send.target_path(p, lib, "MPC"), m.translated_hash(p, "MPC"))]
+    assert run(d2, ["", "MPC"], "missing") == [p], "the MPC file is not there yet"
+    assert run(both, ["", "MPC"], "missing") == [], "both files are there"
     assert run(d2, [""], "missing") == [], "only its own standard is ticked, so nothing is missing"
-    assert run([], ["", "GM1"], "missing") == [], "not on the Deluge at all is 'not on the Deluge', not 'missing'"
+    assert run([], ["", "MPC"], "missing") == [], "not on the Deluge at all is 'not on the Deluge', not 'missing'"
     assert run(d2, [""], "notondeluge") == []
     assert run([], [""], "notondeluge") == [p]
 
@@ -696,12 +748,14 @@ def test_search_can_ask_which_standard_a_pattern_is_on_the_card_in():
         def all_meta():
             return {}
 
-    card = [_file(send.target_path(p, lib, "GM1"), m.translated_hash(p, "GM1"))]
-    got = srch.run(lib, DB(), dl.states_by_pattern(card, lib), "in:gm1", None, None,
-                   dl.standards_by_pattern(card, lib), ["", "GM1"])
+    card = [_file(send.target_path(p, lib, "MPC"), m.translated_hash(p, "MPC"))]
+    got = srch.run(lib, DB(), dl.states_by_pattern(card, lib), "in:mpc", None, None,
+                   dl.standards_by_pattern(card, lib), ["", "MPC"])
     assert got == [p]
+    # a retired standard's name still PARSES as a search term - the names stay recognised - and finds
+    # nothing, rather than being read as a word to match against a pattern's name
     none = srch.run(lib, DB(), dl.states_by_pattern(card, lib), "in:drums-1", None, None,
-                    dl.standards_by_pattern(card, lib), ["", "GM1"])
+                    dl.standards_by_pattern(card, lib), ["", "MPC"])
     assert none == []
 
 
@@ -711,18 +765,22 @@ def test_a_melodic_pattern_is_never_missing_a_standard():
     d.update(kind="melodic", part="bass", id="PCBS001", notes=[[0, 6, 60, 100, 100, None, None]])
     d.pop("layout")
     p = m.pattern_from_dict(d)
-    assert srch.wanted_standards(p, ["", "GM1", "DRUMS-1"]) == [p.kit_layout], "a standard maps drums, not notes"
+    assert srch.wanted_standards(p, ["", "MPC", "DRUMS-1"]) == [p.kit_layout], "a standard maps drums, not notes"
 
 
 def test_which_standards_a_pattern_suits_is_worked_out_from_the_registry():
     plain = _drum(voices=("kick", "snare", "chat"))
     good, lost = m.fits(plain)
-    assert "GM1" in good and "DRUMS-1" in good and lost == {}
+    assert good == ["MPC"] and lost == {}
+    # the MPC places the rumble, on note 35 - which General MIDI leaves free and DRUMS-1 had no row for at
+    # all. With both of those retired, a rumble costs a pattern nothing.
     rumble = _drum(voices=("kick", "kick2", "chat"))
     good, lost = m.fits(rumble)
-    assert "DRUMS-1" not in good, "DRUMS-1 has no rumble row"
-    assert "GM1" in lost and lost["GM1"] == ["kick2"], "and GM has nothing for it either"
-    assert lost["GM1"] == ["kick2"] and lost["DRUMS-1"] == ["kick2"]
+    assert good == ["MPC"] and lost == {}
+    # the vocal is what the MPC genuinely cannot place: no kit was normalized with a vocal pad
+    vocal = _drum(voices=("kick", "vocal", "chat"))
+    good, lost = m.fits(vocal)
+    assert lost.get("MPC") == ["vocal"] and "MPC" not in good
     assert "DRUMS-2" not in good, "its own standard is not listed among the others"
 
 
@@ -730,14 +788,14 @@ def test_what_a_pattern_suits_follows_an_edited_standard():
     """The stored `standards` field is Claude's claim, checked when the pattern was saved. This is derived, so
     correcting a standard on the card changes the answer at once rather than at the next save."""
     p = _drum(voices=("kick", "chat"))
-    assert "GM1" in m.fits(p)[0]
-    gm = m.STANDARDS["GM1"]
+    assert "MPC" in m.fits(p)[0]
+    gm = m.STANDARDS["MPC"]
     keep = dict(gm["places"])
     try:
         gm["places"] = {k: v for k, v in keep.items() if k != "chat"}
         gm.setdefault("cant", {})["chat"] = "taken out by this test"
-        assert "GM1" not in m.fits(p)[0]
-        assert m.fits(p)[1]["GM1"] == ["chat"]
+        assert "MPC" not in m.fits(p)[0]
+        assert m.fits(p)[1]["MPC"] == ["chat"]
     finally:
         gm["places"] = keep
         gm.get("cant", {}).pop("chat", None)
@@ -746,7 +804,7 @@ def test_what_a_pattern_suits_follows_an_edited_standard():
 def test_the_card_says_what_it_can_do_with_each_standard():
     from sm.patterns.ui import mapping
     assert mapping.reach(m.STANDARDS["DRUMS-2"]) == "deluge"
-    assert mapping.reach(m.STANDARDS["GM1"]) == "deluge", "notes with a base note are a Deluge kit in GM order"
+    assert mapping.reach(m.STANDARDS["MPC"]) == "deluge", "notes with a base note are a Deluge kit in GM order"
     assert mapping.reach({"kind": "pads", "device": "Akai MPC", "positions": 128, "places": {}}) == "card"
     assert mapping.reach({"kind": "notes", "device": "something", "positions": 10, "places": {}}) == "card", \
         "a notes standard with no base note cannot be written as a kit"

@@ -35,8 +35,42 @@ the Syntakt and is now just a short label.
 
 **Drum mapping standards** — `sm/patterns/standards.py` (1.20). A pattern's drum rows are named *voices*
 (kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
-bottom), `notes` (GM), `pads` (an MPC drum program). Built in: DRUMS-2 (what the library is written
-in), DRUMS-1, GM1 (General MIDI Level 1, notes 35–81, `base` 35 so it can be a Deluge kit too) and **MPC**.
+bottom), `notes` (GM), `pads` (an MPC drum program). Built in since 1.50: **DRUMS-2** (what the library is
+written in, fifteen rows) and **MPC**, and nothing else.
+**1.50 took TRIG off DRUMS-2 and retired DRUMS-1 and GM1** (Nigel, 12 Dec 2026: *remove the TRIG row, I'm
+never going to use it*, *why are we keeping drums-1?*, *get rid of gm, i'm never going to use it*). Three
+things about it are load-bearing:
+**DRUMS-1 was RETIRED rather than having TRIG taken out of it.** Its TRIG sat at row 8 of 13, so removing the
+row would shift Perc / FX 1–3 and the kick click down one and misread the very files DRUMS-1 existed to read
+— a DRUMS-1 that cannot read a DRUMS-1 file is worse than none. Its row order is frozen in
+`standards.D1_ROWS` / `D1_VOICES`, **TRIG included**, and read by one thing: `model.convert_d1_to_d2`.
+**GM1 went from the registry but its note map did not.** `standards.GM_ACCEPTS` is General MIDI's note →
+voice table, and `midifile.py` is its only reader. GM note numbers are what the drum notes in ANY MIDI file
+MEAN, not a device Nigel chose, so the import needs it whatever the registry holds — and until 1.50 it read
+the table off the GM1 standard with a `.get("GM1", {})` default, so retiring GM1 would have left it EMPTY and
+every imported drum file landing nowhere, in silence.
+**Both names stay recognised for ever** (`standards.RETIRED`, `retired()`), the same rule as `marker.OLD` and
+`trash.OLD`. A retired name in a `.pmpat`'s `standards` claim is a WARNING and the claim is pruned; an
+*unknown* name is still an error, because unknown means a typo and retired means recognised.
+A pre-1.50 file is **brought across on the way in, never refused** — `model.bring_forward` for a `.pmpat` and
+`set_from_dict` → `convert_d1_to_d2` for a `.pmset`. Refusing was the first thing tried and it would have
+made every Archive revision, every pattern restored from a library's trash, every old file under Imported or
+User, and the `PC01.pmset` that ships for the self-test unreadable — and made the migration a condition of
+opening the app rather than a tidy-up. **The rows are remapped before the TRIG notes are dropped**, because
+DRUMS-1's TRIG is row 8 and the remap is what identifies it.
+**A pattern's hash does not move.** TRIG was never part of what a pattern plays, so all nineteen of Nigel's
+hash the same before and after the migration — which is what stops this becoming 1.33.4, where a standard
+changing shape orphaned every card file written in it. **Check that property before changing a standard's
+shape again.**
+`migrations._patterns_trig` → `library.drop_trig_rows` is the one-time strip. It matches on the row NAME
+(`"trig"`), not an index, so one rule covers DRUMS-2's row 15 and DRUMS-1's row 8; it edits the raw JSON so
+every other field survives; and it **leaves Archive folders alone**, because those are the revisions
+`deluge.match()` names a card file by and rewriting them would change the hashes that recognise them.
+`model.trigger_rows` reads `standards.WAS_TRIGGER_ROW` so an unmigrated file still matches a clip — without
+it, 1.48.1's fix would silently undo itself and his whole drum library would read as "not in the library"
+again. **`D1_TO_D2` maps TRIG to `""` and its notes are DROPPED**: until 1.50 anything DRUMS-2 could not
+place fell back to the kick, which is right for the kick click and would have turned all 219 TRIG notes in
+his library into kick hits.
 **1.46 dropped the `tracks` kind** (a track and a note, for a machine with one voice per track): the Syntakt
 was its only device and Send demo its only writer, both gone in 1.26, so for three releases such a standard
 could be created and then do nothing. Re-add it with its writer, not before.
@@ -55,12 +89,12 @@ leaves a guess at six pads nothing to do; `standards.OLD_NAMES` keeps the name r
 belief that MPC pads answered GM note numbers, MPC Factory in 1.24, DRUMS-2 in 1.25 once Nigel chose to align
 his kits to it instead, and the MPC standard once 1.33 aligned all 441 of them to its notes (named
 `MPC DRUMS-2` until 1.33.2 — Nigel: *MPC Drums-2 can then just become MPC, because drums 2 is the standard*).
-A DRUMS-2 send needs a sixteen-row Deluge MIDI kit laid out by hand; an MPC send is rows in note order from
+A DRUMS-2 send needs a fifteen-row Deluge MIDI kit laid out by hand; an MPC send is rows in note order from
 35, which a plain Deluge MIDI kit already is. The others stay in the registry, unticked. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
 a built-in can be corrected without a release. `VOICES` is the union of every standard's voices, wider than any
 one layout, because an MPC drum program holds 128 pads. Three rules that are the point: a standard may be
-**unable to express** a voice and says why (`cant`); two voices may **share** one place (DRUMS-1's three Perc /
-FX rows fold into DRUMS-2's one) and that is a place, not a gap; and **a pattern keeps voices, not positions** —
+**unable to express** a voice and says why (`cant`); two voices may **share** one place (the three Perc / FX
+voices share DRUMS-2's one row) and that is a place, not a gap; and **a pattern keeps voices, not positions** —
 the row index in a note is only an index into that pattern's own standard, so `standards` on a .pmpat is the
 list of others it is good for, checked when it was saved. `model.LAYOUTS` and `D1_TO_D2` are built
 from the registry (`rebuild_from_standards()` after an edit). The translation happens at exactly one seam since 1.26:
@@ -73,8 +107,8 @@ can be a `<midiOutput channel note>` row, so the Deluge sequences and the MPC ma
 `notes` standard's **`base`** is for (1.20, Nigel: *I may have gm kits on my gear*): `standards.row_for` turns a
 note into a kit row by `note - base`, which is why `is_deluge_kit()` accepts a notes standard that has one and
 `reach()` calls it sendable. So a standard's notes never leave the app as notes — the ROW leaves, and the kit
-loaded on the Deluge decides the note. Sparse rows are correct, not junk: GM1's perc is note 75, so it is kit
-row 40 of a kit ascending from 35, and the empty rows between simply do not play. **Read this before reasoning
+loaded on the Deluge decides the note. Sparse rows are correct, not junk: General MIDI's perc is note 75, so
+it would be kit row 40 of a kit ascending from 35, and the empty rows between simply do not play. **Read this before reasoning
 about what a send "sends"** — three wrong answers in a row on 8 Dec 2026 came from reading the `places` tables
 as note output instead of reading `row_for`. A standard with no `base` is `reach()` "card": describable and
 printable, and `translated_rows` raises rather than writing it.
@@ -291,14 +325,19 @@ and only this needs it.
 
 **Matching a clip to a library pattern is NOT the content hash (1.48.1).** 1.47 hashed the full tuple and
 reported his entire drum library as "not in the library" (12 Dec 2026: *the pattern matching for drum
-patterns is poor*). The reason is **TRIG**: every drum pattern he owns carries 16 notes on DRUMS-2's row 15,
+patterns is poor*). The reason is **TRIG**: every drum pattern he owned carried 16 notes on DRUMS-2's row 15,
 which triggered the Syntakt, and his Deluge clips have not carried that row since the Syntakt went in 1.26
 and 1.46. Sixteen notes of difference, in a row that plays nothing, missed every pattern. With TRIG set
 aside both of his PT01 clips are their patterns **exactly, in every field**.
 
-`model.without_triggers` drops the trigger-row NOTES and **never the row**: DRUMS-2 keeps `trig` last (row
-15) but DRUMS-1 has it at row 8 of 13, so removing the row would shift every voice above it and match
-nothing at all. `model.song_hashes` is `all_translated_hashes` plus the same again trigger-free, and
+`model.without_triggers` drops the trigger-row NOTES and **never the row**: DRUMS-2 kept `trig` last (row
+15) until 1.50 but DRUMS-1 has it at row 8 of 13, so removing the row would shift every voice above it and
+match nothing at all. **1.50 settled this at the source** — TRIG has no row in DRUMS-2 and the migration
+took the notes out of the library, so a pattern now matches a clip exactly with nothing set aside. The
+machinery stays for the files that still carry them: Archive revisions, anything sent to the card before
+1.50, a pattern restored from a library's trash, a second PC that has not migrated. That is what
+`standards.WAS_TRIGGER_ROW` is for, and **removing it would silently undo this fix**.
+`model.song_hashes` is `all_translated_hashes` plus the same again trigger-free, and
 `deluge.match_clip` tries three steps - the hash, then the same note POSITIONS (a safety net for velocity
 edited on the instrument, said on the card as "same notes"), then the nearest pattern above `NEAR` = 0.5,
 which the card shows as "closest to PCDR002 Velvet Drop (84%)" instead of a bare "not in the library".
@@ -562,7 +601,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   the registry as it stands (the `standards` field in a `.pmpat` is Claude's claim, checked by `check_pattern`
   when the pattern was saved), and the inspector's "Plays on" line shows it. **Search knows about the second
   file**: `search.run` takes `deluge_standards` and `sending`, so `missing` finds a pattern that is on the card
-  but not in every ticked standard, and `in:GM1` finds the ones that are. `mapping.reach(std)` says what the app
+  but not in every ticked standard, and `in:MPC` finds the ones that are. `mapping.reach(std)` says what the app
   can actually do with a standard — send it to the Deluge, play it with Send demo, or only describe and print it
   — because `KINDS` has four entries and only one of them can be written. Also: `model.load_pattern` / `check_pattern` /
   `pattern_to_dict`, `library.scan`, Imported, User, Songs; Request patterns; `send.target_path` by genre or

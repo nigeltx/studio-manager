@@ -1174,3 +1174,86 @@ looking for a fault in a file that has none. It now says why, and what to do ins
 
 Both are asserted in `tests/patches/test_qpat.py`, along with a guard that no Iridium driver module exists —
 a finding that there is no SysEx dump is only worth writing down if nothing quietly adds one later.
+
+## 1.50 — TRIG, DRUMS-1 and GM1 (12 Dec 2026)
+
+Three instructions in eight minutes, each one narrowing the app to what he actually uses:
+
+> *also, remove the TRIG row, I'm never going to use it*
+> *remove trig from drums-1 as well. Also, why are we keeping drums-1?*
+> *also, get rid of gm, i'm never going to use it*
+
+The registry went from four standards to two: **DRUMS-2** and **MPC**. That is the whole of what his studio
+is — the Deluge sequences, the MPC makes the sound — and it has been since 1.46.
+
+### TRIG was a row that played nothing for six releases
+
+TRIG triggered the Syntakt. The Syntakt went in 1.26 and the last of it in 1.46, and the row stayed. His
+library carried **219 TRIG notes across seventeen of his nineteen patterns** — and they were not harmless:
+they are the entire reason 1.47 reported his whole drum library as "not in the library", which took 1.48.1
+to diagnose. Taking the row out removes the cause rather than working around it.
+
+DRUMS-2 is fifteen rows now, topped by the vocal row.
+
+### Why DRUMS-1 was retired instead of edited
+
+He asked for TRIG to come out of DRUMS-1 too. It cannot, usefully. DRUMS-1's TRIG sits at **row 8 of 13**,
+with Perc / FX 1–3 and the kick click above it, so removing the row shifts all four down one — and DRUMS-1
+exists for exactly one purpose, which is to read patterns written before 1.1 correctly. **A DRUMS-1 that
+cannot read a DRUMS-1 file is worse than no DRUMS-1 at all.**
+
+So the honest options were to leave it frozen or to retire it, and the check that settled it was asking
+whether it was reading anything of his: it was not. His one layout-less pattern, TMBS001, is melodic, and a
+drum layout never applies to a melodic pattern. He chose to retire it.
+
+Only two of DRUMS-1's thirteen rows agree with DRUMS-2 — the kick and the shaker. Read as DRUMS-2, a
+DRUMS-1 file plays its snare as a rumble and its kick click as a crash. That is why the row order is frozen
+in `standards.D1_ROWS` with TRIG still in it: it is the only thing that can bring such a file across.
+
+### GM1's note map was load-bearing and almost went with it
+
+`midifile.py` built its note → voice table from the GM1 standard, with a `.get("GM1", {})` default. Dropping
+GM1 from the registry would not have crashed anything — it would have left that table **empty**, and every
+MIDI file he imported from then on would have had its drum notes land nowhere, silently.
+
+GM note numbers are what the drum notes in any MIDI file *mean*. They are not a device anyone chose. So the
+map is frozen in `standards.GM_ACCEPTS` and the import reads it there, whatever the registry holds.
+
+### Recognise, don't refuse
+
+The first implementation made `check_pattern` reject a file with a TRIG note. Every test passed. What it
+would have done to him: every Archive revision, every pattern restored from a library's trash, every old
+file under Imported or User, and the `PC01.pmset` that ships for the self-test would have become unreadable,
+and the migration would have been a condition of opening the app rather than a tidy-up.
+
+A pre-1.50 file is brought across on the way in instead — `model.bring_forward` for a `.pmpat`,
+`convert_d1_to_d2` for a `.pmset`. The names stay recognised for ever, and a retired name in a `standards`
+claim is a **warning** while an unknown one is still an error: unknown means a typo, retired means
+recognised.
+
+### The property that made it safe
+
+A standard changing shape is the thing CLAUDE.md warns hardest about, because it already cost a release:
+1.33.4, when DRUMS-2 went from fourteen rows to sixteen and the app stopped recognising its own handwriting
+on the card.
+
+So the measurement this release rests on is that **a pattern's hash does not move**. TRIG was never part of
+what a pattern plays, so dropping those notes must not change what the pattern *is* — and for all nineteen
+of his, it does not. A PC that has migrated and one that has not agree about every pattern, and nothing
+already on the card is orphaned. `tests/test_trig_removal.py` asserts it first, before anything else.
+
+Two things carry that: the migration leaves Archive folders alone, because those revisions are what
+`deluge.match()` names a card file by; and `standards.WAS_TRIGGER_ROW` keeps `model.trigger_rows` answering
+for a file written before 1.50, without which 1.48.1's fix would have silently undone itself.
+
+**`D1_TO_D2` maps TRIG to `""`.** Until now anything DRUMS-2 could not place fell back to the kick — correct
+for the kick click, which belongs in the kick sample, and wrong for everything else. With TRIG unplaceable
+that fallback would have turned all 219 of his TRIG notes into kick hits.
+
+### A note on measuring against the wrong thing
+
+Three times in this session a comparison was made against the wrong pattern — once matching Deluge clips by
+note times, which collide; once taking the first drums pattern in a file instead of the one for the section
+being tested. Both produced a confident, wrong difference. It is the same error that produced the false
+velocity finding on 12 Dec, recorded above. **Pair by identity, never by content that can coincide**, and
+`tests/patterns/test_model.py` now says so where it picks PC01's patterns apart.

@@ -37,6 +37,7 @@ import pytest
 
 from sm import deluge as D
 from sm.patterns import model as PM
+from sm.patterns import standards as S
 
 HERE = os.path.dirname(__file__)
 SONG = os.path.join(HERE, "data", "real_pt01.XML")
@@ -49,8 +50,28 @@ def his_clips():
     return [c.pattern for c in PM.clips_in_song(open(SONG, "rb").read())]
 
 
+def raw_drum_notes(pid):
+    """The notes as the FILE holds them, TRIG included - a pre-1.50 reading.
+
+    1.50 took TRIG off DRUMS-2, so `ROW` no longer has it and `his_drum_patterns` below drops those notes
+    the way the app now does. This keeps them, so the measurement the 1.48.1 fix rests on is still made
+    against the file rather than against a filtered copy of it."""
+    s = json.load(open(SET, encoding="utf-8"))
+    n = 0
+    for d in s["patterns"]:
+        if d.get("part") != "drums":
+            continue
+        if f"PTDR{n:03d}" == pid:
+            return list(d["notes"])
+        n += 1
+    raise AssertionError(pid)
+
+
 def his_drum_patterns():
-    """The set's drum patterns as Patterns, converted by `model.to_tuple` - the app's own reader."""
+    """The set's drum patterns as Patterns, converted by `model.to_tuple` - the app's own reader.
+
+    Since 1.50 the TRIG notes are not in `ROW`, so they are dropped here exactly as `model.bring_forward`
+    drops them when a real file is loaded."""
     s = json.load(open(SET, encoding="utf-8"))
     out = []
     for i, d in enumerate(s["patterns"]):
@@ -82,23 +103,35 @@ def test_his_real_drum_clips_match_his_real_patterns():
     assert got == [("PTDR002", "hash", 1.0), ("PTDR000", "hash", 1.0)]
 
 
-def test_trig_is_the_only_difference():
-    """The measurement the fix rests on, kept as a test so it cannot quietly stop being true.
+def test_trig_was_the_only_difference_and_1_50_removed_it():
+    """The measurement the 1.48.1 fix rested on, kept as a test so it cannot quietly stop being true - and
+    now also the measurement that 1.50 settled it at the source.
 
-    The pattern's extra notes are ALL on the trigger row, the clip has nothing the pattern lacks, and with
-    that row set aside the two are identical in every field - not merely in where the hits are."""
+    His set file carries sixteen notes on the trigger row; the clip his Deluge saved carries none, because
+    the Syntakt they triggered went in 1.26. That was the whole of the difference, which is why 1.47 reported
+    his entire drum library as "not in the library". Since 1.50 TRIG has no row in DRUMS-2 at all, so the
+    notes are dropped on the way in and the pattern matches the clip EXACTLY, with nothing set aside."""
     clip = his_clips()[0]
     pat = next(p for p in his_drum_patterns() if p.pid == "PTDR002")
-    a = {(n[2], n[0], n[1]) for n in clip.notes}
-    b = {(n[2], n[0], n[1]) for n in pat.notes}
-    assert not (a - b)                                   # the clip has nothing the pattern lacks
-    extra = b - a
-    assert extra and {r for r, _t, _l in extra} == {ROW["trig"]}     # and the pattern's extra is all TRIG
-    assert len(extra) == 16
-    bare = PM.without_triggers(pat)
-    assert sorted(clip.notes) == sorted(bare.notes)      # identical once TRIG is out
-    assert clip.hash == bare.hash
-    assert clip.hash != pat.hash                         # which is why 1.47 missed it
+
+    # 1. the file really does carry them, and all sixteen are on the row TRIG used to occupy
+    raw = raw_drum_notes("PTDR002")
+    trig = [n for n in raw if str(n[2]).lower() == "trig"]
+    assert len(trig) == 16
+    assert PM.trigger_rows("DRUMS-2") == {S.WAS_TRIGGER_ROW["DRUMS-2"]} == {15}
+
+    # 2. as the app reads it today, the pattern IS the clip - every field, no allowance made
+    assert sorted(clip.notes) == sorted(pat.notes)
+    assert clip.hash == pat.hash
+    assert not ({(n[2], n[0], n[1]) for n in clip.notes} ^ {(n[2], n[0], n[1]) for n in pat.notes})
+
+    # 3. and a pre-1.50 reading - a file on the card, an Archive revision, a PC that has not migrated -
+    #    still matches, because `without_triggers` knows where the row was
+    was = PM.replace(pat, notes=pat.notes + [(0, 6, 15, 100, 100, 0, 0)])
+    was._hash = ""
+    assert was.hash != clip.hash, "which is why 1.47 missed it"
+    assert PM.without_triggers(was).hash == clip.hash
+    assert clip.hash in PM.song_hashes(was), "so the unmigrated file is found by the same lookup"
 
 
 def test_trig_notes_are_dropped_but_the_row_is_not():

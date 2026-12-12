@@ -58,6 +58,10 @@ def _patterns_sets(root: str) -> list[str]:
     return list(L.retire_sets(os.path.join(root, "Patterns")) or [])
 
 
+def _patterns_trig(root: str) -> list[str]:
+    """1.50: TRIG left DRUMS-2, so a note on row 15 addresses a row the standard has not got."""
+    from sm.patterns import library as L
+    return list(L.drop_trig_rows(os.path.join(root, "Patterns")) or [])
 
 
 def _mpc_packs(root: str) -> list[str]:
@@ -221,6 +225,7 @@ STEPS = (
     ("the pattern sets retired", _patterns_sets),
     ("the MPC originals into the right tier", _mpc_packs),
     ("the Syntakt's sound lines out of the song cards", _syntakt_sound_lines),
+    ("the TRIG notes out of the pattern library", _patterns_trig),
 )
 
 LEVEL = len(STEPS)
