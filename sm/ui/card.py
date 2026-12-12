@@ -146,7 +146,18 @@ class CardView(QWidget):
         v.setContentsMargins(12, 8, 12, 12)
 
         grid = QGridLayout()
-        self.name = QLineEdit(); self.name.editingFinished.connect(self._save_fields)
+        # 1.54 (Nigel, 12 Dec 2026: *the song name in the app should be read only with an edit button. When
+        # I change the name, a confirmation should be shown because it will rename all references to that
+        # id/song in the app and on the deluge*). The folder a song's work lives in is "<ID> <name>" — on
+        # Drive, in every library's Songs folder, and on the Deluge's card, where `send.target_path` names a
+        # song's pattern folder after the whole label. So the name is not a field you can edit by typing into
+        # it and tabbing away: the same shape as Genre, which has been read-only with a button since 1.16.
+        self.name = QLabel("—")
+        self.name.setTextInteractionFlags(Qt.TextSelectableByMouse)
+        self.name_btn = QPushButton("Edit…")
+        self.name_btn.setToolTip("Renaming a song renames its folder here, in every library, and on the "
+                                 "Deluge")
+        self.name_btn.clicked.connect(lambda: self.action.emit("rename"))
         self.status = QComboBox()
         for k in S.STATUSES:
             self.status.addItem(S.STATUS_LABELS[k], k)
@@ -182,7 +193,8 @@ class CardView(QWidget):
         self.genre_btn.setToolTip("A song's ID says its genre, so changing it renames the song and everything "
                                   "named after it")
         self.genre_btn.clicked.connect(lambda: self.action.emit("genre"))
-        for i, (lab, wid) in enumerate([("Name", self.name), ("Status", self.status), ("BPM", self.bpm),
+        for i, (lab, wid) in enumerate([("Name", self._with_button(self.name, self.name_btn)),
+                                        ("Status", self.status), ("BPM", self.bpm),
                                         ("Key", self._pair(self.root, self.scale)),
                                         ("Genre", self._with_button(self.genre, self.genre_btn)),
                                         ("MPC kit", self.kit),
@@ -349,7 +361,7 @@ class CardView(QWidget):
         self.setup.setText("<b>To play:</b> " + card.setup_line())
         self.scroll.verticalScrollBar().setValue(0) if getattr(self, "_shown_sid", None) != card.sid else None
         self._shown_sid = card.sid
-        self.name.setText(card.name)
+        self.name.setText(card.name or "—")
         self.status.setCurrentIndex(max(0, self.status.findData(card.status)))
         self.bpm.setValue(float(d.get("bpm") or 0))
         k = d.get("key") or {}
@@ -694,7 +706,9 @@ class CardView(QWidget):
         if self._loading or not self.card:
             return
         d = self.card.d
-        d["name"] = self.name.text().strip() or d.get("name", "")
+        # 1.54: the name is read-only here and changed only by Rename, which moves folders. Writing it
+        # back from the label would be harmless today and a silent revert the first time the label were ever
+        # set from anything but the card — the same trap `kit` is kept out of, two fields below.
         d["status"] = self.status.currentData()
         d["bpm"] = S.tidy_bpm(self.bpm.value())
         d["key"] = {"root": self.root.currentText(), "scale": self.scale.currentText().strip()} if self.root.currentText() else {}

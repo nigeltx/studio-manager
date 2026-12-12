@@ -720,6 +720,9 @@ class MainWindow(QMainWindow):
         if act == "genre":                                # 1.16: the card's Change Genre button
             self.change_genre(s.sid)
             return
+        if act == "rename":                               # 1.54: the card's Name › Edit… button
+            self.rename_song(s.sid)
+            return
         if act == "add":
             d = SoundDialog(self, st, s, **self._picker_hooks())
             if d.exec() == QDialog.Accepted:
@@ -801,6 +804,79 @@ class MainWindow(QMainWindow):
                 self.card.show_card(s, st)
                 self._card_changed()
 
+    def rename_song(self, sid=None):
+        """Songs › right-click › Rename… and the card's Name › Edit… (1.54, Nigel 12 Dec 2026: *the song name
+        in the app should be read only with an edit button. When I change the name, a confirmation should be
+        shown because it will rename all references to that id/song in the app and on the deluge*).
+
+        A song's folder is "<ID> <name>" in four places at once — Studio\\Songs, each library's Songs folder,
+        and the Deluge's card, where `send.target_path` names a song's pattern folder after the whole label.
+        So this is never a field you type into: it is a planned move with one confirmation that says what
+        goes where.
+
+        **The Deluge goes first**, and its read is what makes this refuse when the instrument isn't there:
+        nothing on Drive is touched until the card has been read and moved. Done the other way round, a
+        failure to reach the Deluge would leave the app's own record changed and the instrument showing the
+        song under a name nothing in the library has — and the next send would fill a second folder beside
+        it. If the card moves and Drive then fails, both names are known, the message says so, and History
+        can undo the card's half.
+        """
+        from sm import songrename
+        st = self.studio
+        s = st.song(sid) if sid else self.card.card
+        if s is None:
+            return
+        name, ok = QInputDialog.getText(self, "Rename song", f"What is {s.sid} called?", text=s.name)
+        if not ok:
+            return
+        plan = songrename.plan(st, s, name)
+        if not plan.ok:
+            QMessageBox.information(self, APP_NAME, f"{s.sid} was not renamed.\n\n"
+                                    + "\n".join(f"• {x}" for x in plan.problems))
+            return
+        old_folder = os.path.basename(plan.folder_from)
+        new_folder = os.path.basename(plan.folder_to)
+        w = self._patterns_window()
+        on_card = w.card_has_song(old_folder) if w is not None else 0
+        bits = [f"The song's folder becomes “{new_folder}”."]
+        for what, _frm, to in plan.copies:
+            bits.append(f"{what}: its folder becomes “{os.path.basename(to)}”.")
+        bits.append("On the Deluge: the song's pattern folder is renamed"
+                    + (f" ({on_card} file{'s' if on_card != 1 else ''} at the last read)." if on_card
+                       else ", if anything of it is there."))
+        if QMessageBox.question(self, "Rename song",
+                                f"Rename {s.sid} “{s.name}” to “{plan.new_name}”?\n\n"
+                                + "\n".join(f"• {b}" for b in bits)
+                                + "\n\nThe Deluge has to be connected: it is read and moved first, and "
+                                  "nothing here changes if it can't be reached.") != QMessageBox.Yes:
+            return
+        if w is None:
+            QMessageBox.warning(self, APP_NAME, "Patterns couldn't be opened, so the Deluge can't be "
+                                                "changed and nothing was renamed.")
+            return
+
+        def card_done(card_ok, msg):
+            if not card_ok:
+                QMessageBox.warning(self, APP_NAME, f"{s.sid} was not renamed: the Deluge couldn't be "
+                                                    f"changed.\n\n{msg}")
+                return
+            try:
+                songrename.run(st, plan)
+            except (S.SongError, OSError) as e:
+                QMessageBox.warning(self, APP_NAME,
+                                    f"The Deluge was renamed ({msg}) but Drive was not: {e}\n\n"
+                                    f"The card now calls it “{new_folder}”. Fix what is in the way and "
+                                    f"rename it again, or undo the card's half in Patterns › History.")
+                self.rescan()
+                return
+            self.mark_stale("patches", "patterns", "kits", "samples",
+                            why=f"{s.sid} renamed to “{plan.new_name}”")
+            self.rescan()
+            self._go_song(s.sid)
+            self.statusBar().showMessage(f"{s.sid} is now “{plan.new_name}” — {msg}.")
+
+        w.rename_song_on_card(old_folder, new_folder, then=card_done)
+
     def change_genre(self, sid=None):
         """Songs › right-click › Change genre… (1.15). A song's ID says its genre, so this renames the song:
         the ID, its folder, its card, the files named after it and the song copies the other libraries keep."""
@@ -814,18 +890,39 @@ class MainWindow(QMainWindow):
         plan = d.chosen()
         if plan is None or not plan.ok:
             return
-        try:
-            from sm import regenre
-            regenre.run(self.studio, plan)
-        except (S.SongError, OSError) as e:
-            QMessageBox.warning(self, APP_NAME, f"{plan.old_id} was not changed: {e}")
-            self.rescan()
+        # 1.54: the Deluge too. The ID is in the card's file NAMES and the song's label is its folder, so a
+        # genre change leaves both wrong on the instrument — the same gap Rename closes, and the same order:
+        # the card is read and moved first, so nothing on Drive changes if the Deluge can't be reached.
+        w = self._patterns_window()
+        if w is None:
+            QMessageBox.warning(self, APP_NAME, "Patterns couldn't be opened, so the Deluge can't be "
+                                                "changed and nothing was renamed.")
             return
-        # the other three libraries keep this song's copies, so each must read its folder again
-        self.mark_stale("patches", "patterns", "kits", "samples", why=f"{plan.old_id} became {plan.new_id}")
-        self.rescan()
-        self._go_song(plan.new_id)
-        self.statusBar().showMessage(f"{plan.old_id} is now {plan.new_id} — {plan.genre}")
+
+        def card_done(card_ok, msg):
+            if not card_ok:
+                QMessageBox.warning(self, APP_NAME, f"{plan.old_id} was not changed: the Deluge couldn't be "
+                                                    f"changed.\n\n{msg}")
+                return
+            try:
+                from sm import regenre
+                regenre.run(self.studio, plan)
+            except (S.SongError, OSError) as e:
+                QMessageBox.warning(self, APP_NAME,
+                                    f"The Deluge was changed ({msg}) but Drive was not: {e}\n\n"
+                                    f"Undo the card's half in Patterns › History, or fix what is in the "
+                                    f"way and change the genre again.")
+                self.rescan()
+                return
+            # the other three libraries keep this song's copies, so each must read its folder again
+            self.mark_stale("patches", "patterns", "kits", "samples",
+                            why=f"{plan.old_id} became {plan.new_id}")
+            self.rescan()
+            self._go_song(plan.new_id)
+            self.statusBar().showMessage(f"{plan.old_id} is now {plan.new_id} — {plan.genre}; {msg}")
+
+        w.rename_song_on_card(os.path.basename(plan.folder_from), os.path.basename(plan.folder_to),
+                              plan.old_id, plan.new_id, then=card_done)
 
     def delete_song(self, sid=None):
         """Songs › right-click › Delete the song… (1.30). The song's own folder, and the copies the other
@@ -1693,6 +1790,7 @@ class MainWindow(QMainWindow):
             s = self.studio.song(d[1])
             m.addAction("Song sheet", lambda: (self._go_song(d[1]), self.song_sheet()))
             m.addAction("Make a song copy…", lambda: (self._go_song(d[1]), self.copy_song()))
+            m.addAction("Rename…", lambda: self.rename_song(d[1]))            # 1.54
             m.addAction("Change genre…", lambda: self.change_genre(d[1]))      # 1.15
             m.addAction("Open the song's folder", lambda: open_folder(s.folder))
             m.addSeparator()

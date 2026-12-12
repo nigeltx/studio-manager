@@ -178,6 +178,35 @@ waiting — they are not auditioned and thrown away, they are the library.
 **The request names them inline as well as pointing at the file** (`request.verdict_lines`): "read the
 feedback.json" is a step that can be done loosely, a line in the request itself cannot be missed.
 
+**A song's NAME is read-only, and renaming it moves four sets of folders** (1.54, Nigel, 12 Dec 2026: *the
+song name in the app should be read only with an edit button. When I change the name, a confirmation should
+be shown because it will rename all references to that id/song in the app and on the deluge*).
+`sm/songrename.py` is `sm/regenre.py`'s sibling and the split is the point: **regenre moves the ID, which is
+in the file NAMES; songrename moves the NAME, which is in the folder names.** A rename touches the song's
+folder, every library's song-copy folder, one card field — and nothing inside the folder, because those files
+are named after the ID.
+**"And on the deluge" was not a slip.** `send.target_path` puts a song's pattern in
+`PATTERNS/RHYTHMIC/KIT/<the song's whole label>/`, not under its bare ID, so a rename that stops at Drive
+leaves the instrument showing the song under its old name and the next send fills a second folder beside it.
+**Change genre had this bug from 1.15 to 1.53** — it moved the ID everywhere on Drive and never touched the
+card at all.
+`sm/patterns/songmove.py` is the card half, in Patterns because the card is theirs. It builds **`send.Plan`
+rename lines and nothing else**, so the journal, History and Undo all work on it unchanged and the card does
+not gain a fourth thing that writes to it. **The old folder is left behind, empty**: neither `CardTarget` nor
+`UsbTarget` can remove a directory, and adding that so a rename could tidy up after itself would be the one
+operation on the card that destroys rather than moves.
+**The Deluge goes FIRST, and its read is what makes this refuse when the instrument isn't there** (Nigel's
+choice: refuse until the Deluge is connected). Nothing on Drive is touched until the card has been read and
+moved, because the common failure is that it is unplugged and then nothing at all has happened. Done the
+other way round, that failure would leave the app's own record changed and the instrument naming a song the
+library no longer has.
+**`_save_fields` must never write `d["name"]`** — the same rule as `d["kit"]`, two fields below it in the
+same function and for the same reason: the field is filled from somewhere other than typing, so writing it
+back on every save is a silent revert waiting for its first chance.
+**`_deluge_read` fills the view only when `lib` is not None**: every caller used to be a send or a read
+started from a window someone was looking at, and Songs can now ask for a folder to be moved on the card
+before Patterns has ever been opened.
+
 **`ZZ` is the sketch genre** (1.51, `genres.SKETCH`, `is_sketch`): a song that does not know what it is yet.
 It is a genre like any other **so that every ID rule, every folder rule and `sm/regenre.py`'s rename work on
 it unchanged** — turning `ZZ01` into `PT04` later is the rename that already exists, not a second mechanism.

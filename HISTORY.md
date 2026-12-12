@@ -1442,3 +1442,47 @@ reasons under "don't write these again", the kept ones under "the feel to stay w
 fakes, and adding `all_verdicts` to `search.run` broke both — the fake had drifted from the class it stood in
 for, which is the trap this file already records three times in `mpcnorm`. The subject of those tests is
 standards, so a real `DB` in a temp folder costs nothing and cannot drift.
+
+## 1.54 — the song name, and the rename that reaches the Deluge (12 Dec 2026)
+
+The last piece of what he asked for on 12 Dec: *Also, the song name in the app should be read only with an
+edit button. When I change the name, a confirmation should be shown because it will rename all references to
+that id/song in the app and on the deluge.*
+
+**The last four words were the whole thing, and the first reading of them was wrong.** It looked as though a
+name change was a Drive-only affair — the Deluge's pattern files are named by pattern ID, and a pattern ID
+carries the song's ID, not its name. Then `send.target_path` turned out to put a song's pattern in
+`PATTERNS/RHYTHMIC/KIT/<the song's whole label>/`, folder and all. So the name is on the instrument, in the
+one place he actually reads when he picks a pattern, and a rename that stopped at Drive would leave the song
+there twice — once under each name — the first time he sent anything afterwards.
+
+**Which turned up a bug that had been there since 1.15.** Change genre has always moved the ID through every
+file name on Drive and the song-copy folder in every library, and has never touched the card. Every genre
+change he has ever made left the song's pattern folder behind on the Deluge under its old ID. It takes the
+same fix, so it got it in the same release.
+
+**The card half is `send.Plan` rename lines and nothing else.** A rename line is already what
+`send._apply_line` carries out, what `send.record` writes to History and what `undo_plan` reverses, so moving
+a song's folder on the card cost no new write path and inherited the read-back discipline. Writing a second
+mover would have made four things in this app that write to that card.
+
+**The order is the Deluge first, and that is a decision rather than a detail.** His answer when asked was to
+refuse until the Deluge is connected, and reading the card first is what makes that true: the common failure
+is that it isn't plugged in, and then nothing at all has happened. Done the other way round, the same failure
+would leave the app's own record changed and the instrument naming a song the library no longer has — which
+is the state the release exists to prevent, arrived at by the release itself.
+
+**`_save_fields` stopped writing `d["name"]`**, which is the rule `d["kit"]` already keeps two fields below
+it in the same function: a field that is filled from somewhere other than typing must not be written back on
+every save, or the first time it is set from anywhere else it is silently reverted.
+
+**Three things the tests caught rather than the code.**
+`_deluge_read` filled the view unconditionally, and every caller until now was a send or a read started from
+a window someone was looking at — so `lib` was always there. Songs can ask for a card folder to be moved
+before Patterns has ever been opened, and the first run through crashed on exactly that.
+`test_the_card_never_writes_the_kit` used the NAME as its witness that a save had happened; the name is no
+longer written, so the witness became tags. A witness that is also the thing under test in another release is
+a witness that will fail for the wrong reason eventually.
+And the first draft of the rename tests reached for `studio.songs[0]` and skipped themselves when it was
+empty: `make_studio` lays down two bare song FOLDERS and no cards. Seven tests passed by not running. They
+build their own songs now — a skipped test is worse than a failing one, because it reports as green.

@@ -1,25 +1,23 @@
-Studio Manager 1.53.0
-Keep it or delete it
+Studio Manager 1.54.0
+The song name is read-only, and renaming reaches the Deluge
 
-The other half of the pattern cycle: request a pattern for a song, send it to the Deluge, try it
-there, then come back and say whether it stays — and why. Your words go where the next request for
-that song will read them.
+A song's folder is "<ID> <name>" in four places at once: Studio\Songs, each library's Songs folder,
+and — the one that was being missed — the Deluge's card, where a song's pattern folder is named after
+the whole label and not the bare ID. So renaming a song was never a field you could type into.
 
-Patterns
-- A song's pattern now has a verdict. Pick one and the inspector asks "Tried it on the Deluge?":
-  Keep it, or Delete it… Keeping is one click and takes whatever is in Your notes as the reason.
-  Deleting asks why, and the pattern goes to the library's trash as before — Undo still puts it back.
-- Your reason outlives the pattern. A deleted pattern's entry stays in the song's feedback.json, so
-  the next request for that song is told what was already tried and thrown away. That line is worth
-  more than any of the kept ones: it is the mistake not to repeat.
-- Two new smart lists. "Waiting on a verdict" is a song's pattern that is on the Deluge and has not
-  been judged yet — your audition queue. "Kept" is the ones that stayed. Both work in search as
-  `waiting` and `kept`.
-- The request names them. A new request for a song now carries the thrown-away ones with your
-  reasons and the kept ones with theirs, as well as pointing at the file.
+Songs
+- The Name is read-only with an Edit… button beside it, the same shape Genre has had since 1.16.
+  Songs › right-click › Rename… does the same thing.
+- One confirmation, which names every folder that moves: the song's own, each library's copy folder,
+  and the song's pattern folder on the Deluge.
+- The Deluge has to be connected. It is read and moved FIRST, so if it can't be reached nothing has
+  happened at all — rather than Drive being renamed and the instrument left showing a song under a
+  name nothing in the library has, with the next send filling a second folder beside it.
+- Change genre does the same now. It always moved the ID in the file names on Drive; it never moved
+  anything on the card, so every genre change since 1.15 left the song's pattern folder behind under
+  its old name.
+- The card's move is ordinary send lines, so it shows up in Patterns › History and Undo reverses it.
 
 Fixed
-- 1.51 and 1.52 told Claude to "read the feedback.json in that song's folder" and nothing ever wrote
-  one — feedback was only ever written for the library's own genre-and-part folders, and a song
-  pattern was skipped entirely. Ratings, tags and notes on a song's pattern now reach its song.
-- Notes typed on two different songs' patterns in one go only saved one of them.
+- Typing in the Name box and tabbing away used to rename the song in the card and nowhere else, so
+  the folders on Drive and the folder on the Deluge kept the old name with no warning.

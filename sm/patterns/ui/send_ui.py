@@ -185,6 +185,67 @@ class SendMixin:
         run_job(Job(work, wants_progress=True), planned, failed,
                 lambda i, n, s: self.statusBar().showMessage(f"Reading the Deluge: {s} ({i + 1} of {n})…"))
 
+    # ------------------------------------------------------------------ a song renamed (1.54)
+    def card_has_song(self, folder_name: str) -> int:
+        """How many files the last read found in this song's folder on the card. The last read, not a fresh
+        one, because this is only for the summary — `rename_song_on_card` reads again before it moves
+        anything, since a plan made against a stale list is a plan against a card that has moved on."""
+        from sm.patterns import songmove
+        return len(songmove.files_for(self.dfiles, folder_name))
+
+    def rename_song_on_card(self, old_folder: str, new_folder: str, old_id: str = "", new_id: str = "",
+                            then=None):
+        """Move a song's patterns into its new folder on the card. `then(ok, message)` when it is over.
+
+        A song's pattern folder on the card is named after the song's whole label, so a rename that stops at
+        Drive leaves the instrument showing the song under its old name — and the next send fills a second
+        folder beside it. The move is ordinary `rename` lines, so the journal, History and Undo all work on
+        it exactly as they do on a send.
+        """
+        from sm.patterns import songmove
+        done = then or (lambda ok, msg: None)
+        if self.reading:
+            done(False, "The Deluge is busy with another job.")
+            return
+        src = self.settings.get("deluge", "usb")
+        self.reading = True
+        self.statusBar().showMessage("Reading the Deluge…")
+
+        def work(progress):
+            t = sd.open_target(src)
+            try:
+                files = t.read_all(progress)
+                plan = songmove.plan_move(files, old_folder, new_folder, old_id, new_id)
+                plan.how = t.how
+                if plan.lines:
+                    sd.apply(plan, t, progress)
+                    files = t.read_all()
+                return plan, files, t.how
+            finally:
+                t.close()
+
+        def finished(res):
+            self.reading = False
+            plan, files, how = res
+            self._deluge_read(files, how)
+            if not plan.lines:
+                done(True, "nothing of this song was on the Deluge")
+                return
+            self._save_history(sd.record(plan))
+            bad = [ln for ln in plan.todo() if ln.result != "done"]
+            n = len(plan.todo()) - len(bad)
+            if bad:
+                done(False, f"{n} of {len(plan.todo())} pattern files moved on the Deluge; "
+                            + "; ".join(f"{ln.label}: {ln.result}" for ln in bad[:4]))
+            else:
+                done(True, f"{n} pattern file{'s' if n != 1 else ''} moved on the Deluge")
+
+        def failed(msg):
+            self.reading = False
+            done(False, msg.split(": ", 1)[-1])
+        run_job(Job(work, wants_progress=True), finished, failed,
+                lambda i, n, s: self.statusBar().showMessage(f"The Deluge: {s} ({i + 1} of {n})…"))
+
     def _apply_plan(self, plan, src):
         self.reading = True
         self.statusBar().showMessage("Sending to the Deluge…")
@@ -226,8 +287,13 @@ class SendMixin:
         self.dinfo = {"when": time.time(), "how": how}
         self.db.save_deluge(files, self.dinfo["when"], how)
         self._rematch()
-        self._fill_tree(keep=True)
-        self._refresh_view()
+        # 1.54: the window may not have read its library yet. Until now every caller was a send or a read
+        # started from a window someone was looking at, so `lib` was always there; Songs can now ask for a
+        # song's folder to be moved on the card before Patterns has ever been opened. The READ is still
+        # saved — that is the part worth keeping — and the view fills itself on the next scan.
+        if self.lib is not None:
+            self._fill_tree(keep=True)
+            self._refresh_view()
         self._set_pill(f"Deluge read {dl.when_text(self.dinfo['when'])} ({how})", True)
 
     # ---------------------------------------------------------------- history

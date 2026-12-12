@@ -332,9 +332,11 @@ def test_the_card_never_writes_the_kit(qapp, record, tmp_path, studio):
     assert card.d["kit"] == {"id": "KEMP011"}
     v = CardView()
     v.show_card(card, studio)
-    v.name.setText("Emerge II")                            # edit an unrelated field and save
+    # 1.54: the witness used to be the name, which `_save_fields` no longer writes — the name is read-only
+    # now and moves folders, so Rename owns it. Tags are an ordinary typed field, which is what this needs.
+    v.tags.setText("dark, driving")                        # edit an unrelated field and save
     v._save_fields()
-    assert card.d["name"] == "Emerge II"                   # the save really happened
+    assert card.d["tags"] == ["dark", "driving"]           # the save really happened
     assert card.d["kit"] == {"id": "KEMP011"}              # and the kit survived it
     assert (card.d["mpc"].get("kit") or {}).get("id") == "KEMP011"
     assert not hasattr(CardView, "kits_for")
