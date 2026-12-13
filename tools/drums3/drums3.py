@@ -349,7 +349,7 @@ def bank_b(extras: list[int], pads: dict[int, str]) -> tuple[dict[str, int], lis
     for pad in extras:
         name = pads[pad]
         low = name.lower()
-        v = mpcnorm._guess_voice(name, by_type)
+        v = mpcnorm._guess_voice(akai_type_word(name), by_type)
         if v in ("kick", "kick2"):
             ok = take("kick", pad)
         elif v in ("chat", "ohat", mpcnorm.BUCKET_HAT):
@@ -388,6 +388,20 @@ def _is_perc_or_fx(sample: str) -> bool:
     return mpcnorm._guess_voice(sample, mpcnorm._voice_of_type()) == "perc" or "FX" in found
 
 
+def akai_type_word(name: str) -> str:
+    """Akai names a sample `<genre>-<type>-<name>`: `HipHop-Kik-Groove1 SM` is a kick. When the whole name
+    reads as no drum voice - "Groove" and "Break" are spelled-out words that beat the short form "Kik" in
+    Nigel's type list - the type field alone is asked instead (Nigel, 12 Dec 2026: *yes, try to use the
+    kits*). Returns the name to classify by."""
+    by_type = mpcnorm._voice_of_type()
+    if mpcnorm._guess_voice(name, by_type):
+        return name
+    parts = name.split("-")
+    if len(parts) >= 3 and mpcnorm._guess_voice(parts[1], by_type):
+        return parts[1]
+    return name
+
+
 def classify3(pads: dict[int, str]) -> tuple[dict[str, int], list[str]]:
     """The app's classifier, plus two DRUMS-3 rules (Nigel, 12 Dec 2026):
 
@@ -396,7 +410,7 @@ def classify3(pads: dict[int, str]) -> tuple[dict[str, int], list[str]]:
     - *fill the perc/fx 2-4 using the same sequence when possible*: after Perc/FX 1, the kit's other
       percussion and FX one-shots fill Perc/FX 2, 3 and 4 in the kit's own pad order.
     """
-    by_voice, why = mpcnorm.classify(pads)
+    by_voice, why = mpcnorm.classify({p: akai_type_word(n) for p, n in pads.items()})
     used = set(by_voice.values())
     if "rim" not in by_voice:
         for pad in sorted(pads):

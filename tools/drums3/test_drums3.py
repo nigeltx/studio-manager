@@ -290,3 +290,13 @@ def test_xml_kit_moves_with_everything_attached(tmp_path):
     assert prog.findall(".//QLink")[2].findtext("Pad") == "1"
     assert prog.findtext("Volume") == "0.670222"          # program-level settings untouched
 
+
+
+def test_akai_type_word_rescues_a_kick_named_kik(tmp_path):
+    kit = {1: "HipHop-Kik-Groove1 SM.wav", 2: "HipHop-Snr-Groove1 SM.wav", 3: "HipHop-Hat-Groove2 SM.wav",
+           4: "HipHop-Hat-Groove3 SM.wav", 5: "HipHop-Kik-Groove2 SM.wav"}
+    plan = drums3.MovePlan(_rich_xtd(str(tmp_path / "K.xtd"), kit))
+    assert plan.ok, plan.problem
+    assert plan.by_voice["kick"] == 1 and plan.by_voice["snare"] == 2
+    assert plan.second["kick"] == 5                     # the second Kik mirrors onto B01
+    assert drums3.akai_type_word("Closed Hat.wav") == "Closed Hat.wav"   # a name that already reads is untouched
