@@ -1,17 +1,27 @@
-Studio Manager 1.57.1
+Studio Manager 1.57.2
 
-A rumble plays the second kick.
+Toms with two pitch words now go to the right tom pad, and the whole MPC card is in DRUMS-3.
 
-Nigel: "rumble on second kick". In 1.57.0 a pattern's Kick 2 (rumble) hits had no place in DRUMS-3 and
-were dropped. They now play pad B01, note 52 - the bank-B mirror of the kick, where a kit's second kick
-already goes.
+A tom name like "Tom Mid Low" or "Tom Mid Hi" was read by its second word, so F9 Mercury put its mid-low tom
+on the low-tom pad. A named tom now goes to the pad nearest its pitch (low, mid-low, mid, mid-high, high),
+and toms with no pitch in the name fill whatever tom pads are left, in pad order.
 
-- B01 is kept for the second kick on EVERY kit. On a kit that has no second kick it stays empty, so a
-  rumble is silent there rather than playing a loop or a chop. 385 of your 491 kits have a second kick.
-- The only kits this moves are the 11 with no bank-B mirrors at all: their extra sounds now start on
-  B02 instead of B01. The four test kits you approved are unchanged.
-- The Deluge's DRUMS-3 kit gets a seventeenth row, Kick 2 on note 52, above Perc/FX 4.
-- The mapping card and its printed sheet show Kick 2 on note 52; a pattern with a rumble now counts as
-  fully playable on DRUMS-3.
+This changes five kits, which were converted on the card with this rule:
+- KEMP007 SFM 606 Harmonic 135
+- KEMP008 SFM 606 Knock 120
+- KEMP032 SFM DMX Groove 80
+- KEMP078 SFM SP1200 Vibe 112
+- YEMP013 F9 Mercury Kit 108
+No other kit moves, including the four you approved by ear. Under 1.57.1 these five would read as "lost" in
+MPC kits, so update before you open it.
 
-Vocal hits are still dropped from DRUMS-3, and the send line still says so.
+Done on your gear on 12 Dec 2026, outside the app:
+- All 491 MPC kits on the card are in DRUMS-3, and the app's kit record now says so. They were backed up
+  first, to Kits\MPC\Backups\MPC kits before DRUMS-3 2026-12-12 part 1-3.zip, and the old record is kept
+  beside the new one as "mpc-normalized before DRUMS-3.json".
+- The Deluge's MPC kit (KITS\Mpc.XML) has the 17 DRUMS-3 rows on MIDI channel 10. The old 15-row kit is
+  saved beside it as KITS\Mpc DRUMS-2.XML.
+
+Still to do: send your patterns again from Patterns (DRUMS-3 is the default now, and the send replaces the
+files on the Deluge), and re-load the kit in each MPC project on the MPC itself (Kits > Check MPC projects
+lists which).

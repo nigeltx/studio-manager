@@ -1670,3 +1670,21 @@ others — including none of the four he had approved by ear — and 385 kits do
 
 **The Kits window's Voices column stays "of 16"**: it counts bank A, and the rumble is a second kick rather
 than a voice the kit must supply.
+
+## 1.57.2 — toms by nearest pitch, and the card converted (12 Dec 2026)
+
+The full run checked every converted kit by planning it again: a kit in DRUMS-3 must plan to move nothing.
+Five did not — KEMP007, KEMP008, KEMP032, KEMP078 and YEMP013 F9 Mercury — and all five for one reason: a tom
+named with two pitch words (*Mid Low*, *Mid Hi*) was read by whichever word matched first, and a tom that lost
+its pitch that way fell into the pad-order fill. Mercury had its mid-low tom on the low-tom pad.
+
+**A named tom now goes to the pad nearest its pitch** (`mpcnorm._tom_score`: low 0, mid-low 1, mid 2, mid-high
+3, high 4), and only toms with no pitch word fill the remaining tom pads in pad order. Two drafts before it
+were wrong in instructive ways: changing the name tie-break moved 29 kits including the approved HTMP007 and
+all twenty BFD kits, and letting mid fall back to a high tom broke bank B's mirror. The rule that shipped
+changes exactly those five, leaves all 491 stable under a second plan, and moves none of the four he approved.
+
+The card was converted with this rule, so 1.57.2 has to be what reads it: under 1.57.1 those five plan a
+move and `state_of` calls them lost. The kit record was rewritten from the converted files themselves —
+`MovePlan(file).identity` and the file's SHA-1 for every one of the 491, standard DRUMS-3 — and the old record
+kept beside it. Thirteen kits read back off the card matched what was written byte for byte.

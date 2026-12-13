@@ -283,3 +283,23 @@ def test_b01_is_kept_for_the_second_kick_even_when_there_is_none(tmp_path):
     assert plan.second == {"kick": 6}
     out = plan.write(str(tmp_path / "out" / "TwoKicks.xtd"))
     assert mpcnorm.pads_of(out)[17] == "Kick B.wav" and mpcnorm.current_notes(out)[16] == drums3.RUMBLE_NOTE
+
+
+# ---------------------------------------------------------------- 1.57.2: a converted kit reads as itself
+@pytest.mark.parametrize("toms", [
+    # F9 Mercury's four, in the order Akai ships them - the kit that showed it
+    {9: "80s-Tom-F9 Mercury Tom High", 10: "80s-Tom-F9 Mercury Tom Mid Hi", 11: "80s-Tom-F9 Mercury Tom Mid Low",
+     12: "80s-Tom-F9 Mercury Tom Low"},
+    # SFM 606 Harmonic's shape: two of each pitch
+    {9: "Punk-Tom-SFM 606 Harmonic Tom Hi 1", 10: "Punk-Tom-SFM 606 Harmonic Tom Hi 2",
+     11: "Punk-Tom-SFM 606 Harmonic Tom Lo 1", 12: "Punk-Tom-SFM 606 Harmonic Tom Lo 2"},
+])
+def test_a_kit_with_more_toms_than_pads_is_drums3_after_its_own_conversion(tmp_path, toms):
+    """Five of Nigel's 491 planned one way before their sounds moved and another way after, so the app would
+    have called them lost the moment they were written. A tom that names a pitch must never fill another
+    pitch's pad by pad order, because pad order is exactly what the conversion changes."""
+    kit = {1: "Kick A.wav", 2: "Snare A.wav", 3: "Closed Hat.wav", **toms}
+    once = drums3.MovePlan(_rich_xtd(str(tmp_path / "K.xtd"), kit)).write(str(tmp_path / "out" / "K.xtd"))
+    assert drums3.is_drums3_layout(once)
+    pads = mpcnorm.pads_of(once)
+    assert "Lo" in pads.get(10, "") or "Low" in pads.get(10, ""), f"A10 is a low tom, not {pads.get(10)!r}"

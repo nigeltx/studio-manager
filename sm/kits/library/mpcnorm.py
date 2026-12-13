@@ -323,6 +323,23 @@ _PITCH = (
     ("tomm", re.compile(r"\b(mid|middle|med|medium)\b")),
     ("toml", re.compile(r"\b(lo|low|floor|deep)\b")),
 )
+def _tom_score(name: str):
+    """A tom's stated pitch: 0 low .. 4 high, or None when its name says none. "Mid Low" is 1, "Mid Hi" 3."""
+    low = name.lower()
+    hi, mid, lo = (rx.search(low) for _v, rx in _PITCH)
+    if mid and hi:
+        return 3
+    if mid and lo:
+        return 1
+    if hi:
+        return 4
+    if mid:
+        return 2
+    if lo:
+        return 0
+    return None
+
+
 _SAYS_CLOSED = re.compile(r"\b(cl|clsd|closed|tight|tip|shut)\b")
 _SAYS_OPEN = re.compile(r"\b(op|opn|open|loose)\b")
 
@@ -424,21 +441,32 @@ def classify(pads: dict[int, str]) -> tuple[dict[str, int], list[str]]:
         found.setdefault("chat", []).append(hats[0][0])
         why.append("one hat, taken as closed")
 
-    # 2. toms
+    # 2. toms. A pitch word decides. For each pitch, the tom whose name is NEAREST it wins - "Low" before "Mid
+    # Low" for the low tom, "High" before "Mid Hi" for the high one - and pad order breaks a tie only between
+    # equals, which is the whole of the old rule for the single-word names nearly every kit uses. Both are
+    # stable under the DRUMS-3 move: the winner lands on bank A, below the bank-B pad its rival goes to.
+    # What was not (1.57.2): a "Mid Low" that lost the mid tom FELL THROUGH to the low tom, and only a tom whose
+    # name says no pitch at all may fill by pad order - so five of Nigel's 491 read one way before their sounds
+    # moved and another after, and F9 Mercury put "Tom Mid Low" on the low pad with "Tom Low" sent to bank B.
     placed = set()
-    for pad, name in toms:
-        for voice, rx in _PITCH:
-            if rx.search(name) and voice not in placed:
-                found.setdefault(voice, []).append(pad)
-                placed.add(voice)
-                break
-    rest = [p for p, n in toms if not any(p in v for v in found.values())]
-    for voice, pad in zip(("toml", "tomm", "tomh"), sorted(rest)):
+    taken: set = set()
+    targets = {"toml": 0, "tomh": 4, "tomm": 2}
+    for voice in ("toml", "tomh", "tomm"):
+        rx = dict(_PITCH)[voice]
+        cands = [(abs(_tom_score(n) - targets[voice]), pad) for pad, n in toms
+                 if pad not in taken and rx.search(n.lower())]
+        if cands:
+            _d, pad = min(cands)
+            found.setdefault(voice, []).append(pad)
+            taken.add(pad)
+            placed.add(voice)
+    rest = sorted(p for p, n in toms if _tom_score(n) is None)
+    for voice, pad in zip(("toml", "tomm", "tomh"), rest):
         if voice not in placed:
             found.setdefault(voice, []).append(pad)
             placed.add(voice)
     if toms:
-        why.append("toms by pitch word, then low to high in pad order")
+        why.append("toms by the pitch their names state, nearest first, then low to high in pad order")
 
     return {v: min(ps) for v, ps in found.items() if ps}, why
 
