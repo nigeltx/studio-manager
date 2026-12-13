@@ -28,9 +28,9 @@ def _pat(notes, layout="DRUMS-2", suits=()):
 # ---------------------------------------------------------------- the registry
 def test_the_built_in_standards_are_the_ones_we_said():
     a = S.load()
-    assert set(a) == {"DRUMS-2", "MPC"}, \
+    assert set(a) == {"DRUMS-2", "DRUMS-3", "MPC"}, \
         "Syntakt Kits went in 1.26; MPC DRUMS-2 arrived in 1.33; TR-8S went in 1.46 with the machine; " \
-        "DRUMS-1 and GM1 went in 1.50"
+        "DRUMS-1 and GM1 went in 1.50; DRUMS-3 arrived in 1.57"
     assert a["DRUMS-2"]["written_in"] is True
     assert S.names(a)[0] == "DRUMS-2"                     # what the library is written in comes first
 
@@ -144,7 +144,7 @@ def test_mine_is_kept_on_drive_and_wins(tmp_path):
     S.save(root, mine)
     a = S.load(root)
     assert "MPC Kit" in a and a["MPC Kit"]["mine"] is True
-    assert set(a) == {"DRUMS-2", "MPC"} | {"MPC Kit"}
+    assert set(a) == {"DRUMS-2", "DRUMS-3", "MPC"} | {"MPC Kit"}
     # a built-in corrected here is the one that counts, so a fix survives the next release
     S.save(root, {"MPC": {"kind": "notes", "device": "a General MIDI kit", "base": 36,
                           "places": {"kick": 36}, "cant": {}}})
@@ -402,7 +402,7 @@ def test_translated_hash_is_what_the_written_file_really_hashes_to():
 
 
 def test_only_a_deluge_kit_standard_can_be_sent():
-    assert sorted(m.kit_standards()) == ["DRUMS-2", "MPC"]
+    assert sorted(m.kit_standards()) == ["DRUMS-2", "DRUMS-3", "MPC"]
     m.STANDARDS["Test Pads"] = dict(PADS)
     try:
         assert "Test Pads" not in m.kit_standards(), "a pads standard is not Deluge kit rows"
@@ -579,14 +579,14 @@ def test_each_standards_files_are_judged_on_their_own():
     assert kinds == {"": "uptodate", "MPC": "new"}
 
 
-def test_the_default_is_gm1_and_the_1_20_setting_is_honoured(monkeypatch):
+def test_the_default_is_drums3_and_older_settings_are_honoured(monkeypatch):
     from sm.patterns.ui import mapping
     from sm.ui import style
     store: dict = {}
     monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
-    assert mapping.chosen_standards() == ["MPC"], \
-        "nothing set yet: 1.33 normalized every kit to the MPC standard, so that is what a send writes"
+    assert mapping.chosen_standards() == ["DRUMS-3"], \
+        "nothing set yet: 1.57 moved every kit's pads into DRUMS-3, so that is what a send writes"
     store["send_standards"] = ["MPC DRUMS-2", "MPC Factory"]   # ticked before 1.33.2 renamed them
     assert mapping.chosen_standards() == ["MPC"], "both old names resolve, and the duplicate collapses"
     del store["send_standards"]
@@ -599,19 +599,19 @@ def test_the_default_is_gm1_and_the_1_20_setting_is_honoured(monkeypatch):
 
 
 def test_the_default_send_is_sendable_and_agrees_with_the_normalized_kits():
-    """1.33.1. Two things the default has to be, and neither is obvious from the name.
+    """1.33.1, and DRUMS-3 since 1.57. Two things the default has to be, and neither is obvious from the name.
 
     It has to be SENDABLE. `translated_rows` raises on a standard that is not a Deluge kit, so a default with
     no `base` would make every drum send fail - that is the whole reason a notes standard carries one
     (`row = note - base`, which is the path to an external drum machine: the Deluge sends MIDI from a kit's
     rows, so the ROW is what leaves the app and the kit decides the note).
 
-    And it has to agree with the 441 kits the normalizer wrote, voice for voice. The one number it and
-    General MIDI disagree on is perc: 56 on every normalized kit, 75 in GM. A default whose perc were 75
-    would put every percussion hit on whatever pad 75 was parked on."""
+    And it has to agree with the kits the converter wrote, voice for voice: a DRUMS-3 kit has its sounds MOVED
+    onto bank A in this order (pad n answers note 35 + n), so one voice out of step here is a wrong drum on
+    every send, and nothing on either instrument would say so."""
     from sm.patterns.ui import mapping
     from sm.patterns import standards as S
-    from sm.kits.library import mpcnorm
+    from sm.kits.library import mpcmove, mpcnorm
     a = S.load("")
     for name in mapping.DEFAULT_SENDS:
         if name == mapping.OWN:
@@ -622,10 +622,12 @@ def test_the_default_send_is_sendable_and_agrees_with_the_normalized_kits():
         assert S.row_for(std, "perc") is not None, f"{name} cannot place perc"
     assert mpcnorm.STANDARD in mapping.DEFAULT_SENDS, \
         "the normalizer and the default send have to name the same standard"
-    norm = a[mpcnorm.STANDARD]
-    assert S.place(norm, "perc") == 56, "every normalized kit answers 56 for perc"
-    assert S.GM_ACCEPTS[75] == "perc", "75 is General MIDI's perc - the number that does NOT match the kits"
-    assert S.place(norm, "perc") != 75
+    d3 = a[mpcnorm.STANDARD]
+    assert d3["places"] == mpcmove.NOTES, "the registry's DRUMS-3 IS the order the converter moves pads into"
+    assert d3["base"] == 36 and S.row_for(d3, "kick") == 0, "kick is pad A01, note 36, the Deluge kit's row 0"
+    assert sorted(d3["places"].values()) == list(range(36, 52)), "sixteen voices, one to a pad, all on bank A"
+    for gone in ("kick2", "vocal", "trig"):
+        assert gone not in d3["places"] and gone in d3.get("cant", {}), f"{gone} is dropped by DRUMS-3, and says why"
 
 
 def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_path):
@@ -637,7 +639,7 @@ def test_the_card_ticks_what_is_set_and_saves_what_is_ticked(monkeypatch, tmp_pa
     monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
     monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
     card = mapping.MappingCard(None, str(tmp_path), None, [_drum()])
-    assert set(card.sends) == {"", "DRUMS-2", "MPC"}
+    assert set(card.sends) == {"", "DRUMS-2", "DRUMS-3", "MPC"}
     assert [n for n, b in card.sends.items() if b.isChecked()] == ["MPC"]
     # 1.33.3: with one ticked there is no suffix, so the footer must not promise one
     assert "writes 1 file" in card.naming.text() and "plain name" in card.naming.text()
@@ -764,16 +766,16 @@ def test_a_melodic_pattern_is_never_missing_a_standard():
 def test_which_standards_a_pattern_suits_is_worked_out_from_the_registry():
     plain = _drum(voices=("kick", "snare", "chat"))
     good, lost = m.fits(plain)
-    assert good == ["MPC"] and lost == {}
-    # the MPC places the rumble, on note 35 - which General MIDI leaves free and DRUMS-1 had no row for at
-    # all. With both of those retired, a rumble costs a pattern nothing.
+    assert good == ["DRUMS-3", "MPC"] and lost == {}
+    # the MPC places the rumble, on note 35; DRUMS-3 dropped it (Nigel, 12 Dec 2026), so a rumble is
+    # something a DRUMS-3 send says it cannot play rather than something it quietly moves
     rumble = _drum(voices=("kick", "kick2", "chat"))
     good, lost = m.fits(rumble)
-    assert good == ["MPC"] and lost == {}
-    # the vocal is what the MPC genuinely cannot place: no kit was normalized with a vocal pad
+    assert good == ["MPC"] and lost == {"DRUMS-3": ["kick2"]}
+    # the vocal is what neither kit standard can place: no kit was normalized with a vocal pad
     vocal = _drum(voices=("kick", "vocal", "chat"))
     good, lost = m.fits(vocal)
-    assert lost.get("MPC") == ["vocal"] and "MPC" not in good
+    assert lost.get("MPC") == ["vocal"] and lost.get("DRUMS-3") == ["vocal"] and "MPC" not in good
     assert "DRUMS-2" not in good, "its own standard is not listed among the others"
 
 
@@ -820,8 +822,8 @@ def test_the_mpc_standard_is_what_the_normalizer_wrote():
     mpc = m.STANDARDS["MPC"]
     assert mpc["kind"] == "notes" and mpc["base"] == 35, "the rumble on 35 is the lowest note written"
     assert S.is_deluge_kit(mpc), "a notes standard with a base note is a Deluge kit in that order"
-    assert mpcnorm.STANDARD == "MPC", "the normalizer and the registry have to name the same standard"
-    assert mpc["places"] == mpcnorm.notes_of_standard(), \
+    assert mpcnorm.OLD_STANDARD == "MPC", "the note-map normalizer of 1.33-1.56 and the registry name one standard"
+    assert mpc["places"] == mpcnorm.mpc_notes(), \
         "the registry's notes ARE what mpcnorm writes into a kit - one of them being wrong is silent"
     assert "MPC Factory" not in m.STANDARDS, "the guess went when every kit answered the full map"
 
@@ -886,3 +888,29 @@ def test_a_send_to_the_mpc_writes_its_own_file():
     assert [ln.kind for ln in plan.lines] == ["new", "new"]
     assert sorted(os.path.basename(ln.path) for ln in plan.lines) == \
         [f"{p.label} MPC.XML", f"{p.label}.XML"]
+
+
+# ---------------------------------------------------------------- 1.57: the send moves to DRUMS-3 once
+def test_a_saved_mpc_send_moves_to_drums3_once_and_a_hand_choice_is_left_alone(monkeypatch, tmp_path):
+    """A saved tick wins over DEFAULT_SENDS, and every PC that ever opened the card saved ["MPC"]. Without the
+    migration his sends would go on writing MPC rows at kits whose pads had moved - every drum but the kick
+    on the wrong pad. Once only, so ticking MPC again later is his and stays."""
+    from sm import migrations
+    from sm.ui import style
+    store: dict = {"send_standards": ["MPC"]}
+    monkeypatch.setattr(style, "ui_get", lambda k, d=None: store.get(k, d))
+    monkeypatch.setattr(style, "ui_set", lambda k, v: store.__setitem__(k, v))
+    assert migrations._drums3_send(str(tmp_path)) and store["send_standards"] == ["DRUMS-3"]
+    store["send_standards"] = ["MPC"]                          # he picks MPC again on purpose
+    assert migrations._drums3_send(str(tmp_path)) == [] and store["send_standards"] == ["MPC"]
+
+    for mine in (["DRUMS-2"], ["", "MPC"]):                   # anything but the old default is his
+        store.clear()
+        store["send_standards"] = list(mine)
+        migrations._drums3_send(str(tmp_path))
+        assert store["send_standards"] == mine
+    store.clear()
+    store["send_standard"] = "MPC DRUMS-2"                     # a 1.20 setting under a pre-1.33.2 name
+    migrations._drums3_send(str(tmp_path))
+    assert store["send_standards"] == ["DRUMS-3"]
+    assert migrations.STEPS[-1][1] is migrations._drums3_send and migrations.LEVEL == len(migrations.STEPS)

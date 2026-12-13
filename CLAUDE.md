@@ -35,8 +35,8 @@ the Syntakt and is now just a short label.
 
 **Drum mapping standards** — `sm/patterns/standards.py` (1.20). A pattern's drum rows are named *voices*
 (kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
-bottom), `notes` (GM), `pads` (an MPC drum program). Built in since 1.50: **DRUMS-2** (what the library is
-written in, fifteen rows) and **MPC**, and nothing else.
+bottom), `notes` (GM), `pads` (an MPC drum program). Built in: **DRUMS-2** (what the library is
+written in, fifteen rows), **DRUMS-3** (1.57, the kits and the default send) and **MPC** (1.33-1.56's kits).
 **1.50 took TRIG off DRUMS-2 and retired DRUMS-1 and GM1** (Nigel, 12 Dec 2026: *remove the TRIG row, I'm
 never going to use it*, *why are we keeping drums-1?*, *get rid of gm, i'm never going to use it*). Three
 things about it are load-bearing:
@@ -85,10 +85,10 @@ MPC needs no new write path. **`MPC Factory` went in 1.33.2.** It placed the six
 agree on (kick, snare, closed and open hat on A01–A04, clap A05, a cymbal A08) and left the other twelve
 unplaced, which was the only honest way to promise that a stock kit plays untouched (Nigel, 3 Dec 2026: *just
 play it without having to touch the MPC*). 1.33 normalized all 441 kits so every voice has a note, which
-leaves a guess at six pads nothing to do; `standards.OLD_NAMES` keeps the name readable. `DEFAULT_SENDS` is `["MPC"]` since 1.33.1 — GM1 in 1.22 on the wrong
+leaves a guess at six pads nothing to do; `standards.OLD_NAMES` keeps the name readable. `DEFAULT_SENDS` is `["DRUMS-3"]` since 1.57 (before that `["MPC"]` from 1.33.1 — GM1 in 1.22 on the wrong
 belief that MPC pads answered GM note numbers, MPC Factory in 1.24, DRUMS-2 in 1.25 once Nigel chose to align
 his kits to it instead, and the MPC standard once 1.33 aligned all 441 of them to its notes (named
-`MPC DRUMS-2` until 1.33.2 — Nigel: *MPC Drums-2 can then just become MPC, because drums 2 is the standard*).
+`MPC DRUMS-2` until 1.33.2 — Nigel: *MPC Drums-2 can then just become MPC, because drums 2 is the standard**)).
 A DRUMS-2 send needs a fifteen-row Deluge MIDI kit laid out by hand; an MPC send is rows in note order from
 35, which a plain Deluge MIDI kit already is. The others stay in the registry, unticked. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
 a built-in can be corrected without a release. `VOICES` is the union of every standard's voices, wider than any
@@ -102,6 +102,27 @@ from the registry (`rebuild_from_standards()` after an edit). The translation ha
 target can't express is **named on the plan's line**, and one that is `standards.CRITICAL` (the kick) blocks
 the send. `sm/patterns/ui/mapping.py` is the card and `sm/patterns/mapsheet.py` prints it. `library.write_song_feedback` / `load_song_verdicts` and
 `db.verdict` are the keep-or-delete cycle (see the model above).
+
+**DRUMS-3 is the kits' standard since 1.57** (Nigel, 12 Dec 2026: *Migrate to the drums-3 standard*). Sixteen
+voices on MPC bank A, pad = note − 35: kick, snare, closed hat, open hat / rim, clap, ride, crash / shaker,
+low, mid, high tom / Perc-FX 1-4, notes 36-51, with `perc4` a voice of its own. **Kick 2, vocal and TRIG
+are `cant`**, so a send names them rather than moving them. **The kit's SOUNDS are moved, not its note map**
+(`sm/kits/library/mpcmove.py`): the note-map version failed his tap test, because what he plays is A01-A16.
+The map is set back to Akai's chromatic default, so **a chromatic map proves nothing** — Akai's untouched kit
+has it too — and `mpcmove.is_drums3_layout` asks where the sounds are (chromatic AND a plan that would move
+nothing). `looks_normalized`, `map_from_file` and `mpcrecord.state_of` all go through it. **Record entries
+carry their `standard`**; one without is MPC and is read by MPC's notes (`mpcnorm.mpc_notes`), so kits from
+1.33-1.56 do not read as lost before they are converted. A saved send of `["MPC"]` is moved to DRUMS-3 once
+by `migrations._drums3_send`, which records that it ran so a deliberate MPC tick is never undone. The bulk
+conversion of a card runs outside the app, from `tools/drums3`, importing `mpcmove` so the two cannot drift.
+**What moves with a pad**, all proved against a parse of the written file: in JSON `drum.instruments[i]`,
+`padGroup.value{i}`, `programPads.pads.value{i}` (colour), `customQLinks[].targetData[].instrumentIndex`
+(< 128 is a pad, 257 the whole program), and `muteTargets` / `simultPlayTargets` — **1-BASED pad numbers,
+0 for none**; in MPC-V XML the `<Instrument number>`, `<PadGroupMap>`, the colours as escaped JSON inside
+`<ProgramPads-v2.10>`, and `<QLinkAssignments>` with a 0-based `<Pad>`. A pad with no sound whose only job
+is to mute others is a **stop pad** and is carried with the leftovers. Bank B mirrors bank A for a second
+kick, snare or hat; the rest follows straight after the last mirrored pad. "RS" as a whole word is a
+rimshot. When a name places nothing, Akai's `<genre>-<type>-` word decides (`Kik`, `Snr`).
 
 **Every send writes a Deluge kit, and `base` is the whole path to an external drum machine.** A Deluge kit row
 can be a `<midiOutput channel note>` row, so the Deluge sequences and the MPC makes the sound. That is what a

@@ -1,3 +1,38 @@
+Studio Manager 1.57.0
+
+DRUMS-3: sixteen drums on the MPC's bank A, and the app knows them.
+
+Nigel, 12 Dec 2026: "Migrate to the drums-3 standard." DRUMS-3 puts every voice on a pad of bank A, in
+the order you approved on the MPC:
+
+  A01-A04  kick 36, snare 37, closed hat 38, open hat 39
+  A05-A08  rim 40, clap 41, ride 42, crash 43
+  A09-A12  shaker 44, low tom 45, mid tom 46, high tom 47
+  A13-A16  Perc / FX 1-4, notes 48-51
+
+Kick 2 (rumble), Vocal and TRIG are not in it. A second kick, snare or hat goes on the same pad in
+bank B, and anything else follows straight after.
+
+Kits
+- A DRUMS-3 kit has its SOUNDS moved onto the pads (with their pad groups, colours, Q-Links and mute
+  groups), not just its note map, which goes back to Akai's own chromatic map. This was the change that
+  passed the tap test; the note-map-only version did not.
+- Because Akai's untouched kits carry that same chromatic map, the app no longer treats a chromatic map
+  as proof of anything: it checks where the sounds are. A kit Akai's installer puts back still reads as
+  not converted.
+- Kits normalized to the MPC standard before this release keep reading as they did, by their own notes,
+  until they are converted.
+- Check MPC projects now looks for drift from DRUMS-3.
+
+Patterns
+- DRUMS-3 is a built-in standard and the default send. If this PC was sending in MPC (every PC that ever
+  opened the mapping card was), it moves to DRUMS-3 once. A different choice you made yourself is left
+  alone, and ticking MPC again later stays ticked.
+- A pattern with a rumble or vocal hit says so on the send line rather than moving it somewhere else.
+
+Convert the card's kits and the Deluge's MPC kit on the same day as this update: until then a send in
+DRUMS-3 plays everything but the kick on the wrong pad of an MPC-standard kit.
+
 Studio Manager 1.56.1
 
 Taking the Deluge's changes in now changes the song card.

@@ -215,6 +215,31 @@ def _syntakt_sound_lines(root: str) -> list[str]:
     return out
 
 
+def _drums3_send(root: str) -> list[str]:
+    """1.57: the pattern send moves from MPC to DRUMS-3 with the kits (Nigel, 12 Dec 2026: *Migrate to the
+    drums-3 standard*). A saved `send_standards` wins over `DEFAULT_SENDS`, and every PC that has ever opened
+    the mapping card has one saying ["MPC"] - so without this the new default would only ever reach a new
+    install, and his sends would go on writing MPC rows at kits whose pads had moved.
+
+    Only a choice that is exactly the old default is changed: a list he ticked by hand (DRUMS-2, two
+    standards) is his and is left alone. It runs ONCE per PC, recorded in ui.json beside the setting it
+    changes, so ticking MPC again later is never undone by a Studio whose level was lost."""
+    from sm.patterns import standards as S
+    from sm.ui import style
+    if style.ui_get("drums3_send_moved"):
+        return []
+    v = style.ui_get("send_standards")
+    old = style.ui_get("send_standard")
+    was = ([S.resolve(x) for x in v if isinstance(x, str)] if isinstance(v, list)
+           else [S.resolve(old)] if old else None)
+    out: list[str] = []
+    if was == ["MPC"]:
+        style.ui_set("send_standards", ["DRUMS-3"])
+        out.append("patterns are now sent in DRUMS-3 (were MPC)")
+    style.ui_set("drums3_send_moved", True)
+    return out
+
+
 # (what it is called in the log, the function). Order matters: the marker folders are renamed first, because
 # everything after it writes into one, and the kits move must happen before any kit is read.
 STEPS = (
@@ -226,6 +251,7 @@ STEPS = (
     ("the MPC originals into the right tier", _mpc_packs),
     ("the Syntakt's sound lines out of the song cards", _syntakt_sound_lines),
     ("the TRIG notes out of the pattern library", _patterns_trig),
+    ("the pattern send onto DRUMS-3", _drums3_send),
 )
 
 LEVEL = len(STEPS)

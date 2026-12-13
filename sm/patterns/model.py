@@ -774,7 +774,7 @@ def translated_positions(p: Pattern, to: str = "") -> frozenset:
 def standard_of(p: Pattern, clip: Pattern) -> tuple:
     """Which standard a clip's rows are in, judged against this pattern. -> (name, score).
 
-    A send writes the pattern TRANSLATED (`DEFAULT_SENDS` is MPC), so a clip loaded from that file comes
+    A send writes the pattern TRANSLATED (`DEFAULT_SENDS` is DRUMS-3 since 1.57), so a clip loaded from that file comes
     back in the target's rows — MPC puts the kick on row 1 where DRUMS-2 has it on row 0, and every voice
     above it moves too. Reading such a clip back as if it were the pattern's own rows would scramble the
     voices silently, which is the one failure that would be worth more than the feature.

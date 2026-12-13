@@ -18,7 +18,7 @@ revision, and what it used to play goes to the song folder's `Archive`, exactly 
 already does. The song's card goes on pointing at the same pattern, and nothing is lost.
 
 **The rows are translated back, never assumed.** A send writes the pattern TRANSLATED — `DEFAULT_SENDS` is
-MPC — so a clip loaded from that file comes back in the target's rows: MPC puts the kick on row 1 where
+DRUMS-3 since 1.57, MPC before it — so a clip loaded from that file comes back in the target's rows: MPC puts the kick on row 1 where
 DRUMS-2 has it on row 0, and every voice above it moves too. Taking such a clip in as if its rows were the
 pattern's own would scramble every voice silently, which would be worse than not having the feature. So
 `model.standard_of` MEASURES which standard the clip is in and `model.rows_back` inverts it, and a clip

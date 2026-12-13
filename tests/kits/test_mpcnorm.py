@@ -184,7 +184,7 @@ def test_every_voice_lands_on_the_standards_note(tmp_path, writer, ext):
     plan = N.Plan(p)
     assert plan.ok
     plan.write()
-    notes, want = N.current_notes(p), N.notes_of_standard()
+    notes, want = N.current_notes(p), N.mpc_notes()            # 1.57: the note-map Plan writes the old MPC notes
     for voice, pad in plan.map_of().items():
         assert notes[pad - 1] == want[voice], f"{voice} should answer {want[voice]}"
 
@@ -195,7 +195,7 @@ def test_a_missing_voice_is_parked_on_an_empty_pad(tmp_path, writer, ext):
     pads = dict(N.pads_of(p))
     plan = N.Plan(p)
     plan.write()
-    notes, want = N.current_notes(p), N.notes_of_standard()
+    notes, want = N.current_notes(p), N.mpc_notes()
     assert plan.missing, "this kit has no toms, rim, shaker, crash or rumble"
     for voice in plan.missing:
         pad = notes.index(want[voice]) + 1
@@ -881,7 +881,7 @@ def test_the_voices_column_sorts_by_number_not_by_text(tmp_path, monkeypatch):
     dlg = U.MpcKitsDialog(None, rows, R.Record(str(tmp_path / "Kits")))
     dlg.table.sortItems(4)                                   # the Voices column
     got = [dlg.table.item(r, 4).text() for r in range(dlg.table.rowCount())]
-    assert got == ["2 of 14", "9 of 14", "10 of 14"], got
+    assert got == ["2 of 16", "9 of 16", "10 of 16"], got      # 1.57: DRUMS-3 has sixteen voices
 
 
 def test_sorting_does_not_detach_a_row_from_its_kit(tmp_path):
@@ -1017,7 +1017,7 @@ def test_the_kick_alone_would_not_have_caught_it(tmp_path):
     with _gz.GzipFile(p, "wb", mtime=0) as fh:
         fh.write((HEAD + json.dumps(body)).encode())
     by_voice, _ = N.classify(N.pads_of(p))
-    want = N.notes_of_standard()
+    want = N.mpc_notes()
     assert notes[by_voice["kick"] - 1] == want["kick"], "the kick is right, by luck"
     wrong = [v for v, pad in by_voice.items() if v in want and notes[pad - 1] != want[v]]
     assert wrong, "and the rest are not"

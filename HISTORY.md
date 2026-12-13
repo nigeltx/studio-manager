@@ -1606,3 +1606,52 @@ the stale-cache version fails.
 **Two things are deliberately left alone.** A song with no kept copy has never been read, which is not the
 same as a song with no clips, so its lines are not touched; and a kept file that will not parse is treated
 the same way. Blanking a card because a file was unreadable would be the app forgetting what it knew.
+
+## 1.57 — DRUMS-3 (12 Dec 2026)
+
+Nigel: *Migrate to the drums-3 standard.* The brief is `claude/drums-3-migration-brief.md` in the Music
+Studio project, and every rule below was settled by ear on his MPC that afternoon, one kit at a time.
+
+**The first attempt rewrote the note map and failed the tap test.** It was 1.33's approach with a new table:
+leave every sound on its pad and point notes 36-51 at the right ones. On the four test kits he reported *not
+in the correct sequence* — the drums answered the right notes, but a player tapping A01 to A16 heard Akai's
+order, which is what he actually plays. So DRUMS-3 **moves the sounds**: the instrument on a pad, its pad
+group, its colour, every per-pad Q-Link, and the mute and simultaneous-play targets that point at it, and
+sets the map back to Akai's chromatic default. `sm/kits/library/mpcmove.py` is that move. A mute target is a
+1-BASED pad number with 0 for none, which is why the first dry run refused 69 kits; a pad with no sound that
+only mutes others is a **stop pad** and is carried with the leftovers, because it is a control, not a gap.
+
+**Bank B is bank A again, and the rest follows on** (his two answers, in that order): a second kick, snare
+or hat goes on the bank-B pad matching its bank-A one, and everything left goes immediately after the last
+mirrored pad, into bank C only when B16 is taken. Perc / FX 2-4 fill from the kit's extra percussion in pad
+order, and **"RS" is a rimshot** — as a whole word, so `CRS` is not.
+
+**Akai's type word is evidence when a name says nothing else.** Three kits named their kick `Kik-Groove`, and
+the spelled-out *Groove* outranked the short form, so they placed no kick and were refused. `akai_type_word`
+reads the `<genre>-<type>-` slot Akai writes into every sample name, only when the whole name has placed
+nothing. 491 of 491 recorded kits then converted and proved in the dry run
+(`claude/drums-3-dry-run-2026-12-12.md`), with exactly those three changing.
+
+**Every write is proved, not trusted**: the result is parsed and compared with the permutation the plan
+intended, the JSON is patched as text so Akai's floats survive, and the older MPC-V XML programs (F9 Neptune,
+the Techno packs) go through their own path with the same proof.
+
+**A chromatic map stopped meaning anything, which is the part that touched the rest of the app.** Since
+1.41.2 `looks_normalized` refused Akai's default map, because 33 kits restored by the installer had been
+adopted as normalized work. A DRUMS-3 kit carries that same map. So the question moved from the map to the
+sounds: `mpcmove.is_drums3_layout` is a chromatic map AND a plan that finds nothing to move. An untouched
+Akai kit is chromatic and still has things to move, so the 1.41.2 guard holds from the other side.
+
+**Old entries read by their own standard.** The record now stores which standard a kit was written in; an
+entry from 1.33-1.56 says `MPC` (or nothing, which means MPC) and is judged by MPC's notes, so updating does
+not make 454 kits read as lost on the day before they are converted.
+
+**The send moves once.** `DEFAULT_SENDS` is DRUMS-3, but a saved tick wins and every PC that had opened the
+card held `["MPC"]`, so `migrations._drums3_send` moves exactly that choice and records in ui.json that it
+has, so MPC ticked again on purpose stays ticked.
+
+**Kick 2 and Vocal hits are dropped from patterns, as the brief says** — the send line names them. Whether a
+pattern's rumble should instead play the second kick on B01 was asked and not yet answered.
+
+The batch conversion of the card itself runs outside the app (`tools/drums3`), as he chose, and imports the
+kit move from `mpcmove` so the two cannot drift apart.
