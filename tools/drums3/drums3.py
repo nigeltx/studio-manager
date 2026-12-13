@@ -176,3 +176,202 @@ def pattern_xml(path: str) -> tuple[str, dict]:
     p = model.load_pattern(path)
     rows, left = model.translated_rows(p, NAME)
     return model.deluge_xml(p, NAME), left
+
+
+# ------------------------------------------------------------------ moving the pads themselves (12 Dec 2026)
+# Nigel's listening test showed the note-map approach is not DRUMS-3: tapping pad A01-A16 must PLAY kick, snare,
+# closed hat ... in order ("row = pad = note - 35"). So the sounds move onto the pads and the map becomes Akai's
+# chromatic default (pad n answers note 35 + n). Four things travel with a pad, all found in his own kits:
+#   drum.instruments[i]          the sound and everything about it (layers, envelopes, mute group, pad FX)
+#   drum.padGroup.value{i}       the pad group
+#   programPads.pads.value{i}    the pad's colour
+#   customQLinks[].targetData[].instrumentIndex   a per-pad Q-Link names its pad by index (257 = whole program)
+# Mute and simultaneous-play TARGETS also name pads; none of his kits use them, so a kit that does is refused
+# rather than guessed at. The old XML .xpm format is refused too until it has been looked at.
+
+def chromatic() -> list[int]:
+    """Akai's default map: pad 1 answers 36, chromatic up, wrapping so it stays a bijection over 0-127."""
+    return [(i + 36) % 128 for i in range(128)]
+
+
+def _skip_string(t: str, i: int) -> int:
+    i += 1
+    while t[i] != '"':
+        i += 2 if t[i] == "\\" else 1
+    return i + 1
+
+
+def _end_of_value(t: str, i: int) -> int:
+    """Index just past the JSON value starting at t[i] (an object, array, string or scalar)."""
+    if t[i] == '"':
+        return _skip_string(t, i)
+    if t[i] in "[{":
+        depth = 0
+        while True:
+            c = t[i]
+            if c == '"':
+                i = _skip_string(t, i)
+                continue
+            if c in "[{":
+                depth += 1
+            elif c in "]}":
+                depth -= 1
+                if depth == 0:
+                    return i + 1
+            i += 1
+    j = i
+    while t[j] not in ",]}":
+        j += 1
+    return j
+
+
+def _array_elements(t: str, open_at: int) -> tuple[int, int, list[tuple[int, int]]]:
+    """(start, end, [(s, e) of each element]) for the array whose '[' is at open_at."""
+    assert t[open_at] == "["
+    out, i = [], open_at + 1
+    while True:
+        while t[i] in " \t\r\n,":
+            i += 1
+        if t[i] == "]":
+            return open_at, i + 1, out
+        e = _end_of_value(t, i)
+        out.append((i, e))
+        i = e
+
+
+def _unique(rx: str, t: str) -> re.Match:
+    found = list(re.finditer(rx, t, re.S))
+    if len(found) != 1:
+        raise mpcnorm.Unreadable(f"expected one {rx[:30]!r}, found {len(found)}")
+    return found[0]
+
+
+def _permute_values(block: str, new_from_old: list[int]) -> str:
+    """A {"value0": x, ...} block (no nested objects) with value{new} taking value{old}."""
+    vals = {int(m.group(1)): m.group(2) for m in re.finditer(r'"value(\d+)"\s*:\s*([^,}\s]+)', block)}
+    if sorted(vals) != list(range(128)):
+        raise mpcnorm.Unreadable("a per-pad block does not hold 128 values")
+    return re.sub(r'"value(\d+)"(\s*:\s*)([^,}\s]+)',
+                  lambda m: f'"value{m.group(1)}"{m.group(2)}{vals[new_from_old[int(m.group(1))]]}', block)
+
+
+def move_pads(body: str, new_from_old: list[int]) -> str:
+    """The JSON body with pad (index) new taking everything pad old had. new_from_old[new] = old, 0-based."""
+    if sorted(new_from_old) != list(range(128)):
+        raise ValueError("the pad move is not a permutation of 128 pads")
+    old_to_new = {o: n for n, o in enumerate(new_from_old)}
+    m = _unique(r'"instruments"\s*:\s*\[', body)
+    s, e, els = _array_elements(body, m.end() - 1)
+    if len(els) != 128:
+        raise mpcnorm.Unreadable(f"{len(els)} instruments, expected 128")
+    parts = [body[a:b] for a, b in els]
+    sep = body[els[0][1]:els[1][0]]                      # keep Akai's own separator
+    body = body[:els[0][0]] + sep.join(parts[o] for o in new_from_old) + body[els[-1][1]:]
+    for key in ("padGroup", "pads"):
+        m = _unique(r'"%s"\s*:\s*\{[^{}]*\}' % key, body)
+        body = body[:m.start()] + _permute_values(m.group(0), new_from_old) + body[m.end():]
+    body = re.sub(r'("instrumentIndex"\s*:\s*)(\d+)',
+                  lambda m: m.group(1) + (str(old_to_new[int(m.group(2))]) if int(m.group(2)) < 128 else m.group(2)),
+                  body)
+    return mpcnorm.patch(body, chromatic(), False)
+
+
+def _expected(doc: dict, new_from_old: list[int]) -> dict:
+    """What move_pads must produce, done on the parsed program — the proof the text surgery is checked against."""
+    import copy
+    d = copy.deepcopy(doc)
+    old_to_new = {o: n for n, o in enumerate(new_from_old)}
+    prog = mpcnorm._program_obj(d["data"])
+    ins = prog["drum"]["instruments"]
+    prog["drum"]["instruments"] = [ins[o] for o in new_from_old]
+    for owner in (prog["drum"]["padGroup"], prog["programPads"]["pads"]):
+        old = dict(owner)
+        for n, o in enumerate(new_from_old):
+            owner[f"value{n}"] = old[f"value{o}"]
+    for q in prog.get("customQLinks", []):
+        for t in q.get("targetData", []):
+            if t.get("instrumentIndex", 999) < 128:
+                t["instrumentIndex"] = old_to_new[t["instrumentIndex"]]
+    for i, n in enumerate(chromatic()):
+        prog["padNoteMap"]["noteForPad"][f"value{i}"] = n
+    return d
+
+
+class MovePlan:
+    """DRUMS-3 by moving the sounds: pad A01..A16 = the sixteen voices, extras from B01, chromatic map."""
+
+    def __init__(self, path: str):
+        self.path, self.name = path, os.path.basename(path)
+        self.problem, self.pads, self.by_voice = "", {}, {}
+        self.extras: list[int] = []
+        self.missing: list[str] = []
+        self.new_from_old: list[int] = []
+        try:
+            head, body, is_xml = mpcnorm._read_text(path)
+        except (mpcnorm.Unreadable, OSError) as e:
+            self.problem = str(e)
+            return
+        if is_xml:
+            self.problem = "older XML program — moving pads not built for this format yet"
+            return
+        import json
+        try:
+            prog = mpcnorm._program_obj(json.loads(body)["data"])
+        except (ValueError, KeyError) as e:
+            self.problem = f"unexpected program shape ({e})"
+            return
+        for ins in prog["drum"]["instruments"]:
+            if any(ins.get("muteTargets", {}).values()) or any(ins.get("simultPlayTargets", {}).values()):
+                self.problem = "a pad uses mute or simultaneous-play targets — not moved, to be looked at"
+                return
+        self.pads = {p: s for p, s in mpcnorm.pads_of(path).items() if s}
+        self.by_voice, self.why = mpcnorm.classify(self.pads)
+        if "kick" not in self.by_voice:
+            self.problem = "no kick"
+            return
+        slots: list = [None] * 128                       # slots[new pad index] = old pad number (1-based)
+        for i, v in enumerate(VOICES):
+            if v in self.by_voice:
+                slots[i] = self.by_voice[v]
+            else:
+                self.missing.append(v)
+        used = {p for p in slots if p}
+        self.extras = [p for p in sorted(self.pads) if p not in used]
+        if len(self.extras) > 128 - 16:
+            self.problem = "more extra sounds than pads"
+            return
+        for k, p in enumerate(self.extras):
+            slots[16 + k] = p
+        spare = iter(p for p in range(1, 129) if p not in used and p not in self.extras)
+        self.new_from_old = [(slots[i] or next(spare)) - 1 for i in range(128)]
+        self._head, self._body, self._doc = head, body, json.loads(body)
+
+    @property
+    def ok(self) -> bool:
+        return not self.problem
+
+    def write(self, dest: str) -> str:
+        """Write the moved program to `dest` (never over the source), after proving the text surgery."""
+        import json
+        if not self.ok:
+            raise ValueError(f"{self.name}: {self.problem}")
+        out = move_pads(self._body, self.new_from_old)
+        if json.loads(out) != _expected(self._doc, self.new_from_old):
+            raise ValueError(f"{self.name}: the moved program does not match what was planned — not written")
+        if os.path.abspath(dest) == os.path.abspath(self.path):
+            raise ValueError("refusing to write over the source")
+        os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
+        mpcnorm._write_text(dest, self._head, out, False)
+        return dest
+
+    def report(self) -> list[str]:
+        if self.problem:
+            return [f"  REFUSED: {self.problem}"]
+        lines = []
+        for i, v in enumerate(VOICES):
+            old = self.by_voice.get(v)
+            lines.append(f"  {pad_name(i + 1)}  {BASE + i:3d}  {LABELS[v]:<13} "
+                         + (f"{self.pads[old]}  (was {pad_name(old)})" if old else "(silent - kit has none)"))
+        for k, p in enumerate(self.extras):
+            lines.append(f"  {pad_name(17 + k)}  {FIRST_EXTRA + k:3d}  extra         {self.pads[p]}  (was {pad_name(p)})")
+        return lines

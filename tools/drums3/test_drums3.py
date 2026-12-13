@@ -108,3 +108,65 @@ def test_a_real_drums2_pattern_lands_on_drums3_rows(tmp_path):
     assert sorted({n[2] for n in p.notes}) == [0, 2, 4, 5, 7, 10]
     assert got == [0, 1, 2, 5, 8, 10] and left == {}
     assert sum(len(re.findall("..", h)) for h in []) == 0
+
+
+def _rich_xtd(path, on_pads):
+    """An .xtd shaped like Akai's: pad groups, pad colours and per-pad Q-Links as well as the sounds."""
+    import gzip, json
+    from conftest import XTD_HEAD
+    prog = {"name": "K", "type": 0,
+            "programPads": {"Universal": {"value0": False}, "universalPad": 1,
+                            "pads": {f"value{i}": 1000 + i for i in range(128)}},
+            "customQLinks": [{"name": "Tune", "targetData": [{"instrumentIndex": p - 1, "parameter": 5}
+                                                             for p in on_pads] + [{"instrumentIndex": 257}]}],
+            "padNoteMap": {"noteForPad": {f"value{i}": (i + 36) % 128 for i in range(128)}},
+            "drum": {"padGroup": {f"value{i}": i % 3 for i in range(128)},
+                     "instruments": [{"whichMuteGroup": i, "muteTargets": {"value0": 0},
+                                      "simultPlayTargets": {"value0": 0},
+                                      "layersv": [{"sampleName": on_pads.get(i + 1, ""), "gain": 0.49900054931640625}]}
+                                     for i in range(128)]}}
+    body = {"data": {"name": "K", "program": prog}}
+    with gzip.GzipFile(path, "wb", mtime=0) as fh:
+        fh.write((XTD_HEAD + json.dumps(body)).encode())
+    return path
+
+
+def test_moving_pads_puts_the_voices_on_bank_a_and_carries_everything(tmp_path):
+    import gzip, json
+    src = _rich_xtd(str(tmp_path / "K.xtd"), KIT)
+    plan = drums3.MovePlan(src)
+    assert plan.ok, plan.problem
+    out = plan.write(str(tmp_path / "out" / "K.xtd"))
+    raw = gzip.open(out).read().decode()
+    assert "0.49900054931640625" in raw                      # text surgery, never re-serialised
+    prog = json.loads(raw[raw.index("\n{") + 1:])["data"]["program"]
+    names = [i["layersv"][0]["sampleName"] for i in prog["drum"]["instruments"]]
+    assert names[:13] == ["Kick Deep.wav", "Snare Crack.wav", "Closed Hat.wav", "Open Hat.wav", "Rim Shot.wav",
+                          "Clap Wide.wav", "Ride Bell.wav", "Crash Big.wav", "Shaker Loop Hit.wav", "Tom Low.wav",
+                          "Tom Mid.wav", "Tom High.wav", "Perc Bongo.wav"]
+    assert names[13:16] == ["", "", ""]                      # Perc/FX 2-4: nothing to put there
+    assert names[16:19] == ["Kick Sub Rumble.wav", "Vocal Hey.wav", "Snare Ghost.wav"]   # extras from B01
+    # each pad's group, colour and mute group travelled with its sound (old pad 3 = snare -> new pad 2)
+    assert prog["drum"]["padGroup"]["value1"] == 2 % 3
+    assert prog["programPads"]["pads"]["value1"] == 1002
+    assert prog["drum"]["instruments"][1]["whichMuteGroup"] == 2
+    # per-pad Q-Links follow their sound; the program-wide one (257) is untouched
+    targets = [t["instrumentIndex"] for t in prog["customQLinks"][0]["targetData"]]
+    assert targets[-1] == 257
+    assert sorted(targets[:-1]) == sorted(plan.new_from_old.index(p - 1) for p in KIT)
+    assert [prog["padNoteMap"]["noteForPad"][f"value{i}"] for i in range(128)] == drums3.chromatic()
+
+
+def test_a_kit_using_mute_targets_is_refused(tmp_path):
+    import gzip, json
+    src = _rich_xtd(str(tmp_path / "K.xtd"), KIT)
+    raw = gzip.open(src).read().decode().replace('"muteTargets": {"value0": 0}', '"muteTargets": {"value0": 3}', 1)
+    with gzip.GzipFile(src, "wb", mtime=0) as fh:
+        fh.write(raw.encode())
+    assert "mute" in drums3.MovePlan(src).problem
+
+
+def test_the_move_never_writes_over_its_source(tmp_path):
+    src = _rich_xtd(str(tmp_path / "K.xtd"), KIT)
+    with pytest.raises(ValueError):
+        drums3.MovePlan(src).write(src)
