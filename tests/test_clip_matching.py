@@ -7,6 +7,11 @@ files rather than guessed, and both captured here:
     tests/data/real_pt01.XML     his PT01 song, as the Deluge saved it on 28 Nov 2026
     tests/data/real_pt01.pmset   the set that song was built from
 
+**DRUMS-2 (1.58).** The set and the clips are DRUMS-2, the library's layout until 1.58; the library is
+DRUMS-3 now and his songs on the card are not, so a clip is matched in DRUMS-2's rows too
+(`model.song_hashes`, `standards.FROZEN`). The fixture reads the set the way the app does - brought across
+to DRUMS-3 on the way in - so this is the real situation on his card, not a staged one.
+
 **TRIG.** Every drum pattern in the set carries 16 notes on the `trig` row - DRUMS-2's row 15, which
 triggered the Syntakt. The Syntakt went in 1.26 and 1.46, so his Deluge clips no longer carry that row at
 all. 16 notes of difference, in a row that plays nothing, was enough to miss every pattern.
@@ -42,8 +47,6 @@ from sm.patterns import standards as S
 HERE = os.path.dirname(__file__)
 SONG = os.path.join(HERE, "data", "real_pt01.XML")
 SET = os.path.join(HERE, "data", "real_pt01.pmset")
-VOICES = PM.LAYOUTS["DRUMS-2"][0]
-ROW = {v: i for i, v in enumerate(VOICES)}
 
 
 def his_clips():
@@ -53,9 +56,9 @@ def his_clips():
 def raw_drum_notes(pid):
     """The notes as the FILE holds them, TRIG included - a pre-1.50 reading.
 
-    1.50 took TRIG off DRUMS-2, so `ROW` no longer has it and `his_drum_patterns` below drops those notes
-    the way the app now does. This keeps them, so the measurement the 1.48.1 fix rests on is still made
-    against the file rather than against a filtered copy of it."""
+    1.50 took TRIG off DRUMS-2, and `his_drum_patterns` below drops those notes the way the app does. This
+    keeps them, so the measurement the 1.48.1 fix rests on is still made against the file rather than
+    against a filtered copy of it."""
     s = json.load(open(SET, encoding="utf-8"))
     n = 0
     for d in s["patterns"]:
@@ -68,18 +71,15 @@ def raw_drum_notes(pid):
 
 
 def his_drum_patterns():
-    """The set's drum patterns as Patterns, converted by `model.to_tuple` - the app's own reader.
-
-    Since 1.50 the TRIG notes are not in `ROW`, so they are dropped here exactly as `model.bring_forward`
-    drops them when a real file is loaded."""
-    s = json.load(open(SET, encoding="utf-8"))
+    """The set's drum patterns as Patterns, read by `model.set_from_dict` - the app's own reader, which
+    brings a DRUMS-2 set across to DRUMS-3 (1.58) and drops its TRIG notes (1.50) on the way in."""
+    s = PM.set_from_dict(json.load(open(SET, encoding="utf-8")), SET)
     out = []
-    for i, d in enumerate(s["patterns"]):
-        if d.get("part") != "drums":
+    for i, p in enumerate(s.patterns):
+        if p.part != "drums":
             continue
-        notes = [PM.to_tuple(n, "kit", "DRUMS-2") for n in d["notes"] if n[2] in ROW]
-        out.append(PM.Pattern(pid=f"PTDR{i:03d}", name=d.get("section", ""), kind="kit",
-                              bars=int(d.get("bars") or 4), notes=notes, layout="DRUMS-2"))
+        out.append(PM.Pattern(pid=f"PTDR{i:03d}", name=p.name, kind="kit", bars=p.bars, notes=list(p.notes),
+                              layout=p.kit_layout))
     return out
 
 
@@ -120,18 +120,19 @@ def test_trig_was_the_only_difference_and_1_50_removed_it():
     assert len(trig) == 16
     assert PM.trigger_rows("DRUMS-2") == {S.WAS_TRIGGER_ROW["DRUMS-2"]} == {15}
 
-    # 2. as the app reads it today, the pattern IS the clip - every field, no allowance made
-    assert sorted(clip.notes) == sorted(pat.notes)
-    assert clip.hash == pat.hash
-    assert not ({(n[2], n[0], n[1]) for n in clip.notes} ^ {(n[2], n[0], n[1]) for n in pat.notes})
+    # 2. as the app reads it today, the pattern IS the clip - every field, no allowance made - once it is
+    #    put in the DRUMS-2 rows the clip was saved in (1.58: the library itself is DRUMS-3)
+    assert pat.kit_layout == "DRUMS-3"
+    in_d2, left = PM.translated_notes(pat, "DRUMS-2")
+    assert left == {} and sorted(clip.notes) == sorted(in_d2)
+    assert clip.hash == PM.translated_hash(pat, "DRUMS-2") and clip.hash in PM.song_hashes(pat)
 
     # 3. and a pre-1.50 reading - a file on the card, an Archive revision, a PC that has not migrated -
-    #    still matches, because `without_triggers` knows where the row was
-    was = PM.replace(pat, notes=pat.notes + [(0, 6, 15, 100, 100, 0, 0)])
-    was._hash = ""
+    #    still matches, because `without_triggers` knows where the row was in DRUMS-2
+    was = PM.Pattern(pid="X", name="x", kind="kit", bars=clip.bars, layout="DRUMS-2",
+                     notes=list(clip.notes) + [(0, 6, 15, 100, 100, 0, 0)])
     assert was.hash != clip.hash, "which is why 1.47 missed it"
     assert PM.without_triggers(was).hash == clip.hash
-    assert clip.hash in PM.song_hashes(was), "so the unmigrated file is found by the same lookup"
 
 
 def test_trig_notes_are_dropped_but_the_row_is_not():
@@ -148,9 +149,10 @@ def test_trig_notes_are_dropped_but_the_row_is_not():
 
 def test_a_pattern_with_no_triggers_is_returned_as_itself():
     notes = [(0, 24, 0, 100, 100, 0, 0)]
-    p = PM.Pattern(pid="X", name="x", kind="kit", bars=1, notes=notes, layout="DRUMS-2")
+    p = PM.Pattern(pid="X", name="x", kind="kit", bars=1, notes=notes, layout="DRUMS-3")
     assert PM.without_triggers(p) is p
-    assert PM.song_hashes(p) == PM.all_translated_hashes(p)
+    # its own hashes, plus DRUMS-2's (1.58) - here the same, since a kick is row 0 in both
+    assert set(PM.song_hashes(p)) == set(PM.all_translated_hashes(p)) | {PM.translated_hash(p, "DRUMS-2")}
 
 
 def test_a_melodic_pattern_has_no_trigger_row():
@@ -169,7 +171,7 @@ def test_an_identical_pattern_matches_on_the_hash():
 def test_the_same_hits_with_other_velocities_match_on_the_notes():
     p = his_drum_patterns()[0]
     want, notes = index([p])
-    played = PM.Pattern(pid="", name="", kind="kit", bars=p.bars, layout="DRUMS-2",
+    played = PM.Pattern(pid="", name="", kind="kit", bars=p.bars, layout="DRUMS-3",
                         notes=[(n[0], n[1], n[2], max(1, n[3] - 4), n[4], n[5], n[6]) for n in p.notes])
     pid, how, score = D.match_clip(played, want, notes)
     assert (pid, how, score) == (p.pid, "notes", 1.0)
@@ -179,7 +181,7 @@ def test_the_same_hits_with_other_velocities_match_on_the_notes():
 def test_a_clip_that_is_close_says_what_it_is_close_to():
     p = his_drum_patterns()[0]
     want, notes = index([p])
-    edited = PM.Pattern(pid="", name="", kind="kit", bars=p.bars, layout="DRUMS-2",
+    edited = PM.Pattern(pid="", name="", kind="kit", bars=p.bars, layout="DRUMS-3",
                         notes=[n for i, n in enumerate(p.notes) if i % 7])      # drop about a seventh
     pid, how, score = D.match_clip(edited, want, notes)
     assert (pid, how) == (p.pid, "near")
@@ -190,14 +192,14 @@ def test_something_written_from_scratch_is_not_guessed_at():
     """Below half the notes in common, the nearest pattern is not evidence of anything."""
     p = his_drum_patterns()[0]
     want, notes = index([p])
-    other = PM.Pattern(pid="", name="", kind="kit", bars=4, layout="DRUMS-2",
+    other = PM.Pattern(pid="", name="", kind="kit", bars=4, layout="DRUMS-3",
                        notes=[(t, 24, 2, 100, 100, 0, 0) for t in range(0, 1536, 192)])
     assert D.match_clip(other, want, notes) == ("", "", 0.0)
 
 
 def test_an_empty_clip_matches_nothing():
     want, notes = index(his_drum_patterns())
-    empty = PM.Pattern(pid="", name="", kind="kit", bars=4, notes=[], layout="DRUMS-2")
+    empty = PM.Pattern(pid="", name="", kind="kit", bars=4, notes=[], layout="DRUMS-3")
     assert D.match_clip(empty, want, notes) == ("", "", 0.0)
 
 
@@ -222,7 +224,7 @@ def test_the_content_hash_is_untouched():
 
 def test_song_matching_never_crosses_kinds():
     """A melodic clip must not match a kit pattern just because the numbers line up."""
-    kit = PM.Pattern(pid="K", name="k", kind="kit", bars=1, layout="DRUMS-2",
+    kit = PM.Pattern(pid="K", name="k", kind="kit", bars=1, layout="DRUMS-3",
                      notes=[(0, 24, 0, 100, 100, 0, 0), (96, 24, 2, 100, 100, 0, 0)])
     want, notes = index([kit])
     mel = PM.Pattern(pid="", name="", kind="melodic", bars=1, root=0,
@@ -260,3 +262,18 @@ def test_a_clip_that_only_comes_close_is_listed_with_what_it_is_close_to(studio,
     assert unmatched, "the second clip should not have matched"
     for x in unmatched:
         assert "near" not in x or x["near"]["score"] >= D.NEAR
+
+
+def test_an_edited_old_clip_is_still_measured_in_the_rows_it_was_saved_in():
+    """1.58: an old song's clip is in DRUMS-2's rows and the library is DRUMS-3. Edited on the Deluge it
+    has no hash to match, so the near step has to measure it in DRUMS-2 as well - the way `Studio` indexes
+    a drum pattern's positions - or every tweaked clip in his older songs would read as a stranger."""
+    clip = his_clips()[0]
+    pat = next(p for p in his_drum_patterns() if p.pid == "PTDR002")
+    edited = PM.Pattern(pid="", name="", kind="kit", bars=clip.bars, layout="DRUMS-3",
+                        notes=[n for i, n in enumerate(clip.notes) if i % 7])
+    own_only = {pat.pid: PM.note_positions(pat)}
+    assert D.match_clip(edited, {}, own_only)[1] != "near", "in DRUMS-3's rows alone it is not close"
+    both = {pat.pid: (PM.note_positions(pat), PM.translated_positions(pat, "DRUMS-2"))}
+    pid, how, score = D.match_clip(edited, {}, both)
+    assert (pid, how) == ("PTDR002", "near") and score >= D.NEAR

@@ -35,8 +35,9 @@ the Syntakt and is now just a short label.
 
 **Drum mapping standards** — `sm/patterns/standards.py` (1.20). A pattern's drum rows are named *voices*
 (kick, chat, tomm) and a **standard** says where each voice lives on a device: `rows` (a Deluge kit, from the
-bottom), `notes` (GM), `pads` (an MPC drum program). Built in: **DRUMS-2** (what the library is
-written in, fifteen rows), **DRUMS-3** (1.57, the kits and the default send) and **MPC** (1.33-1.56's kits).
+bottom), `notes` (GM), `pads` (an MPC drum program). Built in: **DRUMS-3** (1.57; since 1.58 what the
+library is WRITTEN in as well as the kits and the default send) and **MPC** (1.33-1.56's kits). **DRUMS-2,
+the library's layout from 28 Nov 2026 to 1.57, is retired in 1.58** — see the DRUMS-3 paragraph below.
 **1.50 took TRIG off DRUMS-2 and retired DRUMS-1 and GM1** (Nigel, 12 Dec 2026: *remove the TRIG row, I'm
 never going to use it*, *why are we keeping drums-1?*, *get rid of gm, i'm never going to use it*). Three
 things about it are load-bearing:
@@ -93,10 +94,10 @@ A DRUMS-2 send needs a fifteen-row Deluge MIDI kit laid out by hand; an MPC send
 35, which a plain Deluge MIDI kit already is. The others stay in the registry, unticked. Nigel's own live in `Patterns\_Studio Manager\standards.json` and **win for a name they both hold**, so
 a built-in can be corrected without a release. `VOICES` is the union of every standard's voices, wider than any
 one layout, because an MPC drum program holds 128 pads. Three rules that are the point: a standard may be
-**unable to express** a voice and says why (`cant`); two voices may **share** one place (the three Perc / FX
-voices share DRUMS-2's one row) and that is a place, not a gap; and **a pattern keeps voices, not positions** —
+**unable to express** a voice and says why (`cant`); two voices may **share** one place (DRUMS-2's three
+Perc / FX voices did, until it was retired) and that is a place, not a gap; and **a pattern keeps voices, not positions** —
 the row index in a note is only an index into that pattern's own standard, so `standards` on a .pmpat is the
-list of others it is good for, checked when it was saved. `model.LAYOUTS` and `D1_TO_D2` are built
+list of others it is good for, checked when it was saved. `model.LAYOUTS` and `OLD_TO_NOW` are built
 from the registry (`rebuild_from_standards()` after an edit). The translation happens at exactly one seam since 1.26:
 `model.deluge_xml(p, to)` / `translated_rows` for the Deluge. (`demo.track_of` was a second seam until 1.26.) A voice the
 target can't express is **named on the plan's line**, and one that is `standards.CRITICAL` (the kick) blocks
@@ -126,6 +127,36 @@ conversion of a card runs outside the app, from `tools/drums3`, importing `mpcmo
 is to mute others is a **stop pad** and is carried with the leftovers. Bank B mirrors bank A for a second
 kick, snare or hat; the rest follows straight after the last mirrored pad. "RS" as a whole word is a
 rimshot. When a name places nothing, Akai's `<genre>-<type>-` word decides (`Kik`, `Snr`).
+
+**The library is WRITTEN in DRUMS-3 since 1.58, and DRUMS-2 is retired** (Nigel, 12 Dec 2026: *Review
+Studio Manager for all references to DRUMS-2 and make sure that they are now DRUMS-3*, then *Full switch*
+and, for its Vocal notes, *Drop them*). `standards.WRITTEN_IN` is DRUMS-3. Five things carry it:
+**DRUMS-3 is a NOTES standard with ROWS.** The kits read its `places` as MPC notes (36 up), and
+`standards.row_names` gives any notes standard with a `base` its rows by `row_for` — kick 0 … Perc/FX 4 15,
+the rumble 16 — so `model.LAYOUTS` holds every Deluge kit standard, not only `rows` ones. **Anything that
+wants a row from DRUMS-3 must ask `row_for`, never `place`**: `place` gives the note, and that mistake was
+in the MIDI import (`midifile`) and the Deluge kit verdict (`delugekit.check`) the day this landed.
+**An old file is brought across on the way in, never refused** — the DRUMS-1 rule of 1.50, applied again.
+`standards.OLD_ROWS` freezes DRUMS-1's and DRUMS-2's rows (`D2_ROWS`), `model.OLD_TO_NOW` maps them, and
+`bring_forward` (a .pmpat) / `convert_old_set` (a .pmset) use it. **A kit .pmpat with NO layout is DRUMS-2**
+(`standards.UNSAID`), because every one was written before 1.58; a DRUMS-3 name in such a file (perc4) is
+left alone, so a forgotten layout costs nothing. DRUMS-2's row names ARE voices, so a converted file keeps
+its names and only Vocal and TRIG go. `check_pattern` runs the same conversion first and names what it drops.
+**The hash moves, because the row INDEX moves** (the snare is row 2 in DRUMS-2, row 1 in DRUMS-3), so
+three things keep what was already written recognisable: `migrations._patterns_drums3` →
+`library.to_drums3` rewrites every kit .pmpat outside Archive and writes each one's DRUMS-2 hash to
+`Patterns\_Studio Manager\drums2-hashes.json` BEFORE the file changes (the only record of a pattern whose
+Vocal went); `library._remember_drums2` adds every pattern's DRUMS-2 hash to `old_hashes` at each scan, so
+a pre-1.58 card file reads as **"old"** — the app's own, needing a resend — never as Nigel's; and
+`DB.rekey` moves a MIDI drum import's ID and genre from its DRUMS-2 hash to its new one (`hash_in_old_rows`).
+A file sent in DRUMS-3 since 1.57 needs none of this: its hash IS the converted pattern's own.
+**DRUMS-2 is still READ, never sent.** Every Deluge song saved before 1.57 holds its drum clips in DRUMS-2's
+rows, so `standards.FROZEN` keeps it as a readable standard outside the registry: `model.readable_standard`
+finds it, `song_hashes` and `standard_of` measure against it, `rows_back` inverts it, and `Studio.pattern_notes`
+holds a drum pattern's positions in it too so an edited old clip still reads as near its pattern. It is
+never listed, ticked or sent: `mapping.chosen_standards` skips a retired name and `migrations._drums2_send`
+moves a saved DRUMS-2 tick to DRUMS-3. A user `standards.json` holding an edited DRUMS-2 is ignored on load.
+`content_hash` is untouched, as ever.
 
 **Every send writes a Deluge kit, and `base` is the whole path to an external drum machine.** A Deluge kit row
 can be a `<midiOutput channel note>` row, so the Deluge sequences and the MPC makes the sound. That is what a
@@ -270,14 +301,14 @@ revision, and what it played goes to the song folder's `Archive`, the same folde
 uses and `deluge.match()` reads old revisions out of. **A revision replaces the content, never the
 identity** — ID, name, part, section, song, `from`, key, tempo and style all survive, because the song's
 card points at them.
-**The rows are translated back, and the standard is MEASURED rather than assumed.** A send writes the
-pattern translated (`DEFAULT_SENDS` is MPC), so a clip loaded from that file comes back in MPC's rows,
-where the kick is row 1 and DRUMS-2 has it on row 0 — taking it in as though the rows were the pattern's
+**The rows are translated back, and the standard is MEASURED rather than assumed.** A send may write the
+pattern translated (`DEFAULT_SENDS` was MPC until 1.57, and every song before 1.58 is DRUMS-2), so a clip
+loaded from that file comes back in that standard's rows — MPC's kick is row 1 where DRUMS-3 has it on row 0 — taking it in as though the rows were the pattern's
 own would move every voice in his library, silently, and the result would still look like a pattern.
 `model.standard_of` tries the pattern translated into each standard and takes the best fit;
 `model.rows_back` inverts it; a clip whose standard cannot be established is refused.
-**`rows_back` cannot be one-to-one**: two voices may share one place (DRUMS-2's three Perc / FX voices
-do), so a shared row comes back as the first voice in `VOICE_ORDER` — the rule `row_names` already uses —
+**`rows_back` cannot be one-to-one**: two voices may share one place (MPC's one perc note takes three
+voices), so a shared row comes back as the first voice in `VOICE_ORDER` — the rule `row_names` already uses —
 and a row with no voice is named rather than guessed at.
 **`model.notes_to_dict` is shared** by `pattern_to_dict` and by the take-back, which rewrites only a
 file's notes and leaves everything else as it was, so the two encodings cannot drift apart.
@@ -1107,8 +1138,9 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   (root `<kit>`; settings and a row's name and `fileName` live in an ATTRIBUTE or a CHILD ELEMENT depending on
   who wrote the file — Community Firmware 1.3 or the factory kits — so both are read; `<soundSources>` is one
   element per row, BOTTOM ROW FIRST, each `<sound>` or `<midiOutput channel note>` with channel counting from
-  0; a sample row carries no note, which is why a Deluge kit is a `rows` standard) plus `check()`, the DRUMS-2
-  verdict — read-only and deliberately quiet: a MIDI row is never matched against a voice, and a coarse signal
+  0; a sample row carries no note, which is why a Deluge kit is a `rows` standard) plus `check()`, the DRUMS-3
+  verdict (DRUMS-2 until 1.58; it asks `row_for`, because DRUMS-3's places are MPC notes, any perc is right on
+  any of its four Perc / FX rows, and a kit that stops before the rumble row 17 is not short) — read-only and deliberately quiet: a MIDI row is never matched against a voice, and a coarse signal
   (DRUMS/TOM, a row called HAT) is given the benefit of the doubt, because the first version reported every
   honest row as wrong. Row numbers in a kit.json are 1-based as the Deluge shows them; `Row.index` is 0-based.
   `library/delugeread.py` gets them off the card (USB file commands, or a reader) and files a kit **named after
@@ -1129,7 +1161,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   one that couldn't be read. **Kits honours `settings["deluge"]`** through the `deluge_source` hook; it
   hardcoded `"usb"`, so a card in a reader was still read down the cable.
   **MPC kits are in the library since 1.39** (`library/mpckits.py`, `ui/mpckitview.py`): LIBRARY › MPC by
-  genre, SOURCES › MPC by pack, with a State column counting the DRUMS-2 voices the kit has a pad for.
+  genre, SOURCES › MPC by pack, with a State column counting the drum voices (DRUMS-3's since 1.57) the kit has a pad for.
   **The list is built from the RECORD, not from a walk** — an MPC kit is Akai's single program file, so
   there is nothing to scan — which also means **the card need not be plugged in**: everything shown was
   written down when the kit was normalized, so a second PC reads the same. It deliberately never says `ok`;
@@ -1211,7 +1243,7 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   changing the app*). `library/typereg.py` is the registry, same arrangement as genres.json and
   standards.json: `DEFAULT_TYPES` is only the start, and once
   `Samples\_Studio Manager\sample-types.json` exists **it** is the list. A type is a name, a two-letter
-  `code`, a `group`, plain `words`, `short` forms, `no` words that rule it out, and the DRUMS-2 `voice` it
+  `code`, a `group`, plain `words`, `short` forms, `no` words that rule it out, and the DRUMS-3 `voice` it
   fills when it fills one. **Its order is the matching order** — first match wins — so a narrow type must
   sit above the broad one it came out of (Rumble above Kick, Double bass above Bass); `shadowed()` finds an
   inversion and the dialog warns, which is how that very mistake was caught while 1.28 was written. **A

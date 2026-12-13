@@ -103,18 +103,18 @@ def test_step_view_labels_follow_the_layout():
     from sm.patterns import model as m
     from sm.patterns.ui.step_view import StepView
     QApplication.instance() or QApplication([])
-    # 1.50: DRUMS-1 was retired, so a Pattern built with that layout has no row names of its own and falls
-    # back to DRUMS-2's — row 8 is the one Perc / FX row. A real DRUMS-1 file is converted on the way in
-    # (`model.bring_forward`), so this is the only way such a Pattern can still be constructed.
+    # 1.50 retired DRUMS-1 and 1.58 DRUMS-2, so a Pattern built with either layout has no row names of its
+    # own and falls back to the library's, DRUMS-3 — row 8 is the shaker. A real file is converted on the
+    # way in (`model.bring_forward`), so this is the only way such a Pattern can still be constructed.
     p1 = m.Pattern(pid="", name="a", kind="kit", bars=1, notes=[(0, 24, 8, 100, 100, 0, 0)], layout="DRUMS-1")
-    p2 = m.Pattern(pid="", name="b", kind="kit", bars=1, notes=[(0, 24, 14, 100, 100, 0, 0)], layout="DRUMS-2")
+    p2 = m.Pattern(pid="", name="b", kind="kit", bars=1, notes=[(0, 24, 16, 100, 100, 0, 0)], layout="DRUMS-3")
     r1, r2 = StepView._rows(p1), StepView._rows(p2)
-    assert r1[0] == (8, "Perc / FX") and r1[-1] == (0, "Kick")
-    assert r2[0] == (14, "Vocal") and r2[-2] == (1, "Kick 2 (rumble)")   # relabelled in 1.20, Nigel: "Kick 2 would be the rumble slot"
-    # 1.25 added the vocal row and 1.50 took TRIG off the top of it, so the vocal is now the highest row
-    assert len(r2) == 15
+    assert r1[0] == (8, "Shaker") and r1[-1] == (0, "Kick")
+    # the rumble is the top row, pad B01 (relabelled in 1.20, Nigel: "Kick 2 would be the rumble slot")
+    assert r2[0] == (16, "Kick 2 (rumble)") and r2[1] == (15, "Perc / FX 4") and r2[-2] == (1, "Snare")
+    assert len(r2) == 17
     p3 = m.Pattern(pid="", name="c", kind="kit", bars=1, notes=[(0, 24, 0, 100, 100, 0, 0)])   # a Deluge file
-    assert [lab for _, lab in StepView._rows(p3)][:2] == ["Shaker", "Open hat"]   # DRUMS-2 first screen
+    assert [lab for _, lab in StepView._rows(p3)][:2] == ["Crash", "Ride"]   # the Deluge's first screen
 
 
 def _card(pattern=None, patterns=()):
@@ -142,20 +142,20 @@ def test_the_card_marks_what_a_translation_would_cost_this_pattern():
     from sm.patterns import model as m
     from sm.patterns import standards as S
     d = {"format": "pattern-manager-pattern", "schema": 1, "id": "PCDR001", "name": "T", "part": "drums",
-         "kind": "kit", "bars": 1, "genre": "psychill", "layout": "DRUMS-2",
+         "kind": "kit", "bars": 1, "genre": "psychill", "layout": "DRUMS-3",
          "notes": [[0, 6, "kick", 100, 100, None, None], [0, 96, "kick2", 90, 100, None, None],
-                   [0, 96, "vocal", 90, 100, None, None]]}
+                   [0, 96, "perc2", 90, 100, None, None]]}
     p = m.pattern_from_dict(d)
     c = _card(p, [p])
     voices = [v for v, _l in S.VOICES]
     heads = [c.table.horizontalHeaderItem(i).text() for i in range(c.table.columnCount())]
     gm = next(i for i, h in enumerate(heads) if h.startswith("MPC"))
     assert c.table.item(voices.index("kick2"), gm).text() == "note 35", "the MPC does place the rumble"
-    # the vocal is what the MPC genuinely cannot place, and the pattern uses it, so the cost is marked
-    assert c.table.item(voices.index("vocal"), gm).text() == "—  left out"
+    # a second Perc / FX is what the MPC genuinely cannot place, and the pattern uses it, so it is marked
+    assert c.table.item(voices.index("perc2"), gm).text() == "—  left out"
     assert c.table.item(voices.index("kick"), 0).font().bold(), "a voice the pattern uses is marked"
     assert not c.table.item(voices.index("ride"), 0).font().bold()
-    assert "leaves out vocal" in c.note.text()
+    assert "leaves out perc / fx 2" in c.note.text()
     assert "written in" in heads[1], "the standard it was written in says so"
 
 

@@ -42,6 +42,8 @@ OWN = ""                      # the tick that means "each pattern's own standard
 #         note - 35, and the kits on the card were MOVED to it - the sounds themselves, not the note map, which
 #         is chromatic again. A Deluge MIDI kit for it is sixteen rows from 36. `migrations._drums3_send` moves
 #         a saved ["MPC"] across once, since a saved choice wins over this line.
+#  1.58  still DRUMS-3, and now also what the library is WRITTEN in, so a DRUMS-3 send is each pattern's own
+#         rows, untranslated, and "" and "DRUMS-3" are one file. DRUMS-2 is retired and cannot be ticked.
 DEFAULT_SENDS = ["DRUMS-3"]
 
 
@@ -67,9 +69,12 @@ def chosen_standards() -> list:
     DEFAULT_SENDS. A saved setting wins, so this default only decides what an untouched install sends."""
     v = style.ui_get("send_standards")
     if isinstance(v, list):
-        return _dedupe(S.resolve(x) for x in v if isinstance(x, str))
+        # 1.58: a retired name cannot be sent - `translated_rows` would refuse it as unknown and take the whole
+        # send down. `migrations._drums2_send` moves a saved DRUMS-2 tick across; this covers a second PC.
+        live = _dedupe(S.resolve(x) for x in v if isinstance(x, str) and not S.retired(x))
+        return live if live or not v else list(DEFAULT_SENDS)
     old = style.ui_get("send_standard")
-    return _dedupe([S.resolve(old)]) if old else list(DEFAULT_SENDS)
+    return _dedupe([S.resolve(old)]) if old and not S.retired(old) else list(DEFAULT_SENDS)
 
 
 def _dedupe(names) -> list:
@@ -188,7 +193,7 @@ class MappingCard(QDialog):
             return
         # 1.33.3: the suffix appears only when a send writes more than one standard, because that is the only
         # time it is telling two files apart. The example only makes sense for a standard the library is not
-        # already written in: a DRUMS-2 pattern sent as DRUMS-2 keeps its plain name either way.
+        # already written in: a DRUMS-3 pattern sent as DRUMS-3 keeps its plain name either way.
         extra = [n for n in picked if n and n != S.WRITTEN_IN]
         words = ", ".join(n or "each pattern's own" for n in picked)
         note = f"A send writes {style.plural(len(picked), 'file')} per drum pattern: {words}."
@@ -296,7 +301,7 @@ class MappingCard(QDialog):
 
     @staticmethod
     def _rebuild_tables():
-        """The model's LAYOUTS and D1_TO_D2 are built from the registry, so an edit has to rebuild them
+        """The model's LAYOUTS and OLD_TO_NOW are built from the registry, so an edit has to rebuild them
         before anything reads a row order again."""
         m.rebuild_from_standards()
 

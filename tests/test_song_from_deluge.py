@@ -194,7 +194,7 @@ def test_a_clip_that_matches_nothing_is_still_listed(studio):
     s = _two_take5(studio)
     s.save()
     p = PM.load_pattern(studio.patterns["PCDR001"].path)
-    # A note REMOVED, not added: a note added on a row DRUMS-2 cannot express is dropped by the translation on
+    # A note REMOVED, not added: a note added on a row the send standard cannot express is dropped by the translation on
     # the way out, so the clip would still be the library's pattern. Taking one away cannot be undone that way.
     p.notes.pop()
     p._hash = ""

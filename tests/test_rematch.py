@@ -80,13 +80,17 @@ def _card_with_pattern(tmp_path, move_one=True, read=True):
 
     folder = os.path.join(root, "Patterns", "Songs", "PT01 Obsidian Current")
     os.makedirs(folder, exist_ok=True)
-    notes = [list(n) for n in clips[0].pattern.notes]
+    # his PT01 clips are in DRUMS-2's rows (saved 28 Nov 2026); the library is DRUMS-3 since 1.58, so the
+    # pattern is the clip put into DRUMS-3's rows - and an old song still has to find it
+    back, lost = m.rows_back(clips[0].pattern.notes, "DRUMS-2", "DRUMS-3")
+    assert not lost
+    notes = [list(n) for n in back]
     if move_one:
         notes[0][0] = notes[0][0] + 6
     d = {"format": m.PATTERN_FORMAT, "schema": 1, "id": "PT01 DR", "name": "Drums", "part": "drums",
-         "kind": "kit", "bars": clips[0].pattern.bars, "layout": "DRUMS-2", "revision": 1,
+         "kind": "kit", "bars": clips[0].pattern.bars, "layout": "DRUMS-3", "revision": 1,
          "song": "PT01", "from": "PTDR001",
-         "notes": m.notes_to_dict([tuple(n) for n in notes], "kit", "DRUMS-2")}
+         "notes": m.notes_to_dict([tuple(n) for n in notes], "kit", "DRUMS-3")}
     path = os.path.join(folder, "PT01 DR" + m.PATTERN_EXT)
     with open(path, "w", encoding="utf-8") as f:
         json.dump(d, f)

@@ -2,9 +2,9 @@
 
 Read-only, like the Deluge kit page and for the same reason — the kit is Akai's file and the app's job here
 is to say what is there. What differs is what "there" means. A Deluge kit has rows to list; an MPC program
-has a hundred and twenty-eight pads, of which this app only ever cared about the handful that carry a DRUMS-2
-voice. So the table is the fourteen voices, not the pads: for each one, the note the standard gives it and
-the pad that note lands on after normalizing.
+has a hundred and twenty-eight pads, of which this app only ever cared about the handful that carry a DRUMS-3
+voice. So the table is the seventeen voices, not the pads: for each one, the note the standard gives it and
+the pad it is on after the conversion.
 
 **Everything on this page comes from the record, not the card.** The page therefore opens with no MPC
 plugged in, and it says what was written down when the kit was normalized rather than what the file holds

@@ -1,27 +1,25 @@
-Studio Manager 1.57.2
+Studio Manager 1.58.0
 
-Toms with two pitch words now go to the right tom pad, and the whole MPC card is in DRUMS-3.
+DRUMS-3 everywhere: your pattern library is now saved in DRUMS-3, and DRUMS-2 is retired.
 
-A tom name like "Tom Mid Low" or "Tom Mid Hi" was read by its second word, so F9 Mercury put its mid-low tom
-on the low-tom pad. A named tom now goes to the pad nearest its pitch (low, mid-low, mid, mid-high, high),
-and toms with no pitch in the name fill whatever tom pads are left, in pad order.
+What changes
+- Every drum pattern in your library is rewritten from DRUMS-2 to DRUMS-3 the first time this version opens
+  your Studio. The notes keep their voices; only the Vocal notes are dropped, since DRUMS-3 has no vocal row.
+  Archive revisions are left as they are and read as DRUMS-3 when opened.
+- A pattern now sent in DRUMS-3 is its own rows, untranslated.
+- Request patterns asks for drum patterns written in DRUMS-3, with the layout named in the file.
+- A MIDI drum file you import lands in DRUMS-3 rows, and keeps the ID and genre it already had.
+- Kits judges a Deluge kit against DRUMS-3: the "DRUMS-3 wants" column, the verdict, and the smart list
+  "Not in DRUMS-3". Any percussion on any of the four Perc / FX rows counts as right, and a kit with no
+  rumble row is not called short.
+- Sample types, the MPC kit list and the step view all follow DRUMS-3.
+- DRUMS-2 can no longer be ticked as a send standard. If you had it ticked, it becomes DRUMS-3.
 
-This changes five kits, which were converted on the card with this rule:
-- KEMP007 SFM 606 Harmonic 135
-- KEMP008 SFM 606 Knock 120
-- KEMP032 SFM DMX Groove 80
-- KEMP078 SFM SP1200 Vibe 112
-- YEMP013 F9 Mercury Kit 108
-No other kit moves, including the four you approved by ear. Under 1.57.1 these five would read as "lost" in
-MPC kits, so update before you open it.
+What stays working
+- Your Deluge songs from before 1.57 still have their drum clips in DRUMS-2 rows. Read Deluge still finds the
+  pattern each clip came from, and Take back still brings a changed clip into the right DRUMS-3 rows.
+- A drum file on the Deluge sent before 1.58 shows as "older" in Patterns. It is still yours, and a send
+  replaces it.
 
-Done on your gear on 12 Dec 2026, outside the app:
-- All 491 MPC kits on the card are in DRUMS-3, and the app's kit record now says so. They were backed up
-  first, to Kits\MPC\Backups\MPC kits before DRUMS-3 2026-12-12 part 1-3.zip, and the old record is kept
-  beside the new one as "mpc-normalized before DRUMS-3.json".
-- The Deluge's MPC kit (KITS\Mpc.XML) has the 17 DRUMS-3 rows on MIDI channel 10. The old 15-row kit is
-  saved beside it as KITS\Mpc DRUMS-2.XML.
-
-Still to do: send your patterns again from Patterns (DRUMS-3 is the default now, and the send replaces the
-files on the Deluge), and re-load the kit in each MPC project on the MPC itself (Kits > Check MPC projects
-lists which).
+Still to do on your gear (from 1.57): send your patterns again from Patterns, and re-load the kit in each MPC
+project on the MPC (Kits > Check MPC projects lists them). The spec PDF has not been updated for this release.

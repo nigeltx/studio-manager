@@ -3,7 +3,7 @@
 Nigel, 3 Dec 2026: *i'm going to be doing a lot of kit programming on the deluge. As a result, I need the
 ability to read kits from the deluge and have them added to the kit library under a songs category because they
 will all be song-specific.* He chose: saved kit files only (not the kits inside a song), named by song ID so the
-app files them itself, and a DRUMS-2 check that names what is off and changes nothing.
+app files them itself, and a DRUMS-3 check that names what is off and changes nothing.
 
 Read-only from the Deluge's side. `delugekit` knows the file format; this module knows how to get the files and
 where they go.

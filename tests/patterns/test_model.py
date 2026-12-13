@@ -80,7 +80,8 @@ def test_alternating_endings_are_not_two_voices(pc01):
 def test_writer_matches_m0_files(pc01):
     """M0 wrote PC01 onto the card with the same writer; the app's writer must produce the same bytes.
 
-    1.50: PC01 is a DRUMS-1 set and DRUMS-1 was retired, so `set_from_dict` brings it across to DRUMS-2 on
+    1.50: PC01 is a DRUMS-1 set and DRUMS-1 was retired, so `set_from_dict` brings it across (to DRUMS-3 since
+    1.58) on
     the way in. The sixteen MELODIC files are untouched by that and must still match byte for byte — that is
     what proves the writer itself has not changed. The seven DRUM files were written in DRUMS-1 row
     positions, so they cannot match any more, and the next test says exactly how they moved."""
@@ -95,47 +96,46 @@ def test_writer_matches_m0_files(pc01):
     assert melodic <= made
 
 
-def test_the_m0_drum_files_moved_to_drums_2_rows_and_lost_their_trig(pc01):
+def test_the_m0_drum_files_moved_to_drums_3_rows_and_lost_their_trig(pc01):
     """The conversion, measured against the files his Deluge actually received in November 2026.
 
-    Every voice survives on its DRUMS-2 row — DRUMS-1's "tom" is the mid tom and its three Perc / FX rows
-    fold into DRUMS-2's one, which is DRUMS-2's shape rather than a choice — and TRIG is DROPPED, on all
-    seven. PC01 carried 65 TRIG notes; none of them becomes a kick, which is what the "" in `D1_TO_D2`
-    is for."""
+    Every voice survives on its DRUMS-3 row — DRUMS-1's "tom" is the mid tom and its three Perc / FX rows
+    land on DRUMS-3's first three — and TRIG is DROPPED, on all seven. PC01 carried 65 TRIG notes; none of
+    them becomes a kick, which is what the "" in `OLD_TO_NOW` is for."""
     m0 = [f for f in glob.glob(os.path.join(DATA, "m0", "**", "*.XML"), recursive=True)
           if os.path.basename(f)[0].isdigit()]
     if not m0:
         pytest.skip("no M0 copies in tests/data/m0")
     assert len(m0) == 7
     kits = {p.section_no: p for p in pc01.patterns if p.kind == "kit"}
-    d2 = m.rows("DRUMS-2")
+    d3 = m.rows("DRUMS-3")
+    table = m.OLD_TO_NOW["DRUMS-1"]
     seen_trig = False
     for f in sorted(m0):
         no = int(os.path.basename(f)[0])
         old = open(f, encoding="utf-8").read()
         was = [S.D1_ROWS[i] for i in sorted({int(x) for x in re.findall(r'yDisplay="(\d+)"', old)})]
-        now = [d2[i] for i in sorted({int(x) for x in re.findall(r'yDisplay="(\d+)"', m.deluge_xml(kits[no]))})]
+        now = [d3[i] for i in sorted({int(x) for x in re.findall(r'yDisplay="(\d+)"', m.deluge_xml(kits[no]))})]
         seen_trig |= "trig" in was
-        want = sorted({m.D1_TO_D2[v] for v in was if m.D1_TO_D2[v]}, key=d2.index)
+        want = sorted({table[v] for v in was if table[v]}, key=d3.index)
         assert now == want, f"{os.path.basename(f)}: {was} should become {want}, got {now}"
-        assert "trig" not in now and m.trigger_rows("DRUMS-2") == {15}
+        assert "trig" not in now and m.trigger_rows("DRUMS-2") == {15}, "a pre-1.50 file is still read right"
     assert seen_trig, "the M0 drum files are the record that TRIG was there to begin with"
 
 
-# ------------------------------------------------------------------ kit layouts (DRUMS-2, 0.2.2)
+# ------------------------------------------------------------------ kit layouts (DRUMS-3, 1.58)
 def _pc01():
     import json
     return json.load(open(os.path.join(DATA, "PC01.pmset"), encoding="utf-8"))
 
 
-def test_drums2_rows():
-    r = m.rows("DRUMS-2")
-    assert r[:8] == ["kick", "kick2", "snare", "rim", "clap", "chat", "ohat", "shaker"]   # the first screen
-    # 1.25 added the vocal row at 15 and moved TRIG to 16; 1.50 took TRIG out, so the vocal is the top row
-    assert r.index("vocal") == 14 and len(r) == 15 and "trig" not in r
-    # 1.20: the voice vocabulary is wider than any one layout, because a standard may place voices DRUMS-2
-    # has no row for (DRUMS-1's extra Perc / FX rows). 1.26 removed SYNTAKT, the table that said where each
-    # row played on the Syntakt, and 1.46 removed the empty stub it had been left as.
+def test_drums3_rows():
+    r = m.rows("DRUMS-3")
+    assert m.rows() == r, "the library's own layout is the default"
+    assert r[:8] == ["kick", "snare", "chat", "ohat", "rim", "clap", "ride", "crash"]   # the first screen
+    # pads A01-A16, then the rumble on B01; no vocal row and no TRIG
+    assert r[15] == "perc4" and r[16] == "kick2" and len(r) == 17
+    assert "vocal" not in r and "trig" not in r
 
 
 def test_old_sets_are_brought_across_from_drums1():
@@ -144,8 +144,8 @@ def test_old_sets_are_brought_across_from_drums1():
     whole of Claude\\Archive\\Sets unreadable, and the PC01.pmset that ships for the self-test with it."""
     s = m.set_from_dict(_pc01())
     kit = s.pattern("drums", s.sections[1][0])
-    assert s.layout == "DRUMS-2" and kit.layout == "DRUMS-2"
-    assert not any(n[2] >= len(m.rows("DRUMS-2")) for n in kit.notes), "no note addresses a row that went"
+    assert s.layout == "DRUMS-3" and kit.layout == "DRUMS-3"
+    assert not any(n[2] >= len(m.rows("DRUMS-3")) for n in kit.notes), "no note addresses a row that went"
     # PC01 carries 65 TRIG notes. They are DROPPED — not folded onto the kick, which is what the old
     # "anything unplaceable falls back to kick" rule would have done once TRIG had no row of its own.
     # The raw pattern is picked by SECTION, not by being the first drums pattern in the file. Taking the
@@ -159,30 +159,30 @@ def test_old_sets_are_brought_across_from_drums1():
     assert any(n[2] == "trig" for n in raw["notes"]), "the file it came from did have TRIG notes"
 
 
-def test_convert_and_load_drums2():
+def test_convert_and_load_drums3():
     d1 = _pc01()
-    d2 = m.convert_d1_to_d2(d1)
-    assert d1.get("layout") == "DRUMS-1" and d2["layout"] == "DRUMS-2"
-    s = m.set_from_dict(d2)
+    d3 = m.convert_old_set(d1)
+    assert d1.get("layout") == "DRUMS-1" and d3["layout"] == "DRUMS-3"
+    s = m.set_from_dict(d3)
     kit = s.pattern("drums", s.sections[1][0])
-    assert kit.layout == "DRUMS-2"
-    assert not any(n[2] >= len(m.rows("DRUMS-2")) for n in kit.notes), "no note addresses a row that went"
+    assert kit.layout == "DRUMS-3"
+    assert not any(n[2] >= len(m.rows("DRUMS-3")) for n in kit.notes), "no note addresses a row that went"
     assert all(p.layout == "" for p in s.patterns if p.kind == "melodic")
     # 1.50: there is no row 15 for TRIG to be written on, in this pattern or any other
     import re as _re
     xml = m.deluge_xml(kit)
-    assert max(int(x) for x in _re.findall(r'yDisplay="(\d+)"', xml)) < len(m.rows("DRUMS-2"))
-    # and the three Perc / FX rows fold onto DRUMS-2's one, row 8, in the patterns that have them
+    assert max(int(x) for x in _re.findall(r'yDisplay="(\d+)"', xml)) < len(m.rows("DRUMS-3"))
+    # and DRUMS-1's Perc / FX rows land on DRUMS-3's Perc / FX rows, 12 up, in the patterns that have them
     percs = [m.deluge_xml(k) for k in s.patterns if k.kind == "kit"]
-    assert any('yDisplay="8"' in x for x in percs)
+    assert any('yDisplay="12"' in x for x in percs)
 
 
 def test_checker_knows_the_layout():
-    d = m.convert_d1_to_d2(_pc01())
+    d = m.convert_old_set(_pc01())
     kit = next(p for p in d["patterns"] if p["part"] == "drums")
-    kit["notes"].append([0, 24, "fx1", 100, 100, None, None])     # a DRUMS-1 row name in a DRUMS-2 set
+    kit["notes"].append([0, 24, "fx1", 100, 100, None, None])     # a DRUMS-1 row name in a DRUMS-3 set
     errs, _ = m.check(d)
-    assert any("no row 'fx1' in DRUMS-2" in e for e in errs)
+    assert any("no row 'fx1' in DRUMS-3" in e for e in errs)
     d["layout"] = "DRUMS-9"
     assert m.check(d)[0] == ["unknown kit layout 'DRUMS-9'"]
 
@@ -196,9 +196,9 @@ def test_drum_kit_is_carried_but_no_longer_checked():
     assert m.set_from_dict(d).drum_kit == "A06", "carried through"
     # `check` is given the set as `set_from_dict` has brought it across, because PC01 is DRUMS-1 and 1.50
     # retired that — otherwise what this would measure is the retirement, not the drum_kit field.
-    assert m.check(m.convert_d1_to_d2(d))[0] == [], "and never a reason to refuse the file"
+    assert m.check(m.convert_old_set(d))[0] == [], "and never a reason to refuse the file"
     d["drum_kit"] = "H16"
-    assert m.check(m.convert_d1_to_d2(d))[0] == [], "any value reads, because nothing validates it now"
+    assert m.check(m.convert_old_set(d))[0] == [], "any value reads, because nothing validates it now"
     d.pop("drum_kit"); d["genre"] = "techno"
     assert m.set_from_dict(d).drum_kit == "", "and no genre lookup fills it in"
 

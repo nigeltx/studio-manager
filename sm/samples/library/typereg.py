@@ -21,7 +21,7 @@ A type is six things:
           closed hat, because nothing else in that name is spelled out.
   no      words that mean it ISN'T one. "bass drum" is in Bass's `no` list, which is why a bass drum is a
           kick and not a bass.
-  voice   the DRUMS-2 voice it fills, when it fills one (see sm/patterns/standards.py). A type tied to a
+  voice   the DRUMS-3 voice it fills, when it fills one (see sm/patterns/standards.py). A type tied to a
           voice can't be deleted — the standard would have a drum the library can't name.
 
 **Order is everything.** The list is checked from the top and the first type whose words match wins, so a
@@ -84,7 +84,7 @@ def copy_of(t: dict) -> dict:
 # for the long tail (bells, gongs, a lone ocarina), exactly as Hat, Cymbal and Tom are the catch-alls for a
 # name that doesn't say which.
 DEFAULT_TYPES = [
-    # ---- drums, in DRUMS-2 row order
+    # ---- drums (in DRUMS-2's row order, which is how 1.27 laid them out; the order is the matching order)
     _t("Rumble", "RU", DRUMS_GROUP,
        ["sub kick", "kick sub", "kick rumble", "rumble kick", "kick 2"], voice="kick2"),
     _t("Kick", "KK", DRUMS_GROUP, ["kick", "bass drum", "kickdrum"], short=["bd", "kik", "kck"],
@@ -252,7 +252,7 @@ def codes() -> dict:
 
 
 def voices() -> dict:
-    """{DRUMS-2 voice: type name} for the types tied to a voice."""
+    """{DRUMS-3 voice: type name} for the types tied to a voice."""
     return {t["voice"]: t["name"] for t in TYPES if t.get("voice")}
 
 
@@ -430,7 +430,7 @@ def check(table: list[dict], locked_codes: dict | None = None, old: list[dict] |
     tied = {t.get("voice"): t.get("name") for t in table if t.get("voice")}
     for t in (old or []):
         if t.get("voice") and t["voice"] not in tied:
-            out.append(f"{t['name']} can't go: it is the {t['voice']} in the DRUMS-2 standard, and a "
+            out.append(f"{t['name']} can't go: it is the {t['voice']} in the DRUMS-3 standard, and a "
                        f"pattern written there would have a drum the library can't name.")
     return out
 

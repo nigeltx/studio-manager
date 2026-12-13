@@ -1,5 +1,5 @@
 """Read a Standard MIDI file into one pattern (spec 6.5): notes and velocity only. Channel 10 notes that a General
-MIDI drum map knows become a kit pattern in DRUMS-2 rows; anything else is melodic."""
+MIDI drum map knows become a kit pattern in DRUMS-3 rows (the library's own, 1.58); anything else is melodic."""
 from __future__ import annotations
 
 import os
@@ -51,7 +51,8 @@ def read_midi(path: str) -> m.Pattern:
         if drums:
             # the GM note's voice, then where that voice sits in the standard the library is written in
             voice = GM_ROWS[note]
-            at = m.standards.place(m.STANDARDS[m.DEFAULT_LAYOUT], voice)
+            # `row_for`, not `place`: DRUMS-3 places a voice on a NOTE (36 up), and the pattern wants the row
+            at = m.standards.row_for(m.STANDARDS[m.DEFAULT_LAYOUT], voice)
             key = at if at is not None else m.rows(m.DEFAULT_LAYOUT).index("perc")
         else:
             key = note
@@ -59,4 +60,4 @@ def read_midi(path: str) -> m.Pattern:
     root = 0 if drums else min(n[2] for n in out)
     name = os.path.splitext(os.path.basename(path))[0]
     return m.Pattern(pid="", name=name, kind="kit" if drums else "melodic", bars=bars, notes=sorted(out), root=root,
-                     source="imported", layout="DRUMS-2" if drums else "")
+                     source="imported", layout=m.DEFAULT_LAYOUT if drums else "")

@@ -336,7 +336,7 @@ def test_the_deluge_smart_lists_do_not_fill_with_mpc_kits(qapp, tmp_path):
         f"{TECHNO}/B.xpm": _entry("Techno", TECHNO, "B.xpm", silent=["rim"]),
     })
     assert w._filter({"smart": "nosong"}) == [], "'in no song' is a question about Deluge kits"
-    assert w._filter({"smart": "offstandard"}) == [], "DRUMS-2 is judged from a Deluge kit's rows"
+    assert w._filter({"smart": "offstandard"}) == [], "DRUMS-3 is judged from a Deluge kit's rows"
     assert len(w._filter({"smart": "thin"})) == 2, "both place only two voices"
     assert len(w._filter({"smart": "noid"})) == 2
 

@@ -18,7 +18,7 @@ def _refresh_genres():
 
 _genres.LISTENERS.append(_refresh_genres)
 PARTS = list(PART_TITLES.values())             # Drums, Bass, Chords, Lead, Perc, Arp, FX
-PLAYS_ON = {"Drums": "the MPC, DRUMS-2 rows", "Perc": "the MPC, DRUMS-2 rows",
+PLAYS_ON = {"Drums": "the MPC, DRUMS-3 rows", "Perc": "the MPC, DRUMS-3 rows",
             "Bass": "the SUB 37", "Chords": "the TAKE 5", "Lead": "the Deluge LEAD synth or the Take 5",
             "Arp": "the Take 5 or the Deluge", "FX": "the Deluge"}
 
@@ -129,12 +129,17 @@ def build(f: dict) -> str:
             # 1.26: drums played a genre kit on another machine, and the request asked for one to be
             # designed with the pattern. That machine is gone; kits are MPC programs now, and the Deluge
             # kit a send writes is rows in note order, which a plain Deluge MIDI kit already is.
-            lines.append("Drums play on a Deluge kit built to DRUMS-2.")
+            lines.append("Drums play on a Deluge kit built to DRUMS-3.")
+            # 1.58: say the layout outright. A .pmpat with no "layout" is read as DRUMS-2 by history, so a
+            # file written without one would be brought across and lose any vocal row it meant.
+            lines.append('Write every drum pattern in DRUMS-3 rows with "layout": "DRUMS-3" — kick, snare, '
+                         "chat, ohat, rim, clap, ride, crash, shaker, toml, tomm, tomh, perc, perc2, perc3, "
+                         "perc4, and kick2 for a rumble. There is no vocal row.")
         # 1.20: say which standards each pattern has to suit, so they arrive declaring them (Nigel, 3 Dec 2026)
         if part in ("Drums", "Perc"):
             want = [x for x in (f.get("standards") or []) if x]
             if want:
-                lines.append(f'Write them in DRUMS-2 rows and set "standards": {json.dumps(want)} in each file, '
+                lines.append(f'Set "standards": {json.dumps(want)} in each file, '
                              "so each one is checked against those too. Leave a standard out of that list for any "
                              "pattern it can't take — the checker names the voices it would lose.")
     if f.get("extra"):

@@ -34,7 +34,7 @@ def test_the_card_folder_is_the_songs_whole_label(tmp_path):
     class Lib:
         song_folders = {SID: str(tmp_path / "Songs" / f"{SID} {OLD}")}
     p = m.pattern_from_dict({"format": m.PATTERN_FORMAT, "schema": 1, "id": f"{SID} DR", "name": "",
-                             "part": "drums", "kind": "kit", "bars": 1, "layout": "DRUMS-2", "song": SID,
+                             "part": "drums", "kind": "kit", "bars": 1, "layout": "DRUMS-3", "song": SID,
                              "notes": [[0, 6, "kick", 100, 100, None, None]]})
     p.source = "song"
     assert send.target_path(p, Lib()) == f"PATTERNS/RHYTHMIC/KIT/{SID} {OLD}/{SID} DR.XML"
@@ -136,7 +136,7 @@ def test_the_song_folder_and_every_librarys_copy_folder_move(studio):
     os.makedirs(copies, exist_ok=True)
     with open(os.path.join(copies, f"{s.sid} DR.pmpat"), "w", encoding="utf-8") as f:
         json.dump({"format": m.PATTERN_FORMAT, "schema": 1, "id": f"{s.sid} DR", "name": "G",
-                   "part": "drums", "kind": "kit", "bars": 1, "layout": "DRUMS-2",
+                   "part": "drums", "kind": "kit", "bars": 1, "layout": "DRUMS-3",
                    "notes": [[0, 6, "kick", 100, 100, None, None]]}, f)
     plan = songrename.plan(studio, s, NEW)
     assert plan.ok, plan.problems

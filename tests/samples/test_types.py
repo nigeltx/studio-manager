@@ -65,21 +65,20 @@ def test_drone_type():
     assert classify(["Following_Drone.wav"]) == ("DRONES", "")
 
 
-# ---------------------------------------------------------------- a type per DRUMS-2 voice (1.27)
-# Nigel, 3 Dec 2026: "I want sample categories for every voice in drum-2 standard."
+# ---------------------------------------------------------------- a type per drum voice (1.27, DRUMS-3 since 1.58)
+# Nigel, 3 Dec 2026: "I want sample categories for every voice in drum-2 standard." DRUMS-3 replaced it.
 
-def test_every_drums_2_voice_a_sample_can_be_has_a_type():
-    """Every voice that names a kind of sample has a type of its own. TRIG does not: it is the row that fires
-    something else, not a drum sound. The three toms share one type on purpose — see test below."""
+def test_every_drums_3_voice_a_sample_can_be_has_a_type():
+    """Every voice that names a kind of sample has a type of its own. The three toms share one type on
+    purpose — see test below — and so do the four Perc / FX rows, which fill from a kit's own percussion."""
     from sm.patterns import standards as S
     from sm.samples.library import types as T
     want = {"kick": "Kick", "kick2": "Rumble", "snare": "Snare", "rim": "Rim", "clap": "Clap",
             "chat": "Closed hat", "ohat": "Open hat", "shaker": "Shaker", "perc": "Percussion",
-            "tomh": "Tom", "tomm": "Tom", "toml": "Tom", "crash": "Crash", "ride": "Ride", "vocal": "Vocal"}
-    d2 = S.load()["DRUMS-2"]
-    for voice in S.row_names(d2):
-        if voice == "trig":
-            continue
+            "perc2": "Percussion", "perc3": "Percussion", "perc4": "Percussion",
+            "tomh": "Tom", "tomm": "Tom", "toml": "Tom", "crash": "Crash", "ride": "Ride"}
+    d3 = S.load()["DRUMS-3"]
+    for voice in S.row_names(d3):
         assert voice in want, f"{voice} has no sample type"
         assert want[voice] in T.ALL_TYPES, f"{want[voice]} is not a type"
 

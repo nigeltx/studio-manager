@@ -1688,3 +1688,32 @@ The card was converted with this rule, so 1.57.2 has to be what reads it: under 
 move and `state_of` calls them lost. The kit record was rewritten from the converted files themselves —
 `MovePlan(file).identity` and the file's SHA-1 for every one of the 491, standard DRUMS-3 — and the old record
 kept beside it. Thirteen kits read back off the card matched what was written byte for byte.
+
+## 1.58 — the library is DRUMS-3, and DRUMS-2 is retired (12 Dec 2026)
+
+Nigel, 12 Dec 2026: *Review Studio Manager for all references to DRUMS-2 and make sure that they are now
+DRUMS-3*. The review found DRUMS-2 still doing real work after 1.57: the pattern library was saved in it,
+Request patterns asked Claude to write in it, a MIDI import landed in it, Kits judged a Deluge kit against
+it, and the sample types and the step view were laid out by it. Asked how far to go, he chose the **full
+switch** — the library is written in DRUMS-3, not only sent in it — with DRUMS-2's Vocal notes **dropped**,
+and the spec left for later.
+
+**DRUMS-2 was retired the way DRUMS-1 was in 1.50**, not deleted: its rows are frozen (`standards.D2_ROWS`),
+a file in it is brought across on the way in, and it stays READABLE (`standards.FROZEN`) because every
+Deluge song saved before 1.57 holds its drum clips in its rows. Without that, the first Read Deluge after
+the switch would have reported his whole library as missing from his songs again — the 1.48.1 bug by
+another route. The PT01 fixtures caught it: the clip matching and the take-back tests went red until
+`song_hashes`, `standard_of`, `rows_back` and `Studio.pattern_notes` measured in DRUMS-2 as well.
+
+**The hash moved, and that was the risk worth the most care** (1.33.4). DRUMS-2's names are the voices
+themselves, so a converted file keeps every note name; but the snare goes from row 2 to row 1, and the hash
+is over the row index. A file sent in DRUMS-3 since 1.57 is unaffected — its hash is now the pattern's own.
+A file sent untranslated before 1.58 is recognised as "old" through two routes (the migration's
+`drums2-hashes.json`, written before each file changes, and the DRUMS-2 hash worked out at each scan), and
+a MIDI import's ID and genre are re-keyed. Two bugs of one shape were caught on the way: DRUMS-3 is a notes
+standard, so `place` gives a NOTE, and both the MIDI import and the Deluge kit verdict asked for a row with
+it — the import would have put a kick on row 36.
+
+The Deluge kit verdict also learned that DRUMS-3's four Perc / FX rows take any perc in any order (his
+template's congas were flagged as wrong for being Perc / FX 3 rather than 1) and that a kit stopping before
+the optional rumble row is not short.

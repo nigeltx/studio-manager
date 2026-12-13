@@ -30,7 +30,7 @@ VOICES = ([(t * 6, "chat") for t in range(16)]
 
 def _dict(pid="IM02 DR", notes=None, **extra):
     d = {"format": m.PATTERN_FORMAT, "schema": 1, "id": pid, "name": "Drums", "part": "drums",
-         "kind": "kit", "bars": 1, "layout": "DRUMS-2", "revision": 1, "song": "IM02",
+         "kind": "kit", "bars": 1, "layout": "DRUMS-3", "revision": 1, "song": "IM02",
          "from": "WEDR002", "bpm": [120, 128], "style": ["rolling"],
          "notes": notes if notes is not None else
          [[t, 6, v, 100, 100, None, None] for t, v in VOICES]}
@@ -78,23 +78,33 @@ def test_the_standard_is_measured_not_assumed(tmp_path):
 
 
 def test_a_shared_place_comes_back_as_the_first_voice():
-    """DRUMS-2's three Perc / FX voices share one row, so the inverse cannot be one-to-one. It takes the
+    """When a standard's Perc / FX voices share one place, the inverse cannot be one-to-one. It takes the
     first in VOICE_ORDER — the same rule `row_names` uses to decide which voice names a shared row — rather
-    than guessing or refusing."""
-    places = (m.STANDARDS["DRUMS-2"].get("places") or {})
-    shared = [v for v in ("perc", "perc2", "perc3") if v in places]
-    assert len(shared) > 1, "the premise: DRUMS-2 has more than one Perc / FX voice"
-    assert len({places[v] for v in shared}) == 1, "the premise: they share one row"
-    row = S.row_for(m.STANDARDS["MPC"], shared[0])
-    if row is None:
-        pytest.skip("the MPC has no place for that voice")
-    back, lost = m.rows_back([(0, 6, row, 100, 100, None, None)], "MPC", "DRUMS-2")
-    assert not lost, "a shared place still comes back somewhere"
-    assert back[0][2] == places[shared[0]]
+    than guessing or refusing. (DRUMS-2 shared one row between three until it was retired in 1.58; no
+    built-in shares a place now, so the test brings its own.)"""
+    m.STANDARDS["Shared"] = {"kind": "notes", "device": "test", "positions": 128, "base": 36,
+                             "places": {"kick": 36, "perc": 40, "perc2": 40, "perc3": 40}, "cant": {}}
+    try:
+        back, lost = m.rows_back([(0, 6, 4, 100, 100, None, None)], "Shared", "DRUMS-3")
+        assert not lost, "a shared place still comes back somewhere"
+        assert back[0][2] == m.rows("DRUMS-3").index("perc"), "as the first of the voices that share it"
+    finally:
+        m.STANDARDS.pop("Shared")
+
+
+def test_a_pre_drums3_clip_comes_back_onto_drums3_rows():
+    """1.58: every song saved before 1.57 holds its drum clips in DRUMS-2's rows. DRUMS-2 is retired, but is
+    still READ (`standards.FROZEN`), so such a clip is put back where each voice lives now."""
+    d2 = S.D2_ROWS
+    notes = [(0, 6, d2.index(v), 100, 100, None, None) for v in ("kick", "snare", "chat", "vocal")]
+    back, lost = m.rows_back(notes, "DRUMS-2", "DRUMS-3")
+    d3 = m.rows("DRUMS-3")
+    assert [d3[n[2]] for n in back] == ["kick", "snare", "chat"]
+    assert list(lost) == [d2.index("vocal")], "the vocal has no row in DRUMS-3, and that is said"
 
 
 def test_a_row_the_standard_has_no_voice_for_is_reported_not_dropped_in_silence():
-    back, lost = m.rows_back([(0, 6, 99, 100, 100, None, None)], "MPC", "DRUMS-2")
+    back, lost = m.rows_back([(0, 6, 99, 100, 100, None, None)], "MPC", "DRUMS-3")
     assert back == [] and lost, "an unplaceable row has to be named"
 
 
@@ -183,7 +193,7 @@ def test_what_it_played_before_is_archived(tmp_path):
 
 
 def test_the_notes_come_back_in_the_patterns_own_rows(tmp_path):
-    """The whole point: a clip read out of an MPC-translated file lands on DRUMS-2 rows, not MPC's."""
+    """The whole point: a clip read out of an MPC-translated file lands on DRUMS-3 rows, not MPC's."""
     p = _pattern(tmp_path)
     item = T.drift([_edited(p, "MPC")], [p])[0]
     T.apply_one(item)
@@ -256,14 +266,19 @@ def test_his_own_song_file_reads_as_clips():
 
 
 def _pattern_from_clip(folder, pid, clip, move_one=True):
-    """A song pattern that is the clip with one note moved — the shape of 'slightly modified'."""
-    notes = [list(n) for n in clip.notes]
+    """A song pattern that is the clip with one note moved — the shape of 'slightly modified'.
+
+    His PT01 clips are in DRUMS-2's rows (saved 28 Nov 2026) and the library is DRUMS-3 since 1.58, so the
+    pattern is the clip put back into DRUMS-3's rows - which is what the take-back has to undo again."""
+    back, lost = m.rows_back(clip.notes, "DRUMS-2", "DRUMS-3")
+    assert not lost
+    notes = [list(n) for n in back]
     if move_one:
         notes[0][0] = notes[0][0] + 6
     d = {"format": m.PATTERN_FORMAT, "schema": 1, "id": pid, "name": "Drums", "part": "drums",
-         "kind": "kit", "bars": clip.bars, "layout": "DRUMS-2", "revision": 1,
+         "kind": "kit", "bars": clip.bars, "layout": "DRUMS-3", "revision": 1,
          "song": pid.split(" ")[0], "from": "PTDR001",
-         "notes": m.notes_to_dict([tuple(n) for n in notes], "kit", "DRUMS-2")}
+         "notes": m.notes_to_dict([tuple(n) for n in notes], "kit", "DRUMS-3")}
     os.makedirs(folder, exist_ok=True)
     path = os.path.join(folder, pid + m.PATTERN_EXT)
     with open(path, "w", encoding="utf-8") as f:
@@ -328,8 +343,9 @@ def test_taking_back_from_the_window(tmp_path, monkeypatch):
     assert json.load(open(arch, encoding="utf-8"))["notes"] == before["notes"]
 
     again = m.load_pattern(path, "song")
-    assert m.note_positions(again) == m.note_positions(clips[0].pattern), \
-        "and what it plays now is exactly what the Deluge has"
+    assert again.kit_layout == "DRUMS-3", "taken back into the library's own rows"
+    assert m.translated_positions(again, "DRUMS-2") == m.note_positions(clips[0].pattern), \
+        "and what it plays now is exactly what the Deluge has, in the DRUMS-2 rows that song was saved in"
     w.close()
 
 

@@ -361,7 +361,7 @@ BUCKET_CYMBAL = "Cymbal"
 
 
 def _guess_voice(sample: str, by_type: dict[str, str]) -> str:
-    """The DRUMS-2 voice a pad's sample fills, "" when its type fills none, or a bucket name to settle later."""
+    """The drum voice a pad's sample fills, "" when its type fills none, or a bucket name to settle later."""
     # types.guess wants a library-looking path and drops the top folder, so give it a throwaway one.
     found, _loop, _why = stypes.guess("x/" + sample + ".wav")
     for t in found:

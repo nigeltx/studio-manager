@@ -133,13 +133,31 @@ def test_a_vocal_row_is_recognised():
     assert dk.guess_voice("", "SAMPLES/VOCAL/VO0001_AAH.WAV") == ("vocal", True)
 
 
-# ---------------------------------------------------------------- the DRUMS-2 verdict
-def test_a_kit_built_to_drums_2_passes():
+# ---------------------------------------------------------------- the DRUMS-3 verdict (1.58; DRUMS-2 before)
+def test_a_kit_built_to_drums_3_passes():
     built = [dk.Row(index=i, kind=dk.SOUND, name=v, voice=v, sure=True)
-             for i, v in enumerate(S.row_names(S.load()["DRUMS-2"]))]
+             for i, v in enumerate(S.row_names(S.load()["DRUMS-3"]))]
     v = dk.check(built)
-    assert v.ok, f"a kit in DRUMS-2 order should pass, got {v.notes + v.extra}"
-    assert v.placed == 15 and v.positions == 15      # 1.50: TRIG left DRUMS-2, so fifteen rows
+    assert v.standard == "DRUMS-3"
+    assert v.ok, f"a kit in DRUMS-3 order should pass, got {v.notes + v.extra}"
+    # seventeen ROWS, not the 128 MIDI notes a notes standard's `positions` counts
+    assert v.placed == 17 and v.positions == 17
+
+
+def test_a_kit_without_a_rumble_row_is_not_short():
+    """DRUMS-3's seventeenth row is the rumble on pad B01, left empty on a kit with no second kick."""
+    built = [dk.Row(index=i, kind=dk.SOUND, name=v, voice=v, sure=True)
+             for i, v in enumerate(S.row_names(S.load()["DRUMS-3"])[:16])]
+    assert dk.check(built).ok
+
+
+def test_any_perc_on_any_perc_row_is_right():
+    """Perc / FX 1-4 fill from a kit's own percussion in its own order, so a conga on Perc / FX 3 is not a
+    mistake for wanting a different perc."""
+    built = [dk.Row(index=i, kind=dk.SOUND, name=v, voice=v, sure=True)
+             for i, v in enumerate(S.row_names(S.load()["DRUMS-3"]))]
+    built[14] = dk.Row(index=14, kind=dk.SOUND, name="CONGA", voice="perc", sure=True)
+    assert dk.check(built).ok
 
 
 def test_a_midi_row_is_never_matched_against_a_voice():
@@ -179,20 +197,23 @@ def test_an_unassigned_midi_row_is_called_out_as_not_silent():
 
 def test_a_short_kit_says_which_voices_have_no_row():
     v = dk.check(rows("Syntakt"))
-    assert any("no row for Vocal" in x for x in v.extra), v.extra
+    assert any("no row for Perc / FX 3" in x for x in v.extra), v.extra
+    assert not any("Kick 2" in x for x in v.extra), "the rumble row is optional"
 
 
 def test_a_row_past_the_end_is_reported_per_row():
-    extra = [dk.Row(index=i, kind=dk.SOUND, name="x", voice="kick", sure=True) for i in range(17)]
+    extra = [dk.Row(index=i, kind=dk.SOUND, name="x", voice="kick", sure=True) for i in range(18)]
     v = dk.check(extra)
-    assert any("row 17 is past the end of DRUMS-2" in n for n in v.notes)
+    assert any("row 18 is past the end of DRUMS-3, which has 17 rows" in n for n in v.notes)
 
 
-def test_the_congas_where_the_vocal_and_trig_belong_are_found():
-    """What his template actually gets wrong against the new DRUMS-2."""
+def test_his_template_is_judged_against_drums_3():
+    """What his template (built to DRUMS-2) gets wrong against DRUMS-3: the ride where Perc / FX 2 now is.
+    Its two congas sit on Perc / FX 3 and 4, which is right; and there is no Vocal or TRIG row to want."""
     v = dk.check(rows("Template"))
-    assert any(n.startswith("row 15 wants Vocal") for n in v.notes)
-    assert not any("TRIG" in n for n in v.notes), "1.50: DRUMS-2 has no TRIG row to want"
+    assert any(n.startswith("row 14 wants Perc / FX 2 but holds a ride") for n in v.notes)
+    assert not any("CON" in n for n in v.notes), "a conga on a Perc / FX row is a perc where a perc goes"
+    assert not any("Vocal" in n or "TRIG" in n for n in v.notes + v.extra)
 
 
 def test_a_tom_where_a_tom_belongs_is_given_the_benefit_of_the_doubt():
@@ -280,7 +301,7 @@ def test_the_raw_file_is_always_kept_with_a_log(tmp_path, library):
     assert open(os.path.join(read_dir, raw[0]), "rb").read() == open(kit_file("Template"), "rb").read(), \
         "byte for byte, so a bad parse can be fixed without going back to the Deluge"
     log = json.load(open(os.path.join(read_dir, "reads.json"), encoding="utf-8"))
-    assert len(log) == 1 and log[0]["rows"] == 16 and log[0]["standard"] == "DRUMS-2"
+    assert len(log) == 1 and log[0]["rows"] == 16 and log[0]["standard"] == "DRUMS-3"
     assert log[0]["matches"] is False and log[0]["file"] == "KITS/PG04.XML"
 
 
@@ -333,8 +354,8 @@ def test_a_filed_kit_round_trips_through_the_library(tmp_path, library):
     pg = back["PG04"]
     assert pg.synth == "deluge" and not pg.problem and len(pg.rows) == 16
     assert pg.rows[0].row == 1 and pg.rows[0].voice == "kick"
-    assert pg.rows[14].name == "CONM", "row 15, where DRUMS-2 now wants the vocal"
-    assert [n for n in dk.check(pg.rows).notes if n.startswith("row 15")], \
+    assert pg.rows[14].name == "CONM", "row 15, DRUMS-3's Perc / FX 3"
+    assert [n for n in dk.check(pg.rows).notes if n.startswith("row 14 wants Perc / FX 2")], \
         "and the verdict reads the same off the stored rows as off the file"
 
 

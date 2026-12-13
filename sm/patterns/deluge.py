@@ -118,7 +118,7 @@ def match(files: list[dict], lib) -> dict:
     one), 'kept' (an imported or kept pattern), 'retired' (from a pattern set retired in 1.1), 'yours' or 'problem'.
 
     1.21: a file holding a pattern translated into another standard — the GM1 copy sent for the MPC — is that
-    pattern, so it matches as 'current' or 'kept' like the DRUMS-2 one. Before, its rows were in the target's order,
+    pattern, so it matches as 'current' or 'kept' like the one in its own standard. Before, its rows were in the target's order,
     its hash matched nothing the library knew, and the grid called it a file of Nigel's own."""
     current = lib.by_hash()
     trans = lib.translated_index() if hasattr(lib, "translated_index") else {}

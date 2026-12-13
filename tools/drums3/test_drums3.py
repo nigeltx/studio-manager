@@ -65,8 +65,10 @@ def test_a_real_drums2_pattern_lands_on_drums3_rows(tmp_path):
     xml, left = drums3.pattern_xml(str(f))
     import re
     got = sorted(int(r) for r in re.findall(r'yDisplay="(\d+)"', xml))
-    # DRUMS-2 rows kick 0, snare 2, clap 4, chat 5, shaker 7, tomm 10 -> DRUMS-3 rows 0, 1, 5, 2, 8, 10
-    assert sorted({n[2] for n in p.notes}) == [0, 2, 4, 5, 7, 10]
+    # 1.58: the set is brought across on the way in, so the pattern is already in DRUMS-3's rows - kick 0,
+    # snare 1, chat 2, clap 5, shaker 8, tomm 10 - and the tool's translation into DRUMS-3 changes nothing
+    assert p.kit_layout == "DRUMS-3"
+    assert sorted({n[2] for n in p.notes}) == [0, 1, 2, 5, 8, 10]
     assert got == [0, 1, 2, 5, 8, 10] and left == {}
     assert sum(len(re.findall("..", h)) for h in []) == 0
 

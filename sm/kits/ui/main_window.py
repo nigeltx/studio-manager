@@ -3,7 +3,7 @@ either, because a kit can be made of samples, of patches, or of both (Nigel, 1 D
 
 The window follows the other sections: the left pane is LIBRARY (by instrument, then genre), SOURCES (where each
 kit came from) and SMART LISTS, with counts and no colour; the middle is the list of kits, every one with its ID;
-choosing one opens its page — its rows, and what DRUMS-2 makes of them (ui/kitview.py).
+choosing one opens its page — its rows, and what DRUMS-3 makes of them (ui/kitview.py).
 
 It has no database of its own. A kit is a folder with a kit.json in it, and that file is small, so the library is
 read from Drive each time rather than kept in a second place that could fall out of step.
@@ -37,7 +37,7 @@ log = logging.getLogger("sm.kits")
 
 
 def _verdict(kit):
-    """A kit's DRUMS-2 verdict, worked out once per call. Cheap: it is a walk over at most sixteen rows."""
+    """A kit's DRUMS-3 verdict, worked out once per call. Cheap: it is a walk over at most seventeen rows."""
     from ..library import delugekit as dk
     return dk.check(kit.rows)
 APP = "Kits"
@@ -72,7 +72,8 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         tb.addAction(self.read_act)
         # 1.33: the MPC is the studio's drum machine and sample player now (Nigel, 8 Dec 2026), so Kits has
         # a second instrument. This one does not read kits into the library — it rewrites the note map of
-        # Akai's own programs in place, so a DRUMS-2 pattern plays the right drum on every row.
+        # Akai's own programs in place (since 1.57 by moving the sounds onto DRUMS-3's pads), so a pattern
+        # plays the right drum on every row.
         self.mpc_act = QAction("MPC kits\u2026", self)
         self.mpc_act.setToolTip("Normalize the MPC's drum programs to one note map, put an original back, or "
                                 "check that an update hasn't undone it. Reads first; nothing is written until "
@@ -369,8 +370,8 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         sh = head("SMART LISTS", "smart")
         for label, key, tip in (("In a song", "insong", "Deluge kits read for one song"),
                                 ("In no song", "nosong", "Deluge kits that are not a song's"),
-                                ("Not in DRUMS-2", "offstandard",
-                                 "Deluge kits with rows that DRUMS-2 doesn't agree with"),
+                                ("Not in DRUMS-3", "offstandard",
+                                 "Deluge kits with rows that DRUMS-3 doesn't agree with"),
                                 ("Thin kits", "thin",
                                  "MPC kits with fewer than five voices — not enough for a basic beat"),
                                 ("No ID yet", "noid", "MPC kits with no genre, so no ID and no rename"),
@@ -425,8 +426,8 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
             out = [k for k in out if k.kind == s["kind"] and (k.who or "") == (s.get("who") or "")]
         smart = s.get("smart")
         # 1.39: the first three ask a question only a Deluge kit can answer - it is read off the card and
-        # belongs to a song, and DRUMS-2 is judged from its rows. An MPC kit has no rows and no song, so it
-        # is not "in no song" or "not in DRUMS-2"; it is simply out of scope, and saying so keeps 453 kits
+        # belongs to a song, and DRUMS-3 is judged from its rows. An MPC kit has no rows and no song, so it
+        # is not "in no song" or "not in DRUMS-3"; it is simply out of scope, and saying so keeps 453 kits
         # from swamping a list that is about the Deluge.
         if smart == "insong":
             out = [k for k in out if k.synth == "deluge" and k.kind == "songs"]

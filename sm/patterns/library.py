@@ -126,6 +126,15 @@ def _remember_old(lib, p) -> None:
     of Nigel's own instead of a revision to replace."""
     for h in m.all_translated_hashes(p):
         lib.old_hashes.setdefault(h, p.pid)
+    _remember_drums2(lib, p)
+
+
+def _remember_drums2(lib, p) -> None:
+    """1.58: and by the hash it had in DRUMS-2's rows, which is what every untranslated send before 1.58 wrote
+    to the card. Without it a pattern's own pre-1.58 file reads as one of Nigel's and the send blocks on it."""
+    h = m.hash_in_old_rows(p, "DRUMS-2")
+    if h and h != p.hash:
+        lib.old_hashes.setdefault(h, p.pid)
 
 
 def split_genre_folders(root: str) -> list[str]:
@@ -341,6 +350,10 @@ def scan(root: str, db: DB, progress=None) -> Library:
                     continue
                 p.source = src.lower()
                 p.path = f
+                if low.endswith(MIDI_EXTS) and p.kind in ("kit", "drum") and not db.assignment(p.hash):
+                    # 1.58: a MIDI drum import is read into the library's rows, which moved from DRUMS-2 to
+                    # DRUMS-3, so the same file hashes differently and its ID and genre are under the old hash.
+                    db.rekey(m.hash_in_old_rows(p, "DRUMS-2"), p.hash)
                 a = db.assignment(p.hash)
                 if a:
                     p.genre, p.part = a
@@ -365,6 +378,10 @@ def scan(root: str, db: DB, progress=None) -> Library:
                     continue
                 p.song = p.song or sid
                 lib.copies.append(p)
+    for p in lib.claude + lib.copies:   # 1.58: each pattern's own pre-1.58 card file is still its own
+        _remember_drums2(lib, p)
+    for h, pid in _drums2_record(root).items():
+        lib.old_hashes.setdefault(h, pid)
     load_song_verdicts(lib, db)       # 1.53: each song's feedback.json is the copy that counts
     return lib
 
@@ -713,4 +730,108 @@ def drop_trig_rows(root: str) -> list[str]:
                 gone = len(notes) - len(kept)
                 done.append(os.path.relpath(p, root) + (f" ({gone} TRIG notes)" if gone else " (standards)"))
                 log.info("Took %d TRIG note(s) out of %s", gone, p)
+    return done
+
+
+# ------------------------------------------------------------------ the library into DRUMS-3 (1.58)
+DRUMS2_RECORD = "drums2-hashes.json"
+
+
+def _drums2_record(root: str) -> dict:
+    """{hash in DRUMS-2's rows: pattern ID}, as `to_drums3` wrote it down before converting each file."""
+    try:
+        with open(os.path.join(root, OWN, DRUMS2_RECORD), encoding="utf-8") as fh:
+            d = json.load(fh)
+    except (OSError, ValueError):
+        return {}
+    return {h: pid for h, pid in (d.get("hashes") or {}).items() if isinstance(pid, str)} \
+        if isinstance(d, dict) else {}
+
+
+def _d2_hash(dd: dict) -> str:
+    """The content hash a kit .pmpat had in DRUMS-2's rows, from the raw file, Vocal included."""
+    names = S.D2_ROWS
+    out = []
+    for n in dd.get("notes") or []:
+        if not (isinstance(n, (list, tuple)) and len(n) >= 7) or str(n[2]).lower() not in names:
+            return ""
+        try:
+            out.append((int(n[0]), int(n[1]), names.index(str(n[2]).lower()), int(n[3]), int(n[4]),
+                        m.iter_code(n[5]), m.FILL_WORDS.get(n[6], 0)))
+        except (ValueError, TypeError):
+            return ""
+    bars = int(dd.get("bars") or 0)
+    return m.content_hash("kit", bars * m.BAR, out, 0) if out else ""
+
+
+def to_drums3(root: str) -> list[str]:
+    """Rewrite every kit pattern in the library from DRUMS-2 to DRUMS-3. -> what changed (relative paths).
+
+    1.58, Nigel 12 Dec 2026: *Review Studio Manager for all references to DRUMS-2 and make sure that they are
+    now DRUMS-3*, and then the full switch - the library is written in DRUMS-3, not just sent in it.
+
+    **A .pmpat names its rows**, and DRUMS-2's row names are the vocabulary's own voices, so the change to a
+    file is small: `layout` becomes "DRUMS-3", the Vocal notes go (Nigel: *drop them*), and a `standards`
+    claim loses DRUMS-2 and DRUMS-3. `model.bring_forward` does exactly this on the way in, so this is the
+    same edit written back - one rule, two places it is applied, and they cannot disagree. Like the TRIG
+    strip it edits the raw JSON, so every field this app has never heard of survives.
+
+    **The hash moves, because the row INDEX moves** (the kick stays row 0; the snare goes from 2 to 1), so
+    before a file is rewritten its DRUMS-2 hash is written down in `_Studio Manager/drums2-hashes.json`.
+    `scan` reads it back into `old_hashes`, so a card file sent before 1.58 is named as an older copy of its
+    pattern rather than read as one of Nigel's own - the 1.33.4 trap. It is the only record of a pattern
+    whose Vocal notes went, because nothing can recompute that hash afterwards.
+
+    **Archive folders are left alone**, as the TRIG strip left them: they are read through `bring_forward`
+    anyway, and rewriting them would change the revisions `deluge.match()` names old card files by.
+    Idempotent: a file already in DRUMS-3 is not opened for writing.
+    """
+    from sm import trash
+    done = []
+    rec_path = os.path.join(root, OWN, DRUMS2_RECORD)
+    record = _drums2_record(root)
+    for d in SOURCES:
+        base = os.path.join(root, d)
+        for dirpath, dirs, files in os.walk(base):
+            rel = os.path.relpath(dirpath, root)
+            dirs[:] = [x for x in dirs if x not in marker.SKIP and x not in trash.ALL
+                       and x.lower() != "archive"]
+            if _archived(rel):
+                continue
+            for f in sorted(files):
+                if not f.lower().endswith(EXT):
+                    continue
+                p = os.path.join(dirpath, f)
+                try:
+                    with open(p, encoding="utf-8") as fh:
+                        dd = json.load(fh)
+                except (OSError, ValueError) as e:
+                    log.warning("Couldn't read %s for DRUMS-3: %s", p, e)
+                    continue
+                if not isinstance(dd, dict) or dd.get("format") != m.PATTERN_FORMAT:
+                    continue
+                new = m.bring_forward(dd)
+                if new is dd:
+                    continue
+                was = (dd.get("layout") or S.UNSAID) if m._is_kit(dd) else ""
+                h = _d2_hash(dd) if was == "DRUMS-2" else ""
+                if h and dd.get("id"):
+                    record[h] = str(dd["id"])
+                    os.makedirs(os.path.dirname(rec_path), exist_ok=True)
+                    tmp = rec_path + ".tmp"
+                    with open(tmp, "w", encoding="utf-8") as fh:    # written BEFORE the file it describes
+                        json.dump({"format": "studio-manager-drums2-hashes", "hashes": record}, fh, indent=1)
+                    os.replace(tmp, rec_path)
+                tmp = p + ".tmp"
+                try:
+                    with open(tmp, "w", encoding="utf-8") as fh:
+                        json.dump(new, fh, indent=1)
+                    os.replace(tmp, p)
+                except OSError as e:
+                    log.warning("Couldn't rewrite %s: %s", p, e)
+                    continue
+                gone = len(dd.get("notes") or []) - len(new.get("notes") or [])
+                what = f"{was} -> DRUMS-3" if was else "standards"
+                done.append(os.path.relpath(p, root) + f" ({what}" + (f", {gone} notes dropped)" if gone else ")"))
+                log.info("Brought %s into DRUMS-3 (%d note(s) dropped)", p, gone)
     return done

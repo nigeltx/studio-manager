@@ -138,7 +138,7 @@ class SampleTypesDialog(QDialog):
                 it.setToolTip(f"Locked: {self.in_use[t['code']]} already have an ID starting {t['code']}, "
                               f"and a number is never given out twice.")
             if j == 0 and t.get("voice"):
-                it.setToolTip(f"This is the {t['voice']} in the DRUMS-2 standard, so it can't be removed.")
+                it.setToolTip(f"This is the {t['voice']} in the DRUMS-3 standard, so it can't be removed.")
             self.table.setItem(r, j, it)
         box = QComboBox()
         box.addItems(typereg.GROUPS)

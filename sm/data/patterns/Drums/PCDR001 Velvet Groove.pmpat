@@ -8,7 +8,7 @@
  "part": "drums",
  "kind": "kit",
  "bars": 4,
- "layout": "DRUMS-2",
+ "layout": "DRUMS-3",
  "bpm": [
   95,
   110

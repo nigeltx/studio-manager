@@ -1,8 +1,9 @@
 """Drum mapping standards (1.20).
 
 A pattern's drum rows are named voices — kick, chat, tomm — and a *standard* says where each of those voices
-lives on a device. DRUMS-2 is the one the library is written in and what every kit is aligned to; GM1 is
-General MIDI's drum map; MPC is what an Akai MPC answers once this app has normalized its kits.
+lives on a device. DRUMS-3 is the one the library is written in and what every kit is converted to (1.58);
+MPC is what an Akai MPC answered from 1.33 to 1.56, when this app normalized its kits by note map. DRUMS-1,
+DRUMS-2 and GM1 are retired, and still recognised so an old file is brought across rather than refused.
 
 A pattern declares the standard it was written in and the others it is good for, and the send translates on
 the way out (Nigel, 3 December 2026: *each pattern has one or more translation standards*). The standards for
@@ -13,9 +14,9 @@ Three things this module is careful about, because they are the whole point:
 * **A standard can be unable to express a voice**, and that is recorded with its reason rather than left to be
   guessed at — GM has nothing for a rumble, and no pad of an MPC factory kit is a vocal. The send names them
   and refuses outright when the missing voice is the kick.
-* **Two voices can share one place.** DRUMS-1 has three Perc / FX rows and DRUMS-2 has one, so they fold. That
+* **Two voices can share one place.** MPC has one Perc / FX note and DRUMS-3 has four, so they fold. That
   is a place, not a gap, and the notes merge.
-* **The vocabulary grows.** It is the union of every standard's voices, not DRUMS-2's sixteen: an MPC drum
+* **The vocabulary grows.** It is the union of every standard's voices, not DRUMS-3's seventeen: an MPC drum
   program holds 128 pads, so a standard may want voices no layout of Nigel's two machines has a row for.
 
 Nothing here imports the model: the model builds its own tables from this.
@@ -69,21 +70,6 @@ CRITICAL = ("kick",)            # a voice whose loss stops a send rather than wa
 KINDS = ("rows", "notes", "pads")
 
 BUILT_IN: dict = {
-    "DRUMS-2": {
-        "kind": "rows", "device": "Deluge kit", "positions": 15, "written_in": True,
-        "about": "The library's own layout (28 Nov 2026, widened to sixteen rows 3 Dec 2026, back to fifteen "
-                 "in 1.50 when TRIG went): the eight most-played voices on the Deluge's first screen, and a "
-                 "vocal row at 15.",
-        # the names this standard's own files use for its rows, bottom row first
-        "row_names": ["kick", "kick2", "snare", "rim", "clap", "chat", "ohat", "shaker", "perc", "tomh", "tomm",
-                      "toml", "crash", "ride", "vocal"],
-        "places": {"kick": 0, "kick2": 1, "snare": 2, "rim": 3, "clap": 4, "chat": 5, "ohat": 6, "shaker": 7,
-                   "perc": 8, "perc2": 8, "perc3": 8, "tomh": 9, "tomm": 10, "toml": 11, "crash": 12, "ride": 13,
-                   "vocal": 14},
-        "cant": {"click": "DRUMS-2 has no kick click row — a click belongs in the kick sample",
-                 "trig": "DRUMS-2 has had no TRIG row since 1.50 (Nigel, 12 Dec 2026: *remove the TRIG row, "
-                         "I'm never going to use it*) — the Syntakt it triggered went in 1.26"},
-    },
     "MPC": {
         "kind": "notes", "device": "Akai MPC, kit normalized by this app", "positions": 128,
         # 1.33, named "MPC DRUMS-2" until 1.33.2. What the MPC answers once its kits have been normalized
@@ -104,10 +90,9 @@ BUILT_IN: dict = {
         #           into 441 kits; 56 is the one that was written, so 56 is what this standard says. Changing it
         #           would mean rewriting every kit, not editing this line.
         "base": 35,
-        "about": "The DRUMS-2 voices as MIDI notes on an MPC whose kits this app has normalized. Thirteen are "
-                 "General MIDI's own note, so a GM1 pattern plays a normalized kit too; the rumble takes 35, "
-                 "which GM1 leaves free, and perc takes 56. The Deluge sequences and the MPC makes the sound, "
-                 "so these numbers are the contract between the two instruments.",
+        "about": "What an MPC kit normalized from 1.33 to 1.56 answers: each voice on a note, whatever pad its "
+                 "sound sits on. Thirteen are General MIDI's own note; the rumble takes 35 and perc takes 56. "
+                 "Kits converted since 1.57 answer DRUMS-3 instead, with the sounds moved onto bank A.",
         "places": {"kick": 36, "kick2": 35, "snare": 38, "rim": 37, "clap": 39,
                    "chat": 42, "ohat": 46, "shaker": 70, "perc": 56,
                    "tomh": 50, "tomm": 47, "toml": 43, "crash": 49, "ride": 51},
@@ -117,7 +102,7 @@ BUILT_IN: dict = {
                  "perc2": "not placed; one perc note is written, on 56",
                  "perc3": "not placed; one perc note is written, on 56",
                  "vocal": "not placed; no kit was normalized with a vocal pad",
-                 "trig": "TRIG went with the Syntakt in 1.26 and left DRUMS-2 in 1.50"},
+                 "trig": "TRIG went with the Syntakt in 1.26"},
     },
     "DRUMS-3": {
         # 1.57 (Nigel, 12 Dec 2026: *migrate to the drums-3 standard*). Every voice on the MPC's bank A:
@@ -125,7 +110,11 @@ BUILT_IN: dict = {
         # sixteenth voice is pad A16, note 51. The MPC kits are converted by MOVING their sounds onto these
         # pads (`kits/library/mpcmove.py`), so the numbers here are Akai's own chromatic default and the
         # pads, the notes and the Deluge rows are one and the same thing. Settled by ear on his MPC.
+        # 1.58 (Nigel, 12 Dec 2026: *make sure that they are now DRUMS-3*): the library is WRITTEN in it too,
+        # so a .pmpat's kit rows are this standard's rows - row = note - 36, `row_names` below - and a send in
+        # DRUMS-3 is the pattern's own rows, untranslated.
         "kind": "notes", "device": "Akai MPC bank A, kit converted to DRUMS-3", "positions": 128, "base": 36,
+        "written_in": True,
         "about": "Sixteen voices on pads A01-A16 (notes 36-51, chromatic from C1): kick, snare, closed hat, "
                  "open hat, rim, clap, ride, crash, shaker, three toms low to high, Perc/FX 1-4. A kit's second "
                  "sounds mirror onto bank B and its extras follow them; a rumble plays the second kick on B01 "
@@ -140,8 +129,9 @@ BUILT_IN: dict = {
                  "trig": "TRIG went with the Syntakt in 1.26"},
     },
 }
-WRITTEN_IN = "DRUMS-2"          # what a pattern is written in when it doesn't say
-OLD_DEFAULT = "DRUMS-1"         # what a pattern with no standard at all is read as
+WRITTEN_IN = "DRUMS-3"          # what the library is written in (1.58; DRUMS-2 from 1.1 to 1.57)
+UNSAID = "DRUMS-2"              # what a kit .pmpat that names no layout was written in: every one is pre-1.58
+OLD_DEFAULT = "DRUMS-1"         # what a SET with no layout at all is read as
 
 # Names a standard used to go by. Like `marker.OLD` and `trash.OLD`, this **stays for ever**: the name is
 # written into a `.pmpat`'s `standards` claim, into a saved `send_standards` setting, and into the file name a
@@ -159,7 +149,11 @@ OLD_NAMES = {"MPC DRUMS-2": "MPC", "MPC Factory": "MPC"}
 # written into a `.pmpat`'s `standards` claim, into a saved `send_standards`, and into the file name a send
 # gave a translation on the card. A retired name is recognised and REPORTED, never half-read.
 RETIRED = {
-    "DRUMS-1": "DRUMS-1 was retired in 1.50. A pattern in it can be brought across to DRUMS-2.",
+    "DRUMS-1": "DRUMS-1 was retired in 1.50. A pattern in it is brought across to DRUMS-3.",
+    # 1.58, Nigel 12 Dec 2026: *make sure that they are now DRUMS-3*. The kits moved in 1.57; this moved the
+    # library, so nothing is written in DRUMS-2 any more and nothing can be sent in it.
+    "DRUMS-2": "DRUMS-2 was retired in 1.58. A pattern in it is brought across to DRUMS-3 (its Vocal and TRIG "
+               "notes are dropped).",
     "GM1": "GM1 was retired in 1.50. Its note map is still what a MIDI file's drum notes are read as.",
 }
 
@@ -167,7 +161,7 @@ RETIRED = {
 # was retired rather than having TRIG taken out of it: TRIG at row 8 of 13 is load-bearing in the files that
 # declare DRUMS-1, because removing the row would shift Perc / FX 1-3 and the kick click down one. A DRUMS-1
 # that cannot read a DRUMS-1 file is worse than no DRUMS-1 at all. Read by exactly one thing,
-# `model.convert_d1_to_d2`, which brings a stray old file across.
+# `model.OLD_TO_NOW`, which brings a stray old file across.
 D1_ROWS = ["kick", "snare", "clap", "chat", "ohat", "tom", "ride", "shaker", "trig", "fx1", "fx2", "fx3",
            "click"]
 # DRUMS-1's own row names -> this vocabulary's voices. Its files call the mid tom "tom" and the three
@@ -176,6 +170,24 @@ D1_ROWS = ["kick", "snare", "clap", "chat", "ohat", "tom", "ride", "shaker", "tr
 D1_VOICES = {"kick": "kick", "snare": "snare", "clap": "clap", "chat": "chat", "ohat": "ohat", "tom": "tomm",
              "ride": "ride", "shaker": "shaker", "trig": "trig", "fx1": "perc", "fx2": "perc2",
              "fx3": "perc3", "click": "click"}
+
+# DRUMS-2's fifteen rows as 1.50-1.57 wrote them, bottom row first, frozen for the same reason as D1_ROWS.
+# Its row names ARE the vocabulary's voices, so it needs no voice table; `trig` is kept because a pre-1.50
+# file still carries it. Every .pmpat written before 1.58 is in these rows.
+D2_ROWS = ["kick", "kick2", "snare", "rim", "clap", "chat", "ohat", "shaker", "perc", "tomh", "tomm", "toml",
+           "crash", "ride", "vocal"]
+D2_VOICES = {n: n for n in D2_ROWS + ["trig"]}
+# 1.58: DRUMS-2 as a standard that can still be READ, though never written or sent. Every Deluge song made
+# before 1.57 holds its drum clips in these rows, and Read Deluge and the take-back have to recognise them
+# as the patterns they came from - so the clip matching and `rows_back` can measure against it. It is not in
+# the registry: nothing lists it, ticks it or sends it (`model.readable_standard`).
+FROZEN = {"DRUMS-2": {"kind": "rows", "device": "Deluge kit, DRUMS-2 (retired in 1.58)", "positions": 15,
+                      "row_names": list(D2_ROWS), "places": {v: i for i, v in enumerate(D2_ROWS)},
+                      "cant": {}}}
+
+# A retired rows standard -> (its own row name -> the vocabulary's voice). What `model.OLD_TO_NOW` is built
+# from, and the only place either retired layout is still described.
+OLD_ROWS = {"DRUMS-1": D1_VOICES, "DRUMS-2": D2_VOICES}
 
 # General MIDI Level 1's drum map as a note -> voice table: notes 35 to 81 on channel 10, plus the GS
 # extensions this vocabulary can take in. **This is not a device Nigel chose** - it is what the drum notes in
@@ -235,6 +247,10 @@ def load(root: str = "") -> dict:
     except (OSError, ValueError):
         return out
     for name, std in (d.get("standards") or {}).items():
+        if name in RETIRED:
+            # 1.58: an edited DRUMS-2 saved before it was retired would otherwise come back into the registry
+            # from his own file, and the library would have two standards claiming to be the written-in one.
+            continue
         if isinstance(std, dict) and std.get("kind") in KINDS:
             std["mine"] = True
             out[name] = _ints(std)
@@ -275,7 +291,7 @@ def why_not(std: dict, voice: str) -> str:
 
 
 def shared(std: dict, voice: str) -> list:
-    """The other voices that land on the same place — DRUMS-1's three Perc / FX rows fold into DRUMS-2's one."""
+    """The other voices that land on the same place — MPC's one Perc / FX note takes all three of DRUMS-1's."""
     at = place(std, voice)
     if at is None:
         return []
@@ -298,14 +314,18 @@ def text(std: dict, voice: str) -> str:
 
 
 def row_names(std: dict) -> list:
-    """For a rows standard, the names its own files use, bottom row first. These are what a .pmpat holds, and
-    they are not always the vocabulary's name for the voice: DRUMS-1 writes "tom" and "fx1"."""
+    """For a Deluge kit standard, the names its own files use, bottom row first. These are what a .pmpat
+    holds, and they are not always the vocabulary's name for the voice: DRUMS-1 writes "tom" and "fx1".
+
+    1.58: a NOTES standard with a `base` is a Deluge kit too (`row_for`), so it has rows: DRUMS-3's are its
+    notes less 36, kick to Perc/FX 4 and then the rumble on row 16. That is what lets the library be written
+    in it while the kits read the very same table as MIDI notes."""
     if std.get("row_names"):
         return list(std["row_names"])
     places = std.get("places") or {}
     best: dict = {}
     for v in VOICE_ORDER:                      # VOICE_ORDER decides which voice names a shared row
-        at = places.get(v)
+        at = places.get(v) if std.get("kind") == "rows" else row_for(std, v)
         if isinstance(at, int) and at not in best:
             best[at] = v
     return [best.get(i, "") for i in range(max(best) + 1 if best else 0)]

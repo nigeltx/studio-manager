@@ -143,7 +143,7 @@ def _real_lib(root):
     pats = []
     for n, (pid, name) in enumerate((("IBDR001", "Ratchet Glass"), ("PADR003", "Cave Echo"))):
         d = {"format": m.PATTERN_FORMAT, "schema": 1, "id": pid, "name": name, "part": "drums",
-             "kind": "kit", "bars": 1, "layout": "DRUMS-2", "genre": "idm braindance",
+             "kind": "kit", "bars": 1, "layout": "DRUMS-3", "genre": "idm braindance",
              "notes": [[t * 24, 6, "kick", 100, 100, None, None] for t in range(n + 1)]}
         path = os.path.join(folder, f"{pid} {name}" + m.PATTERN_EXT)
         with open(path, "w", encoding="utf-8") as f:
@@ -285,7 +285,7 @@ def test_moving_the_library_from_the_window(tmp_path, monkeypatch):
         folder = os.path.join(pats, L.CLAUDE, fam, sub, "Drums")
         os.makedirs(folder, exist_ok=True)
         d = {"format": m.PATTERN_FORMAT, "schema": 1, "id": pid, "name": "X", "part": "drums",
-             "kind": "kit", "bars": 1, "layout": "DRUMS-2", "genre": f"{fam.lower()} {sub.lower()}",
+             "kind": "kit", "bars": 1, "layout": "DRUMS-3", "genre": f"{fam.lower()} {sub.lower()}",
              "notes": [[t * 24, 6, "kick", 100, 100, None, None] for t in range(n + 1)]}
         with open(os.path.join(folder, pid + " X" + m.PATTERN_EXT), "w", encoding="utf-8") as f:
             json.dump(d, f)

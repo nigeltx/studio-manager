@@ -399,7 +399,7 @@ def match_clip(clip, want: dict, notes_by_id: dict) -> tuple:
     3. **the closest thing to it** - `how` = "near", with the score, and only above `NEAR`.
 
     **Step 1 with the trigger rows out is what fixes his library.** 1.47 hashed the full tuple, TRIG
-    included, and every drum pattern he owns carries 16 notes on that row - DRUMS-2's row 15, which
+    included, and every drum pattern he owned carried 16 notes on that row - DRUMS-2's row 15, which
     triggered the Syntakt. His Deluge clips no longer have it, so nothing matched and the card called his
     whole library "not in the library" (what he called poor on 12 Dec 2026). With TRIG set aside his two
     PT01 clips are their patterns EXACTLY, in every field.
@@ -424,11 +424,14 @@ def match_clip(clip, want: dict, notes_by_id: dict) -> tuple:
         return "", "", 0.0
     best, score = "", 0.0
     for pid, theirs in notes_by_id.items():
-        if theirs == mine:
-            return pid, "notes", 1.0
-        s = PM.closeness(mine, theirs)
-        if s > score:
-            best, score = pid, s
+        # 1.58: a pattern may be measured in more than one set of rows - its own, DRUMS-3, and the retired
+        # DRUMS-2 that every song saved before 1.57 holds its clips in - so `theirs` can be a tuple of them.
+        for one in (theirs if isinstance(theirs, (list, tuple)) else (theirs,)):
+            if one == mine:
+                return pid, "notes", 1.0
+            s = PM.closeness(mine, one)
+            if s > score:
+                best, score = pid, s
     return (best, "near", round(score, 3)) if best and score >= NEAR else ("", "", 0.0)
 
 

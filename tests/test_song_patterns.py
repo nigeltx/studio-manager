@@ -160,7 +160,7 @@ def test_a_variation_carries_its_section_in_the_file_and_the_name():
     nothing there opens a `.pmpat` to tell him which of four drum patterns is the break."""
     from sm.patterns import model as m
     d = {"format": m.PATTERN_FORMAT, "schema": 1, "id": "PT02 DR Break", "name": "Break", "part": "drums",
-         "kind": "kit", "bars": 1, "genre": "psytrance", "layout": "DRUMS-2", "section": "Break",
+         "kind": "kit", "bars": 1, "genre": "psytrance", "layout": "DRUMS-3", "section": "Break",
          "from": "PT02 DR", "notes": [[0, 6, "kick", 100, 100, None, "fill"]]}
     p = m.pattern_from_dict(d)
     assert p.section == "Break" and p.origin == "PT02 DR"

@@ -16,7 +16,7 @@ one where two rows send the same note. Renaming a bench capture would make it st
   them as *attributes* of `<kit>` (`firmwareVersion`, `modFXType`, `currentFilterType` …) plus a
   `<defaultParams>` child. The factory kits that shipped on the card write the same things as *child elements*
   (`<lpfMode>`, `<modFXType>` …) and carry no attributes at all. `setting()` looks in both, so both read.
-* `<soundSources>` holds one element per row, **bottom row first** — the same direction DRUMS-2 counts in, so a
+* `<soundSources>` holds one element per row, **bottom row first** — the same direction DRUMS-3 counts in, so a
   row's position in the file is its position in the standard with no arithmetic.
 * A row is either `<sound>`, which has a `name` and a sample path on a `fileName` attribute somewhere below it,
   or `<midiOutput channel="0" note="36">`. **`channel` counts from 0**, so 0 is MIDI channel 1.
@@ -252,7 +252,10 @@ def name_of(path: str) -> str:
 FAMILY: dict = {"tomh": "tom", "tomm": "tom", "toml": "tom",
                 "crash": "cymbal", "ride": "cymbal",
                 "chat": "hat", "ohat": "hat",
-                "perc": "perc", "perc2": "perc", "perc3": "perc"}
+                "perc": "perc", "perc2": "perc", "perc3": "perc", "perc4": "perc"}
+
+
+OPTIONAL = {"kick2"}       # a row a kit may stop before without being short (1.58)
 
 
 @dataclass
@@ -343,19 +346,24 @@ def check(rows: list, standard: str = "", reg: dict = None) -> Verdict:
     all_std = reg if reg is not None else S.load()
     name = standard or S.WRITTEN_IN
     std = all_std.get(name) or {}
-    v = Verdict(standard=name, rows=len(rows), positions=int(std.get("positions") or 0))
+    v = Verdict(standard=name, rows=len(rows))
     if not std:
         v.extra.append(f"{name} isn't a standard this library knows")
         return v
 
+    # 1.58: a ROW, through `row_for`. DRUMS-3 is a notes standard - its places are MPC notes 36 up - and a
+    # Deluge kit's rows are those notes less its base, so reading `places` as rows would put the kick on row
+    # 37 and call every kit too short. And a notes standard's `positions` is 128 MIDI notes, not its rows.
     wants: dict = {}
-    for voice, place in (std.get("places") or {}).items():
-        if isinstance(place, int):
-            wants.setdefault(place, []).append(voice)
-    # What to CALL a row. Several voices can share one place — DRUMS-1's three Perc / FX rows fold into
-    # DRUMS-2's one — and listing all three reads as a mouthful, so the standard's own row name is used when
-    # it has one. `wants` still holds them all, because any of them is a match.
+    for voice in (std.get("places") or {}):
+        at = S.row_for(std, voice)
+        if isinstance(at, int):
+            wants.setdefault(at, []).append(voice)
+    # What to CALL a row. Several voices can share one place — MPC's one Perc / FX note takes three — and
+    # listing them all reads as a mouthful, so the standard's own row name is used when it has one. `wants`
+    # still holds them all, because any of them is a match.
     names = list(S.row_names(std) or [])
+    v.positions = len(names) if std.get("kind") != "rows" else int(std.get("positions") or len(names))
     called = {i: S.VOICE_LABELS.get(n, n) for i, n in enumerate(names)}
 
     _midi_findings(rows, v)
@@ -370,6 +378,8 @@ def check(rows: list, standard: str = "", reg: dict = None) -> Verdict:
             continue
         if r.voice in expected:
             v.placed += 1
+        elif FAMILY.get(r.voice) == "perc" and "perc" in {FAMILY.get(x) for x in expected}:
+            v.placed += 1                       # 1.58: DRUMS-3's four Perc / FX rows take any perc, in any order
         elif not r.sure and FAMILY.get(r.voice) and FAMILY.get(r.voice) in {FAMILY.get(x) for x in expected}:
             v.placed += 1                       # some tom where a tom belongs: the evidence can't say which
         elif not r.voice:
@@ -379,9 +389,11 @@ def check(rows: list, standard: str = "", reg: dict = None) -> Verdict:
             v.notes.append(f"row {r.row} wants {called.get(r.index) or _label(expected)} but holds a "
                            f"{S.VOICE_LABELS.get(r.voice, r.voice).lower()} sample ({r.what})")
 
-    short = [wants[i] for i in sorted(wants) if i >= v.rows]
+    # 1.58: DRUMS-3's rumble row (row 17, pad B01) is for a kit that HAS a second kick and is left empty on
+    # one that has none, so a kit that stops before it is not short of anything.
+    short = [i for i in sorted(wants) if i >= v.rows and not set(wants[i]) <= OPTIONAL]
     if short:
-        missing = [called.get(i) or _label(wants[i]) for i in sorted(wants) if i >= v.rows]
+        missing = [called.get(i) or _label(wants[i]) for i in short]
         v.extra.append(f"the kit stops at row {v.rows}, so {name} has no row for "
                        f"{' / '.join(dict.fromkeys(missing))}")
     return v

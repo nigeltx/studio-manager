@@ -111,7 +111,7 @@ def make_plan(patterns: list, files: list[dict], lib, standards=("",)) -> Plan:
     """files: the Deluge as just read (deluge.read). Pairs each pattern with the file that already holds it, if any.
 
     1.22: `standards` is every standard this send writes, so one send can put a pattern on the card in
-    DRUMS-2 and in GM1 at once. "" means each pattern's own. A string is still accepted.
+    DRUMS-3 and in MPC at once. "" means each pattern's own. A string is still accepted.
     Two standards that would write one pattern to the same file (its own and the one it is written in) are the
     same job, so the pattern is planned once."""
     stds = [standards] if isinstance(standards, str) else list(standards) or [""]

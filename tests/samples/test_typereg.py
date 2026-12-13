@@ -165,10 +165,10 @@ def test_two_types_cannot_share_a_code():
     assert any("both use KK" in x for x in typereg.check(table, {}, typereg.TYPES))
 
 
-def test_a_drums_2_voice_cannot_be_removed():
+def test_a_drums_3_voice_cannot_be_removed():
     """The standard would have a drum the library can't name."""
     table = [typereg.copy_of(t) for t in typereg.TYPES if t["name"] != "Kick"]
-    assert any("DRUMS-2" in x for x in typereg.check(table, {}, typereg.TYPES))
+    assert any("DRUMS-3" in x for x in typereg.check(table, {}, typereg.TYPES))
     ok = [typereg.copy_of(t) for t in typereg.TYPES if t["name"] != "Accordion"]
     assert typereg.check(ok, {}, typereg.TYPES) == [], "but a type tied to no voice can go"
 

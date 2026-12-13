@@ -33,7 +33,7 @@ log = logging.getLogger("sm.kits")
 SYNTH = "mpc"
 KIND = "pack"                      # where an MPC kit "came from" is its pack; see layout.TYPES
 
-# A kit that places fewer than this many of DRUMS-2's voices cannot carry a basic beat: kick, snare, the two
+# A kit that places fewer than this many of DRUMS-3's voices cannot carry a basic beat: kick, snare, the two
 # hats and a clap is five, and that is the floor a pattern needs before it plays as anything. Measured
 # against Nigel's 454 it picks out 26 - a list short enough to act on. "Has a silent voice" would have
 # matched 450 of them, because a typical kit places six to eight of the fourteen and silence is the norm.
@@ -147,7 +147,7 @@ class MpcKit:
     # ------------------------------------------------------------------ what the list shows
     @property
     def placed(self) -> int:
-        """How many of DRUMS-2's voices this kit actually has a pad for."""
+        """How many of DRUMS-3's voices this kit actually has a pad for."""
         return len(self.voices)
 
     @property

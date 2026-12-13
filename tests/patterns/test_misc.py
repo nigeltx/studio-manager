@@ -19,7 +19,7 @@ def test_midi_import(tmp_path):
     assert [(n[0], n[1], n[2]) for n in p.notes] == [(0, 96, 38), (96, 96, 41), (192, 96, 45), (288, 96, 50)]
 
 
-def test_midi_drums_map_to_drums_1(tmp_path):
+def test_midi_drums_map_to_the_librarys_rows(tmp_path):
     import mido
     mf = mido.MidiFile(ticks_per_beat=96)
     t = mido.MidiTrack(); mf.tracks.append(t)
@@ -30,9 +30,10 @@ def test_midi_drums_map_to_drums_1(tmp_path):
     mf.save(path)
     from sm.patterns.midifile import read_midi
     p = read_midi(path)
-    assert p.kind == "kit" and {n[2] for n in p.notes} == {m.rows("DRUMS-2").index("kick"),
-                                                         m.rows("DRUMS-2").index("chat")}
-    assert p.kit_layout == "DRUMS-2"
+    # 1.58: DRUMS-3's ROWS (kick 0, closed hat 2) - not its MIDI notes (36, 38), which `place` would give
+    assert p.kind == "kit" and {n[2] for n in p.notes} == {m.rows("DRUMS-3").index("kick"),
+                                                         m.rows("DRUMS-3").index("chat")} == {0, 2}
+    assert p.kit_layout == "DRUMS-3"
 
 
 def test_request_text():
@@ -46,9 +47,11 @@ def test_request_text():
     assert t.startswith("Studio Manager — revise PCBS001.") and "fewer notes" in t and "Keep its ID" in t
     t = request.build({"genre": "Psy Goa", "part": "Drums", "count": 1, "ids": ["PGDR001"]})
     # 1.26: the request named the Syntakt kit the drums would play on. There is no Syntakt side now, so it
-    # says the drums play on a Deluge kit built to DRUMS-2 instead.
+    # says the drums play on a Deluge kit built to the library's standard instead (DRUMS-3 since 1.58), and
+    # asks for the layout to be named, because a drum file without one is read as DRUMS-2 by history.
     assert "Use ID PGDR001." in t and "Key:" not in t
-    assert "Deluge kit built to DRUMS-2" in t and "Syntakt" not in t
+    assert "Deluge kit built to DRUMS-3" in t and "Syntakt" not in t
+    assert '"layout": "DRUMS-3"' in t and "DRUMS-2" not in t
 
 
 def test_usb_read_with_a_fake_deluge(tmp_path, pc01):

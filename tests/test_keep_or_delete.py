@@ -38,7 +38,7 @@ SONG, LABEL = "PT02", "PT02 Fractal Dawn"
 
 def _pmpat(folder, pid, name="Groove", section="", origin=""):
     d = {"format": m.PATTERN_FORMAT, "schema": 1, "id": pid, "name": name, "part": "drums", "kind": "kit",
-         "bars": 1, "layout": "DRUMS-2", "song": SONG,
+         "bars": 1, "layout": "DRUMS-3", "song": SONG,
          "notes": [[0, 6, "kick", 100, 100, None, None]]}
     if section:
         d["section"] = section
@@ -250,7 +250,7 @@ class _Lib:
 
 def _song_pattern(pid):
     p = m.pattern_from_dict({"format": m.PATTERN_FORMAT, "schema": 1, "id": pid, "name": "Groove",
-                             "part": "drums", "kind": "kit", "bars": 1, "layout": "DRUMS-2", "song": SONG,
+                             "part": "drums", "kind": "kit", "bars": 1, "layout": "DRUMS-3", "song": SONG,
                              "notes": [[0, 6, "kick", 100, 100, None, None]]})
     p.source = "song"
     return p
@@ -334,7 +334,7 @@ def test_two_songs_edited_together_both_get_their_file(tmp_path, qapp):
     folder = os.path.join(root, "Songs", second)
     os.makedirs(folder, exist_ok=True)
     d = {"format": m.PATTERN_FORMAT, "schema": 1, "id": "PG01 DR", "name": "G", "part": "drums", "kind": "kit",
-         "bars": 1, "layout": "DRUMS-2", "song": "PG01", "notes": [[0, 6, "kick", 100, 100, None, None]]}
+         "bars": 1, "layout": "DRUMS-3", "song": "PG01", "notes": [[0, 6, "kick", 100, 100, None, None]]}
     with open(os.path.join(folder, "PG01 DR" + m.PATTERN_EXT), "w", encoding="utf-8") as f:
         json.dump(d, f)
     db = DB(str(tmp_path / "library.db"))

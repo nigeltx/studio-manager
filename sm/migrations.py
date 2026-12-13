@@ -59,7 +59,7 @@ def _patterns_sets(root: str) -> list[str]:
 
 
 def _patterns_trig(root: str) -> list[str]:
-    """1.50: TRIG left DRUMS-2, so a note on row 15 addresses a row the standard has not got."""
+    """1.50: TRIG left DRUMS-2 (the library's layout then), so a note on row 15 addressed a row it had not got."""
     from sm.patterns import library as L
     return list(L.drop_trig_rows(os.path.join(root, "Patterns")) or [])
 
@@ -240,6 +240,32 @@ def _drums3_send(root: str) -> list[str]:
     return out
 
 
+def _patterns_drums3(root: str) -> list[str]:
+    """1.58: the library is written in DRUMS-3 (Nigel, 12 Dec 2026: *make sure that they are now DRUMS-3*).
+    Every kit .pmpat outside Archive is rewritten, its DRUMS-2 hash written down first. See
+    `library.to_drums3`."""
+    from sm.patterns import library as L
+    return list(L.to_drums3(os.path.join(root, "Patterns")) or [])
+
+
+def _drums2_send(root: str) -> list[str]:
+    """1.58: DRUMS-2 is retired, so it cannot be sent any more. A send list he ticked with DRUMS-2 in it has
+    that tick moved to DRUMS-3, which is what a DRUMS-2 tick now means (the library's own standard); the
+    rest of his ticks are his and are kept. `mapping.chosen_standards` also skips a retired name, so a second
+    PC is safe before this has run there."""
+    from sm.ui import style
+    v = style.ui_get("send_standards")
+    if not isinstance(v, list) or "DRUMS-2" not in v:
+        return []
+    now: list = []
+    for x in v:
+        x = "DRUMS-3" if x == "DRUMS-2" else x
+        if x not in now:
+            now.append(x)
+    style.ui_set("send_standards", now)
+    return [f"the DRUMS-2 tick is now DRUMS-3 ({', '.join(n or 'own' for n in now)})"]
+
+
 # (what it is called in the log, the function). Order matters: the marker folders are renamed first, because
 # everything after it writes into one, and the kits move must happen before any kit is read.
 STEPS = (
@@ -252,6 +278,8 @@ STEPS = (
     ("the Syntakt's sound lines out of the song cards", _syntakt_sound_lines),
     ("the TRIG notes out of the pattern library", _patterns_trig),
     ("the pattern send onto DRUMS-3", _drums3_send),
+    ("the pattern library into DRUMS-3", _patterns_drums3),
+    ("a DRUMS-2 send tick onto DRUMS-3", _drums2_send),
 )
 
 LEVEL = len(STEPS)

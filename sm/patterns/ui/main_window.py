@@ -664,7 +664,7 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         return mapping.chosen_standards()
 
     def _deluge_cell(self, p, st) -> str:
-        """1.22: "● up to date" for one file, "● up to date · DRUMS-2, GM1" when the pattern is on the card in
+        """1.22: "● up to date" for one file, "● up to date · DRUMS-3, MPC" when the pattern is on the card in
         more than one standard — otherwise two files look exactly like one."""
         text = {"current": "● up to date", "old": "● older"}.get(st, "")
         names = self.dstds.get(p.pid, [])

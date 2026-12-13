@@ -1,5 +1,5 @@
-"""The step view (spec 6.3): a pattern drawn bar by bar. Drums as a row grid in the set's kit layout, DRUMS-1 or
-DRUMS-2 (kick at the bottom, as on the Deluge), melodic parts as a piano roll from the set's root. Velocity is the shade; probability a fainter fill
+"""The step view (spec 6.3): a pattern drawn bar by bar. Drums as a row grid in the pattern's kit layout, DRUMS-3
+since 1.58 (kick at the bottom, as on the Deluge), melodic parts as a piano roll from the set's root. Velocity is the shade; probability a fainter fill
 with its percent; iterance a green badge; fill a rust outline; not-fill a dashed outline; nudge shows as an offset."""
 from __future__ import annotations
 
@@ -43,7 +43,7 @@ class StepView(QWidget):
         if p.kind == "kit":
             used = {n[2] for n in p.notes}
             labels = m.row_labels(p.kit_layout)
-            first = 8 if p.kit_layout == "DRUMS-1" else 7  # always DRUMS-1 rows 1–9 / the DRUMS-2 first screen
+            first = 8 if p.kit_layout == "DRUMS-1" else 7  # always DRUMS-1 rows 1–9 / the Deluge's first screen
             top = max([first] + list(used))
             return [(k, labels[k] if k < len(labels) else f"Row {k + 1}") for k in range(top, -1, -1)]
         keys = [n[2] for n in p.notes] or [p.root]

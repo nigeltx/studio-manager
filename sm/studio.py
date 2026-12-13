@@ -196,6 +196,10 @@ class Studio:
             for h in PM.song_hashes(p):
                 out.setdefault(h, pid)
             notes[pid] = PM.note_positions(p)
+            if p.kind in ("kit", "drum"):
+                # 1.58: the library is DRUMS-3 but every song saved before 1.57 holds its clips in DRUMS-2's
+                # rows, so an edited old clip is measured against both, not read as a stranger
+                notes[pid] = (notes[pid],) + tuple(PM.translated_positions(p, n) for n in PM.standards.FROZEN)
         self._pat_hashes = out
         self._pat_notes = notes
         return out

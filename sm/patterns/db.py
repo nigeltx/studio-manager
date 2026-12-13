@@ -159,6 +159,27 @@ class DB:
                 mine = {hh: i for hh, i in self.c.execute("SELECT hash, id FROM ids")}
                 idfile.save(path, mine, {c: nn for c, nn in self.c.execute("SELECT code, n FROM id_last")})
 
+    def rekey(self, old: str, new: str) -> bool:
+        """1.58: move an imported pattern's ID and genre from the hash it had to the hash it has now. A MIDI
+        drum import lands in the library's own rows, and DRUMS-3 replacing DRUMS-2 moved every row index, so
+        the same file hashes differently - and both tables are keyed on that hash. Never overwrites: a new hash
+        that already has its own ID or genre keeps them. -> whether anything moved."""
+        from sm import idfile
+        if not old or not new or old == new:
+            return False
+        path = getattr(self, "ids_path", None)
+        with self.lock:
+            moved = False
+            if not self.c.execute("SELECT 1 FROM assign WHERE hash=?", (new,)).fetchone():
+                moved |= self.c.execute("UPDATE assign SET hash=? WHERE hash=?", (new, old)).rowcount > 0
+            if not self.c.execute("SELECT 1 FROM ids WHERE hash=?", (new,)).fetchone():
+                moved |= self.c.execute("UPDATE ids SET hash=? WHERE hash=?", (new, old)).rowcount > 0
+            self.c.commit()
+            if moved and path:
+                mine = {hh: i for hh, i in self.c.execute("SELECT hash, id FROM ids")}
+                idfile.save(path, mine, {c: nn for c, nn in self.c.execute("SELECT code, n FROM id_last")})
+        return moved
+
     # ---------------------------------------------------------------- genre and part of imported and kept patterns
     def assignment(self, h: str):
         with self.lock:

@@ -3,7 +3,7 @@
 Before 1.26 this was the Syntakt kit page — a guide PDF, twelve tracks of machines and values, Send kit, Send
 demo, Build from the recipe, and a slot and genre to retune. All of that went with that instrument (see
 `library/kits.py` for the reason). What a Deluge kit has instead is what was read off the card: its rows, what
-each one plays, and whether the kit is built the way DRUMS-2 says.
+each one plays, and whether the kit is built the way DRUMS-3 (the library's standard) says.
 
 The page is read-only. A Deluge kit is programmed on the instrument, and the app's job is to say what is there
 and what does not line up — not to change it.
@@ -17,16 +17,17 @@ from PySide6.QtCore import Signal
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QTableWidget,
                                QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget)
 
+import sm.patterns.standards as _S
 from sm.ui import style
 
 from ..library import delugekit as dk
 
 log = logging.getLogger("sm.kits")
-ROW_COLUMNS = ("Row", "Plays", "Voice", "DRUMS-2 wants")
+ROW_COLUMNS = ("Row", "Plays", "Voice", f"{_S.WRITTEN_IN} wants")
 
 
 class KitView(QWidget):
-    """One kit: where it came from, its rows, and the DRUMS-2 verdict."""
+    """One kit: where it came from, its rows, and the DRUMS-3 verdict."""
 
     changed = Signal()
 
@@ -98,7 +99,7 @@ class KitView(QWidget):
         if v.notes:
             out.append("<ul>" + "".join(f"<li>{x}</li>" for x in v.notes) + "</ul>")
         if v.ok:
-            out.append("<p>Every row is where DRUMS-2 wants it.</p>")
+            out.append(f"<p>Every row is where {v.standard} wants it.</p>")
         self.verdict.setHtml("".join(out))
 
     def _fill_rows(self, kit):

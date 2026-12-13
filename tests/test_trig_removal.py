@@ -1,4 +1,5 @@
-"""TRIG out of DRUMS-2, and DRUMS-1 and GM1 retired (1.50).
+"""TRIG out of DRUMS-2, and DRUMS-1 and GM1 retired (1.50). DRUMS-2 itself was retired in 1.58, so a file
+here is read as DRUMS-3 once it is loaded; what these tests hold is that a TRIG note is never what decides.
 
 Nigel, 12 Dec 2026: *remove the TRIG row, I'm never going to use it*, then *why are we keeping drums-1?* and
 *get rid of gm, i'm never going to use it*.
@@ -60,8 +61,9 @@ def test_the_notes_that_play_are_untouched(tmp_path):
     L.drop_trig_rows(root)
     after = PM.load_pattern(os.path.join(root, L.CLAUDE, "Psy", "Chill", "Drums",
                                          "PCDR001 Velvet Groove.pmpat"))
+    # loaded as DRUMS-3 since 1.58: the snare is row 1 there (row 2 in DRUMS-2)
     assert sorted(before.notes) == sorted(after.notes) == [(0, 6, 0, 100, 100, 0, 0),
-                                                           (96, 6, 2, 100, 100, 0, 0)]
+                                                           (96, 6, 1, 100, 100, 0, 0)]
 
 
 # ---------------------------------------------------------------- the migration
@@ -98,8 +100,9 @@ def test_the_migration_leaves_archive_revisions_alone(tmp_path):
 
 def test_the_migration_is_the_last_pattern_step_and_runs_from_rescan(tmp_path):
     names = [w for w, _f in migrations.STEPS]
-    assert names[-2] == "the TRIG notes out of the pattern library"
-    assert names[-1] == "the pattern send onto DRUMS-3", "1.57's step is a setting, not a pattern file"
+    assert names.index("the TRIG notes out of the pattern library") < names.index(
+        "the pattern library into DRUMS-3"), "1.58's rewrite comes after, so a TRIG note never meets it"
+    assert names[-1] == "a DRUMS-2 send tick onto DRUMS-3", "1.58's last step is a setting, not a file"
     assert migrations.LEVEL == len(migrations.STEPS)
     # it is reached through the Patterns folder of a Studio, like every other pattern step
     root = str(tmp_path)
@@ -126,6 +129,7 @@ def test_a_file_with_trig_still_loads(tmp_path):
     # an error: unknown means a typo, retired means recognised, and reading the two the same way would have
     # refused every pre-1.50 pattern that claims GM1
     assert any("GM1 was retired" in w for w in warns)
+    assert any("DRUMS-2 is retired: read as DRUMS-3" in w for w in warns), "1.58: and so is its layout"
     bad = PM.check_pattern(dict(OLD, standards=["DRUMS-9"]))
     assert any("unknown standard 'DRUMS-9'" in e for e in bad[0])
 
@@ -142,9 +146,11 @@ def test_trigger_rows_still_knows_where_trig_was():
 def test_a_trig_note_never_becomes_a_kick():
     """Until 1.50 anything DRUMS-2 could not place fell back to the kick in `D1_TO_D2`, which is right for
     the kick click — a click belongs in the kick sample — and wrong for everything else. With TRIG gone from
-    DRUMS-2 that fallback would have turned all 219 TRIG notes in Nigel's library into kick hits."""
-    assert PM.D1_TO_D2["trig"] == "", "dropped"
-    assert PM.D1_TO_D2["click"] == "kick", "and the one deliberate fold still folds"
+    DRUMS-2 that fallback would have turned all 219 TRIG notes in Nigel's library into kick hits. The table
+    is `OLD_TO_NOW` since 1.58, and DRUMS-2's own TRIG is dropped the same way."""
+    assert PM.OLD_TO_NOW["DRUMS-1"]["trig"] == "", "dropped"
+    assert PM.OLD_TO_NOW["DRUMS-2"]["trig"] == "", "dropped"
+    assert PM.OLD_TO_NOW["DRUMS-1"]["click"] == "kick", "and the one deliberate fold still folds"
     d = dict(OLD, layout="DRUMS-1",
              notes=[[0, 6, "kick", 100, 100, None, None], [0, 6, "trig", 100, 100, None, None],
                     [0, 6, "click", 100, 100, None, None]])
@@ -154,7 +160,7 @@ def test_a_trig_note_never_becomes_a_kick():
 
 
 # ---------------------------------------------------------------- sets (1.50.2)
-def _set(layout="DRUMS-2", rows=("kick", "snare", "trig")):
+def _set(layout="DRUMS-3", rows=("kick", "snare", "trig")):
     return {"format": "pattern-manager-set", "schema": 1, "id": "PT01", "name": "Obsidian Current",
             "genre": "psytrance", "bpm": 138, "key": {"root": "A", "scale": "minor"}, "layout": layout,
             "parts": [{"id": "drums", "kind": "kit", "voices": 16}],
@@ -168,15 +174,22 @@ def test_a_set_in_a_live_layout_has_its_trig_notes_dropped_too():
     """1.50.2, and it took the app down on Nigel's PC.
 
     `set_from_dict` converted a set in a RETIRED layout and left every other set alone — but his archived
-    PT01 is **DRUMS-2** and carries 88 TRIG notes, and `PC01 r2` is DRUMS-2 with 65. The conversion never
-    looked at them, `to_tuple` could not place row "trig", and one `ValueError` became "The library couldn't
-    be read." The migration leaves Archive alone by design, and Archive is where every set lives, so this is
-    the normal path for a set rather than an edge of one."""
+    PT01 was **DRUMS-2** (live then) and carries 88 TRIG notes, and `PC01 r2` is DRUMS-2 with 65. The
+    conversion never looked at them, `to_tuple` could not place row "trig", and one `ValueError` became "The
+    library couldn't be read." DRUMS-2 is retired since 1.58 and converted, so the live layout this holds
+    for is DRUMS-3 - and the DRUMS-2 sets are the next test."""
     s = PM.set_from_dict(_set())
     kit = s.patterns[0]
     assert len(kit.notes) == 2, "the TRIG note goes; the kick and snare stay"
-    assert max(n[2] for n in kit.notes) < len(PM.rows("DRUMS-2"))
-    assert s.layout == "DRUMS-2", "a live layout is not converted, only stripped"
+    assert max(n[2] for n in kit.notes) < len(PM.rows("DRUMS-3"))
+    assert s.layout == "DRUMS-3", "a live layout is not converted, only stripped"
+
+
+def test_a_drums2_set_is_brought_across_and_loses_its_trig_and_vocal():
+    s = PM.set_from_dict(_set(layout="DRUMS-2", rows=("kick", "snare", "trig", "vocal", "chat")))
+    kit = s.patterns[0]
+    assert s.layout == "DRUMS-3"
+    assert [PM.rows("DRUMS-3")[n[2]] for n in sorted(kit.notes)] == ["kick", "snare", "chat"]
 
 
 def test_a_set_with_no_trig_is_not_copied():
@@ -202,12 +215,13 @@ def test_an_unplaceable_row_names_itself_instead_of_taking_the_library_down():
     Same lesson as `_notes_in` in 1.47."""
     import pytest
     with pytest.raises(PM.SetError) as e:
-        PM.to_tuple([0, 6, "nonsense", 100, 100, None, None], "kit", "DRUMS-2")
-    assert "nonsense" in str(e.value) and "DRUMS-2" in str(e.value)
+        PM.to_tuple([0, 6, "nonsense", 100, 100, None, None], "kit", "DRUMS-3")
+    assert "nonsense" in str(e.value) and "DRUMS-3" in str(e.value)
 
 
 def test_his_archived_sets_all_read():
-    """The four real sets in his Archive, two of them DRUMS-1 and two DRUMS-2, all carrying TRIG."""
+    """The four real sets in his Archive, two of them DRUMS-1 and two DRUMS-2, all carrying TRIG - read as
+    DRUMS-3 since 1.58."""
     import os
     here = os.path.dirname(__file__)
     for name in ("PC01.pmset", "real_pt01.pmset"):
@@ -215,6 +229,6 @@ def test_his_archived_sets_all_read():
         if not os.path.exists(p):
             continue
         s = PM.load_set(p)
-        assert s.layout == "DRUMS-2"
+        assert s.layout == "DRUMS-3"
         for k in (x for x in s.patterns if x.kind == "kit"):
-            assert all(n[2] < len(PM.rows("DRUMS-2")) for n in k.notes)
+            assert all(n[2] < len(PM.rows("DRUMS-3")) for n in k.notes)

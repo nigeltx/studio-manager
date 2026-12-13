@@ -5,8 +5,8 @@ to. This reads the card's KITS folder, says what it found and what it would do w
 ones named after a song. Nothing is written to the Deluge, and nothing is filed until the plan has been shown —
 the same shape as every other write in this app.
 
-The DRUMS-2 verdict is shown for whichever kit is selected, in full, because that is the point of reading them
-back: Nigel said he would align his kits to DRUMS-2, and this is what tells him whether one is.
+The DRUMS-3 verdict is shown for whichever kit is selected, in full, because that is the point of reading them
+back: Nigel aligns his kits to the library's standard (DRUMS-3 since 1.58), and this tells him whether one is.
 """
 from __future__ import annotations
 
