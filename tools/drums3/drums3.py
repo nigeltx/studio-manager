@@ -255,6 +255,33 @@ def _permute_values(block: str, new_from_old: list[int]) -> str:
                   lambda m: f'"value{m.group(1)}"{m.group(2)}{vals[new_from_old[int(m.group(1))]]}', block)
 
 
+_J_TARGETS = re.compile(r'"(?:muteTargets|simultPlayTargets)"\s*:\s*\{[^{}]*\}')
+_X_TARGET = re.compile(r"(<(?:MuteTarget|SimultTarget)\d>)(\d+)(</)")
+
+
+def _retarget(v: int, old_to_new: dict) -> int:
+    """A mute / simultaneous-play target names a pad, 1-based, with 0 meaning none (12 Dec 2026, checked on
+    F9 Oxide 909: the closed hat on pad 5 targets 6, 7, 8 - its three other hats). It follows its pad."""
+    return old_to_new[v - 1] + 1 if 0 < v <= 128 else v
+
+
+def target_pads(body: str, is_xml: bool) -> set:
+    """Pads (1-based) whose instrument has any mute or simultaneous-play target - including EMPTY pads, which
+    Akai use as stop pads (a pad with no sound whose only job is to cut loops off)."""
+    out = set()
+    if is_xml:
+        for m in _X_INSTR.finditer(body):
+            if any(int(v) for _a, v, _b in _X_TARGET.findall(m.group(3))):
+                out.add(int(m.group(2)))
+        return out
+    m = _unique(r'"instruments"\s*:\s*\[', body)
+    _s, _e, els = _array_elements(body, m.end() - 1)
+    for i, (a, b) in enumerate(els):
+        if any(int(v) for blk in _J_TARGETS.findall(body[a:b]) for v in re.findall(r":\s*(\d+)", blk)):
+            out.add(i + 1)
+    return out
+
+
 def move_pads(body: str, new_from_old: list[int]) -> str:
     """The JSON body with pad (index) new taking everything pad old had. new_from_old[new] = old, 0-based."""
     if sorted(new_from_old) != list(range(128)):
@@ -270,6 +297,9 @@ def move_pads(body: str, new_from_old: list[int]) -> str:
     for key in ("padGroup", "pads"):
         m = _unique(r'"%s"\s*:\s*\{[^{}]*\}' % key, body)
         body = body[:m.start()] + _permute_values(m.group(0), new_from_old) + body[m.end():]
+    body = _J_TARGETS.sub(lambda m: re.sub(r'(:\s*)(\d+)', lambda v: v.group(1) + str(_retarget(int(v.group(2)),
+                                                                                             old_to_new)),
+                                           m.group(0)), body)
     body = re.sub(r'("instrumentIndex"\s*:\s*)(\d+)',
                   lambda m: m.group(1) + (str(old_to_new[int(m.group(2))]) if int(m.group(2)) < 128 else m.group(2)),
                   body)
@@ -284,6 +314,10 @@ def _expected(doc: dict, new_from_old: list[int]) -> dict:
     prog = mpcnorm._program_obj(d["data"])
     ins = prog["drum"]["instruments"]
     prog["drum"]["instruments"] = [ins[o] for o in new_from_old]
+    for ins in prog["drum"]["instruments"]:
+        for key in ("muteTargets", "simultPlayTargets"):
+            for k, v in ins.get(key, {}).items():
+                ins[key][k] = _retarget(v, old_to_new)
     for owner in (prog["drum"]["padGroup"], prog["programPads"]["pads"]):
         old = dict(owner)
         for n, o in enumerate(new_from_old):
@@ -397,20 +431,13 @@ class MovePlan:
             return
         import json
         self.is_xml = is_xml
-        if is_xml:
-            if re.search(r"<(MuteTarget|SimultTarget)\d>(?!0<)\d+<", body):
-                self.problem = "a pad uses mute or simultaneous-play targets — not moved, to be looked at"
-                return
-        else:
+        if not is_xml:
             try:
                 prog = mpcnorm._program_obj(json.loads(body)["data"])
             except (ValueError, KeyError) as e:
                 self.problem = f"unexpected program shape ({e})"
                 return
-            for ins in prog["drum"]["instruments"]:
-                if any(ins.get("muteTargets", {}).values()) or any(ins.get("simultPlayTargets", {}).values()):
-                    self.problem = "a pad uses mute or simultaneous-play targets — not moved, to be looked at"
-                    return
+            prog = prog  # shape checked; targets are carried, not refused (12 Dec 2026)
         self.pads = {p: s for p, s in mpcnorm.pads_of(path).items() if s}
         self.by_voice, self.why = classify3(self.pads)
         if "kick" not in self.by_voice:
@@ -427,8 +454,11 @@ class MovePlan:
         if len(self.extras) > 128 - 16:
             self.problem = "more extra sounds than pads"
             return
+        # an empty pad that mutes others is a stop pad: it goes with the leftovers so it still works
+        self.stop_pads = sorted(p for p in target_pads(body, is_xml) if p not in self.pads)
         try:
             self.second, self.leftover = bank_b(self.extras, self.pads)
+            self.leftover = self.leftover + self.stop_pads
         except ValueError as e:
             self.problem = str(e)
             return
@@ -445,7 +475,8 @@ class MovePlan:
             slots[at] = p
             self.leftover_at.append(at)
             at += 1
-        spare = iter(p for p in range(1, 129) if p not in used and p not in self.extras)
+        placed = used | set(self.extras) | set(self.leftover)
+        spare = iter(p for p in range(1, 129) if p not in placed)
         self.new_from_old = [(slots[i] or next(spare)) - 1 for i in range(128)]
         self._head, self._body = head, body
         self._doc = None if is_xml else json.loads(body)
@@ -488,7 +519,8 @@ class MovePlan:
             if p:
                 lines.append(f"  {pad_name(17 + i)}  {FIRST_EXTRA + i:3d}  2nd {LABELS[v]:<9} {self.pads[p]}  (was {pad_name(p)})")
         for at, p in zip(self.leftover_at, self.leftover):
-            lines.append(f"  {pad_name(at + 1)}  {BASE + at:3d}  extra         {self.pads[p]}  (was {pad_name(p)})")
+            what = self.pads.get(p) or "(stop pad - no sound, mutes other pads)"
+            lines.append(f"  {pad_name(at + 1)}  {BASE + at:3d}  extra         {what}  (was {pad_name(p)})")
         return lines
 
 
@@ -515,7 +547,9 @@ def move_pads_xml(body: str, new_from_old: list[int]) -> str:
     inner, out, prev = block.group(0), [], 0
     for new, (a, b) in enumerate(spans):
         out.append(inner[prev:a])
-        out.append(f'<Instrument number="{new + 1}' + by_old[new_from_old[new] + 1])
+        moved = _X_TARGET.sub(lambda m: m.group(1) + str(_retarget(int(m.group(2)), old_to_new)) + m.group(3),
+                              by_old[new_from_old[new] + 1])
+        out.append(f'<Instrument number="{new + 1}' + moved)
         prev = b
     out.append(inner[prev:])
     body = body[:block.start()] + "".join(out) + body[block.end():]
@@ -575,8 +609,17 @@ def prove_xml(before: str, after: str, new_from_old: list[int]) -> None:
         raise ValueError("something outside the per-pad sections changed")
     a, b = _xml_facts(before), _xml_facts(after)
     old_to_new = {o: n for n, o in enumerate(new_from_old)}
+    import xml.etree.ElementTree as ET
+    targets_b = {int(i.get("number")): [int(t.text) for t in i if re.match(r"(Mute|Simult)Target\d$", t.tag)]
+                 for i in ET.fromstring(after.encode("utf-8")).find("Program").find("Instruments")}
+    targets_a = {int(i.get("number")): [int(t.text) for t in i if re.match(r"(Mute|Simult)Target\d$", t.tag)]
+                 for i in ET.fromstring(before.encode("utf-8")).find("Program").find("Instruments")}
     for n, o in enumerate(new_from_old):
-        if b["instr"][n + 1] != a["instr"][o + 1]:
+        if targets_b[n + 1] != [_retarget(v, old_to_new) for v in targets_a[o + 1]]:
+            raise ValueError(f"pad {n + 1}'s mute targets did not follow their pads")
+    strip = lambda t: re.sub(r"<((?:Mute|Simult)Target\d)>\d+</\1>", "", t)
+    for n, o in enumerate(new_from_old):
+        if strip(b["instr"][n + 1]) != strip(a["instr"][o + 1]):
             raise ValueError(f"pad {n + 1} did not receive pad {o + 1}'s sound intact")
         if b["groups"][n + 1] != a["groups"][o + 1]:
             raise ValueError("a pad group did not travel with its sound")

@@ -160,13 +160,39 @@ def test_moving_pads_puts_the_voices_on_bank_a_and_carries_everything(tmp_path):
     assert [prog["padNoteMap"]["noteForPad"][f"value{i}"] for i in range(128)] == drums3.chromatic()
 
 
-def test_a_kit_using_mute_targets_is_refused(tmp_path):
+def test_mute_targets_follow_their_pads_and_a_stop_pad_survives(tmp_path):
     import gzip, json
     src = _rich_xtd(str(tmp_path / "K.xtd"), KIT)
-    raw = gzip.open(src).read().decode().replace('"muteTargets": {"value0": 0}', '"muteTargets": {"value0": 3}', 1)
+    raw = gzip.open(src).read().decode()
+    # old pad 6 (closed hat) chokes old pad 7 (open hat); empty old pad 20 is a stop pad that cuts old pad 15
+    ins_at = [m.start() for m in __import__("re").finditer('"whichMuteGroup"', raw)]
+    def set_target(text, pad, value):
+        at = text.find('"muteTargets": {"value0": 0}', ins_at[pad - 1])
+        return text[:at] + '"muteTargets": {"value0": %d}' % value + text[at + len('"muteTargets": {"value0": 0}'):]
+    raw = set_target(set_target(raw, 20, 15), 6, 7)
     with gzip.GzipFile(src, "wb", mtime=0) as fh:
         fh.write(raw.encode())
-    assert "mute" in drums3.MovePlan(src).problem
+    plan = drums3.MovePlan(src)
+    assert plan.ok, plan.problem and plan.stop_pads == [20]
+    out = plan.write(str(tmp_path / "o" / "K.xtd"))
+    r = gzip.open(out).read().decode()
+    prog = json.loads(r[r.index("\n{") + 1:])["data"]["program"]["drum"]["instruments"]
+    # closed hat is now pad 3, open hat pad 4: the choke points at the open hat's new pad
+    assert prog[2]["muteTargets"]["value0"] == 4
+    # the stop pad was carried (after the extras) and still cuts the vocal, wherever that now is
+    stop_new = plan.new_from_old.index(19) + 1
+    vocal_new = plan.new_from_old.index(14) + 1
+    assert stop_new in [a + 1 for a in plan.leftover_at] and prog[stop_new - 1]["muteTargets"]["value0"] == vocal_new
+
+
+def test_xml_mute_targets_follow_their_pads(tmp_path):
+    import xml.etree.ElementTree as ET
+    src = _rich_xpm(str(tmp_path / "K.xpm"), KIT, mute=7)     # pad 1 (kick) chokes old pad 7 (open hat)
+    plan = drums3.MovePlan(src)
+    assert plan.ok, plan.problem
+    out = plan.write(str(tmp_path / "o" / "K.xpm"))
+    kick = ET.parse(out).getroot().find("Program").find("Instruments")[0]
+    assert kick.findtext("MuteTarget1") == "4"                 # the open hat now lives on pad 4
 
 
 def test_the_move_never_writes_over_its_source(tmp_path):
@@ -264,6 +290,3 @@ def test_xml_kit_moves_with_everything_attached(tmp_path):
     assert prog.findall(".//QLink")[2].findtext("Pad") == "1"
     assert prog.findtext("Volume") == "0.670222"          # program-level settings untouched
 
-
-def test_xml_kit_using_mute_targets_is_refused(tmp_path):
-    assert "mute" in drums3.MovePlan(_rich_xpm(str(tmp_path / "K.xpm"), KIT, mute=5)).problem
