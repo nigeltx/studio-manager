@@ -297,6 +297,52 @@ def _expected(doc: dict, new_from_old: list[int]) -> dict:
     return d
 
 
+def bank_b(extras: list[int], pads: dict[int, str]) -> tuple[dict[str, int], list[int]]:
+    """({voice: pad} for bank B, [pads left over]) — Nigel, 12 Dec 2026: *when there is a second kick, snare,
+    open hh, closed hh, etc. map them in group b in the same positions as group a*. So B01 is the second kick,
+    B02 the second snare ... B13-B16 more Perc/FX, each taken in the kit's own pad order. What still has no
+    place (a third snare, a loop, a chop) goes from C01 on, in pad order, after the mirror."""
+    by_type = mpcnorm._voice_of_type()
+    second: dict[str, int] = {}
+    left: list[int] = []
+
+    def take(voice: str, pad: int) -> bool:
+        if voice in VOICES and voice not in second:
+            second[voice] = pad
+            return True
+        return False
+
+    for pad in extras:
+        name = pads[pad]
+        low = name.lower()
+        v = mpcnorm._guess_voice(name, by_type)
+        if v in ("kick", "kick2"):
+            ok = take("kick", pad)
+        elif v in ("chat", "ohat", mpcnorm.BUCKET_HAT):
+            if v == "chat" or mpcnorm._SAYS_CLOSED.search(low):
+                ok = take("chat", pad)
+            elif v == "ohat" or mpcnorm._SAYS_OPEN.search(low):
+                ok = take("ohat", pad)
+            else:
+                ok = take("chat", pad) or take("ohat", pad)
+        elif v == mpcnorm.BUCKET_CYMBAL:
+            ok = take("ride", pad)
+        elif v in ("tomh", "tomm", "toml"):
+            said = [t for t, rx in mpcnorm._PITCH if rx.search(low)]
+            ok = any(take(t, pad) for t in (said or ["toml", "tomm", "tomh"]))
+        elif v == "snare" and _RS.search(name):
+            ok = take("rim", pad) or take("snare", pad)
+        elif v in ("perc", "perc2", "perc3") or (not v and _is_perc_or_fx(name)):
+            ok = any(take(t, pad) for t in PERC_FX)
+        else:
+            ok = take(v, pad) if v else False
+        if not ok:
+            left.append(pad)
+    if len(left) > 128 - 32:
+        raise ValueError("more sounds than pads")
+    return second, left
+
+
 _RS = re.compile(r"(?<![a-z0-9])rs(?![a-z0-9])", re.I)
 PERC_FX = ("perc", "perc2", "perc3", "perc4")
 
@@ -378,8 +424,15 @@ class MovePlan:
         if len(self.extras) > 128 - 16:
             self.problem = "more extra sounds than pads"
             return
-        for k, p in enumerate(self.extras):
-            slots[16 + k] = p
+        try:
+            self.second, self.leftover = bank_b(self.extras, self.pads)
+        except ValueError as e:
+            self.problem = str(e)
+            return
+        for v, p in self.second.items():
+            slots[16 + VOICES.index(v)] = p
+        for k, p in enumerate(self.leftover):
+            slots[32 + k] = p
         spare = iter(p for p in range(1, 129) if p not in used and p not in self.extras)
         self.new_from_old = [(slots[i] or next(spare)) - 1 for i in range(128)]
         self._head, self._body, self._doc = head, body, json.loads(body)
@@ -410,6 +463,10 @@ class MovePlan:
             old = self.by_voice.get(v)
             lines.append(f"  {pad_name(i + 1)}  {BASE + i:3d}  {LABELS[v]:<13} "
                          + (f"{self.pads[old]}  (was {pad_name(old)})" if old else "(silent - kit has none)"))
-        for k, p in enumerate(self.extras):
-            lines.append(f"  {pad_name(17 + k)}  {FIRST_EXTRA + k:3d}  extra         {self.pads[p]}  (was {pad_name(p)})")
+        for i, v in enumerate(VOICES):
+            p = self.second.get(v)
+            if p:
+                lines.append(f"  {pad_name(17 + i)}  {FIRST_EXTRA + i:3d}  2nd {LABELS[v]:<9} {self.pads[p]}  (was {pad_name(p)})")
+        for k, p in enumerate(self.leftover):
+            lines.append(f"  {pad_name(33 + k)}  {BASE + 32 + k:3d}  extra         {self.pads[p]}  (was {pad_name(p)})")
         return lines

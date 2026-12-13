@@ -145,7 +145,11 @@ def test_moving_pads_puts_the_voices_on_bank_a_and_carries_everything(tmp_path):
                           "Clap Wide.wav", "Ride Bell.wav", "Crash Big.wav", "Shaker Loop Hit.wav", "Tom Low.wav",
                           "Tom Mid.wav", "Tom High.wav", "Perc Bongo.wav"]
     assert names[13:16] == ["", "", ""]                      # Perc/FX 2-4: nothing to put there
-    assert names[16:19] == ["Kick Sub Rumble.wav", "Vocal Hey.wav", "Snare Ghost.wav"]   # extras from B01
+    # bank B mirrors bank A: the rumble is the second kick (B01), the ghost snare the second snare (B02);
+    # the vocal has no place in the mirror, so it starts bank C
+    assert names[16:18] == ["Kick Sub Rumble.wav", "Snare Ghost.wav"]
+    assert names[18:32] == [""] * 14
+    assert names[32] == "Vocal Hey.wav"
     # each pad's group, colour and mute group travelled with its sound (old pad 3 = snare -> new pad 2)
     assert prog["drum"]["padGroup"]["value1"] == 2 % 3
     assert prog["programPads"]["pads"]["value1"] == 1002
@@ -181,10 +185,26 @@ def test_rs_is_a_rimshot_and_extra_perc_fills_perc_fx_2_to_4_in_pad_order(tmp_pa
     v = plan.by_voice
     assert v["rim"] == 3
     assert [v["perc"], v["perc2"], v["perc3"], v["perc4"]] == [5, 6, 8, 9]   # pad order; the loop is skipped
-    assert plan.extras == [7, 10, 11]                                          # what is left goes to bank B
+    assert plan.extras == [7, 10, 11]
+    assert plan.second == {"perc": 10, "perc2": 11}      # more percussion mirrors onto B13, B14
+    assert plan.leftover == [7]                            # the loop has no place: C01
 
 
 def test_rs_inside_a_word_is_not_a_rimshot(tmp_path):
     kit = {1: "Kick A.wav", 2: "Snare Hit.wav", 3: "Perc Rasp.wav", 4: "Brs Hit.wav"}
     plan = drums3.MovePlan(_rich_xtd(str(tmp_path / "K.xtd"), kit))
     assert "rim" not in plan.by_voice
+
+
+def test_bank_b_mirrors_bank_a(tmp_path):
+    kit = {1: "Kick 1.wav", 2: "Kick 2.wav", 3: "Snare 1.wav", 4: "Snare 2.wav", 5: "Snare 3.wav",
+           6: "Hat Cl 1.wav", 7: "Hat Cl 2.wav", 8: "Hat Op 1.wav", 9: "Hat Op 2.wav", 10: "Clap A.wav",
+           11: "Clap B.wav", 12: "Tom Low.wav", 13: "Tom High.wav", 14: "Tom High 2.wav", 15: "Crash 1.wav",
+           16: "Crash 2.wav"}
+    plan = drums3.MovePlan(_rich_xtd(str(tmp_path / "K.xtd"), kit))
+    assert plan.ok, plan.problem
+    s = plan.second
+    assert (s["kick"], s["snare"], s["chat"], s["ohat"], s["clap"], s["tomh"], s["crash"]) == (2, 4, 7, 9, 11, 14, 16)
+    assert plan.leftover == [5]                            # a third snare: C01
+    assert plan.new_from_old[16] == 1 and plan.new_from_old[17] == 3    # B01 = old pad 2, B02 = old pad 4
+    assert plan.new_from_old[32] == 4                                    # C01 = old pad 5
