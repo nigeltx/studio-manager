@@ -1655,3 +1655,18 @@ pattern's rumble should instead play the second kick on B01 was asked and not ye
 
 The batch conversion of the card itself runs outside the app (`tools/drums3`), as he chose, and imports the
 kit move from `mpcmove` so the two cannot drift apart.
+
+## 1.57.1 — a rumble plays the second kick (12 Dec 2026)
+
+The one question 1.57 left open, answered in four words: *rumble on second kick*. Kick 2 was dropped from
+patterns as the brief said, which threw away every rumble hit in his library; bank B's mirror had already put
+each kit's second kick on B01, so the rumble now plays there, note 52, row 16 of the Deluge kit.
+
+**The pad has to be kept even when there is nothing to put on it.** The leftover rule (*anything else
+immediately following*) started on B01 whenever a kit had no bank-B mirrors at all, so on those kits a rumble
+would have fired a loop or a vocal chop. B01 is now always the second kick's: empty on a kit without one, so
+the hit is silent rather than wrong. Over the 491 staged kits this moved exactly the 11 with no mirrors and no
+others — including none of the four he had approved by ear — and 385 kits do have a second kick for it to play.
+
+**The Kits window's Voices column stays "of 16"**: it counts bank A, and the rumble is a second kick rather
+than a voice the kit must supply.

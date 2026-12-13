@@ -105,8 +105,11 @@ the send. `sm/patterns/ui/mapping.py` is the card and `sm/patterns/mapsheet.py` 
 
 **DRUMS-3 is the kits' standard since 1.57** (Nigel, 12 Dec 2026: *Migrate to the drums-3 standard*). Sixteen
 voices on MPC bank A, pad = note − 35: kick, snare, closed hat, open hat / rim, clap, ride, crash / shaker,
-low, mid, high tom / Perc-FX 1-4, notes 36-51, with `perc4` a voice of its own. **Kick 2, vocal and TRIG
-are `cant`**, so a send names them rather than moving them. **The kit's SOUNDS are moved, not its note map**
+low, mid, high tom / Perc-FX 1-4, notes 36-51, with `perc4` a voice of its own. **Kick 2 plays pad B01, note 52** (1.57.1, Nigel: *rumble on second
+kick*), the bank-B mirror of the kick — so **B01 is kept for the second kick on every kit and left EMPTY on
+one that has none**, and leftovers start on B02 at the earliest; otherwise a rumble would play whatever
+leftover landed there. `mpcmove.SEND_NOTES` is bank A plus that pad, and the Deluge's DRUMS-3 kit has
+seventeen rows. **Vocal and TRIG are `cant`**, so a send names them rather than moving them. **The kit's SOUNDS are moved, not its note map**
 (`sm/kits/library/mpcmove.py`): the note-map version failed his tap test, because what he plays is A01-A16.
 The map is set back to Akai's chromatic default, so **a chromatic map proves nothing** — Akai's untouched kit
 has it too — and `mpcmove.is_drums3_layout` asks where the sounds are (chromatic AND a plan that would move

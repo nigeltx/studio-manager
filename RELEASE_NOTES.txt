@@ -1,34 +1,17 @@
-Studio Manager 1.57.0
+Studio Manager 1.57.1
 
-DRUMS-3: sixteen drums on the MPC's bank A, and the app knows them.
+A rumble plays the second kick.
 
-Nigel, 12 Dec 2026: "Migrate to the drums-3 standard." DRUMS-3 puts every voice on a pad of bank A, in
-the order you approved on the MPC:
+Nigel: "rumble on second kick". In 1.57.0 a pattern's Kick 2 (rumble) hits had no place in DRUMS-3 and
+were dropped. They now play pad B01, note 52 - the bank-B mirror of the kick, where a kit's second kick
+already goes.
 
-  A01-A04  kick 36, snare 37, closed hat 38, open hat 39
-  A05-A08  rim 40, clap 41, ride 42, crash 43
-  A09-A12  shaker 44, low tom 45, mid tom 46, high tom 47
-  A13-A16  Perc / FX 1-4, notes 48-51
+- B01 is kept for the second kick on EVERY kit. On a kit that has no second kick it stays empty, so a
+  rumble is silent there rather than playing a loop or a chop. 385 of your 491 kits have a second kick.
+- The only kits this moves are the 11 with no bank-B mirrors at all: their extra sounds now start on
+  B02 instead of B01. The four test kits you approved are unchanged.
+- The Deluge's DRUMS-3 kit gets a seventeenth row, Kick 2 on note 52, above Perc/FX 4.
+- The mapping card and its printed sheet show Kick 2 on note 52; a pattern with a rumble now counts as
+  fully playable on DRUMS-3.
 
-Kick 2 (rumble), Vocal and TRIG are not in it. A second kick, snare or hat goes on the same pad in
-bank B, and anything else follows straight after.
-
-Kits
-- A DRUMS-3 kit has its SOUNDS moved onto the pads (with their pad groups, colours, Q-Links and mute
-  groups), not just its note map, which goes back to Akai's own chromatic map. This was the change that
-  passed the tap test; the note-map-only version did not.
-- Because Akai's untouched kits carry that same chromatic map, the app no longer treats a chromatic map
-  as proof of anything: it checks where the sounds are. A kit Akai's installer puts back still reads as
-  not converted.
-- Kits normalized to the MPC standard before this release keep reading as they did, by their own notes,
-  until they are converted.
-- Check MPC projects now looks for drift from DRUMS-3.
-
-Patterns
-- DRUMS-3 is a built-in standard and the default send. If this PC was sending in MPC (every PC that ever
-  opened the mapping card was), it moves to DRUMS-3 once. A different choice you made yourself is left
-  alone, and ticking MPC again later stays ticked.
-- A pattern with a rumble or vocal hit says so on the send line rather than moving it somewhere else.
-
-Convert the card's kits and the Deluge's MPC kit on the same day as this update: until then a send in
-DRUMS-3 plays everything but the kick on the wrong pad of an MPC-standard kit.
+Vocal hits are still dropped from DRUMS-3, and the send line still says so.

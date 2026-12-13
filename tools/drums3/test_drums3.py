@@ -33,9 +33,9 @@ def test_deluge_kit_rows():
     new = drums3.deluge_kit(xml)
     import re
     rows = re.findall(r'<midiOutput\s+name="([^"]*)" channel="(\d+)" note="(\d+)"', new)
-    assert [int(n) for _n, _c, n in rows] == list(range(36, 52))
+    assert [int(n) for _n, _c, n in rows] == list(range(36, 53)), "bank A, then the rumble on B01"
     assert all(c == "9" for _n, c, _x in rows)
-    assert rows[0][0] == "Kick" and rows[12][0] == "Perc/FX 1"
+    assert rows[0][0] == "Kick" and rows[12][0] == "Perc/FX 1" and rows[16][0] == "Kick 2"
     assert new.count("<soundSources>") == 1 and new.rstrip().endswith("</kit>")
     # the kit-level settings ahead of the rows are untouched
     assert new.split("<soundSources>")[0] == xml.split("<soundSources>")[0]
@@ -50,7 +50,8 @@ def test_pattern_rows_follow_the_from_drums2_column(tmp_path):
                    ("ride", 6), ("crash", 7), ("shaker", 8), ("toml", 9), ("tomm", 10), ("tomh", 11),
                    ("perc", 12)]:
         assert standards.row_for(std, v) == row, v
-    for v in ("kick2", "vocal", "trig"):
+    assert standards.row_for(std, "kick2") == 16, "*rumble on second kick*: B01, note 52, the kit's 17th row"
+    for v in ("vocal", "trig"):
         assert standards.row_for(std, v) is None
 
 

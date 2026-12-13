@@ -264,3 +264,22 @@ def test_a_kit_recorded_in_the_old_mpc_standard_still_reads_by_its_own_notes(tmp
     assert entry["standard"] == "MPC"
     assert rec.state_of(path, old.pack_id, old.name)[0] == R.OK, \
         "a kit normalized to MPC is judged by MPC's notes, not as a DRUMS-3 kit that lost its layout"
+
+
+# ---------------------------------------------------------------- 1.57.1: *rumble on second kick*
+def test_b01_is_kept_for_the_second_kick_even_when_there_is_none(tmp_path):
+    """A pattern's Kick 2 hits play B01. With a second kick that is where it goes; without one B01 stays
+    empty, so leftovers start on B02 and a rumble is silent rather than a loop or a chop."""
+    plain = {1: "Kick A.wav", 2: "Snare A.wav", 3: "Closed Hat.wav", 4: "Vox Chop.wav", 5: "Loop 120.wav"}
+    plan = drums3.MovePlan(_rich_xtd(str(tmp_path / "NoSecond.xtd"), plain))
+    assert plan.ok and not plan.second
+    assert plan.leftover_at[0] == 17, "B02 - the first leftover never takes B01"
+    out = plan.write(str(tmp_path / "out" / "NoSecond.xtd"))
+    assert 17 not in mpcnorm.pads_of(out), "B01 holds no sound"
+    assert drums3.is_drums3_layout(out), "and the kit reads as DRUMS-3 afterwards"
+
+    two = {**plain, 6: "Kick B.wav"}
+    plan = drums3.MovePlan(_rich_xtd(str(tmp_path / "TwoKicks.xtd"), two))
+    assert plan.second == {"kick": 6}
+    out = plan.write(str(tmp_path / "out" / "TwoKicks.xtd"))
+    assert mpcnorm.pads_of(out)[17] == "Kick B.wav" and mpcnorm.current_notes(out)[16] == drums3.RUMBLE_NOTE

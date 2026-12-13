@@ -1,3 +1,21 @@
+Studio Manager 1.57.1
+
+A rumble plays the second kick.
+
+Nigel: "rumble on second kick". In 1.57.0 a pattern's Kick 2 (rumble) hits had no place in DRUMS-3 and
+were dropped. They now play pad B01, note 52 - the bank-B mirror of the kick, where a kit's second kick
+already goes.
+
+- B01 is kept for the second kick on EVERY kit. On a kit that has no second kick it stays empty, so a
+  rumble is silent there rather than playing a loop or a chop. 385 of your 491 kits have a second kick.
+- The only kits this moves are the 11 with no bank-B mirrors at all: their extra sounds now start on
+  B02 instead of B01. The four test kits you approved are unchanged.
+- The Deluge's DRUMS-3 kit gets a seventeenth row, Kick 2 on note 52, above Perc/FX 4.
+- The mapping card and its printed sheet show Kick 2 on note 52; a pattern with a rumble now counts as
+  fully playable on DRUMS-3.
+
+Vocal hits are still dropped from DRUMS-3, and the send line still says so.
+
 Studio Manager 1.57.0
 
 DRUMS-3: sixteen drums on the MPC's bank A, and the app knows them.

@@ -36,7 +36,8 @@ _SOURCES = re.compile(r"(<soundSources>\n)(.*?)(\t</soundSources>)", re.S)
 
 
 def deluge_kit(xml: str, channel: int = 9) -> str:
-    """The Deluge kit with its rows replaced by the sixteen DRUMS-3 MIDI rows, bottom row = kick = 36.
+    """The Deluge kit with its rows replaced by the DRUMS-3 MIDI rows: kick 36 at the bottom up to Perc/FX 4 on 51,
+    then Kick 2 on 52 - the rumble, played on the second kick on pad B01 (1.57.1).
 
     Built from a MIDI row the kit already has, so every setting the firmware wrote is kept; only the row's
     name, channel and note change. `channel` counts from 0 (9 is MIDI channel 10, the MPC).
@@ -46,10 +47,11 @@ def deluge_kit(xml: str, channel: int = 9) -> str:
         raise ValueError("the kit has no MIDI row to copy")
     proto = rows[0]
     out = []
-    for v in VOICES:
-        row = re.sub(r'name="[^"]*"', f'name="{LABELS[v]}"', proto, count=1)
+    names = {**LABELS, mpcmove.RUMBLE: "Kick 2"}
+    for v, note in sorted(mpcmove.SEND_NOTES.items(), key=lambda kv: kv[1]):
+        row = re.sub(r'name="[^"]*"', f'name="{names[v]}"', proto, count=1)
         row = re.sub(r'channel="\d+"', f'channel="{channel}"', row, count=1)
-        row = re.sub(r'note="\d+"', f'note="{NOTES[v]}"', row, count=1)
+        row = re.sub(r'note="\d+"', f'note="{note}"', row, count=1)
         out.append(row)
     m = _SOURCES.search(xml)
     if not m:

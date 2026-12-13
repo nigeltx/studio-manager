@@ -176,7 +176,9 @@ class MpcKitsDialog(QDialog):
         # wrong rows. It goes back on at the end, with the list still in the order the survey produced.
         self.table.setSortingEnabled(False)
         self.table.setRowCount(len(self.rows))
-        total = len(N.notes_of_standard())
+        from ..library import mpcmove
+        total = len(mpcmove.VOICES)     # bank A's sixteen; the rumble's B01 is a second kick, not a voice of its own
+
         for i, r in enumerate(self.rows):
             plan = r["plan"]
             voices = "—" if not plan.ok else f"{plan.filled} of {total}"
