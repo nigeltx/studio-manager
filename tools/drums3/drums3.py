@@ -395,19 +395,22 @@ class MovePlan:
         except (mpcnorm.Unreadable, OSError) as e:
             self.problem = str(e)
             return
-        if is_xml:
-            self.problem = "older XML program — moving pads not built for this format yet"
-            return
         import json
-        try:
-            prog = mpcnorm._program_obj(json.loads(body)["data"])
-        except (ValueError, KeyError) as e:
-            self.problem = f"unexpected program shape ({e})"
-            return
-        for ins in prog["drum"]["instruments"]:
-            if any(ins.get("muteTargets", {}).values()) or any(ins.get("simultPlayTargets", {}).values()):
+        self.is_xml = is_xml
+        if is_xml:
+            if re.search(r"<(MuteTarget|SimultTarget)\d>(?!0<)\d+<", body):
                 self.problem = "a pad uses mute or simultaneous-play targets — not moved, to be looked at"
                 return
+        else:
+            try:
+                prog = mpcnorm._program_obj(json.loads(body)["data"])
+            except (ValueError, KeyError) as e:
+                self.problem = f"unexpected program shape ({e})"
+                return
+            for ins in prog["drum"]["instruments"]:
+                if any(ins.get("muteTargets", {}).values()) or any(ins.get("simultPlayTargets", {}).values()):
+                    self.problem = "a pad uses mute or simultaneous-play targets — not moved, to be looked at"
+                    return
         self.pads = {p: s for p, s in mpcnorm.pads_of(path).items() if s}
         self.by_voice, self.why = classify3(self.pads)
         if "kick" not in self.by_voice:
@@ -444,7 +447,8 @@ class MovePlan:
             at += 1
         spare = iter(p for p in range(1, 129) if p not in used and p not in self.extras)
         self.new_from_old = [(slots[i] or next(spare)) - 1 for i in range(128)]
-        self._head, self._body, self._doc = head, body, json.loads(body)
+        self._head, self._body = head, body
+        self._doc = None if is_xml else json.loads(body)
 
     @property
     def ok(self) -> bool:
@@ -455,13 +459,20 @@ class MovePlan:
         import json
         if not self.ok:
             raise ValueError(f"{self.name}: {self.problem}")
-        out = move_pads(self._body, self.new_from_old)
-        if json.loads(out) != _expected(self._doc, self.new_from_old):
-            raise ValueError(f"{self.name}: the moved program does not match what was planned — not written")
+        if self.is_xml:
+            out = move_pads_xml(self._body, self.new_from_old)
+            try:
+                prove_xml(self._body, out, self.new_from_old)
+            except ValueError as e:
+                raise ValueError(f"{self.name}: {e} — not written") from e
+        else:
+            out = move_pads(self._body, self.new_from_old)
+            if json.loads(out) != _expected(self._doc, self.new_from_old):
+                raise ValueError(f"{self.name}: the moved program does not match what was planned — not written")
         if os.path.abspath(dest) == os.path.abspath(self.path):
             raise ValueError("refusing to write over the source")
         os.makedirs(os.path.dirname(dest) or ".", exist_ok=True)
-        mpcnorm._write_text(dest, self._head, out, False)
+        mpcnorm._write_text(dest, self._head, out, self.is_xml)
         return dest
 
     def report(self) -> list[str]:
@@ -479,3 +490,99 @@ class MovePlan:
         for at, p in zip(self.leftover_at, self.leftover):
             lines.append(f"  {pad_name(at + 1)}  {BASE + at:3d}  extra         {self.pads[p]}  (was {pad_name(p)})")
         return lines
+
+
+# ------------------------------------------------------------------ the older XML program (MPC-V, F9 Neptune)
+# Same four per-pad things, spelt differently (12 Dec 2026, from his F9 Neptune kits):
+#   <Instruments><Instrument number="1..128">       the sound
+#   <PadGroupMap><PadGroup number="n"><Group>       the pad group
+#   <ProgramPads-v2.10>{ ... "pads": {"value0".. }  the pad colours, as XML-escaped JSON
+#   <QLinkAssignments> ... <Pad>0-based</Pad>       per-pad Q-Links
+# plus <PadNoteMap>, which becomes chromatic. MuteTarget/SimultTarget name pads too; a kit using them is refused.
+_X_INSTR = re.compile(r'(<Instrument number=")(\d+)(">.*?</Instrument>)', re.S)
+
+
+def move_pads_xml(body: str, new_from_old: list[int]) -> str:
+    if sorted(new_from_old) != list(range(128)):
+        raise ValueError("the pad move is not a permutation of 128 pads")
+    old_to_new = {o: n for n, o in enumerate(new_from_old)}
+    block = _unique(r"<Instruments>.*?</Instruments>", body)
+    found = _X_INSTR.findall(block.group(0))
+    if [int(n) for _a, n, _b in found] != list(range(1, 129)):
+        raise mpcnorm.Unreadable("<Instruments> does not hold instruments 1-128 in order")
+    by_old = {int(n): rest for _a, n, rest in found}
+    spans = [m.span() for m in _X_INSTR.finditer(block.group(0))]
+    inner, out, prev = block.group(0), [], 0
+    for new, (a, b) in enumerate(spans):
+        out.append(inner[prev:a])
+        out.append(f'<Instrument number="{new + 1}' + by_old[new_from_old[new] + 1])
+        prev = b
+    out.append(inner[prev:])
+    body = body[:block.start()] + "".join(out) + body[block.end():]
+
+    pg = _unique(r"<PadGroupMap>.*?</PadGroupMap>", body)
+    groups = {int(n): g for n, g in re.findall(r'<PadGroup number="(\d+)">\s*<Group>(-?\d+)</Group>', pg.group(0))}
+    if sorted(groups) != list(range(1, 129)):
+        raise mpcnorm.Unreadable("<PadGroupMap> does not hold pads 1-128")
+    new_pg = re.sub(r'(<PadGroup number="(\d+)">\s*<Group>)(-?\d+)(</Group>)',
+                    lambda m: m.group(1) + groups[new_from_old[int(m.group(2)) - 1] + 1] + m.group(4), pg.group(0))
+    body = body[:pg.start()] + new_pg + body[pg.end():]
+
+    pads = _unique(r"&quot;pads&quot;:\s*\{[^{}]*\}", body)
+    vals = {int(i): v for i, v in re.findall(r"&quot;value(\d+)&quot;:\s*(-?\d+)", pads.group(0))}
+    if sorted(vals) != list(range(128)):
+        raise mpcnorm.Unreadable("the pad colours do not hold 128 values")
+    new_pads = re.sub(r"(&quot;value(\d+)&quot;:\s*)(-?\d+)",
+                      lambda m: m.group(1) + vals[new_from_old[int(m.group(2))]], pads.group(0))
+    body = body[:pads.start()] + new_pads + body[pads.end():]
+
+    ql = re.search(r"<QLinkAssignments>.*?</QLinkAssignments>", body, re.S)
+    if ql:
+        new_ql = re.sub(r"(<Pad>)(\d+)(</Pad>)",
+                        lambda m: m.group(1) + (str(old_to_new[int(m.group(2))]) if int(m.group(2)) < 128
+                                                 else m.group(2)) + m.group(3), ql.group(0))
+        body = body[:ql.start()] + new_ql + body[ql.end():]
+    return mpcnorm.patch(body, chromatic(), True)
+
+
+def _xml_facts(body: str) -> dict:
+    """Everything a pad move may touch, read with a real XML parser - the other side of the proof."""
+    import json
+    import html
+    import xml.etree.ElementTree as ET
+    root = ET.fromstring(body.encode("utf-8"))
+    prog = root.find("Program")
+    instr = {int(i.get("number")): ET.tostring(i, encoding="unicode").split(">", 1)[1]
+             for i in prog.find("Instruments")}
+    notes = {int(p.get("number")): int(p.findtext("Note")) for p in prog.find("PadNoteMap")}
+    groups = {int(p.get("number")): p.findtext("Group") for p in prog.find("PadGroupMap")}
+    pp = prog.find("ProgramPads-v2.10")
+    colours = json.loads(html.unescape(pp.text))["ProgramPads-v2.10"]["pads"] if pp is not None else {}
+    qpads = [int(q.findtext("Pad")) for q in prog.iter("QLink") if q.findtext("Pad") is not None]
+    return {"instr": instr, "notes": notes, "groups": groups, "colours": colours, "qpads": qpads}
+
+
+def _blank_xml(body: str) -> str:
+    for rx in (r"<Instruments>.*?</Instruments>", r"<PadNoteMap>.*?</PadNoteMap>", r"<PadGroupMap>.*?</PadGroupMap>",
+               r"&quot;pads&quot;:\s*\{[^{}]*\}", r"<QLinkAssignments>.*?</QLinkAssignments>"):
+        body = re.sub(rx, "", body, flags=re.S)
+    return body
+
+
+def prove_xml(before: str, after: str, new_from_old: list[int]) -> None:
+    """Raise unless `after` is exactly `before` with the pads moved: nothing else in the file may differ."""
+    if _blank_xml(before) != _blank_xml(after):
+        raise ValueError("something outside the per-pad sections changed")
+    a, b = _xml_facts(before), _xml_facts(after)
+    old_to_new = {o: n for n, o in enumerate(new_from_old)}
+    for n, o in enumerate(new_from_old):
+        if b["instr"][n + 1] != a["instr"][o + 1]:
+            raise ValueError(f"pad {n + 1} did not receive pad {o + 1}'s sound intact")
+        if b["groups"][n + 1] != a["groups"][o + 1]:
+            raise ValueError("a pad group did not travel with its sound")
+        if a["colours"] and b["colours"][f"value{n}"] != a["colours"][f"value{o}"]:
+            raise ValueError("a pad colour did not travel with its sound")
+    if [b["notes"][p] for p in range(1, 129)] != chromatic():
+        raise ValueError("the note map is not chromatic")
+    if b["qpads"] != [old_to_new[p] if p < 128 else p for p in a["qpads"]]:
+        raise ValueError("a Q-Link did not follow its sound")

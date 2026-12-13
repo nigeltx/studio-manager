@@ -216,3 +216,54 @@ def test_leftovers_carry_into_bank_c_only_when_bank_b_is_full(tmp_path):
     plan = drums3.MovePlan(_rich_xtd(str(tmp_path / "K.xtd"), kit))
     assert plan.ok, plan.problem
     assert plan.leftover == [11] and plan.leftover_at == [32]            # B16 was the last mirrored: C01
+
+
+def _rich_xpm(path, on_pads, mute=0):
+    """An MPC-V XML drum program shaped like F9 Neptune's: instruments, note map, pad groups, escaped-JSON pad
+    colours and per-pad Q-Links."""
+    instr = "".join(
+        f'<Instrument number="{i}"><Volume>0.{i:03d}</Volume><MuteTarget1>{mute if i == 1 else 0}</MuteTarget1>'
+        f"<Layers><Layer number=\"1\"><SampleName>{on_pads.get(i, '')}</SampleName></Layer></Layers></Instrument>"
+        for i in range(1, 129))
+    colours = ",".join(f"&quot;value{i}&quot;: {5000 + i}" for i in range(128))
+    with open(path, "w", encoding="utf-8") as fh:
+        fh.write('<?xml version="1.0" encoding="UTF-8"?>\n<MPCVObject><Program type="Drum">'
+                 "<ProgramName>K</ProgramName>"
+                 "<ProgramPads-v2.10>{&quot;ProgramPads-v2.10&quot;: {&quot;pads&quot;: {" + colours + "}}}"
+                 "</ProgramPads-v2.10><Volume>0.670222</Volume>"
+                 f"<Instruments>{instr}</Instruments>"
+                 "<PadNoteMap>" + "".join(f'<PadNote number="{i}"><Note>{(i + 35) % 128}</Note></PadNote>'
+                                          for i in range(1, 129)) + "</PadNoteMap>"
+                 "<PadGroupMap>" + "".join(f'<PadGroup number="{i}"><Group>{i % 4}</Group></PadGroup>'
+                                           for i in range(1, 129)) + "</PadGroupMap>"
+                 "<QLinkAssignments><ProgramMode>" + "".join(
+                     f'<QLink index="{k}"><Pad>{k - 1}</Pad><Parameter>518</Parameter></QLink>' for k in range(1, 17))
+                 + "</ProgramMode></QLinkAssignments></Program></MPCVObject>")
+    return path
+
+
+def test_xml_kit_moves_with_everything_attached(tmp_path):
+    import xml.etree.ElementTree as ET
+    src = _rich_xpm(str(tmp_path / "K.xpm"), KIT)
+    before = open(src, encoding="utf-8").read()
+    plan = drums3.MovePlan(src)
+    assert plan.ok, plan.problem
+    out = plan.write(str(tmp_path / "out" / "K.xpm"))
+    assert open(src, encoding="utf-8").read() == before
+    prog = ET.parse(out).getroot().find("Program")
+    names = [i.findtext("Layers/Layer/SampleName") or "" for i in prog.find("Instruments")]
+    assert [i.get("number") for i in prog.find("Instruments")] == [str(n) for n in range(1, 129)]
+    assert names[:4] == ["Kick Deep.wav", "Snare Crack.wav", "Closed Hat.wav", "Open Hat.wav"]
+    # old pad 3 (snare) moved to pad 2: its volume, group and colour came too
+    snare = prog.find("Instruments")[1]
+    assert snare.findtext("Volume") == "0.003"
+    assert prog.find("PadGroupMap")[1].findtext("Group") == str(3 % 4)
+    assert "&quot;value1&quot;: 5002" in open(out, encoding="utf-8").read()
+    assert [int(p.findtext("Note")) for p in prog.find("PadNoteMap")] == drums3.chromatic()
+    # Q-Link 3 tuned old pad 3 (index 2, the snare): it now points at the snare's new pad, index 1
+    assert prog.findall(".//QLink")[2].findtext("Pad") == "1"
+    assert prog.findtext("Volume") == "0.670222"          # program-level settings untouched
+
+
+def test_xml_kit_using_mute_targets_is_refused(tmp_path):
+    assert "mute" in drums3.MovePlan(_rich_xpm(str(tmp_path / "K.xpm"), KIT, mute=5)).problem
