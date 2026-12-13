@@ -183,6 +183,19 @@ key, scale and tempo off the card** — a pattern in a key the song is not in is
 would then report. What is TYPED still wins and is not captioned as the song's; the Request dialog greys
 out genre, key and scale while a song is picked, because the card already says all three. `song_ids` mints
 the song-shaped IDs. With no song it is the library request it always was.
+**The song's facts are SHOWN, not just obeyed, and the sections ARE the request** (1.59, Nigel, 12 Dec
+2026: *The genre, bpm, and key should inherit from the song. Sections should be pickable. Number of versions
+can be removed because that will come from what is selected in sections. The chorus will always default as
+the main pattern, with variations usually built off of that*). Picking a song fills genre, key, scale and
+tempo from its card (`song_facts` carries `genre` now) and locks them; picking no song puts back what a
+library request had. Greyed-out alone was the 1.51 behaviour and it left the fields showing whatever they
+opened on, so the dialog and the request disagreed. **There is no count**: one pattern per ticked section,
+one ID each (`PT02 DR Chorus` …), and none ticked means one pattern with no section. **Chorus is ticked by
+default for new patterns and is the MAIN pattern** (`dialogs.MAIN_SECTION`, `request.section_lines`): it is
+written first and every other ticked section is a variation of it with `"from"` set to its ID; without
+Chorus each section stands alone. Variations of an existing pattern start with nothing ticked, because they
+are usually OF the chorus. `tests/test_song_patterns.py` also walks every mode and part and asserts no
+request says DRUMS-2.
 
 **A VARIATION is a new pattern that keeps the one he liked** (1.52, Nigel, 12 Dec 2026: *i can ask for
 variations on that pattern for scenes like intro, break, rise, chorus, verse*, then *use section*).

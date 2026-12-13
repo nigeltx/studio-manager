@@ -1,3 +1,16 @@
+Studio Manager 1.59.0
+
+Request patterns now takes the song's settings and works from sections.
+
+- Pick a song and its genre, key, scale and tempo fill in from the song's card and are locked, so what the
+  dialog shows is what the request says. Pick "No song" and you can set them yourself again.
+- "How many" is gone. Tick the sections you want, and you get one pattern per section, each with its own ID
+  (for example PT02 DR Chorus, PT02 DR Intro).
+- Chorus is ticked by default and is the main pattern. The request asks Claude to write the Chorus first and
+  every other ticked section as a variation of it. Untick Chorus and each section is written on its own.
+- "Variations of" a pattern starts with no section ticked, since a variation is usually of the chorus.
+- No request mentions DRUMS-2.
+
 Studio Manager 1.58.0
 
 DRUMS-3 everywhere: your pattern library is now saved in DRUMS-3, and DRUMS-2 is retired.

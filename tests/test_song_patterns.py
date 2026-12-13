@@ -223,13 +223,99 @@ def test_a_variation_belongs_to_its_parents_song(qapp):
     assert d.fields()["vary"] == "PT02 DR"
 
 
-def test_the_sections_row_is_only_for_variations(qapp):
+FACTS = {"PT02": {"id": "PT02", "label": "PT02 Fractal Dawn", "genre": "Psy Trance", "key": "F#",
+                  "scale": "minor", "bpm": "143"}}
+
+
+def _dialog(**kw):
     from sm.patterns.ui.dialogs import RequestDialog
     from sm.patterns import model as m
+    root = tempfile.mkdtemp()
     pats = [m.Pattern(pid="PT02 DR", name="Drums", kind="kit", bars=4, notes=[], part="drums", song="PT02")]
-    d = RequestDialog(None, pats, next_ids=lambda c, n: [], songs=[("PT02", "PT02 Fractal Dawn")],
-                      song_facts=lambda s: {"id": s, "label": s},
-                      song_ids=lambda sid, lab, code, n, sec="": ["x"])
-    assert not d.secs_row.isEnabled(), "new patterns have no sections to tick"
+    return RequestDialog(None, pats, next_ids=lambda c, n: [f"{c}{i:03d}" for i in range(1, n + 1)],
+                         songs=[("PT02", "PT02 Fractal Dawn")], song_facts=lambda s: FACTS.get(s, {}),
+                         song_ids=lambda sid, lab, code, n, sec="": L.next_song_ids(root, sid, lab, code, n, sec),
+                         genre="Psy Chill", **kw)
+
+
+def test_a_song_fills_in_its_genre_tempo_key_and_scale_and_locks_them(qapp):
+    """1.59, Nigel: *The genre, bpm, and key should inherit from the song*. Greyed out was not enough -
+    the fields went on showing whatever they had opened on, so the dialog said one thing and the request
+    another."""
+    d = _dialog(song="PT02")
+    assert d.genre.currentText() == "Psy Trance" and d.key.currentText() == "F#"
+    assert d.scale.currentData() == "minor" and d.bpm.text() == "143"
+    assert not any(w.isEnabled() for w in (d.genre, d.key, d.scale, d.bpm))
+    txt = d.out.toPlainText()
+    assert "Tempo: 143 BPM — the song's own." in txt
+    # and no song puts back what a library request had
+    d.song.setCurrentIndex(0)
+    assert d.genre.currentText() == "Psy Chill" and d.bpm.text() == "" and d.genre.isEnabled()
+
+
+def test_there_is_no_count_the_sections_are_the_patterns(qapp):
+    """*Number of versions can be removed because that will come from what is selected in sections.*"""
+    d = _dialog(song="PT02")
+    assert not hasattr(d, "count")
+    assert d.secs_row.isEnabled(), "new patterns pick their sections"
+    assert d.sections() == ["Chorus"], "the Chorus is ticked by default: it is the main pattern"
+    assert d.fields()["ids"] == ["PT02 DR Chorus"]
+    for b in d.secs:
+        if b.text() in ("Intro", "Break"):
+            b.setChecked(True)
+    assert d.sections() == ["Chorus", "Intro", "Break"], "the main pattern first"
+    assert d.fields()["ids"] == ["PT02 DR Chorus", "PT02 DR Intro", "PT02 DR Break"]
+    txt = d.out.toPlainText()
+    assert txt.splitlines()[0] == "Studio Manager — 3 new drums patterns for PT02 Fractal Dawn."
+    assert "Write the Chorus first: it is the main pattern. Then one variation of it for each of: Intro, Break." \
+        in txt
+    assert 'Set "from" to PT02 DR Chorus in each variation.' in txt
+    assert "Chorus — PT02 DR Chorus; Intro — PT02 DR Intro; Break — PT02 DR Break" in txt
+
+
+def test_without_the_chorus_each_section_is_its_own_pattern(qapp):
+    d = _dialog(song="PT02")
+    for b in d.secs:
+        b.setChecked(b.text() in ("Intro", "Outro"))
+    txt = d.out.toPlainText()
+    assert "One pattern for each of these sections, each on its own: Intro, Outro." in txt
+    assert '"from"' not in txt
+
+
+def test_variations_start_with_no_section_ticked(qapp):
+    """A variation is usually OF the chorus, so the Chorus default is for new patterns only - and it comes
+    back when the request goes back to new patterns."""
+    d = _dialog(song="PT02")
     d.kind.setCurrentIndex(1)
-    assert d.secs_row.isEnabled() and not d.count.isEnabled(), "the count is however many are ticked"
+    assert d.sections() == [] and d.secs_row.isEnabled()
+    assert d.ids_lbl.text() == "tick the sections you want"
+    d.kind.setCurrentIndex(0)
+    assert d.sections() == ["Chorus"]
+
+
+def test_a_library_request_asks_for_one_per_section(qapp):
+    d = _dialog()
+    for b in d.secs:
+        b.setChecked(b.text() in ("Chorus", "Break"))
+    assert d.fields()["ids"] == ["PCDR001", "PCDR002"]
+    assert d.genre.isEnabled() and d.bpm.isEnabled()
+
+
+def test_no_request_says_drums_2(qapp):
+    """Nigel, 12 Dec 2026: *Make sure that no drums2 wording is in the request*."""
+    d = _dialog(song="PT02")
+    seen = []
+    for k in range(d.kind.count()):
+        d.kind.setCurrentIndex(k)
+        for part in request.PARTS:
+            d.part.setCurrentText(part)
+            seen.append(d.out.toPlainText())
+    d.song.setCurrentIndex(0)
+    d.kind.setCurrentIndex(0)
+    for part in request.PARTS:
+        d.part.setCurrentText(part)
+        seen.append(d.out.toPlainText())
+    assert seen and not any("DRUMS-2" in t.upper().replace(" ", "-") or "DRUMS2" in t.upper() for t in seen)
+    assert any('"layout": "DRUMS-3"' in t for t in seen)
+
+

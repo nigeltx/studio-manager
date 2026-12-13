@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
-                               QLineEdit, QMessageBox, QPlainTextEdit, QSpinBox,
+                               QLineEdit, QMessageBox, QPlainTextEdit,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from sm.patterns import model as m
@@ -22,8 +22,24 @@ def _part_of(pid: str) -> str:
     return ""
 
 
+MAIN_SECTION = "Chorus"     # 1.59: the main pattern of a song; the other sections are variations of it
+
+
+def section_order(secs: list) -> list:
+    """The sections in the order a request asks for them: the main one (Chorus) first, because the others are
+    built off it, then the rest in the song's own order (`model.SECTIONS`)."""
+    secs = [x for x in secs if x]
+    return ([MAIN_SECTION] if MAIN_SECTION in secs else []) + [x for x in secs if x != MAIN_SECTION]
+
+
 class RequestDialog(QDialog):
-    """Request patterns (spec Table 11.4). Copy puts the request on the clipboard to paste into the Music Studio chat."""
+    """Request patterns (spec Table 11.4). Copy puts the request on the clipboard to paste into the Music Studio chat.
+
+    1.59 (Nigel, 12 Dec 2026: *The genre, bpm, and key should inherit from the song. Sections should be
+    pickable. Number of versions can be removed because that will come from what is selected in sections.
+    The chorus will always default as the main pattern, with variations usually built off of that*):
+    a song fills in its genre, tempo, key and scale and locks them; the ticked sections ARE the patterns
+    asked for, one each; and Chorus is ticked by default as the main pattern the others vary from."""
 
     def __init__(self, parent, patterns: list, next_ids=None, genre="Psychill", part="Drums", revise="",
                  songs=None, song_facts=None, song_ids=None, song="", song_feedback=None):
@@ -38,6 +54,8 @@ class RequestDialog(QDialog):
         # thrown away. Read at build time rather than held, because he judges patterns between requests.
         self.song_feedback = song_feedback or (lambda sid: {})
         self._songs_of = {p.pid: getattr(p, "song", "") for p in patterns}
+        self._was_vary = None                 # which mode the section ticks were last set up for
+        self._typed = {"genre": genre, "key": 0, "scale": 0, "bpm": ""}   # what a library request had
         self.setWindowTitle("Request patterns")
         self.setMinimumWidth(620)
         v = QVBoxLayout(self)
@@ -69,8 +87,7 @@ class RequestDialog(QDialog):
         gp = QHBoxLayout()
         self.genre = QComboBox(); self.genre.addItems(request.genre_names()); self.genre.setCurrentText(genre)
         self.part = QComboBox(); self.part.addItems(request.PARTS); self.part.setCurrentText(part)
-        self.count = QSpinBox(); self.count.setRange(1, 16); self.count.setValue(4)
-        gp.addWidget(self.genre); gp.addWidget(self.part); gp.addWidget(QLabel("How many")); gp.addWidget(self.count)
+        gp.addWidget(self.genre); gp.addWidget(self.part)
         w = QWidget(); w.setLayout(gp)
         form.addRow("Genre and part", w)
         tk = QHBoxLayout()
@@ -85,7 +102,7 @@ class RequestDialog(QDialog):
         self.bars = QComboBox(); self.bars.addItems(["4 bars", "2 bars", "8 bars", "1 bar", "a mix of 2, 4 and 8 bars"])
         form.addRow("Length", self.bars)
         self.bpm = QLineEdit(); self.bpm.setPlaceholderText("e.g. 95–110, or leave for Claude")
-        form.addRow("Tempo range", self.bpm)
+        form.addRow("Tempo", self.bpm)
         self.style = QLineEdit(); self.style.setPlaceholderText("rolling, dark, hypnotic …")
         form.addRow("Style", self.style)
         self.revise = QLineEdit(); self.revise.setPlaceholderText("e.g. fewer ghost hats, more kick variation")
@@ -94,6 +111,8 @@ class RequestDialog(QDialog):
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
         for name in m.SECTIONS:
             box = QCheckBox(name)
+            if name == MAIN_SECTION:
+                box.setToolTip("The main pattern. The other sections ticked are variations of it.")
             box.stateChanged.connect(self._update)
             h.addWidget(box)
             self.secs.append(box)
@@ -114,6 +133,7 @@ class RequestDialog(QDialog):
         h.addStretch(1)
         form.addRow("Also suits", w)
         self.ids_lbl = QLabel()
+        self.ids_lbl.setWordWrap(True)
         form.addRow("IDs to use", self.ids_lbl)
         v.addLayout(form)
         v.addWidget(QLabel("Anything else"))
@@ -132,7 +152,6 @@ class RequestDialog(QDialog):
             wdg.textChanged.connect(self._update)
         for wdg in (self.genre, self.part, self.key, self.scale, self.bars):
             wdg.currentIndexChanged.connect(self._update)
-        self.count.valueChanged.connect(self._update)
         self.extra.textChanged.connect(self._update)
         if revise:
             self.kind.setCurrentIndex(max(0, self.kind.findData(revise)))
@@ -144,47 +163,85 @@ class RequestDialog(QDialog):
         return d[1] if isinstance(d, tuple) and d and d[0] == "vary" else ""
 
     def sections(self) -> list:
-        return [b.text() for b in self.secs if b.isChecked()]
+        """The ticked sections, the main one first (`section_order`)."""
+        return section_order([b.text() for b in self.secs if b.isChecked()])
 
     def fields(self) -> dict:
         vary = self.varying()
         new = not self.kind.currentData()
         sid = self.song.currentData()
         facts = self.song_facts(sid) if sid else {}
+        secs = self.sections()
         part_code = m.PARTS.get(self.part.currentText().lower(), self.part.currentText()[:2].upper())
-        if vary and sid and self.song_ids:
-            # one ID per ticked section, each minted against what is already in the song's folder
-            secs = self.sections()
+        if sid and (new or vary) and self.song_ids:
+            # one ID per ticked section, each minted against what is already in the song's folder; with
+            # none ticked, one pattern with no section in its name
             label = facts.get("label") or sid
-            code = m.PARTS.get(_part_of(vary), part_code)
+            code = m.PARTS.get(_part_of(vary), part_code) if vary else part_code
             ids = [self.song_ids(sid, label, code, 1, sec)[0] for sec in secs] if secs else \
-                self.song_ids(sid, label, code, self.count.value())
-        elif sid and new and self.song_ids:
-            ids = self.song_ids(sid, facts.get("label") or sid, part_code, self.count.value())
-        else:
+                self.song_ids(sid, label, code, 1)
+        elif new:
             code = m.pattern_code(self.genre.currentText(), self.part.currentText().lower())
-            ids = self.next_ids(code, self.count.value()) if (new and self.next_ids and code) else []
+            ids = self.next_ids(code, max(1, len(secs))) if (self.next_ids and code) else []
+        else:
+            ids = []
+        # 1.59: with a song, its own genre, key, scale and tempo go in the request - the fields only SHOW
+        # them - so `request.build` captions them as the song's rather than as something typed
+        own = bool(sid)
         return {"song": facts, "feedback": self.song_feedback(sid) if sid else {},
-                "vary": vary, "vary_what": self.revise.text(), "sections": self.sections(),
+                "vary": vary, "vary_what": self.revise.text(), "sections": secs,
                 "revise": self.kind.currentData() if not vary else "",
-                "revise_what": self.revise.text(), "genre": self.genre.currentText(),
-                "part": self.part.currentText(), "count": self.count.value(), "ids": ids,
-                "key": self.key.currentData() if self.key.currentIndex() == 0 else self.key.currentText(),
-                "scale": self.scale.currentData(), "bars": self.bars.currentText(), "bpm": self.bpm.text().strip(),
+                "revise_what": self.revise.text(), "genre": facts.get("genre") or self.genre.currentText(),
+                "part": self.part.currentText(), "count": max(1, len(secs)), "ids": ids,
+                "key": "" if own else (self.key.currentData() if self.key.currentIndex() == 0
+                                       else self.key.currentText()),
+                "scale": "" if own else self.scale.currentData(), "bars": self.bars.currentText(),
+                "bpm": "" if own else self.bpm.text().strip(),
                 "style": self.style.text(), "extra": self.extra.toPlainText(),
                 "standards": [b.text() for b in self.stds if b.isChecked()]}
 
     def _song_picked(self, *_):
-        """A song decides its own genre, key, scale and tempo — they come off its card, so the fields that
-        would contradict it are turned off rather than silently ignored."""
+        """A song decides its own genre, key, scale and tempo. They come off its card and are SHOWN in the
+        fields, locked, so what the dialog says is what the request says; picking no song puts back what a
+        library request had."""
         sid = self.song.currentData()
         facts = self.song_facts(sid) if sid else {}
-        self.genre.setEnabled(not sid)
-        for wdg, val in ((self.key, facts.get("key")), (self.scale, facts.get("scale"))):
-            wdg.setEnabled(not sid)
-        self.bpm.setPlaceholderText(f"{facts['bpm']} — the song's own" if facts.get("bpm")
-                                    else "e.g. 95–110, or leave for Claude")
+        for wdg in (self.genre, self.key, self.scale, self.bpm):
+            wdg.blockSignals(True)
+        if sid:
+            if not getattr(self, "_showing_song", False):      # keep what was typed for the library
+                self._typed = {"genre": self.genre.currentText(), "key": self.key.currentIndex(),
+                               "scale": self.scale.currentIndex(), "bpm": self.bpm.text()}
+            if facts.get("genre"):
+                self.genre.setCurrentText(facts["genre"])
+            ki = self.key.findText(facts.get("key") or "") if facts.get("key") else 0
+            self.key.setCurrentIndex(max(0, ki))
+            si = self.scale.findData(facts.get("scale") or "") if facts.get("scale") else 0
+            self.scale.setCurrentIndex(max(0, si))
+            self.bpm.setText(str(facts.get("bpm") or ""))
+            self.bpm.setPlaceholderText("not on the song's card — Claude chooses")
+            self._showing_song = True
+        elif getattr(self, "_showing_song", False):
+            self.genre.setCurrentText(self._typed["genre"])
+            self.key.setCurrentIndex(self._typed["key"])
+            self.scale.setCurrentIndex(self._typed["scale"])
+            self.bpm.setText(self._typed["bpm"])
+            self.bpm.setPlaceholderText("e.g. 95–110, or leave for Claude")
+            self._showing_song = False
+        for wdg in (self.genre, self.key, self.scale, self.bpm):
+            wdg.blockSignals(False)
         self._update()
+
+    def _set_default_sections(self, vary: bool):
+        """New patterns start with the main section, Chorus, ticked; variations are usually OF the chorus,
+        so they start with nothing ticked. Done when the mode changes, never over his own ticks."""
+        if self._was_vary is vary:
+            return
+        self._was_vary = vary
+        for b in self.secs:
+            b.blockSignals(True)
+            b.setChecked(b.text() == MAIN_SECTION and not vary)
+            b.blockSignals(False)
 
     def _update(self, *_):
         vary = self.varying()
@@ -196,30 +253,33 @@ class RequestDialog(QDialog):
             owner = self._songs_of.get(vary) or ""
             i = self.song.findData(owner) if owner else -1
             if i >= 0 and i != self.song.currentIndex():
-                self.song.blockSignals(True)
-                self.song.setCurrentIndex(i)
-                self.song.blockSignals(False)
+                self.song.setCurrentIndex(i)          # through `_song_picked`, so its facts are shown
+                return
+        if new or vary:
+            self._set_default_sections(bool(vary))
         sid = self.song.currentData()
-        self.secs_row.setEnabled(bool(vary))
-        for wdg in (self.genre, self.part, self.count, self.key, self.scale, self.bars, self.bpm, self.style):
+        self.secs_row.setEnabled(bool(new or vary))
+        for wdg in (self.part, self.bars, self.style):
             wdg.setEnabled(new)
-        if new and sid:                        # the song's card wins over these three
-            for wdg in (self.genre, self.key, self.scale):
-                wdg.setEnabled(False)
+        for wdg in (self.genre, self.key, self.scale, self.bpm):   # the song's card wins over these
+            wdg.setEnabled(new and not sid)
         self.song.setEnabled(new)
         drums = self.part.currentText() in ("Drums", "Perc")
         for b in self.stds:
             b.setEnabled(new and drums)
         self.revise.setEnabled(not new)
-        for wdg in (self.count,):               # a variation's count is however many sections are ticked
-            wdg.setEnabled(new and not vary)
         f = self.fields()
         ids = f["ids"]
-        if vary:
-            self.ids_lbl.setText(", ".join(ids) if ids else "tick the sections you want")
+        if new or vary:
+            secs = f["sections"]
+            if secs and len(ids) == len(secs):
+                self.ids_lbl.setText(", ".join(ids))
+            elif vary and not secs:
+                self.ids_lbl.setText("tick the sections you want")
+            else:
+                self.ids_lbl.setText(", ".join(ids) if ids else "")
         else:
-            self.ids_lbl.setText(("" if not ids else ids[0] if len(ids) == 1 else f"{ids[0]} to {ids[-1]}")
-                                 if new else self.kind.currentData())
+            self.ids_lbl.setText(self.kind.currentData())
         self.out.setPlainText(request.build(f))
 
     def copy(self):

@@ -240,6 +240,9 @@ class PatternHooks:
         bpm = s.d.get("bpm")
         return {"id": s.sid, "label": s.label, "key": str(k.get("root") or ""),
                 "scale": str(k.get("scale") or ""), "bpm": str(bpm) if bpm else "",
+                # 1.59: the genre the song's ID names, so the Request dialog can show it rather than grey
+                # out whatever genre it happened to open on
+                "genre": genres.genre_for(s.sid[:2]),
                 "sketch": genres.is_sketch(s.sid)}
 
     def songs_using(self, pid) -> list:

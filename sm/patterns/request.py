@@ -81,7 +81,8 @@ def build(f: dict) -> str:
     else:
         g = f.get("genre") or "Psy Chill"
         part = f.get("part") or "Drums"
-        n = int(f.get("count") or 1)
+        secs = [x for x in (f.get("sections") or []) if x]
+        n = len(secs) or int(f.get("count") or 1)
         song = f.get("song") or {}
         if song:
             # 1.51 (Nigel, 12 Dec 2026: *I want to move away from generic genre-based patterns to
@@ -89,19 +90,17 @@ def build(f: dict) -> str:
             # and tempo are the defaults — a pattern written for a song that is in a different key is a
             # misfit the card would then report.
             what = song.get("label") or song.get("id") or ""
-            each = ", each on its own" if n > 1 else ""
+            each = ", each on its own" if n > 1 and MAIN not in secs else ""
             lines.append(f"Studio Manager — {n} new {part.lower()} pattern{'s' if n != 1 else ''} for "
                          f"{what}{each}.")
             if song.get("sketch"):
                 lines.append("This song is a sketch: its ID changes when it becomes a real song, and the app "
                              "renames the patterns with it, so write them for the song as it is now.")
         else:
-            each = ", each on its own," if n > 1 else ""
+            each = ", each on its own," if n > 1 and MAIN not in secs else ""
             lines.append(f"Studio Manager — {n} new {g.lower()} {part.lower()} pattern{'s' if n != 1 else ''}"
                          f"{each} for any song.")
-        if f.get("ids"):
-            ids = f["ids"]
-            lines.append(f"Use ID {ids[0]}." if len(ids) == 1 else f"Use IDs {ids[0]} to {ids[-1]}.")
+        lines += section_lines(secs, f.get("ids") or [])
         k, sc = f.get("key") or "", f.get("scale") or ""
         # the song's own only where nothing was typed, so a typed key is never captioned as the song's
         from_song = bool(song) and not (k or sc)
@@ -130,8 +129,8 @@ def build(f: dict) -> str:
             # designed with the pattern. That machine is gone; kits are MPC programs now, and the Deluge
             # kit a send writes is rows in note order, which a plain Deluge MIDI kit already is.
             lines.append("Drums play on a Deluge kit built to DRUMS-3.")
-            # 1.58: say the layout outright. A .pmpat with no "layout" is read as DRUMS-2 by history, so a
-            # file written without one would be brought across and lose any vocal row it meant.
+            # 1.58: say the layout outright. A drum file that names no layout is read as the library's OLD
+            # layout by history, so a file written without one would be read in the wrong rows.
             lines.append('Write every drum pattern in DRUMS-3 rows with "layout": "DRUMS-3" — kick, snare, '
                          "chat, ohat, rim, clap, ride, crash, shaker, toml, tomm, tomh, perc, perc2, perc3, "
                          "perc4, and kick2 for a rumble. There is no vocal row.")
@@ -157,6 +156,39 @@ def build(f: dict) -> str:
         lines.append("Please read the feedback.json in that genre and part first, check each pattern, and save each "
                      f"one as its own .pmpat file in {folder}.")
     return "\n".join(lines)
+
+
+MAIN = "Chorus"
+
+
+def section_lines(secs: list, ids: list) -> list:
+    """1.59 (Nigel, 12 Dec 2026: *The chorus will always default as the main pattern, with variations
+    usually built off of that*). One pattern per ticked section. With Chorus among them it is written FIRST
+    as the main pattern and every other section is a variation of it, pointing back with "from"; without
+    it each section is a pattern of its own. The IDs are paired with their sections so none is mixed up."""
+    out = []
+    if not secs:
+        if ids:
+            out.append(f"Use ID {ids[0]}." if len(ids) == 1 else f"Use IDs {ids[0]} to {ids[-1]}.")
+        return out
+    named = [f"{s} — {i}" if i else s for s, i in zip(secs, list(ids) + [""] * len(secs))]
+    if MAIN in secs:
+        main_id = ids[secs.index(MAIN)] if len(ids) == len(secs) else ""
+        rest = [s for s in secs if s != MAIN]
+        out.append("Write the Chorus first: it is the main pattern."
+                   + (f" Then one variation of it for each of: {', '.join(rest)}." if rest else ""))
+        if rest:
+            out.append("A variation keeps what makes the Chorus that pattern — its feel, its kit, its key and its "
+                       "tempo — and changes what its section needs: an intro is thinner, a break drops the kick, "
+                       "a rise builds, a fill goes at the end of a phrase.")
+            parent = main_id or "the Chorus pattern's ID"
+            out.append(f'Set "from" to {parent} in each variation.')
+    else:
+        out.append("One pattern for each of these sections, each on its own: " + ", ".join(secs) + ".")
+    if ids:
+        out.append("Use these IDs: " + "; ".join(named) + ".")
+    out.append('Set "section" in each file to the section it is for.')
+    return out
 
 
 def genre_names() -> list[str]:

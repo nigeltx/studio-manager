@@ -1,25 +1,12 @@
-Studio Manager 1.58.0
+Studio Manager 1.59.0
 
-DRUMS-3 everywhere: your pattern library is now saved in DRUMS-3, and DRUMS-2 is retired.
+Request patterns now takes the song's settings and works from sections.
 
-What changes
-- Every drum pattern in your library is rewritten from DRUMS-2 to DRUMS-3 the first time this version opens
-  your Studio. The notes keep their voices; only the Vocal notes are dropped, since DRUMS-3 has no vocal row.
-  Archive revisions are left as they are and read as DRUMS-3 when opened.
-- A pattern now sent in DRUMS-3 is its own rows, untranslated.
-- Request patterns asks for drum patterns written in DRUMS-3, with the layout named in the file.
-- A MIDI drum file you import lands in DRUMS-3 rows, and keeps the ID and genre it already had.
-- Kits judges a Deluge kit against DRUMS-3: the "DRUMS-3 wants" column, the verdict, and the smart list
-  "Not in DRUMS-3". Any percussion on any of the four Perc / FX rows counts as right, and a kit with no
-  rumble row is not called short.
-- Sample types, the MPC kit list and the step view all follow DRUMS-3.
-- DRUMS-2 can no longer be ticked as a send standard. If you had it ticked, it becomes DRUMS-3.
-
-What stays working
-- Your Deluge songs from before 1.57 still have their drum clips in DRUMS-2 rows. Read Deluge still finds the
-  pattern each clip came from, and Take back still brings a changed clip into the right DRUMS-3 rows.
-- A drum file on the Deluge sent before 1.58 shows as "older" in Patterns. It is still yours, and a send
-  replaces it.
-
-Still to do on your gear (from 1.57): send your patterns again from Patterns, and re-load the kit in each MPC
-project on the MPC (Kits > Check MPC projects lists them). The spec PDF has not been updated for this release.
+- Pick a song and its genre, key, scale and tempo fill in from the song's card and are locked, so what the
+  dialog shows is what the request says. Pick "No song" and you can set them yourself again.
+- "How many" is gone. Tick the sections you want, and you get one pattern per section, each with its own ID
+  (for example PT02 DR Chorus, PT02 DR Intro).
+- Chorus is ticked by default and is the main pattern. The request asks Claude to write the Chorus first and
+  every other ticked section as a variation of it. Untick Chorus and each section is written on its own.
+- "Variations of" a pattern starts with no section ticked, since a variation is usually of the chorus.
+- No request mentions DRUMS-2.

@@ -1717,3 +1717,15 @@ it — the import would have put a kick on row 36.
 The Deluge kit verdict also learned that DRUMS-3's four Perc / FX rows take any perc in any order (his
 template's congas were flagged as wrong for being Perc / FX 3 rather than 1) and that a kit stopping before
 the optional rumble row is not short.
+
+## 1.59 — the Request dialog takes the song's facts and the sections (12 Dec 2026)
+
+Nigel: *The genre, bpm, and key should inherit from the song. Sections should be pickable. Number of versions
+can be removed because that will come from what is selected in sections. The chorus will always default as
+the main pattern, with variations usually built off of that. Make sure that no drums2 wording is in the
+request.* 1.51 had greyed out genre, key and scale for a song but left them showing whatever they opened on,
+and showed the tempo only as a placeholder — so the dialog said one thing and the request another. Now the
+song's values are shown and locked. Sections, which only variations could use, decide what is asked for:
+one pattern per ticked section, with Chorus ticked by default as the main pattern and the others written as
+variations of it. The request text had no DRUMS-2 wording left after 1.58; a test now walks every mode and
+part to keep it that way, and the last mention, in a code comment, went too.
