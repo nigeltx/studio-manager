@@ -146,10 +146,9 @@ def test_moving_pads_puts_the_voices_on_bank_a_and_carries_everything(tmp_path):
                           "Tom Mid.wav", "Tom High.wav", "Perc Bongo.wav"]
     assert names[13:16] == ["", "", ""]                      # Perc/FX 2-4: nothing to put there
     # bank B mirrors bank A: the rumble is the second kick (B01), the ghost snare the second snare (B02);
-    # the vocal has no place in the mirror, so it starts bank C
-    assert names[16:18] == ["Kick Sub Rumble.wav", "Snare Ghost.wav"]
-    assert names[18:32] == [""] * 14
-    assert names[32] == "Vocal Hey.wav"
+    # the vocal has no place in the mirror, so it goes straight after the last mirrored pad: B03
+    assert names[16:19] == ["Kick Sub Rumble.wav", "Snare Ghost.wav", "Vocal Hey.wav"]
+    assert names[19:32] == [""] * 13
     # each pad's group, colour and mute group travelled with its sound (old pad 3 = snare -> new pad 2)
     assert prog["drum"]["padGroup"]["value1"] == 2 % 3
     assert prog["programPads"]["pads"]["value1"] == 1002
@@ -187,7 +186,7 @@ def test_rs_is_a_rimshot_and_extra_perc_fills_perc_fx_2_to_4_in_pad_order(tmp_pa
     assert [v["perc"], v["perc2"], v["perc3"], v["perc4"]] == [5, 6, 8, 9]   # pad order; the loop is skipped
     assert plan.extras == [7, 10, 11]
     assert plan.second == {"perc": 10, "perc2": 11}      # more percussion mirrors onto B13, B14
-    assert plan.leftover == [7]                            # the loop has no place: C01
+    assert plan.leftover == [7] and plan.leftover_at == [30]   # after B13, B14: the loop is on B15
 
 
 def test_rs_inside_a_word_is_not_a_rimshot(tmp_path):
@@ -205,6 +204,15 @@ def test_bank_b_mirrors_bank_a(tmp_path):
     assert plan.ok, plan.problem
     s = plan.second
     assert (s["kick"], s["snare"], s["chat"], s["ohat"], s["clap"], s["tomh"], s["crash"]) == (2, 4, 7, 9, 11, 14, 16)
-    assert plan.leftover == [5]                            # a third snare: C01
+    assert plan.leftover == [5]                            # a third snare: after the last mirrored pad (B12 tom)
+    assert plan.leftover_at == [28]                        # B13
     assert plan.new_from_old[16] == 1 and plan.new_from_old[17] == 3    # B01 = old pad 2, B02 = old pad 4
-    assert plan.new_from_old[32] == 4                                    # C01 = old pad 5
+    assert plan.new_from_old[28] == 4
+
+
+def test_leftovers_carry_into_bank_c_only_when_bank_b_is_full(tmp_path):
+    kit = {1: "Kick 1.wav", 2: "Snare 1.wav", 3: "Perc A.wav", 4: "Perc B.wav", 5: "Perc C.wav", 6: "Perc D.wav",
+           7: "Perc E.wav", 8: "Perc F.wav", 9: "Perc G.wav", 10: "Perc H.wav", 11: "Loop 1.wav"}
+    plan = drums3.MovePlan(_rich_xtd(str(tmp_path / "K.xtd"), kit))
+    assert plan.ok, plan.problem
+    assert plan.leftover == [11] and plan.leftover_at == [32]            # B16 was the last mirrored: C01

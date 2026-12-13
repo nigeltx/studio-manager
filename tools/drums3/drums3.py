@@ -301,7 +301,7 @@ def bank_b(extras: list[int], pads: dict[int, str]) -> tuple[dict[str, int], lis
     """({voice: pad} for bank B, [pads left over]) — Nigel, 12 Dec 2026: *when there is a second kick, snare,
     open hh, closed hh, etc. map them in group b in the same positions as group a*. So B01 is the second kick,
     B02 the second snare ... B13-B16 more Perc/FX, each taken in the kit's own pad order. What still has no
-    place (a third snare, a loop, a chop) goes from C01 on, in pad order, after the mirror."""
+    place (a third snare, a loop, a chop) follows straight after the last mirrored pad, in pad order."""
     by_type = mpcnorm._voice_of_type()
     second: dict[str, int] = {}
     left: list[int] = []
@@ -431,8 +431,17 @@ class MovePlan:
             return
         for v, p in self.second.items():
             slots[16 + VOICES.index(v)] = p
-        for k, p in enumerate(self.leftover):
-            slots[32 + k] = p
+        # Nigel, 12 Dec 2026: *just put anything else immediately following on pad b* - the pad after the
+        # last mirrored one, carrying on into bank C only when bank B is full
+        start = 16 + (max(VOICES.index(v) for v in self.second) + 1 if self.second else 0)
+        self.leftover_at = []
+        at = start
+        for p in self.leftover:
+            while slots[at] is not None:
+                at += 1
+            slots[at] = p
+            self.leftover_at.append(at)
+            at += 1
         spare = iter(p for p in range(1, 129) if p not in used and p not in self.extras)
         self.new_from_old = [(slots[i] or next(spare)) - 1 for i in range(128)]
         self._head, self._body, self._doc = head, body, json.loads(body)
@@ -467,6 +476,6 @@ class MovePlan:
             p = self.second.get(v)
             if p:
                 lines.append(f"  {pad_name(17 + i)}  {FIRST_EXTRA + i:3d}  2nd {LABELS[v]:<9} {self.pads[p]}  (was {pad_name(p)})")
-        for k, p in enumerate(self.leftover):
-            lines.append(f"  {pad_name(33 + k)}  {BASE + 32 + k:3d}  extra         {self.pads[p]}  (was {pad_name(p)})")
+        for at, p in zip(self.leftover_at, self.leftover):
+            lines.append(f"  {pad_name(at + 1)}  {BASE + at:3d}  extra         {self.pads[p]}  (was {pad_name(p)})")
         return lines
