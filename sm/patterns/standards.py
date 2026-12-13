@@ -42,6 +42,7 @@ VOICES: list = [
     ("perc", "Perc / FX"),
     ("perc2", "Perc / FX 2"),
     ("perc3", "Perc / FX 3"),
+    ("perc4", "Perc / FX 4"),
     ("tomh", "High tom"),
     ("tomm", "Mid tom"),
     ("toml", "Low tom"),
@@ -117,6 +118,24 @@ BUILT_IN: dict = {
                  "perc3": "not placed; one perc note is written, on 56",
                  "vocal": "not placed; no kit was normalized with a vocal pad",
                  "trig": "TRIG went with the Syntakt in 1.26 and left DRUMS-2 in 1.50"},
+    },
+    "DRUMS-3": {
+        # 1.57 (Nigel, 12 Dec 2026: *migrate to the drums-3 standard*). Every voice on the MPC's bank A:
+        # row = pad = note - 35, so the kick is pad A01 and note 36 and a Deluge kit's bottom row, and the
+        # sixteenth voice is pad A16, note 51. The MPC kits are converted by MOVING their sounds onto these
+        # pads (`kits/library/mpcmove.py`), so the numbers here are Akai's own chromatic default and the
+        # pads, the notes and the Deluge rows are one and the same thing. Settled by ear on his MPC.
+        "kind": "notes", "device": "Akai MPC bank A, kit converted to DRUMS-3", "positions": 128, "base": 36,
+        "about": "Sixteen voices on pads A01-A16 (notes 36-51, chromatic from C1): kick, snare, closed hat, "
+                 "open hat, rim, clap, ride, crash, shaker, three toms low to high, Perc/FX 1-4. A kit's second "
+                 "sounds mirror onto bank B and its extras follow them.",
+        "places": {"kick": 36, "snare": 37, "chat": 38, "ohat": 39, "rim": 40, "clap": 41, "ride": 42,
+                   "crash": 43, "shaker": 44, "toml": 45, "tomm": 46, "tomh": 47, "perc": 48, "perc2": 49,
+                   "perc3": 50, "perc4": 51},
+        "cant": {"kick2": "DRUMS-3 has no rumble - a kit's second kick is on pad B01, outside the sixteen",
+                 "vocal": "DRUMS-3 has no vocal row (vocals go on their own MPC program)",
+                 "click": "DRUMS-3 has no kick click - a click belongs in the kick sample",
+                 "trig": "TRIG went with the Syntakt in 1.26"},
     },
 }
 WRITTEN_IN = "DRUMS-2"          # what a pattern is written in when it doesn't say

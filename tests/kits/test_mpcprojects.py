@@ -80,8 +80,9 @@ def test_a_kit_saved_before_it_was_normalized_reads_as_drifted(tmp_path):
     kit = pr.kits[0]
     assert kit.drift, "Akai's chromatic map is not the standard"
     out = {v: (a, w) for v, _pad, _s, a, w in kit.drift}
-    assert out["snare"] == (40, 38), out                    # pad 5, chromatic 36+4
-    assert out["clap"] == (37, 39), out
+    # 1.57: measured against DRUMS-3, where the snare is 37 and the clap 41
+    assert out["snare"] == (40, 37), out                    # pad 5, chromatic 36+4
+    assert out["clap"] == (37, 41), out
     assert pr.state == "Re-load the kit"
 
 

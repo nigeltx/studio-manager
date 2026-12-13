@@ -96,9 +96,10 @@ def test_the_migration_leaves_archive_revisions_alone(tmp_path):
     assert sum(1 for n in kept["notes"] if str(n[2]).lower() == "trig") == 2
 
 
-def test_the_migration_is_the_last_step_and_runs_from_rescan(tmp_path):
+def test_the_migration_is_the_last_pattern_step_and_runs_from_rescan(tmp_path):
     names = [w for w, _f in migrations.STEPS]
-    assert names[-1] == "the TRIG notes out of the pattern library"
+    assert names[-2] == "the TRIG notes out of the pattern library"
+    assert names[-1] == "the pattern send onto DRUMS-3", "1.57's step is a setting, not a pattern file"
     assert migrations.LEVEL == len(migrations.STEPS)
     # it is reached through the Patterns folder of a Studio, like every other pattern step
     root = str(tmp_path)

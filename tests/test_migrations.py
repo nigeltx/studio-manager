@@ -85,8 +85,9 @@ def test_the_real_steps_are_all_there_and_in_the_right_order():
     assert "the library folders' one name" == names[0]
     assert "the kits into the Kits library" == names[1]
     assert "the MPC originals into the right tier" in names
-    assert "the TRIG notes out of the pattern library" == names[-1]
-    assert migrations.LEVEL == len(migrations.STEPS) == 8
+    assert "the TRIG notes out of the pattern library" == names[-2]
+    assert "the pattern send onto DRUMS-3" == names[-1]       # 1.57; touches no folder, so order is free
+    assert migrations.LEVEL == len(migrations.STEPS) == 9
 
 
 def test_the_real_steps_run_on_a_real_studio(tmp_path):

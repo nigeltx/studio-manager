@@ -220,7 +220,8 @@ def check_program(track: str, prog: dict) -> Kit:
         kit.problem = "no samples on any pad"
         return kit
     want = N.notes_of_standard()
-    by_voice, _unplaced = N.classify(kit.pads)
+    from sm.kits.library import mpcmove                     # 1.57: the DRUMS-3 classifier, Perc/FX 2-4 included
+    by_voice, _unplaced = mpcmove.classify3(kit.pads)
     for voice, pad in sorted(by_voice.items(), key=lambda kv: want.get(kv[0], 999)):
         if voice not in want:                               # a bucket the classifier could not settle
             continue

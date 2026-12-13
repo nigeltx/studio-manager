@@ -1,18 +1,34 @@
-Studio Manager 1.56.1
+Studio Manager 1.57.0
 
-Taking the Deluge's changes in now changes the song card.
+DRUMS-3: sixteen drums on the MPC's bank A, and the app knows them.
 
-1.56 could rewrite a pattern to be exactly what the Deluge plays and leave the card still saying "closest
-to IM02 DR (93%)" — the one place you would look to see that the two are in sync, still reporting a drift
-that was gone. Nigel: "when i take them in, nothing changes on the song card."
+Nigel, 12 Dec 2026: "Migrate to the drums-3 standard." DRUMS-3 puts every voice on a pad of bank A, in
+the order you approved on the MPC:
 
-A card's pattern lines are written by a read, and a read was the only thing that had ever asked which
-pattern a clip is. So the take-back now asks for them to be worked out again, from the copy of the song
-file the read kept on the PC — the same file it read the clips from, so it needs no device and no second
-Read Deluge. The line stops saying "Clip 1 (closest to PT01 DR Drums, 99%)" and says "PT01 DR Drums".
+  A01-A04  kick 36, snare 37, closed hat 38, open hat 39
+  A05-A08  rim 40, clap 41, ride 42, crash 43
+  A09-A12  shaker 44, low tom 45, mid tom 46, high tom 47
+  A13-A16  Perc / FX 1-4, notes 48-51
 
-The patterns are re-read first, because the index that matches a clip to a pattern is cached and the whole
-point is that the patterns on disk have just changed under it.
+Kick 2 (rumble), Vocal and TRIG are not in it. A second kick, snare or hat goes on the same pad in
+bank B, and anything else follows straight after.
 
-A song nobody has read is left alone rather than blanked, and so is one whose kept song file will not
-parse: never having read a song is not the same as a song with no clips.
+Kits
+- A DRUMS-3 kit has its SOUNDS moved onto the pads (with their pad groups, colours, Q-Links and mute
+  groups), not just its note map, which goes back to Akai's own chromatic map. This was the change that
+  passed the tap test; the note-map-only version did not.
+- Because Akai's untouched kits carry that same chromatic map, the app no longer treats a chromatic map
+  as proof of anything: it checks where the sounds are. A kit Akai's installer puts back still reads as
+  not converted.
+- Kits normalized to the MPC standard before this release keep reading as they did, by their own notes,
+  until they are converted.
+- Check MPC projects now looks for drift from DRUMS-3.
+
+Patterns
+- DRUMS-3 is a built-in standard and the default send. If this PC was sending in MPC (every PC that ever
+  opened the mapping card was), it moves to DRUMS-3 once. A different choice you made yourself is left
+  alone, and ticking MPC again later stays ticked.
+- A pattern with a rumble or vocal hit says so on the send line rather than moving it somewhere else.
+
+Convert the card's kits and the Deluge's MPC kit on the same day as this update: until then a send in
+DRUMS-3 plays everything but the kick on the wrong pad of an MPC-standard kit.

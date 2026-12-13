@@ -194,7 +194,7 @@ class Record:
             "where": where,
             "normalized": time.strftime("%Y-%m-%d %H:%M"),
             "by": by,
-            "standard": mpcnorm.STANDARD,
+            "standard": getattr(plan, "standard", mpcnorm.STANDARD),   # 1.57: what it was WRITTEN in
             "written_sha1": mpcnorm.sha1(path),
             "map": plan.map_of(),
             "silent": list(plan.missing),
@@ -276,7 +276,13 @@ class Record:
             notes = mpcnorm.current_notes(path)
         except (mpcnorm.Unreadable, OSError) as e:
             return LOST, f"the file changed and will not read as a program ({e})"
-        want = mpcnorm.notes_of_standard()
+        if entry.get("standard") == mpcnorm.STANDARD:
+            # 1.57, DRUMS-3: the sounds were moved, so it is the layout that must still hold, not a note map
+            from sm.kits.library import mpcmove
+            if mpcmove.is_drums3_layout(path):
+                return REWRITTEN, STATE_WHY[REWRITTEN]
+            return LOST, f"{STATE_WHY[LOST]} (the pads are no longer in DRUMS-3 order)"
+        want = mpcnorm.notes_of_standard(entry.get("standard") or mpcnorm.OLD_STANDARD)
         off = [v for v, pad in (entry.get("map") or {}).items()
                if v in want and (not 1 <= int(pad) <= 128 or notes[int(pad) - 1] != want[v])]
         if off:
@@ -562,7 +568,10 @@ def adopt(root: str, originals_root: str, found: dict[str, str], where: str = ""
             # which is what `_rekey_record` tests, so three of Nigel's kits kept the rebuild offer alive.
             "pack": pack, "pack_id": pid, "name": name, "where": where,
             "normalized": time.strftime("%Y-%m-%d", time.localtime(os.path.getmtime(path))),
-            "by": "hand", "standard": mpcnorm.STANDARD,
+            "by": "hand",
+            # 1.57: by-hand work is in whichever standard its map says - chromatic is DRUMS-3's
+            "standard": (mpcnorm.STANDARD if mpcnorm.is_akai_default(mpcnorm.current_notes(path))
+                         else mpcnorm.OLD_STANDARD),
             "written_sha1": here_sha,
             "map": by_voice,
             "silent": silent,

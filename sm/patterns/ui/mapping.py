@@ -38,7 +38,11 @@ OWN = ""                      # the tick that means "each pattern's own standard
 #         MPC DRUMS-2 writes rows in note order from 35, which is what a plain Deluge MIDI kit already is.
 #         It also settles the one voice the two disagree on: perc is 56 on every normalized kit, which is
 #         where this standard puts it and where GM1 does not (GM1's perc is 75, its perc3 is 56).
-DEFAULT_SENDS = ["MPC"]
+#  1.57  DRUMS-3 (Nigel, 12 Dec 2026: *Migrate to the drums-3 standard*). Sixteen voices on MPC bank A, pad =
+#         note - 35, and the kits on the card were MOVED to it - the sounds themselves, not the note map, which
+#         is chromatic again. A Deluge MIDI kit for it is sixteen rows from 36. `migrations._drums3_send` moves
+#         a saved ["MPC"] across once, since a saved choice wins over this line.
+DEFAULT_SENDS = ["DRUMS-3"]
 
 
 def reach(std: dict) -> str:

@@ -55,7 +55,9 @@ from sm.samples.library import types as stypes, typereg
 # The standard this module writes. Nigel's own standards.json wins for a name it also holds, so the numbers
 # can be corrected without a release — but see the note in standards.py: correcting them means rewriting the
 # kits too, because the numbers are already in the files.
-STANDARD = "MPC"          # 1.33.2: was "MPC DRUMS-2"; standards.OLD_NAMES keeps the old name readable
+STANDARD = "DRUMS-3"      # 1.57: what a kit is converted TO - by moving its sounds, `mpcmove.MovePlan`
+OLD_STANDARD = "MPC"      # 1.33-1.56: the note-map normalization this module's own Plan still writes. Kits
+                          # recorded with it are read by it; nothing new is written in it from the window
 
 XTD = ".xtd"
 XPM = ".xpm"
@@ -442,10 +444,16 @@ def classify(pads: dict[int, str]) -> tuple[dict[str, int], list[str]]:
 
 
 # ------------------------------------------------------------------ planning the new map
-def notes_of_standard() -> dict[str, int]:
+def notes_of_standard(name: str = "") -> dict[str, int]:
     """voice -> note, from the standards registry, so Nigel's standards.json reaches this module."""
-    std = standards.load("").get(STANDARD) or standards.BUILT_IN[STANDARD]
+    name = name or STANDARD
+    std = standards.load("").get(name) or standards.BUILT_IN[name]
     return dict(std.get("places") or {})
+
+
+def mpc_notes() -> dict[str, int]:
+    """The 1.33 MPC standard's notes - what this module's own note-map Plan writes and reads."""
+    return notes_of_standard(OLD_STANDARD)
 
 
 def plan_notes(by_voice: dict[str, int], current: list[int], pads: dict[int, str],
@@ -455,7 +463,7 @@ def plan_notes(by_voice: dict[str, int], current: list[int], pads: dict[int, str
     Raises ValueError when there are not enough empty pads to park the missing voices — which cannot happen
     with 128 pads and fourteen voices, but is checked rather than assumed.
     """
-    notes = notes or notes_of_standard()
+    notes = notes or mpc_notes()
     want = {pad: notes[v] for v, pad in by_voice.items() if v in notes}
     missing = [v for v in notes if v not in by_voice]
     empty = [p for p in range(128, 0, -1) if p not in pads and p not in want]
@@ -551,6 +559,7 @@ class Plan:
         # so a Plan built by hand and one resolved from disk agree on the key.
         self.pack_id = pack_id or ("folder:" + self.pack if self.pack else "")
         self.genre = genre
+        self.standard = OLD_STANDARD        # 1.57: the note-map normalization writes the old MPC notes
         self.name = os.path.basename(path)
         self.problem = ""
         self.by_voice: dict[str, int] = {}
@@ -767,9 +776,12 @@ def looks_normalized(path: str) -> bool:
     """
     notes = current_notes(path)
     if is_akai_default(notes):
-        return False
+        # 1.57: a chromatic map is ALSO what a DRUMS-3 kit has - the sounds moved, the map stayed Akai's.
+        # So the sounds decide: in DRUMS-3 layout it is converted work; otherwise it is Akai's untouched kit.
+        from sm.kits.library import mpcmove
+        return mpcmove.is_drums3_layout(path)
     by_voice, _silent = classify(pads_of(path))
-    want = notes_of_standard()
+    want = mpc_notes()
     for voice in standards.CRITICAL:
         pad = by_voice.get(voice)
         if pad and notes[pad - 1] != want.get(voice):
@@ -788,7 +800,9 @@ def map_from_file(path: str) -> tuple[dict[str, int], list[str]]:
     """
     notes, pads = current_notes(path), pads_of(path)
     by_voice, silent = {}, []
-    for voice, note in notes_of_standard().items():
+    # 1.57: which standard's notes to read by follows the map - Akai's chromatic one is DRUMS-3's
+    want = notes_of_standard() if is_akai_default(current_notes(path)) else mpc_notes()
+    for voice, note in want.items():
         try:
             pad = notes.index(note) + 1
         except ValueError:                                  # the note is not in this map at all
@@ -912,6 +926,10 @@ def plan_folder(folder: str, recurse: bool = True) -> list[Plan]:
     return [plan_for(path, pack) for path, pack in find_programs(folder, recurse)]
 
 
-def plan_for(path: str, pack) -> Plan:
-    """One program's Plan, given the pack `find_programs` already resolved. This is the "read" half."""
-    return Plan(path, pack.title, pack.pid, pack.genre_of(os.path.basename(path)))
+def plan_for(path: str, pack):
+    """One program's plan, given the pack `find_programs` already resolved. This is the "read" half.
+
+    1.57: the plan is DRUMS-3's - `mpcmove.MovePlan`, which moves the sounds onto bank A - not this module's
+    note-map Plan. Same identity fields, `ok`, `filled`, `missing`, `map_of()` and `write()`."""
+    from sm.kits.library import mpcmove
+    return mpcmove.MovePlan(path, pack.title, pack.pid, pack.genre_of(os.path.basename(path)))
