@@ -623,10 +623,11 @@ def test_the_default_send_is_sendable_and_agrees_with_the_normalized_kits():
     assert mpcnorm.STANDARD in mapping.DEFAULT_SENDS, \
         "the normalizer and the default send have to name the same standard"
     d3 = a[mpcnorm.STANDARD]
-    assert d3["places"] == mpcmove.NOTES, "the registry's DRUMS-3 IS the order the converter moves pads into"
+    assert d3["places"] == mpcmove.SEND_NOTES, "the registry's DRUMS-3 IS the order the converter moves pads into"
     assert d3["base"] == 36 and S.row_for(d3, "kick") == 0, "kick is pad A01, note 36, the Deluge kit's row 0"
-    assert sorted(d3["places"].values()) == list(range(36, 52)), "sixteen voices, one to a pad, all on bank A"
-    for gone in ("kick2", "vocal", "trig"):
+    assert sorted(d3["places"].values()) == list(range(36, 53)), "bank A's sixteen, then the rumble on B01"
+    assert d3["places"]["kick2"] == mpcmove.FIRST_EXTRA == 52, "*rumble on second kick* - pad B01"
+    for gone in ("vocal", "trig"):
         assert gone not in d3["places"] and gone in d3.get("cant", {}), f"{gone} is dropped by DRUMS-3, and says why"
 
 
@@ -767,11 +768,11 @@ def test_which_standards_a_pattern_suits_is_worked_out_from_the_registry():
     plain = _drum(voices=("kick", "snare", "chat"))
     good, lost = m.fits(plain)
     assert good == ["DRUMS-3", "MPC"] and lost == {}
-    # the MPC places the rumble, on note 35; DRUMS-3 dropped it (Nigel, 12 Dec 2026), so a rumble is
-    # something a DRUMS-3 send says it cannot play rather than something it quietly moves
+    # the MPC places the rumble on note 35; DRUMS-3 plays it on the second kick, pad B01 (1.57.1, Nigel:
+    # *rumble on second kick*), so a rumble costs neither anything
     rumble = _drum(voices=("kick", "kick2", "chat"))
     good, lost = m.fits(rumble)
-    assert good == ["MPC"] and lost == {"DRUMS-3": ["kick2"]}
+    assert good == ["DRUMS-3", "MPC"] and lost == {}
     # the vocal is what neither kit standard can place: no kit was normalized with a vocal pad
     vocal = _drum(voices=("kick", "vocal", "chat"))
     good, lost = m.fits(vocal)

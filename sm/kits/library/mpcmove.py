@@ -50,8 +50,13 @@ LAYOUT = [
 VOICES = [v for v, _l, _f in LAYOUT]
 NOTES = {v: BASE + i for i, v in enumerate(VOICES)}
 LABELS = {v: label for v, label, _f in LAYOUT}
-DROPPED = {"kick2": "Kick 2 / rumble is not in DRUMS-3",
-           "vocal": "Vocal is not in DRUMS-3",
+# Nigel, 12 Dec 2026: *rumble on second kick*. A pattern's Kick 2 hits play pad B01, which bank B's mirror
+# keeps for a kit's second kick - and keeps EMPTY on a kit that has none, so a rumble plays the second kick or
+# nothing, never whatever leftover would otherwise have landed there.
+RUMBLE = "kick2"
+RUMBLE_NOTE = FIRST_EXTRA      # B01, note 52
+SEND_NOTES = {**NOTES, RUMBLE: RUMBLE_NOTE}      # what a pattern can play on a DRUMS-3 kit
+DROPPED = {"vocal": "Vocal is not in DRUMS-3",
            "click": "DRUMS-3 has no kick click",
            "trig": "TRIG left with the Syntakt"}
 
@@ -373,7 +378,9 @@ class MovePlan:
             slots[16 + VOICES.index(v)] = p
         # Nigel, 12 Dec 2026: *just put anything else immediately following on pad b* - the pad after the
         # last mirrored one, carrying on into bank C only when bank B is full
-        start = 16 + (max(VOICES.index(v) for v in self.second) + 1 if self.second else 0)
+        # ... but never on B01, which is the rumble's pad (*rumble on second kick*): with no second kick it
+        # stays empty so a pattern's Kick 2 hits are silent rather than playing a loop or a chop
+        start = 16 + (max(VOICES.index(v) for v in self.second) + 1 if self.second else 1)
         self.leftover_at = []
         at = start
         for p in self.leftover:
