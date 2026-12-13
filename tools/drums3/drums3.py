@@ -297,6 +297,44 @@ def _expected(doc: dict, new_from_old: list[int]) -> dict:
     return d
 
 
+_RS = re.compile(r"(?<![a-z0-9])rs(?![a-z0-9])", re.I)
+PERC_FX = ("perc", "perc2", "perc3", "perc4")
+
+
+def _is_perc_or_fx(sample: str) -> bool:
+    """A percussion sound or a one-shot FX - what the Perc/FX pads are for."""
+    from sm.samples.library import types as stypes
+    found, _loop, _why = stypes.guess("x/" + sample + ".wav")
+    return mpcnorm._guess_voice(sample, mpcnorm._voice_of_type()) == "perc" or "FX" in found
+
+
+def classify3(pads: dict[int, str]) -> tuple[dict[str, int], list[str]]:
+    """The app's classifier, plus two DRUMS-3 rules (Nigel, 12 Dec 2026):
+
+    - *treat rs as a rimshot*: a kit with no rim takes the lowest pad whose name has RS as a word
+      (BFD's "Acoustic-Snare-VT DM RS 08"), unless that pad already plays another voice.
+    - *fill the perc/fx 2-4 using the same sequence when possible*: after Perc/FX 1, the kit's other
+      percussion and FX one-shots fill Perc/FX 2, 3 and 4 in the kit's own pad order.
+    """
+    by_voice, why = mpcnorm.classify(pads)
+    used = set(by_voice.values())
+    if "rim" not in by_voice:
+        for pad in sorted(pads):
+            if pad not in used and _RS.search(pads[pad]):
+                by_voice["rim"] = pad
+                used.add(pad)
+                why.append("RS taken as the rimshot")
+                break
+    free = [v for v in PERC_FX if v not in by_voice]
+    for pad in sorted(pads):
+        if not free:
+            break
+        if pad not in used and pads[pad] and _is_perc_or_fx(pads[pad]):
+            by_voice[free.pop(0)] = pad
+            used.add(pad)
+    return by_voice, why
+
+
 class MovePlan:
     """DRUMS-3 by moving the sounds: pad A01..A16 = the sixteen voices, extras from B01, chromatic map."""
 
@@ -325,7 +363,7 @@ class MovePlan:
                 self.problem = "a pad uses mute or simultaneous-play targets — not moved, to be looked at"
                 return
         self.pads = {p: s for p, s in mpcnorm.pads_of(path).items() if s}
-        self.by_voice, self.why = mpcnorm.classify(self.pads)
+        self.by_voice, self.why = classify3(self.pads)
         if "kick" not in self.by_voice:
             self.problem = "no kick"
             return

@@ -170,3 +170,21 @@ def test_the_move_never_writes_over_its_source(tmp_path):
     src = _rich_xtd(str(tmp_path / "K.xtd"), KIT)
     with pytest.raises(ValueError):
         drums3.MovePlan(src).write(src)
+
+
+def test_rs_is_a_rimshot_and_extra_perc_fills_perc_fx_2_to_4_in_pad_order(tmp_path):
+    kit = {1: "Kick A.wav", 2: "Snare Hit.wav", 3: "Acoustic-Snare-VT DM RS 08.wav", 4: "Closed Hat.wav",
+           5: "Perc Cowbell.wav", 6: "Perc Conga 1.wav", 7: "Disco-Loop Groove.wav", 8: "Perc Conga 2.wav",
+           9: "House-FX Pressure.wav", 10: "Perc Woodblock.wav", 11: "Perc Tamb.wav"}
+    plan = drums3.MovePlan(_rich_xtd(str(tmp_path / "K.xtd"), kit))
+    assert plan.ok, plan.problem
+    v = plan.by_voice
+    assert v["rim"] == 3
+    assert [v["perc"], v["perc2"], v["perc3"], v["perc4"]] == [5, 6, 8, 9]   # pad order; the loop is skipped
+    assert plan.extras == [7, 10, 11]                                          # what is left goes to bank B
+
+
+def test_rs_inside_a_word_is_not_a_rimshot(tmp_path):
+    kit = {1: "Kick A.wav", 2: "Snare Hit.wav", 3: "Perc Rasp.wav", 4: "Brs Hit.wav"}
+    plan = drums3.MovePlan(_rich_xtd(str(tmp_path / "K.xtd"), kit))
+    assert "rim" not in plan.by_voice
