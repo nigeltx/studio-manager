@@ -484,6 +484,8 @@ def write_song_feedback(lib: Library, db: DB, song_id: str, song_label: str = ""
             e["from"] = p.origin
         if vd["verdict"]:
             e["verdict"], e["why"], e["decided"] = vd["verdict"], vd["why"], vd["decided"]
+        if p.pid in going or vd["verdict"] == "gone":
+            e["hash"] = p.hash          # 1.60: what tells an Undo from a reused ID, below
         # This write NEVER drops a gone verdict, even for a pattern whose file is right there: a caller that
         # forgot `going` would otherwise destroy the one record of why a pattern was thrown away, silently.
         # Fail-safe costs a duplicated line for one write; the scan is what clears a stale verdict, because
@@ -492,7 +494,20 @@ def write_song_feedback(lib: Library, db: DB, song_id: str, song_label: str = ""
     # A gone entry is the only record of a pattern that is no longer in the library, so it is MERGED from
     # what the file already holds rather than rebuilt from the live patterns. Without the merge the first
     # write on a second PC — or after a lost database — would quietly erase every reason he has ever given.
-    gone = {k: v for k, v in (was.get("gone") or {}).items() if k not in live}
+    gone = {}
+    for k, v in (was.get("gone") or {}).items():
+        if k not in live:
+            gone[k] = v
+            continue
+        # 1.60: IDs are reused once a pattern is deleted (Intro A gone -> the next Intro is Intro A), so a
+        # live pattern under a gone entry's ID is either that pattern brought back by Undo, or a NEW pattern
+        # with the old one's name. Only the first may drop the entry; the second would erase the only record
+        # of why the old one went - the reason the next request reads. Without a hash it cannot be told, so
+        # the entry is kept: a duplicated line costs nothing, a lost reason costs a repeated pattern.
+        mine = next((p for p in lib.copies if p.pid == k and p.song == song_id), None)
+        if isinstance(v, dict) and v.get("hash") and mine is not None and v["hash"] == mine.hash:
+            continue
+        gone[f"{k} (gone {(v or {}).get('decided') or 'before'})"] = v
     gone.update(leaving)
     for pid, vd in db.verdicts_for(song_id).items():
         if vd["verdict"] == "gone" and pid not in live:
@@ -594,18 +609,33 @@ def next_song_ids(root: str, song_id: str, song_label: str, code: str, n: int = 
     """The next `n` free pattern IDs inside a song's own folder — 'PT02 DR', 'PT02 DR2' … (1.51).
 
     A song's pattern is named for the song and the part, not from the library's `PTDR001` registry: the
-    library mints an ID per GENRE, and a song pattern belongs to one song. `copy_id` already answers this
-    for one; this asks for several at once, which is what a request for four patterns needs.
+    library mints an ID per GENRE, and a song pattern belongs to one song.
 
-    **With a `section` the ID carries it** — `PT02 DR Intro` (1.52). The section is in the NAME and not only
-    in the file, because the name is what Nigel reads on the Deluge's own file list, where nothing opens a
-    `.pmpat` to tell him which of four drum patterns is the break.
+    **With a `section` the ID carries it, with a LETTER** — `PT02 DR Intro A`, then `Intro B` (1.60, Nigel,
+    13 Dec 2026: *The first request should assume that duplicates will come so always start with Intro A*).
+    The section is in the NAME because that is what he reads on the Deluge's file list. **A deleted
+    pattern's letter is free again** (*If a pattern is deleted, for example Main A, then reuse the name*), so
+    only the live files at the top of the folder count: a delete moves the file to the library's trash, and
+    Archive holds revisions under their own names (`IM02 DR r1`), not a claim on a letter.
     """
     folder = song_folder(root, song_id, song_label)
-    taken, out = set(), []
+    out = []
+    if section and section.strip():
+        stem = f"{song_id} {code} {section.strip()}"
+        taken = {os.path.splitext(os.path.basename(f))[0].upper()
+                 for f in glob.glob(os.path.join(folder, "*" + EXT))}
+        for k in range(1, 10_000):
+            pid = f"{stem} {letters(k)}"
+            if pid.upper() not in taken:
+                out.append(pid)
+                taken.add(pid.upper())
+                if len(out) >= max(1, n):
+                    break
+        return out
+    taken = set()
     for f in glob.glob(os.path.join(folder, "**", "*" + EXT), recursive=True):
         taken.add(os.path.splitext(os.path.basename(f))[0].upper())
-    stem = f"{song_id} {code}" + (f" {section.strip()}" if section and section.strip() else "")
+    stem = f"{song_id} {code}"
     k = 1
     while len(out) < max(1, n):
         pid = stem + (str(k) if k > 1 else "")
@@ -614,6 +644,21 @@ def next_song_ids(root: str, song_id: str, song_label: str, code: str, n: int = 
             taken.add(pid.upper())
         k += 1
     return out
+
+
+def letters(k: int) -> str:
+    """1 -> 'A' … 26 -> 'Z', 27 -> 'AA', the way a spreadsheet counts columns."""
+    out = ""
+    while k > 0:
+        k, r = divmod(k - 1, 26)
+        out = chr(65 + r) + out
+    return out
+
+
+def section_of(pid: str, song_id: str = "") -> str:
+    """The lettered section a song pattern's ID names — 'IM02 DR Intro A' -> 'Intro A'; '' for 'IM02 DR'."""
+    bits = (pid or "").split()
+    return " ".join(bits[2:]) if len(bits) > 2 and (not song_id or bits[0].upper() == song_id.upper()) else ""
 
 
 def make_song_copy(root: str, p, song_id: str, song_label: str = "", origin: str = "") -> str:

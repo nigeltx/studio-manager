@@ -1729,3 +1729,30 @@ song's values are shown and locked. Sections, which only variations could use, d
 one pattern per ticked section, with Chorus ticked by default as the main pattern and the others written as
 variations of it. The request text had no DRUMS-2 wording left after 1.58; a test now walks every mode and
 part to keep it that way, and the last mention, in a code comment, went too.
+
+## 1.60 — Request patterns is New or Replace, and sections carry letters (13 Dec 2026)
+
+Nigel, 13 Dec 2026, after using 1.59 on IM02 Glass Choir: *1. When I request a new pattern for another part
+other than chorus it duplicates the chorus 2. The first request doesn't name the section 3. The section names
+are duplicated, such as intro intro 4. I don't know what the MPC checkbox does. We need to remove the
+variation functionality because all requests will be new. Requests that would duplicate a section would have
+a letter added, such as Intro A, Intro B. The first request should assume that duplicates will come so always
+start with Intro A, Main A, etc. If a pattern is deleted, form example Main A, then reuse the name Main A,
+don't create a new one. The request type should be either new or replace. If replace, the drop down should
+show the existing patterns for that song and the request should be populated with the selected pattern's
+section etc.*
+
+Asked before building: he kept **Chorus** (he had written "Main" by mistake); Replace keeps the ID and
+**deletes the old one, no Archive copy**; IDs read `IM02 DR Intro A`; and the patterns already on IM02 were
+renamed to the scheme (Chorus -> Chorus A, Chorus2 -> Chorus B, Intro -> Intro A, IM02 DR -> Intro B).
+
+Bugs 1 and 2 were one design: 1.59 ticked Chorus by default and made every other ticked section a variation
+of it, and a request with nothing ticked minted a bare `IM02 DR`. Bug 3 was `Pattern.label` = ID + name,
+with the ID already ending in the name. Bug 4 was the "Also suits" row, which asked a DRUMS-3 pattern to suit
+MPC — the same layout since 1.57.
+
+The one thing his request did not mention and that had to change with it: reusing a deleted pattern's ID
+would have let `write_song_feedback` drop the old pattern's gone entry the moment the new one appeared — it
+treated a live ID as an Undo. Gone entries carry the pattern's hash now, and a new pattern under an old ID
+keeps the old reason as `"<ID> (gone <date>)"`.
+

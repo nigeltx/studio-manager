@@ -237,6 +237,10 @@ class Pattern:
 
     @property
     def label(self) -> str:
+        # 1.60: a song pattern's ID already carries its section ("IM02 DR Intro A") and its name is that
+        # section, so ID + name read "IM02 DR Intro Intro" (Nigel: *The section names are duplicated*)
+        if self.name and self.pid and self.name.lower() in self.pid.lower():
+            return self.pid
         return f"{self.pid} {self.name}".strip()
 
     @property

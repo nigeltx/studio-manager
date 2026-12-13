@@ -143,7 +143,7 @@ def test_one_pattern_is_not_each_on_its_own():
     assert ", each on its own" in request.build({"part": "Drums", "count": 2, "song": SONG}).splitlines()[0]
 
 
-# ---------------------------------------------------------------- variations (1.52)
+# ---------------------------------------------------------------- sections and letters (1.52, 1.60)
 def test_a_section_is_the_apps_own_word():
     """Nigel, 12 Dec 2026: *variations on that pattern for scenes like intro, break, rise, chorus, verse*,
     then *use section*. A song card already carries `section_names` and an `arrangement`, and a `.pmset`
@@ -155,7 +155,7 @@ def test_a_section_is_the_apps_own_word():
         assert want in m.SECTIONS, "the five he named are all there"
 
 
-def test_a_variation_carries_its_section_in_the_file_and_the_name():
+def test_a_section_is_carried_in_the_file():
     """The NAME matters as much as the field: the Deluge's own file list is where he picks a pattern, and
     nothing there opens a `.pmpat` to tell him which of four drum patterns is the break."""
     from sm.patterns import model as m
@@ -167,130 +167,194 @@ def test_a_variation_carries_its_section_in_the_file_and_the_name():
     assert m.pattern_to_dict(p)["section"] == "Break"
 
 
-def test_a_sections_id_is_the_pattern_plus_the_section():
+def test_a_sections_id_carries_a_letter_from_the_first():
+    """1.60, Nigel: *The first request should assume that duplicates will come so always start with Intro A*."""
     root = tempfile.mkdtemp()
-    assert L.next_song_ids(root, "PT02", "PT02 Fractal Dawn", "DR", 1, "Intro") == ["PT02 DR Intro"]
+    assert L.next_song_ids(root, "PT02", "PT02 Fractal Dawn", "DR", 1, "Intro") == ["PT02 DR Intro A"]
     assert L.next_song_ids(root, "PT02", "PT02 Fractal Dawn", "DR", 2, "Break") == \
-        ["PT02 DR Break", "PT02 DR Break2"]
+        ["PT02 DR Break A", "PT02 DR Break B"]
     assert L.next_song_ids(root, "PT02", "PT02 Fractal Dawn", "DR", 1) == ["PT02 DR"], "no section, no suffix"
 
 
-def test_a_variation_request_names_the_parent_and_every_section():
-    txt = request.build({"vary": "PT02 DR", "sections": ["Intro", "Break", "Rise"], "song": SONG,
-                         "ids": ["PT02 DR Intro", "PT02 DR Break", "PT02 DR Rise"]})
-    assert txt.startswith("Studio Manager — variations of PT02 DR for PT02 Fractal Dawn.")
-    assert "Intro, Break, Rise" in txt
-    assert "Use IDs PT02 DR Intro, PT02 DR Break, PT02 DR Rise." in txt
-    assert '"from" to PT02 DR' in txt
-    assert "Keep what makes it that pattern" in txt
+def test_the_next_request_for_a_section_takes_the_next_letter(tmp_path):
+    folder = tmp_path / "Songs" / "PT02 Fractal Dawn"
+    folder.mkdir(parents=True)
+    (folder / "PT02 DR Intro A.pmpat").write_text("{}", encoding="utf-8")
+    assert L.next_song_ids(str(tmp_path), "PT02", "PT02 Fractal Dawn", "DR", 1, "Intro") == ["PT02 DR Intro B"]
+    assert L.next_song_ids(str(tmp_path), "PT02", "PT02 Fractal Dawn", "DR", 1, "Fill") == ["PT02 DR Fill A"]
+
+
+def test_a_deleted_patterns_letter_is_used_again(tmp_path):
+    """*If a pattern is deleted, for example Main A, then reuse the name Main A, don't create a new one.* A
+    delete moves the file to the library's trash, so the folder no longer holds it; Archive holds revisions
+    under their own names and is not a claim on a letter."""
+    folder = tmp_path / "Songs" / "PT02 Fractal Dawn"
+    (folder / "Archive").mkdir(parents=True)
+    (folder / "PT02 DR Intro B.pmpat").write_text("{}", encoding="utf-8")
+    (folder / "Archive" / "PT02 DR Intro A.pmpat").write_text("{}", encoding="utf-8")
+    assert L.next_song_ids(str(tmp_path), "PT02", "PT02 Fractal Dawn", "DR", 2, "Intro") == \
+        ["PT02 DR Intro A", "PT02 DR Intro C"]
+
+
+def test_letters_count_like_spreadsheet_columns():
+    assert [L.letters(k) for k in (1, 2, 26, 27, 28, 52, 53)] == ["A", "B", "Z", "AA", "AB", "AZ", "BA"]
+
+
+def test_section_of_reads_the_id():
+    assert L.section_of("IM02 DR Intro A", "IM02") == "Intro A"
+    assert L.section_of("IM02 DR", "IM02") == ""
+    assert L.section_of("PCDR001") == ""
+
+
+def test_a_label_does_not_say_the_section_twice():
+    """*The section names are duplicated, such as intro intro*: the label was ID + name, and a song
+    pattern's ID already ends in the section its name is."""
+    from sm.patterns import model as m
+    p = m.Pattern(pid="IM02 DR Intro A", name="Intro A", kind="kit", bars=4, notes=[])
+    assert p.label == "IM02 DR Intro A"
+    assert m.Pattern(pid="IM02 DR Intro", name="Intro", kind="kit", bars=4, notes=[]).label == "IM02 DR Intro"
+    assert m.Pattern(pid="PCDR001", name="Velvet Drop", kind="kit", bars=4, notes=[]).label == \
+        "PCDR001 Velvet Drop"
+
+
+def test_a_new_request_names_each_section_and_asks_for_no_variation():
+    txt = request.build({"mode": "new", "part": "Drums", "sections": ["Intro A"], "song": SONG,
+                         "ids": ["PT02 DR Intro A"]})
+    assert txt.startswith("Studio Manager — 1 new drums pattern for PT02 Fractal Dawn.")
+    assert "Section: Intro A — ID PT02 DR Intro A." in txt
+    assert 'Set "section" and "name" to "Intro A".' in txt
+    assert "not a variation" in txt and "Chorus" not in txt
+    many = request.build({"mode": "new", "part": "Drums", "sections": ["Intro A", "Fill B"], "song": SONG,
+                          "ids": ["PT02 DR Intro A", "PT02 DR Fill B"]})
+    assert "One for each of these sections: Intro A — PT02 DR Intro A; Fill B — PT02 DR Fill B." in many
+    assert "variation of it" not in many and "first: it is the main pattern" not in many
+
+
+def test_a_replace_request_keeps_the_id_and_the_section_and_keeps_no_copy():
+    """Nigel's choice, 13 Dec 2026: same ID, the old one deleted - not archived."""
+    txt = request.build({"mode": "replace", "replace": "PT02 DR Intro A", "replace_section": "Intro A",
+                         "replace_what": "no rise at the end", "part": "Drums", "song": SONG})
+    assert txt.startswith("Studio Manager — replace PT02 DR Intro A for PT02 Fractal Dawn.")
+    assert "for the Intro A section, with the same ID, PT02 DR Intro A." in txt
+    assert "don't keep the old one" in txt and "Archive copy" in txt
+    assert "What to change: no rise at the end" in txt
     assert "Studio › Patterns › Songs › PT02 Fractal Dawn" in txt
 
 
-def test_a_variation_is_not_a_revision():
-    """A revision REPLACES a pattern and keeps its ID, with the old one going to Archive. A variation is a
-    new pattern that keeps the one he liked. Two different things, so the request says two different
-    things and they never share a shape."""
-    vary = request.build({"vary": "PT02 DR", "sections": ["Break"], "song": SONG})
-    rev = request.build({"revise": "PT02 DR", "revise_what": "fewer hats"})
-    assert "Keep its ID" in rev and "Keep its ID" not in vary
-    assert "variations of" in vary and "variations of" not in rev
-
-
-def test_what_to_change_is_carried_into_a_variation():
-    txt = request.build({"vary": "PT02 DR", "sections": ["Break"], "song": SONG,
-                         "vary_what": "the break should drop the kick entirely"})
-    assert "What to change: the break should drop the kick entirely" in txt
-
-
-def test_a_variation_belongs_to_its_parents_song(qapp):
-    """The IDs are minted inside the song's folder and the files are saved there, so the picker following
-    whatever was last selected would put a variation in another song's folder under its name."""
-    from sm.patterns.ui.dialogs import RequestDialog
-    from sm.patterns import model as m
-    root = tempfile.mkdtemp()
-    facts = {"PT02": {"id": "PT02", "label": "PT02 Fractal Dawn"}, "WE01": {"id": "WE01", "label": "WE01"}}
-    pats = [m.Pattern(pid="PT02 DR", name="Drums", kind="kit", bars=4, notes=[], part="drums", song="PT02")]
-    d = RequestDialog(None, pats, next_ids=lambda c, n: [],
-                      songs=[("PT02", "PT02 Fractal Dawn"), ("WE01", "WE01")],
-                      song_facts=lambda s: facts.get(s, {}),
-                      song_ids=lambda sid, lab, code, n, sec="": L.next_song_ids(root, sid, lab, code, n, sec),
-                      song="WE01")                       # opened on the WRONG song
-    assert d.song.currentData() == "WE01"
-    d.kind.setCurrentIndex(1)                            # "Variations of PT02 DR"
-    d.secs[0].setChecked(True)
-    assert d.song.currentData() == "PT02", "the variation follows its parent"
-    assert d.fields()["ids"] == ["PT02 DR Intro"]
-    assert d.fields()["vary"] == "PT02 DR"
+def test_the_also_suits_ticks_are_gone(qapp):
+    """*I don't know what the MPC checkbox does.* DRUMS-3 is the MPC's own pad layout, so the tick asked
+    nothing; it is gone from the dialog and the request."""
+    d = _dialog(song="PT02")
+    assert not hasattr(d, "stds")
+    assert "standards" not in d.fields()
+    assert '"standards"' not in request.build({"mode": "new", "part": "Drums", "sections": ["Intro A"],
+                                               "standards": ["MPC"], "song": SONG})
 
 
 FACTS = {"PT02": {"id": "PT02", "label": "PT02 Fractal Dawn", "genre": "Psy Trance", "key": "F#",
                   "scale": "minor", "bpm": "143"}}
 
 
-def _dialog(**kw):
-    from sm.patterns.ui.dialogs import RequestDialog
+def _pats():
     from sm.patterns import model as m
-    root = tempfile.mkdtemp()
-    pats = [m.Pattern(pid="PT02 DR", name="Drums", kind="kit", bars=4, notes=[], part="drums", song="PT02")]
-    return RequestDialog(None, pats, next_ids=lambda c, n: [f"{c}{i:03d}" for i in range(1, n + 1)],
-                         songs=[("PT02", "PT02 Fractal Dawn")], song_facts=lambda s: FACTS.get(s, {}),
+    return [m.Pattern(pid="PT02 DR Intro A", name="Intro A", kind="kit", bars=2, notes=[], part="drums",
+                      song="PT02", section="Intro A"),
+            m.Pattern(pid="PT02 BS Chorus A", name="Chorus A", kind="melodic", bars=8, notes=[], part="bass",
+                      song="PT02", section="Chorus A"),
+            m.Pattern(pid="WE01 DR Fill A", name="Fill A", kind="kit", bars=4, notes=[], part="drums",
+                      song="WE01", section="Fill A")]
+
+
+def _dialog(pats=None, root=None, **kw):
+    from sm.patterns.ui.dialogs import RequestDialog
+    root = root or tempfile.mkdtemp()
+    return RequestDialog(None, _pats() if pats is None else pats,
+                         next_ids=lambda c, n: [f"{c}{i:03d}" for i in range(1, n + 1)],
+                         songs=[("PT02", "PT02 Fractal Dawn"), ("WE01", "WE01")],
+                         song_facts=lambda s: FACTS.get(s, {"id": s, "label": s}),
                          song_ids=lambda sid, lab, code, n, sec="": L.next_song_ids(root, sid, lab, code, n, sec),
                          genre="Psy Chill", **kw)
 
 
 def test_a_song_fills_in_its_genre_tempo_key_and_scale_and_locks_them(qapp):
-    """1.59, Nigel: *The genre, bpm, and key should inherit from the song*. Greyed out was not enough -
-    the fields went on showing whatever they had opened on, so the dialog said one thing and the request
-    another."""
+    """1.59, Nigel: *The genre, bpm, and key should inherit from the song*."""
     d = _dialog(song="PT02")
     assert d.genre.currentText() == "Psy Trance" and d.key.currentText() == "F#"
     assert d.scale.currentData() == "minor" and d.bpm.text() == "143"
     assert not any(w.isEnabled() for w in (d.genre, d.key, d.scale, d.bpm))
-    txt = d.out.toPlainText()
-    assert "Tempo: 143 BPM — the song's own." in txt
-    # and no song puts back what a library request had
+    d.secs[0].setChecked(True)
+    assert "Tempo: 143 BPM — the song's own." in d.out.toPlainText()
     d.song.setCurrentIndex(0)
     assert d.genre.currentText() == "Psy Chill" and d.bpm.text() == "" and d.genre.isEnabled()
 
 
-def test_there_is_no_count_the_sections_are_the_patterns(qapp):
-    """*Number of versions can be removed because that will come from what is selected in sections.*"""
+def test_the_request_type_is_new_or_replace(qapp):
     d = _dialog(song="PT02")
-    assert not hasattr(d, "count")
-    assert d.secs_row.isEnabled(), "new patterns pick their sections"
-    assert d.sections() == ["Chorus"], "the Chorus is ticked by default: it is the main pattern"
-    assert d.fields()["ids"] == ["PT02 DR Chorus"]
-    for b in d.secs:
-        if b.text() in ("Intro", "Break"):
-            b.setChecked(True)
-    assert d.sections() == ["Chorus", "Intro", "Break"], "the main pattern first"
-    assert d.fields()["ids"] == ["PT02 DR Chorus", "PT02 DR Intro", "PT02 DR Break"]
-    txt = d.out.toPlainText()
-    assert txt.splitlines()[0] == "Studio Manager — 3 new drums patterns for PT02 Fractal Dawn."
-    assert "Write the Chorus first: it is the main pattern. Then one variation of it for each of: Intro, Break." \
-        in txt
-    assert 'Set "from" to PT02 DR Chorus in each variation.' in txt
-    assert "Chorus — PT02 DR Chorus; Intro — PT02 DR Intro; Break — PT02 DR Break" in txt
+    assert [d.kind.itemData(i) for i in range(d.kind.count())] == ["new", "replace"]
 
 
-def test_without_the_chorus_each_section_is_its_own_pattern(qapp):
+def test_nothing_is_ticked_to_start_and_a_song_request_needs_a_section(qapp):
+    """1.59 ticked the Chorus, so ticking Intro asked for a Chorus too (*When I request a new pattern for
+    another part other than chorus it duplicates the chorus*), and with nothing ticked the ID named no
+    section (*The first request doesn't name the section*)."""
     d = _dialog(song="PT02")
+    assert d.sections() == []
+    assert not d.copy_btn.isEnabled() and d.out.toPlainText() == ""
     for b in d.secs:
-        b.setChecked(b.text() in ("Intro", "Outro"))
+        b.setChecked(b.text() == "Intro")
+    assert d.fields()["ids"] == ["PT02 DR Intro A"] and d.fields()["sections"] == ["Intro A"]
     txt = d.out.toPlainText()
-    assert "One pattern for each of these sections, each on its own: Intro, Outro." in txt
-    assert '"from"' not in txt
+    assert "Chorus" not in txt and d.copy_btn.isEnabled()
 
 
-def test_variations_start_with_no_section_ticked(qapp):
-    """A variation is usually OF the chorus, so the Chorus default is for new patterns only - and it comes
-    back when the request goes back to new patterns."""
+def test_each_ticked_section_is_its_own_pattern_in_song_order(qapp, tmp_path):
+    folder = tmp_path / "Songs" / "PT02 Fractal Dawn"
+    folder.mkdir(parents=True)
+    (folder / "PT02 DR Intro A.pmpat").write_text("{}", encoding="utf-8")
+    d = _dialog(song="PT02", root=str(tmp_path))
+    for b in d.secs:
+        b.setChecked(b.text() in ("Fill", "Intro", "Chorus"))
+    assert d.sections() == ["Intro", "Chorus", "Fill"]
+    assert d.fields()["ids"] == ["PT02 DR Intro B", "PT02 DR Chorus A", "PT02 DR Fill A"]
+    txt = d.out.toPlainText()
+    assert txt.splitlines()[0] == "Studio Manager — 3 new drums patterns for PT02 Fractal Dawn, each on its own."
+    assert '"from"' in txt and "leave \"from\" empty" in txt
+
+
+def test_replace_lists_the_songs_patterns_and_fills_in_from_the_one_picked(qapp):
     d = _dialog(song="PT02")
     d.kind.setCurrentIndex(1)
-    assert d.sections() == [] and d.secs_row.isEnabled()
-    assert d.ids_lbl.text() == "tick the sections you want"
+    assert [d.pick.itemData(i) for i in range(d.pick.count())] == ["PT02 BS Chorus A", "PT02 DR Intro A"]
+    d.pick.setCurrentIndex(d.pick.findData("PT02 DR Intro A"))
+    assert d.part.currentText() == "Drums" and d.bars.currentText() == "2 bars"
+    assert [b.text() for b in d.secs if b.isChecked()] == ["Intro"]
+    assert not d.part.isEnabled() and not d.secs_row.isEnabled()
+    f = d.fields()
+    assert f["replace"] == "PT02 DR Intro A" and f["replace_section"] == "Intro A" and f["ids"] == ["PT02 DR Intro A"]
+    d.pick.setCurrentIndex(d.pick.findData("PT02 BS Chorus A"))
+    assert d.part.currentText() == "Bass" and d.bars.currentText() == "8 bars"
+    d.song.setCurrentIndex(d.song.findData("WE01"))
+    assert [d.pick.itemData(i) for i in range(d.pick.count())] == ["WE01 DR Fill A"], "the song decides the list"
+
+
+def test_replace_with_claude_opens_on_that_pattern_and_its_song(qapp):
+    d = _dialog(song="PT02", revise="WE01 DR Fill A")
+    assert d.mode() == "replace" and d.song.currentData() == "WE01"
+    assert d.fields()["replace"] == "WE01 DR Fill A"
+
+
+def test_back_to_new_gives_back_the_part_and_unticks(qapp):
+    d = _dialog(song="PT02")
+    d.kind.setCurrentIndex(1)
+    d.pick.setCurrentIndex(d.pick.findData("PT02 BS Chorus A"))
     d.kind.setCurrentIndex(0)
-    assert d.sections() == ["Chorus"]
+    assert d.part.currentText() == "Drums" and d.sections() == [] and d.part.isEnabled()
+
+
+def test_replace_with_nothing_to_replace_says_so(qapp):
+    d = _dialog(pats=[], song="PT02")
+    d.kind.setCurrentIndex(1)
+    assert "no patterns to replace" in d.ids_lbl.text() and not d.copy_btn.isEnabled()
 
 
 def test_a_library_request_asks_for_one_per_section(qapp):
@@ -304,6 +368,7 @@ def test_a_library_request_asks_for_one_per_section(qapp):
 def test_no_request_says_drums_2(qapp):
     """Nigel, 12 Dec 2026: *Make sure that no drums2 wording is in the request*."""
     d = _dialog(song="PT02")
+    d.secs[0].setChecked(True)
     seen = []
     for k in range(d.kind.count()):
         d.kind.setCurrentIndex(k)

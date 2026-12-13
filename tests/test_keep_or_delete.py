@@ -167,6 +167,29 @@ def test_undoing_a_delete_needs_no_code_of_its_own(tmp_path):
     assert db.verdict("PT02 DR")["verdict"] == "", "the stale verdict is cleared, not left saying deleted"
 
 
+def test_a_reused_id_keeps_the_old_patterns_reason(tmp_path):
+    """1.60 hands a deleted pattern's ID out again (*If a pattern is deleted ... reuse the name*). The new
+    pattern under that ID is not the old one come back, so the old one's reason must stay in `gone`, renamed
+    so it can sit beside the live entry - it is what stops the next request writing the old pattern again."""
+    root, lib, db = _library(tmp_path, "PT02 DR Intro A")
+    db.set_verdict("PT02 DR Intro A", SONG, "gone", "too syncopated")
+    L.write_song_feedback(lib, db, SONG, LABEL, going=["PT02 DR Intro A"])
+    folder = os.path.join(root, "Songs", LABEL)
+    os.remove(os.path.join(folder, "PT02 DR Intro A" + m.PATTERN_EXT))      # the delete moved it to the trash
+    d = json.load(open(_pmpat(folder, "PT02 DR Intro A"), encoding="utf-8"))  # a NEW pattern, same ID
+    d["notes"] = [[0, 6, "kick", 100, 100, None, None], [96, 6, "snare", 100, 100, None, None]]
+    json.dump(d, open(os.path.join(folder, "PT02 DR Intro A" + m.PATTERN_EXT), "w", encoding="utf-8"))
+    lib = L.scan(root, db)
+    L.load_song_verdicts(lib, db)
+    L.write_song_feedback(lib, db, SONG, LABEL)
+    got = _read(root)
+    assert "PT02 DR Intro A" in got["patterns"]
+    old = [k for k in got["gone"] if k.startswith("PT02 DR Intro A (gone ")]
+    assert old and got["gone"][old[0]]["why"] == "too syncopated"
+    assert "too syncopated" in request.build({"song": {"id": SONG, "label": LABEL}, "part": "Drums",
+                                              "sections": ["Intro B"], "feedback": got})
+
+
 # ---------------------------------------------------------------- the file is the copy that counts
 def test_a_lost_database_still_knows_what_was_kept_and_what_was_thrown_away(tmp_path):
     root, lib, db = _library(tmp_path, "PT02 DR")
@@ -232,9 +255,9 @@ def test_the_built_request_carries_the_verdicts_and_still_points_at_the_file():
     assert "Studio › Patterns › Songs › " + LABEL in out
 
 
-def test_a_variation_request_also_carries_them():
-    """1.52's branch returned early and so skipped this; the two branches now share the one ending."""
-    out = request.build({"song": {"id": SONG, "label": LABEL}, "vary": "PT02 DR", "sections": ["Break"],
+def test_a_replace_request_also_carries_them():
+    """1.52's variation branch returned early and skipped this; every branch shares the one ending."""
+    out = request.build({"song": {"id": SONG, "label": LABEL}, "mode": "replace", "replace": "PT02 DR Break A",
                          "feedback": {"gone": {"PT02 DR3": {"why": "no groove"}}, "patterns": {}}})
     assert "no groove" in out and "feedback.json in that song's folder" in out
 

@@ -22,40 +22,39 @@ def _part_of(pid: str) -> str:
     return ""
 
 
-MAIN_SECTION = "Chorus"     # 1.59: the main pattern of a song; the other sections are variations of it
-
-
 def section_order(secs: list) -> list:
-    """The sections in the order a request asks for them: the main one (Chorus) first, because the others are
-    built off it, then the rest in the song's own order (`model.SECTIONS`)."""
+    """The sections in the song's own order (`model.SECTIONS`). 1.59 put the Chorus first as the main
+    pattern the others varied from; 1.60 took variations out, so it is just one more section."""
     secs = [x for x in secs if x]
-    return ([MAIN_SECTION] if MAIN_SECTION in secs else []) + [x for x in secs if x != MAIN_SECTION]
+    return [x for x in m.SECTIONS if x in secs] + [x for x in secs if x not in m.SECTIONS]
+
+
+NEW, REPLACE = "new", "replace"
 
 
 class RequestDialog(QDialog):
     """Request patterns (spec Table 11.4). Copy puts the request on the clipboard to paste into the Music Studio chat.
 
-    1.59 (Nigel, 12 Dec 2026: *The genre, bpm, and key should inherit from the song. Sections should be
-    pickable. Number of versions can be removed because that will come from what is selected in sections.
-    The chorus will always default as the main pattern, with variations usually built off of that*):
-    a song fills in its genre, tempo, key and scale and locks them; the ticked sections ARE the patterns
-    asked for, one each; and Chorus is ticked by default as the main pattern the others vary from."""
+    1.60 (Nigel, 13 Dec 2026: *We need to remove the variation functionality because all requests will be
+    new ... The request type should be either new or replace. If replace, the drop down should show the
+    existing patterns for that song and the request should be populated with the selected pattern's section*):
+    NEW asks for one pattern per ticked section, each on its own, named with a letter ("Intro A") that a later
+    request moves on ("Intro B") and a delete frees again; REPLACE picks one of the song's patterns and asks
+    for a new one in its place under the same ID. A song still fills in its genre, tempo, key and scale and
+    locks them (1.59). Nothing is ticked to start with: 1.59 ticked the Chorus, and a request for an Intro
+    then quietly asked for a Chorus as well."""
 
     def __init__(self, parent, patterns: list, next_ids=None, genre="Psychill", part="Drums", revise="",
                  songs=None, song_facts=None, song_ids=None, song="", song_feedback=None):
         super().__init__(parent)
         self.next_ids = next_ids              # (code, count) -> ['PCBS015', …], from the registry
-        # 1.51: a request is made FOR A SONG by default (Nigel, 12 Dec 2026: *I want to move away from
-        # generic genre-based patterns to song-specific patterns*). `song_ids` mints 'PT02 DR', 'PT02 DR2' …
-        # inside the song's own folder, where the library's genre registry mints 'PTDR001'.
         self.song_facts = song_facts or (lambda sid: {})
-        self.song_ids = song_ids              # (sid, label, code, n, section) -> ['PT02 DR Intro', …]
-        # 1.53: the song's feedback.json as it stands, so the request can name what was kept and what was
-        # thrown away. Read at build time rather than held, because he judges patterns between requests.
+        self.song_ids = song_ids              # (sid, label, code, n, section) -> ['PT02 DR Intro A', …]
         self.song_feedback = song_feedback or (lambda sid: {})
-        self._songs_of = {p.pid: getattr(p, "song", "") for p in patterns}
-        self._was_vary = None                 # which mode the section ticks were last set up for
+        self.patterns = list(patterns)
+        self._by_id = {p.pid: p for p in self.patterns}
         self._typed = {"genre": genre, "key": 0, "scale": 0, "bpm": ""}   # what a library request had
+        self._new_part, self._new_bars = part, "4 bars"
         self.setWindowTitle("Request patterns")
         self.setMinimumWidth(620)
         v = QVBoxLayout(self)
@@ -65,25 +64,18 @@ class RequestDialog(QDialog):
         v.addWidget(intro)
         form = QFormLayout()
         self.kind = QComboBox()
-        self.kind.addItem("New patterns", "")
-        # 1.52: a variation KEEPS the pattern he liked and changes what the section needs, where a revision
-        # replaces it and keeps its ID. Two different things, so two entries per pattern.
-        for p in patterns:
-            self.kind.addItem(f"Variations of {p.label}", ("vary", p.pid))
-        for p in patterns:
-            self.kind.addItem(f"Revise {p.label}", p.pid)
-        self.kind.currentIndexChanged.connect(self._update)
+        self.kind.addItem("New patterns", NEW)
+        self.kind.addItem("Replace a pattern", REPLACE)
         form.addRow("Request", self.kind)
         self.song = QComboBox()
         self.song.addItem("No song — one for the library", "")
         for sid, label in (songs or []):
             self.song.addItem(label, sid)
-        if song:
-            i = self.song.findData(song)
-            if i >= 0:
-                self.song.setCurrentIndex(i)
-        self.song.currentIndexChanged.connect(self._song_picked)
         form.addRow("For song", self.song)
+        self.pick = QComboBox()
+        self.pick.setToolTip("The pattern to replace. Its ID and section stay; the old pattern is not kept.")
+        form.addRow("Pattern", self.pick)
+        self.pick_row = self.pick
         gp = QHBoxLayout()
         self.genre = QComboBox(); self.genre.addItems(request.genre_names()); self.genre.setCurrentText(genre)
         self.part = QComboBox(); self.part.addItems(request.PARTS); self.part.setCurrentText(part)
@@ -111,27 +103,12 @@ class RequestDialog(QDialog):
         w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
         for name in m.SECTIONS:
             box = QCheckBox(name)
-            if name == MAIN_SECTION:
-                box.setToolTip("The main pattern. The other sections ticked are variations of it.")
             box.stateChanged.connect(self._update)
             h.addWidget(box)
             self.secs.append(box)
         h.addStretch(1)
         self.secs_row = w
         form.addRow("Sections", w)
-        # 1.20: which standards the new patterns must also suit, so they arrive declaring them
-        self.stds: list = []
-        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
-        for name in m.standards.names(m.STANDARDS):
-            if name == (m.DEFAULT_LAYOUT or ""):
-                continue
-            box = QCheckBox(name)
-            box.setToolTip((m.STANDARDS[name].get("about") or "")[:200])
-            box.stateChanged.connect(self._update)
-            h.addWidget(box)
-            self.stds.append(box)
-        h.addStretch(1)
-        form.addRow("Also suits", w)
         self.ids_lbl = QLabel()
         self.ids_lbl.setWordWrap(True)
         form.addRow("IDs to use", self.ids_lbl)
@@ -143,67 +120,141 @@ class RequestDialog(QDialog):
         self.out = QPlainTextEdit(); self.out.setReadOnly(True); self.out.setMinimumHeight(130)
         v.addWidget(self.out)
         bb = QDialogButtonBox()
-        copy = bb.addButton("Copy", QDialogButtonBox.AcceptRole)
+        self.copy_btn = bb.addButton("Copy", QDialogButtonBox.AcceptRole)
         bb.addButton(QDialogButtonBox.Close)
-        copy.clicked.connect(self.copy)
+        self.copy_btn.clicked.connect(self.copy)
         bb.rejected.connect(self.reject)
         v.addWidget(bb)
+        self._form = form
+        if song:
+            i = self.song.findData(song)
+            if i >= 0:
+                self.song.setCurrentIndex(i)
+        if revise and revise in self._by_id:           # "Replace with Claude…" on a pattern
+            owner = getattr(self._by_id[revise], "song", "") or ""
+            i = self.song.findData(owner) if owner else 0
+            self.song.setCurrentIndex(max(0, i))
+            self.kind.setCurrentIndex(1)
+        self._fill_picks(revise)
+        self.kind.currentIndexChanged.connect(self._kind_changed)
+        self.song.currentIndexChanged.connect(self._song_picked)
+        self.pick.currentIndexChanged.connect(self._picked)
         for wdg in (self.bpm, self.style, self.revise):
             wdg.textChanged.connect(self._update)
         for wdg in (self.genre, self.part, self.key, self.scale, self.bars):
             wdg.currentIndexChanged.connect(self._update)
         self.extra.textChanged.connect(self._update)
-        if revise:
-            self.kind.setCurrentIndex(max(0, self.kind.findData(revise)))
-        self._song_picked()
+        self._song_picked(refill=False)
+        self._picked()
 
-    def varying(self) -> str:
-        """The pattern this request makes variations OF, or ""."""
-        d = self.kind.currentData()
-        return d[1] if isinstance(d, tuple) and d and d[0] == "vary" else ""
+    # ------------------------------------------------------------------ state
+    def mode(self) -> str:
+        return self.kind.currentData() or NEW
+
+    def replacing(self):
+        """The pattern a Replace request is for, or None."""
+        return self._by_id.get(self.pick.currentData() or "") if self.mode() == REPLACE else None
 
     def sections(self) -> list:
-        """The ticked sections, the main one first (`section_order`)."""
+        """The ticked sections, in the song's order."""
         return section_order([b.text() for b in self.secs if b.isChecked()])
 
+    def _song_patterns(self) -> list:
+        sid = self.song.currentData() or ""
+        if sid:
+            return [p for p in self.patterns if (getattr(p, "song", "") or "") == sid]
+        return [p for p in self.patterns if not (getattr(p, "song", "") or "")]
+
+    def _fill_picks(self, want=""):
+        cur = want or self.pick.currentData() or ""
+        self.pick.blockSignals(True)
+        self.pick.clear()
+        for p in sorted(self._song_patterns(), key=lambda p: p.pid):
+            self.pick.addItem(p.label, p.pid)
+        i = self.pick.findData(cur) if cur else -1
+        self.pick.setCurrentIndex(i if i >= 0 else (0 if self.pick.count() else -1))
+        self.pick.blockSignals(False)
+
+    def _kind_changed(self, *_):
+        if self.mode() == NEW:                       # back from Replace: give back what was locked
+            self.part.blockSignals(True); self.bars.blockSignals(True)
+            self.part.setCurrentText(self._new_part); self.bars.setCurrentText(self._new_bars)
+            self.part.blockSignals(False); self.bars.blockSignals(False)
+            for b in self.secs:
+                b.blockSignals(True); b.setChecked(False); b.blockSignals(False)
+        else:
+            self._new_part, self._new_bars = self.part.currentText(), self.bars.currentText()
+        self._picked()
+
+    def _picked(self, *_):
+        """Replace: the picked pattern's part, length, style and section fill the form and are locked, because
+        the new pattern takes its place and its ID."""
+        p = self.replacing()
+        if p is not None:
+            for wdg in (self.part, self.bars, self.style):
+                wdg.blockSignals(True)
+            title = m.PART_TITLES.get(p.part, "") or m.PART_TITLES.get(_part_of(p.pid), "")
+            if title:
+                self.part.setCurrentText(title)
+            b = f"{p.bars} bar{'s' if p.bars != 1 else ''}" if p.bars else ""
+            if b and self.bars.findText(b) < 0:
+                self.bars.addItem(b)
+            if b:
+                self.bars.setCurrentText(b)
+            self.style.setText(", ".join(p.style) if isinstance(getattr(p, "style", None), list)
+                               else (getattr(p, "style", "") or ""))
+            for wdg in (self.part, self.bars, self.style):
+                wdg.blockSignals(False)
+            base = self._section_of(p).split(" ")[0] if self._section_of(p) else ""
+            for box in self.secs:
+                box.blockSignals(True); box.setChecked(box.text() == base); box.blockSignals(False)
+        self._update()
+
+    def _section_of(self, p) -> str:
+        """The section a pattern is for, as its ID says it ("IM02 DR Intro A" -> "Intro A"), which is the
+        truth for a song pattern; a library pattern's ID says none, so its own field answers."""
+        from sm.patterns import library as L
+        sec = L.section_of(p.pid, getattr(p, "song", "") or "")
+        if sec:
+            return sec
+        own = p.section or ""
+        return own if own[:1].isupper() else ""        # an archived set's "s1" is not a section
+
     def fields(self) -> dict:
-        vary = self.varying()
-        new = not self.kind.currentData()
         sid = self.song.currentData()
         facts = self.song_facts(sid) if sid else {}
-        secs = self.sections()
-        part_code = m.PARTS.get(self.part.currentText().lower(), self.part.currentText()[:2].upper())
-        if sid and (new or vary) and self.song_ids:
-            # one ID per ticked section, each minted against what is already in the song's folder; with
-            # none ticked, one pattern with no section in its name
-            label = facts.get("label") or sid
-            code = m.PARTS.get(_part_of(vary), part_code) if vary else part_code
-            ids = [self.song_ids(sid, label, code, 1, sec)[0] for sec in secs] if secs else \
-                self.song_ids(sid, label, code, 1)
-        elif new:
-            code = m.pattern_code(self.genre.currentText(), self.part.currentText().lower())
-            ids = self.next_ids(code, max(1, len(secs))) if (self.next_ids and code) else []
-        else:
-            ids = []
-        # 1.59: with a song, its own genre, key, scale and tempo go in the request - the fields only SHOW
-        # them - so `request.build` captions them as the song's rather than as something typed
         own = bool(sid)
-        return {"song": facts, "feedback": self.song_feedback(sid) if sid else {},
-                "vary": vary, "vary_what": self.revise.text(), "sections": secs,
-                "revise": self.kind.currentData() if not vary else "",
-                "revise_what": self.revise.text(), "genre": facts.get("genre") or self.genre.currentText(),
-                "part": self.part.currentText(), "count": max(1, len(secs)), "ids": ids,
+        base = {"song": facts, "feedback": self.song_feedback(sid) if sid else {},
+                "genre": facts.get("genre") or self.genre.currentText(), "part": self.part.currentText(),
                 "key": "" if own else (self.key.currentData() if self.key.currentIndex() == 0
                                        else self.key.currentText()),
                 "scale": "" if own else self.scale.currentData(), "bars": self.bars.currentText(),
                 "bpm": "" if own else self.bpm.text().strip(),
-                "style": self.style.text(), "extra": self.extra.toPlainText(),
-                "standards": [b.text() for b in self.stds if b.isChecked()]}
+                "style": self.style.text(), "extra": self.extra.toPlainText()}
+        if self.mode() == REPLACE:
+            p = self.replacing()
+            sec = self._section_of(p) if p is not None else ""
+            return dict(base, mode=REPLACE, replace=p.pid if p is not None else "", replace_section=sec,
+                        replace_what=self.revise.text(), sections=[sec] if sec else [],
+                        ids=[p.pid] if p is not None else [], count=1)
+        secs = self.sections()
+        part_code = m.PARTS.get(self.part.currentText().lower(), self.part.currentText()[:2].upper())
+        if sid and self.song_ids:
+            # one ID per ticked section, each the next free letter in the song's folder: Intro A, Intro B …
+            label = facts.get("label") or sid
+            ids = [self.song_ids(sid, label, part_code, 1, sec)[0] for sec in secs]
+            from sm.patterns import library as L
+            named = [L.section_of(i, sid) or s for i, s in zip(ids, secs)]
+        else:
+            code = m.pattern_code(self.genre.currentText(), self.part.currentText().lower())
+            ids = self.next_ids(code, max(1, len(secs))) if (self.next_ids and code) else []
+            named = secs
+        return dict(base, mode=NEW, sections=named, ids=ids, count=max(1, len(secs)))
 
-    def _song_picked(self, *_):
+    def _song_picked(self, *_, refill=True):
         """A song decides its own genre, key, scale and tempo. They come off its card and are SHOWN in the
         fields, locked, so what the dialog says is what the request says; picking no song puts back what a
-        library request had."""
+        library request had. It also decides which patterns Replace can pick from."""
         sid = self.song.currentData()
         facts = self.song_facts(sid) if sid else {}
         for wdg in (self.genre, self.key, self.scale, self.bpm):
@@ -230,57 +281,38 @@ class RequestDialog(QDialog):
             self._showing_song = False
         for wdg in (self.genre, self.key, self.scale, self.bpm):
             wdg.blockSignals(False)
-        self._update()
-
-    def _set_default_sections(self, vary: bool):
-        """New patterns start with the main section, Chorus, ticked; variations are usually OF the chorus,
-        so they start with nothing ticked. Done when the mode changes, never over his own ticks."""
-        if self._was_vary is vary:
-            return
-        self._was_vary = vary
-        for b in self.secs:
-            b.blockSignals(True)
-            b.setChecked(b.text() == MAIN_SECTION and not vary)
-            b.blockSignals(False)
+        if refill:
+            self._fill_picks()
+            self._picked()
+        else:
+            self._update()
 
     def _update(self, *_):
-        vary = self.varying()
-        new = not self.kind.currentData()
-        # A variation belongs to the song its PARENT belongs to, not to whatever the picker was left on:
-        # the IDs are minted inside that song's folder and the files are saved there, so a stale pick
-        # would put them in another song's folder under its name.
-        if vary:
-            owner = self._songs_of.get(vary) or ""
-            i = self.song.findData(owner) if owner else -1
-            if i >= 0 and i != self.song.currentIndex():
-                self.song.setCurrentIndex(i)          # through `_song_picked`, so its facts are shown
-                return
-        if new or vary:
-            self._set_default_sections(bool(vary))
+        new = self.mode() == NEW
         sid = self.song.currentData()
-        self.secs_row.setEnabled(bool(new or vary))
+        self._form.setRowVisible(self.pick, not new)
+        self._form.setRowVisible(self.revise, not new)
+        self.secs_row.setEnabled(new)
         for wdg in (self.part, self.bars, self.style):
             wdg.setEnabled(new)
         for wdg in (self.genre, self.key, self.scale, self.bpm):   # the song's card wins over these
-            wdg.setEnabled(new and not sid)
-        self.song.setEnabled(new)
-        drums = self.part.currentText() in ("Drums", "Perc")
-        for b in self.stds:
-            b.setEnabled(new and drums)
-        self.revise.setEnabled(not new)
+            wdg.setEnabled(not sid)
         f = self.fields()
-        ids = f["ids"]
-        if new or vary:
-            secs = f["sections"]
-            if secs and len(ids) == len(secs):
-                self.ids_lbl.setText(", ".join(ids))
-            elif vary and not secs:
-                self.ids_lbl.setText("tick the sections you want")
+        ready = True
+        if new:
+            if sid and not f["sections"]:
+                self.ids_lbl.setText("tick the sections you want — one new pattern each")
+                ready = False
             else:
-                self.ids_lbl.setText(", ".join(ids) if ids else "")
+                self.ids_lbl.setText(", ".join(f["ids"]))
         else:
-            self.ids_lbl.setText(self.kind.currentData())
-        self.out.setPlainText(request.build(f))
+            if not f["replace"]:
+                self.ids_lbl.setText("this song has no patterns to replace yet")
+                ready = False
+            else:
+                self.ids_lbl.setText(f["replace"] + " — same ID; the old pattern is overwritten, not kept")
+        self.copy_btn.setEnabled(ready)
+        self.out.setPlainText(request.build(f) if ready else "")
 
     def copy(self):
         QApplication.clipboard().setText(self.out.toPlainText())

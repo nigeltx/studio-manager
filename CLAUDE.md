@@ -190,28 +190,44 @@ the main pattern, with variations usually built off of that*). Picking a song fi
 tempo from its card (`song_facts` carries `genre` now) and locks them; picking no song puts back what a
 library request had. Greyed-out alone was the 1.51 behaviour and it left the fields showing whatever they
 opened on, so the dialog and the request disagreed. **There is no count**: one pattern per ticked section,
-one ID each (`PT02 DR Chorus` …), and none ticked means one pattern with no section. **Chorus is ticked by
-default for new patterns and is the MAIN pattern** (`dialogs.MAIN_SECTION`, `request.section_lines`): it is
-written first and every other ticked section is a variation of it with `"from"` set to its ID; without
-Chorus each section stands alone. Variations of an existing pattern start with nothing ticked, because they
-are usually OF the chorus. `tests/test_song_patterns.py` also walks every mode and part and asserts no
-request says DRUMS-2.
+one ID each. `tests/test_song_patterns.py` also walks every mode and part and asserts no request says DRUMS-2.
 
-**A VARIATION is a new pattern that keeps the one he liked** (1.52, Nigel, 12 Dec 2026: *i can ask for
-variations on that pattern for scenes like intro, break, rise, chorus, verse*, then *use section*).
-`model.SECTIONS` is the vocabulary and `Pattern.section` the field. **Section is the app's own word** — a
-song card carries `section_names` and an `arrangement`, and a `.pmset` numbered its own sections; that field
-held a SET's section id, and sets were retired in 1.50, which is what made it free. A second word meaning
-the same thing was written and then taken out on his instruction.
-**The section goes in the file NAME as well as the file** — `PT02 DR Break` (`library.next_song_ids`'s
-`section`) — because the Deluge's own file list is where he picks a pattern, and nothing there opens a
-`.pmpat` to say which of four drum patterns is the break.
-**A variation is not a revision**: a revision replaces a pattern, keeps its ID and archives the old one;
-a variation is a new pattern with `from` pointing at its parent. The Request dialog has both per pattern,
-and `tests/test_song_patterns.py` asserts the two requests never share a shape.
-**A variation belongs to its PARENT's song**, and the dialog moves the song picker to it: the IDs are minted
-inside that song's folder and the files are saved there, so a picker left on another song would file them
-under its name.
+**A request is NEW or REPLACE, and there are no variations** (1.60, Nigel, 13 Dec 2026: *We need to remove
+the variation functionality because all requests will be new ... The request type should be either new or
+replace. If replace, the drop down should show the existing patterns for that song and the request should be
+populated with the selected pattern's section*). 1.59 ticked Chorus by default and made every other ticked
+section a variation of it, so a request for an Intro quietly asked for a second Chorus too, and a request
+with nothing ticked named no section. **Nothing is ticked to start with, and a song request needs a
+section** (Copy is off until one is). **NEW**: one pattern per ticked section, each on its own, `from` left
+empty. **REPLACE**: `dialog.pick` lists the patterns of the song picked (a library pattern's when no song),
+and the one picked fills part, length, style and section and locks them; the request keeps its ID and
+section and tells Claude to **overwrite the file and keep no Archive copy** (his choice — unlike a take-back,
+which archives). "Replace with Claude…" on a pattern opens on it and its song.
+**Every section carries a LETTER from the first** — `IM02 DR Intro A`, then `Intro B`
+(`library.next_song_ids`, `letters()`; *always start with Intro A*). The section and the file's `name` are
+both "Intro A". **A deleted pattern's letter is handed out again** (*If a pattern is deleted, for example Main
+A, then reuse the name*): only the live files at the TOP of the song folder count, because a delete moves the
+file to the library's trash and Archive holds revisions under their own names. `library.section_of` reads the
+section back off an ID.
+**A reused ID must not erase the old pattern's reason.** `write_song_feedback` dropped a gone entry whose ID
+was live again, which was right for Undo and wrong once IDs are reused: the new Intro A would wipe the only
+record of why the old one went. So a gone entry now carries the pattern's `hash`; a live pattern with that
+hash is the old one back (Undo, entry dropped), anything else is a new pattern under the old name, and the
+entry is kept as `"<ID> (gone <decided>)"`. An entry without a hash (written before 1.60) is kept — a
+duplicated line costs nothing, a lost reason costs a repeated pattern. The request's thrown-away line says an
+ID there may be reused.
+**`Pattern.label` no longer repeats the name when the ID already holds it** — `IM02 DR Intro A`, not
+`IM02 DR Intro A Intro A` (*The section names are duplicated, such as intro intro*).
+**The "Also suits" ticks are gone** (*I don't know what the MPC checkbox does*): DRUMS-3 is the MPC's own pad
+layout, so asking a DRUMS-3 pattern to suit MPC as well asked nothing. A `.pmpat` may still carry
+`standards`, and `check_pattern` still checks it.
+
+**Sections are the app's own word** (1.52). `model.SECTIONS` is the vocabulary and `Pattern.section` the
+field — a song card carries `section_names` and an `arrangement`, and a `.pmset` numbered its own sections;
+that field held a SET's section id, and sets were retired in 1.50, which is what made it free. **The section
+goes in the file NAME as well as the file**, because the Deluge's own file list is where he picks a pattern,
+and nothing there opens a `.pmpat` to say which of four drum patterns is the break. 1.52-1.59's variations
+(a new pattern with `from` pointing at a parent) are retired; files that carry a `from` still read.
 
 **A pattern is KEPT or DELETED after he has tried it** (1.53, Nigel, 12 Dec 2026: *save it to the deluge,
 try it out, then either keep it or delete it*, and *give feedback such as: too busy, not enough percussion*;

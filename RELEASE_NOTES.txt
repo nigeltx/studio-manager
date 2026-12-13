@@ -1,12 +1,18 @@
-Studio Manager 1.59.0
+Studio Manager 1.60.0
 
-Request patterns now takes the song's settings and works from sections.
+Request patterns is now New or Replace, and every section gets a letter.
 
-- Pick a song and its genre, key, scale and tempo fill in from the song's card and are locked, so what the
-  dialog shows is what the request says. Pick "No song" and you can set them yourself again.
-- "How many" is gone. Tick the sections you want, and you get one pattern per section, each with its own ID
-  (for example PT02 DR Chorus, PT02 DR Intro).
-- Chorus is ticked by default and is the main pattern. The request asks Claude to write the Chorus first and
-  every other ticked section as a variation of it. Untick Chorus and each section is written on its own.
-- "Variations of" a pattern starts with no section ticked, since a variation is usually of the chorus.
-- No request mentions DRUMS-2.
+- Variations are gone. A request is either New patterns or Replace a pattern.
+- New: nothing is ticked to start with. Tick the sections you want and you get one new pattern for each,
+  each on its own. Ticking Intro no longer asks for a Chorus as well.
+- Every section gets a letter from the first request: IM02 DR Intro A, then Intro B. If you delete a
+  pattern, its letter is used again, so a deleted Intro A makes the next Intro "Intro A".
+- A request for a song needs at least one section ticked, so every pattern is named for its section.
+- Replace: pick the song, then the pattern from the drop-down. Its part, length, style and section fill in
+  and lock. The request keeps its ID and asks Claude to overwrite it without keeping the old one.
+  "Revise with Claude…" on a pattern is now "Replace with Claude…".
+- The pattern list and the Deluge's file names no longer show the section twice ("IM02 DR Intro Intro").
+  The next send renames those files on the card.
+- The "Also suits" MPC tick is gone. DRUMS-3 is the MPC's own pad layout, so it did nothing.
+- When an ID is reused, feedback.json keeps the old pattern's reason, so Claude still knows not to write
+  that one again.

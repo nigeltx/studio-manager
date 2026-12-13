@@ -43,8 +43,8 @@ def test_request_text():
     assert "4 new psy chill bass patterns" in t and "Use IDs PCBS002 to PCBS005." in t
     assert "Key: D phrygian." in t and "Tempo: 95-110 BPM." in t and "Plays on the SUB 37." in t
     assert "Studio › Patterns › AI › Claude › Psy › Chill › Bass" in t
-    t = request.build({"revise": "PCBS001", "revise_what": "fewer notes"})
-    assert t.startswith("Studio Manager — revise PCBS001.") and "fewer notes" in t and "Keep its ID" in t
+    t = request.build({"mode": "replace", "replace": "PCBS001", "replace_what": "fewer notes", "part": "Bass"})
+    assert t.startswith("Studio Manager — replace PCBS001.") and "fewer notes" in t and "same ID, PCBS001" in t
     t = request.build({"genre": "Psy Goa", "part": "Drums", "count": 1, "ids": ["PGDR001"]})
     # 1.26: the request named the Syntakt kit the drums would play on. There is no Syntakt side now, so it
     # says the drums play on a Deluge kit built to the library's standard instead (DRUMS-3 since 1.58), and

@@ -1201,11 +1201,11 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
             if p.source in ("imported", "user"):
                 menu.addAction("Set genre and part…", lambda: self.assign(sel))
             if p.source == "claude":
-                menu.addAction("Revise with Claude…", lambda: self._request(revise=p.pid))
+                menu.addAction("Replace with Claude…", lambda: self._request(revise=p.pid))
             if p.source == "song":
                 if p.origin:
                     menu.addAction(f"Show {p.origin}, the pattern it came from", lambda: self.show_pattern_id(p.origin))
-                menu.addAction("Revise with Claude…", lambda: self._request(revise=p.pid))
+                menu.addAction("Replace with Claude…", lambda: self._request(revise=p.pid))
                 menu.addSeparator()
                 menu.addAction("Keep it", lambda: (self._show_pattern(p), self._keep_this()))
                 menu.addAction("Delete it…", lambda: (self._show_pattern(p), self._drop_this()))
