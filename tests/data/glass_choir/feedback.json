@@ -1,0 +1,56 @@
+{
+ "song": "IM02",
+ "label": "IM02 Electric Choir",
+ "patterns": {},
+ "gone": {
+  "IM02 DR": {
+   "rating": 0,
+   "tags": [],
+   "notes": "",
+   "from": "WEDR002",
+   "verdict": "gone",
+   "why": "Doesn't fit the groove",
+   "decided": "2026-12-12 22:51"
+  },
+  "IM02 DR Intro": {
+   "rating": 0,
+   "tags": [],
+   "notes": "",
+   "section": "intro",
+   "from": "IM02 DR Chorus",
+   "verdict": "gone",
+   "why": "Too syncopated, need a more straight beat",
+   "decided": "2026-12-13 07:44"
+  },
+  "IM02 DR Build": {
+   "rating": 0,
+   "tags": [],
+   "notes": "",
+   "section": "build",
+   "from": "IM02 DR Chorus",
+   "verdict": "gone",
+   "why": "",
+   "decided": "2026-12-13 07:44"
+  },
+  "IM02 DR Chorus": {
+   "rating": 0,
+   "tags": [],
+   "notes": "",
+   "section": "chorus",
+   "verdict": "gone",
+   "why": "",
+   "decided": "2026-12-13 07:45"
+  },
+  "IM02 DR Fill": {
+   "rating": 0,
+   "tags": [],
+   "notes": "",
+   "section": "fill",
+   "from": "IM02 DR Chorus",
+   "verdict": "gone",
+   "why": "",
+   "decided": "2026-12-13 07:45"
+  }
+ },
+ "written": "2026-12-13 07:45"
+}

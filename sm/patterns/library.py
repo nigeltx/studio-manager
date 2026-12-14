@@ -673,34 +673,66 @@ def plain_section(sec: str) -> str:
     return (sec or "").strip()
 
 
+def _content_of(path: str) -> str:
+    """A song pattern file's content hash, or "" when it cannot be read. Read through `bring_forward` so an
+    old file and its DRUMS-3 copy are measured alike."""
+    try:
+        return m.load_pattern(path).hash
+    except Exception:          # noqa: BLE001 - an unreadable file is simply never called a duplicate
+        return ""
+
+
+def _rewrite_ids(path: str, pid: str, sec: str, old_names=()) -> dict:
+    """Give a song pattern file its plain ID and section, keeping everything else. -> the JSON written."""
+    with open(path, encoding="utf-8") as fh:
+        d = json.load(fh)
+    d["id"], d["section"] = pid, sec
+    if (d.get("name") or "").strip() in ("", *old_names) or (d.get("name") or "").strip().lower() == sec.lower():
+        d["name"] = sec
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(d, fh, indent=1)
+    os.replace(tmp, path)
+    return d
+
+
 def unletter_sections(studio_root: str) -> list[str]:
     """1.61's one-time tidy (Nigel, 13 Dec 2026: *no more A, B, C* and, for the sections 1.60 lettered,
-    *keep the latest*). In each song's folder every `<song> <part> <Section> <letter>` pattern is grouped by
-    song, part and section; the LATEST of each group — newest file, then highest letter — becomes the plain
-    `<song> <part> <Section>`, and the others are deleted through `sm/deletion.py`, so History › Deleted can
-    put them back. -> what it did, for the log.
+    *keep the latest*), made thorough in 1.61.1 (*I still have a ton of duplicate patterns in Glass Choir*).
+    -> what it did, for the log.
 
-    The renamed file keeps everything but its ID, name and section. The song card's lines and the song's
-    feedback.json follow the ID, so a verdict he gave the latest one stays with it; a line for a deleted one
-    is taken off the card. Nothing on the Deluge's card is touched: the old file is still there under its old
-    name until the pattern is sent again.
+    **Step 1, the letters.** In each song's folder every `<song> <part> <Section> <letter>` pattern is grouped
+    by song, part and section, and the LATEST of each group — newest file, then highest letter — becomes the
+    plain `<song> <part> <Section>`. If the plain ID is already there AND holds the same notes as one of the
+    lettered files, it is a leftover copy of that one (IM02's 1.60 rename wrote the lettered files beside the
+    old ones rather than in their place) and is written over by the latest; if it holds anything else it is
+    his and the group is left alone.
 
-    Idempotent: once no lettered file is left, it reads one folder listing per song and writes nothing. A
-    group whose plain ID is already taken is left alone and said so — the plain one is his, and a migration
-    never overwrites what it did not write."""
+    **Step 2, duplicates.** Any two patterns at the top of a song's folder with the same notes are one
+    pattern: the one with a plain section ID is kept (`IM02 DR Intro` over `IM02 DR`, `IM02 DR Chorus` over
+    `IM02 DR Chorus2`), otherwise the first by name. Same notes is the whole test — a different take on a
+    section is never a duplicate, however alike the names are.
+
+    Everything that goes, goes through `sm/deletion.py`, so History › Deleted can put it back. The song card's
+    lines and the song's feedback.json follow each ID to the pattern it now is; a line for a superseded
+    letter is taken off. Nothing on the Deluge's card is touched. Idempotent: a folder with no letters and
+    no duplicates is read and nothing is written."""
     from sm import deletion as D
     proot = os.path.join(studio_root, "Patterns")
     songs = os.path.join(proot, "Songs")
     if not os.path.isdir(songs):
         return []
     out: list[str] = []
-    renamed: dict = {}            # song ID -> {old ID: new ID}
+    renamed: dict = {}            # song ID -> {old ID: the ID it is now}
     dropped: dict = {}            # song ID -> {old ID}
     going: list = []
     for name in sorted(os.listdir(songs)):
         folder = os.path.join(songs, name)
         if not os.path.isdir(folder) or name.lower() in marker.SKIP:
             continue
+        ren: dict = {}
+        drop: set = set()
+        # ---------------------------------------------------------------- step 1: the letters
         groups: dict = {}
         for f in sorted(glob.glob(os.path.join(folder, "*" + EXT))):
             pid = os.path.splitext(os.path.basename(f))[0]
@@ -711,44 +743,84 @@ def unletter_sections(studio_root: str) -> list[str]:
         for (sid, code, sec), files in sorted(groups.items()):
             plain = section_id(sid, code, sec)
             target = os.path.join(folder, plain + EXT)
-            if os.path.exists(target):
-                out.append(f"{name}: {plain} is already there, so its lettered ones were left alone")
-                continue
             files.sort(key=lambda x: (os.path.getmtime(x[0]), len(x[2]), x[2]))
             keep, rest = files[-1], files[:-1]
+            if os.path.exists(target):
+                there = _content_of(target)
+                if not there or there not in {_content_of(x[0]) for x in files}:
+                    out.append(f"{name}: {plain} is a pattern of its own, so its lettered ones were left alone")
+                    continue
             try:
-                with open(keep[0], encoding="utf-8") as fh:
-                    d = json.load(fh)
+                _rewrite_ids(keep[0], plain, sec, (keep[1], f"{sec} {keep[2]}"))
             except (OSError, ValueError) as e:
                 out.append(f"{name}: {keep[1]} left alone ({e})")
                 continue
-            d["id"], d["section"] = plain, sec
-            if (d.get("name") or "").strip() in ("", keep[1], f"{sec} {keep[2]}"):
-                d["name"] = sec
-            tmp = keep[0] + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as fh:
-                json.dump(d, fh, indent=1)
-            os.replace(tmp, keep[0])
-            os.rename(keep[0], target)
-            renamed.setdefault(sid.upper(), {})[keep[1]] = plain
+            # The plain file, when there is one, holds the same notes as one of the lettered files (checked
+            # above), and that file goes to the trash below — so writing over it loses nothing.
+            os.replace(keep[0], target)
+            ren[keep[1]] = plain
             for f, pid, _ in rest:
                 going.append(f)
-                dropped.setdefault(sid.upper(), set()).add(pid)
+                drop.add(pid)
             out.append(f"{name}: {keep[1]} is now {plain}"
                        + (f"; {', '.join(x[1] for x in rest)} deleted" if rest else ""))
-            # the song's feedback.json follows the ID, so the verdict he gave stays with the pattern
-            fb = os.path.join(folder, FEEDBACK)
-            d = read_song_feedback(fb)
-            pats = d.get("patterns") or {}
-            if keep[1] in pats:
-                pats[plain] = pats.pop(keep[1])
-                tmp = fb + ".tmp"
-                with open(tmp, "w", encoding="utf-8") as fh:
-                    json.dump(d, fh, indent=1)
-                os.replace(tmp, fb)
+        # ---------------------------------------------------------------- step 2: duplicates
+        gone_now = set(going)
+        by_notes: dict = {}
+        for f in sorted(glob.glob(os.path.join(folder, "*" + EXT))):
+            if f in gone_now:
+                continue
+            h = _content_of(f)
+            if h:
+                by_notes.setdefault(h, []).append(f)
+        for h, files in sorted(by_notes.items()):
+            if len(files) < 2:
+                continue
+            def rank(f):
+                pid = os.path.splitext(os.path.basename(f))[0]
+                bits = pid.split()
+                plain_section = len(bits) == 3 and bits[2] in m.SECTIONS
+                return (0 if plain_section else 1, pid)
+            files.sort(key=rank)
+            keeper = os.path.splitext(os.path.basename(files[0]))[0]
+            bits = keeper.split()
+            if len(bits) == 3 and bits[2] in m.SECTIONS:
+                try:
+                    _rewrite_ids(files[0], keeper, bits[2])
+                except (OSError, ValueError):
+                    pass
+            for f in files[1:]:
+                pid = os.path.splitext(os.path.basename(f))[0]
+                going.append(f)
+                ren[pid] = keeper
+                for k, v in list(ren.items()):           # a letter that became this one follows it
+                    if v == pid:
+                        ren[k] = keeper
+            out.append(f"{name}: {', '.join(os.path.splitext(os.path.basename(f))[0] for f in files[1:])} "
+                       f"{'is a copy' if len(files) == 2 else 'are copies'} of {keeper}, deleted")
+        if not ren and not drop:
+            continue
+        sid = name.split()[0].upper()
+        renamed.setdefault(sid, {}).update(ren)
+        dropped.setdefault(sid, set()).update(drop)
+        # the song's feedback.json follows the IDs, so a verdict he gave stays with the pattern
+        fb = os.path.join(folder, FEEDBACK)
+        d = read_song_feedback(fb)
+        pats = d.get("patterns") or {}
+        moved = False
+        for old, now in ren.items():
+            if old in pats and old != now:
+                e = pats.pop(old)
+                pats.setdefault(now, e)
+                moved = True
+        if moved:
+            tmp = fb + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(d, fh, indent=1)
+            os.replace(tmp, fb)
     if going:
         plan = D.plan_files(studio_root, "Patterns", going, what="Patterns")
-        plan.title = "lettered sections (1.61 keeps the latest)"
+        plan.title = "duplicate and lettered song patterns (1.61 keeps one per section)"
         rec = D.run(plan)
         out += [f"couldn't delete {x}" for x in rec.problems]
     if renamed or dropped:

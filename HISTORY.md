@@ -1776,3 +1776,19 @@ because every pattern a section ever has shares its one ID.
 The spec PDF was not revised for this release; it has not been rebuilt since 1.33, and this file and
 CLAUDE.md are where the design has been recorded since.
 
+## 1.61.1 — Glass Choir's duplicates (13 Dec 2026)
+
+Nigel, straight after 1.61.0: *I still have a ton of duplicate patterns in Glass Choir*. Read off Drive, his
+`Patterns\Songs\IM02 Glass Choir` held eight files and four patterns: the 1.60 rename that morning had
+written `Chorus A`, `Chorus B`, `Intro A` and `Intro B` beside `IM02 DR Chorus`, `IM02 DR Chorus2`,
+`IM02 DR Intro` and `IM02 DR`, byte-identical in notes, and nothing removed the old names (the Drive
+connector cannot). 1.61.0's tidy then found `IM02 DR Chorus` and `IM02 DR Intro` already there and, by its
+own rule, left both groups alone — so nothing changed.
+
+The fix tells a leftover from a pattern of his own by its NOTES: a plain file that plays the same as one of
+the lettered ones is a copy and is written over; anything else is still left alone. And it adds the step the
+first version lacked, duplicates by notes in any song folder. Glass Choir ends with one drum Chorus (B, the
+newer take) and one drum Intro (B, "Intro (steady)", revision 3, the one taken in from the Deluge); the
+other takes are in Patterns' trash, where History › Deleted can bring them back. His eight files ship as
+`tests/data/glass_choir` and the test runs on them.
+

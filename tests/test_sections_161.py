@@ -18,9 +18,11 @@ from sm.patterns import library as L
 
 
 def _pat(folder, pid, section, when, **extra):
+    # every file plays something of its own, so none is a duplicate of another unless a test says so
+    at = (sum(map(ord, pid)) % 64) * 24
     d = {"format": "pattern-manager-pattern", "schema": 1, "id": pid, "name": section, "part": "drums",
          "kind": "kit", "bars": 4, "layout": "DRUMS-3", "section": section, "song": pid.split()[0],
-         "notes": [[0, 24, "kick", 100, 100, None, None]], **extra}
+         "notes": [[at, 24, "kick", 100, 100, None, None]], **extra}
     path = os.path.join(folder, pid + ".pmpat")
     with open(path, "w", encoding="utf-8") as fh:
         json.dump(d, fh)
@@ -96,12 +98,12 @@ def test_a_plain_section_already_there_is_never_overwritten(tmp_path):
     _pat(pf, "PT02 DR Intro", "Intro", time.time())
     said = L.unletter_sections(root)
     assert os.path.exists(os.path.join(pf, "PT02 DR Intro B.pmpat"))
-    assert any("already there" in x for x in said)
+    assert any("a pattern of its own" in x for x in said)
 
 
 def test_it_is_a_migration_step():
     assert any(fn.__name__ == "_unletter_sections" for _, fn in migrations.STEPS)
-    assert migrations.STEPS[-1][1].__name__ == "_unletter_sections"
+    assert migrations.STEPS[-2][1].__name__ == "_unletter_sections"
 
 
 # ---------------------------------------------------------------- remove a section
@@ -175,3 +177,88 @@ def test_the_window_removes_every_part_of_a_section_and_nothing_else(tmp_path, m
     assert not db.verdict("PT02 DR Intro")["verdict"], "taking a section out is not a verdict on it"
     assert D.history(root)[0].moves, "Undo can put it back"
     w.close()
+
+
+# ---------------------------------------------------------------- 1.61.1: Glass Choir, as it really was
+# Nigel, 13 Dec 2026: *I still have a ton of duplicate patterns in Glass Choir*. The files are his own, off
+# Drive. 1.60's rename wrote the lettered files BESIDE the old ones, so the folder held four patterns twice
+# over, and 1.61.0 saw "IM02 DR Chorus" already there and left the whole group alone. Modified times are
+# Drive's: the lettered copies are all 14:45, the old names earlier.
+GLASS = {
+    "IM02 DR.pmpat": "2026-12-13T14:25:06", "IM02 DR Chorus.pmpat": "2026-12-13T14:25:06",
+    "IM02 DR Intro.pmpat": "2026-12-13T14:25:06", "IM02 DR Chorus2.pmpat": "2026-12-13T13:55:07",
+    "IM02 DR Chorus A.pmpat": "2026-12-13T14:45:51.1", "IM02 DR Chorus B.pmpat": "2026-12-13T14:45:52.0",
+    "IM02 DR Intro A.pmpat": "2026-12-13T14:45:52.2", "IM02 DR Intro B.pmpat": "2026-12-13T14:45:52.3",
+}
+
+
+def _glass(tmp_path):
+    import shutil
+    from datetime import datetime
+    root = str(tmp_path)
+    here = os.path.join(os.path.dirname(__file__), "data", "glass_choir")
+    pf = os.path.join(root, "Patterns", "Songs", "IM02 Glass Choir")
+    os.makedirs(os.path.join(pf, "Archive"))
+    for f, when in GLASS.items():
+        shutil.copy(os.path.join(here, f), os.path.join(pf, f))
+        t = datetime.fromisoformat(when).timestamp()
+        os.utime(os.path.join(pf, f), (t, t))
+    shutil.copy(os.path.join(here, "feedback.json"), os.path.join(pf, "feedback.json"))
+    sf = os.path.join(root, "Songs", "IM02 Electric Choir")
+    os.makedirs(sf)
+    card = S.new("IM02", "Electric Choir", "IM")
+    card.d["patterns"] = [{"id": x[:-6]} for x in sorted(GLASS)]
+    card.save(os.path.join(sf, "IM02.song"))
+    return root, pf, os.path.join(sf, "IM02.song")
+
+
+def _notes(path):
+    from sm.patterns import model as m
+    return m.load_pattern(path).hash
+
+
+def test_glass_choir_ends_with_one_chorus_and_one_intro(tmp_path):
+    root, pf, cardp = _glass(tmp_path)
+    want_chorus = _notes(os.path.join(pf, "IM02 DR Chorus B.pmpat"))
+    want_intro = _notes(os.path.join(pf, "IM02 DR Intro B.pmpat"))     # "Intro (steady)", revision 3
+    L.unletter_sections(root)
+    left = sorted(f for f in os.listdir(pf) if f.endswith(".pmpat"))
+    assert left == ["IM02 DR Chorus.pmpat", "IM02 DR Intro.pmpat"]
+    assert _notes(os.path.join(pf, "IM02 DR Chorus.pmpat")) == want_chorus, "the latest Chorus, B"
+    assert _notes(os.path.join(pf, "IM02 DR Intro.pmpat")) == want_intro, "the latest Intro, B"
+    d = json.load(open(os.path.join(pf, "IM02 DR Intro.pmpat"), encoding="utf-8"))
+    assert d["id"] == "IM02 DR Intro" and d["section"] == "Intro"
+    assert d["from_deluge"], "what was taken in from the Deluge stays with it"
+    # The old "IM02 DR Chorus" and "IM02 DR Intro" were the same notes as Chorus A and Intro A, so writing B
+    # over them loses nothing: A goes to the trash, and Undo has every take there is.
+    moved = sorted(os.path.basename(x["rel"]) for x in D.history(root)[0].moves)
+    assert moved == ["IM02 DR Chorus A.pmpat", "IM02 DR Chorus2.pmpat", "IM02 DR Intro A.pmpat",
+                     "IM02 DR.pmpat"]
+    assert {_notes(os.path.join(root, "Patterns", x["trash"])) for x in D.history(root)[0].moves} >= \
+        {_notes(os.path.join(os.path.dirname(__file__), "data", "glass_choir", f))
+         for f in ("IM02 DR Chorus.pmpat", "IM02 DR Intro.pmpat")}, "every take is still somewhere"
+    ids = [x["id"] for x in S.load(cardp).patterns()]
+    assert set(ids) == {"IM02 DR Chorus", "IM02 DR Intro"}, ids
+
+
+def test_glass_choir_twice_changes_nothing_more(tmp_path):
+    root, pf, cardp = _glass(tmp_path)
+    L.unletter_sections(root)
+    before = (sorted(os.listdir(pf)), open(cardp, encoding="utf-8").read(), len(D.history(root)))
+    assert L.unletter_sections(root) == []
+    assert (sorted(os.listdir(pf)), open(cardp, encoding="utf-8").read(), len(D.history(root))) == before
+
+
+def test_a_different_pattern_under_the_plain_name_is_never_touched(tmp_path):
+    """Same notes is the whole test: a plain Intro with notes of its own is his, letters or not."""
+    root, pf, _ = _studio(tmp_path)
+    _pat(pf, "PT02 DR Intro", "Intro", time.time(), notes=[[0, 24, "snare", 100, 100, None, None]])
+    L.unletter_sections(root)
+    assert os.path.exists(os.path.join(pf, "PT02 DR Intro B.pmpat"))
+    assert _notes(os.path.join(pf, "PT02 DR Intro.pmpat")) != _notes(os.path.join(pf, "PT02 DR Intro B.pmpat"))
+
+
+def test_the_duplicate_step_is_a_migration_of_its_own():
+    """A PC that ran 1.61.0 has the first step marked done, so the fix needs its own step to run there."""
+    names = [w for w, _ in migrations.STEPS]
+    assert names[-1] == "a song's duplicate patterns down to one"

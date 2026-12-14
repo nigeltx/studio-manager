@@ -227,8 +227,15 @@ per song, part and section the newest file (then the highest letter) becomes the
 entry and card lines (a clip's `near` too) follow it, and the others go to the library's trash through
 `sm/deletion.py`. Only a word from `model.SECTIONS` plus one or two capitals counts as lettered
 (`library.plain_section`), so a section of his own called `Groove A` is never touched; a plain ID already
-taken leaves that group alone. The renamed patterns' old files stay on the Deluge's card until they are
-sent again. `library.section_of` still reads a 1.60 ID with its letter.
+taken leaves that group alone — **unless it holds the same notes as one of the lettered files**, which is
+what IM02's 1.60 rename left (1.61.1, *I still have a ton of duplicate patterns in Glass Choir*): it wrote
+the lettered files BESIDE the old ones, so the folder held four patterns twice and 1.61.0 skipped every
+group. 1.61.1 writes the latest over such a leftover (its notes are in the trash with the lettered twin) and
+then **removes duplicates**: any two top-level files in a song folder with the same notes are one pattern,
+the plain section ID kept (`IM02 DR Intro` over `IM02 DR`). Same notes is the whole test, never a name.
+It runs again as `migrations._song_duplicates`, because a PC that ran 1.61.0 has the first step marked
+done. `tests/data/glass_choir` is his real folder. The renamed patterns' old files stay on the Deluge's card
+until they are sent again. `library.section_of` still reads a 1.60 ID with its letter.
 **A reused ID must not erase the old pattern's reason** (1.60, and more true since 1.61, where a section's ID
 is the same for every pattern it ever has). `write_song_feedback` dropped a gone entry whose ID
 was live again, which was right for Undo and wrong once IDs are reused: the new Intro would wipe the only

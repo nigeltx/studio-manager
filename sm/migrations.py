@@ -273,6 +273,16 @@ def _unletter_sections(root: str) -> list[str]:
     return list(L.unletter_sections(root) or [])
 
 
+def _song_duplicates(root: str) -> list[str]:
+    """1.61.1: the same tidy again, now also clearing a song's duplicate patterns (Nigel, 13 Dec 2026: *I
+    still have a ton of duplicate patterns in Glass Choir*). A PC that ran 1.61.0 has the step above marked
+    done, and 1.61.0 left IM02's leftovers alone, so this is a step of its own rather than a fix to that
+    one. `library.unletter_sections` is idempotent, so on a PC that skips straight here it simply runs
+    once."""
+    from sm.patterns import library as L
+    return list(L.unletter_sections(root) or [])
+
+
 # (what it is called in the log, the function). Order matters: the marker folders are renamed first, because
 # everything after it writes into one, and the kits move must happen before any kit is read.
 STEPS = (
@@ -288,6 +298,7 @@ STEPS = (
     ("the pattern library into DRUMS-3", _patterns_drums3),
     ("a DRUMS-2 send tick onto DRUMS-3", _drums2_send),
     ("the lettered sections down to one each", _unletter_sections),
+    ("a song's duplicate patterns down to one", _song_duplicates),
 )
 
 LEVEL = len(STEPS)

@@ -1,3 +1,16 @@
+Studio Manager 1.61.1
+
+Glass Choir's duplicate patterns are cleared.
+
+- 1.61.0's tidy missed the duplicates in IM02 Glass Choir. This morning's rename had put the lettered
+  patterns beside the old ones instead of replacing them, so every pattern was there twice, and the tidy
+  stepped around them.
+- Now, when two patterns in a song's folder play exactly the same notes, the app keeps one under the
+  section's name and moves the other to the trash. Glass Choir ends with one drum Chorus and one drum Intro,
+  each the newer take. The Intro is the one you took in from the Deluge.
+- Everything removed is in History › Deleted, where Undo brings it back. A pattern that plays anything
+  different is never treated as a duplicate, whatever it's called.
+
 Studio Manager 1.61.0
 
 One pattern per part per section, with no letters, and a section can be removed.
