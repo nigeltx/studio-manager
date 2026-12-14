@@ -266,15 +266,39 @@ class CardView(QWidget):
         self.samples.cellDoubleClicked.connect(self._sample_open)
         v.addWidget(self.samples)
 
+        # 1.62 (spec 30.6): one line per outboard device — the song's own copy, one of yours, or the studio
+        # default. The old free-text "CQ-18T scene" field is the CQ line's Scene now.
+        v.addWidget(_heading("Effects"))
+        self.fx_label = style.muted(QLabel())
+        self.fx_label.setWordWrap(True)
+        v.addWidget(self.fx_label)
+        self.fx = _table(["Device", "Setting", "Differs"])
+        self.fx.setToolTip("Double-click to open the setting in Effects")
+        self.fx.cellDoubleClicked.connect(lambda r, _c: self._fx_act("effects_open"))
+        self.fx.itemSelectionChanged.connect(self._fx_buttons)
+        v.addWidget(self.fx)
+        row = QHBoxLayout()
+        self.fx_copy = QPushButton("Make song copy")
+        self.fx_copy.setToolTip("The song gets its own copy of this device's setting, to change in Effects")
+        self.fx_copy.clicked.connect(lambda: self._fx_act("effects_copy"))
+        self.fx_default = QPushButton("Use studio default")
+        self.fx_default.setToolTip("Point this device back at the studio default. The song's copy is kept")
+        self.fx_default.clicked.connect(lambda: self._fx_act("effects_default"))
+        self.fx_open = QPushButton("Open in Effects")
+        self.fx_open.clicked.connect(lambda: self._fx_act("effects_open"))
+        for b in (self.fx_copy, self.fx_default, self.fx_open):
+            row.addWidget(b)
+        row.addStretch(1)
+        v.addLayout(row)
+        self.effects_fn = None                 # set by the window: -> the Effects library, or None
+        self._fx_lines = []
+
         v.addWidget(_heading("Mix and notes"))
         form = QFormLayout()
-        self.cq = QLineEdit(); self.cq.setPlaceholderText("the CQ-18T scene for this song")
-        self.cq.editingFinished.connect(self._save_fields)
-        self.mix = QLineEdit(); self.mix.setPlaceholderText("pedals, levels …")
+        self.mix = QLineEdit(); self.mix.setPlaceholderText("anything else about the mix …")
         self.mix.editingFinished.connect(self._save_fields)
         self.notes = QPlainTextEdit(); self.notes.setFixedHeight(90)
         self.notes.focusOutEvent = self._notes_out
-        form.addRow("CQ-18T scene", self.cq)
         form.addRow("Mix", self.mix)
         form.addRow("Notes", self.notes)
         v.addLayout(form)
@@ -372,8 +396,8 @@ class CardView(QWidget):
         self.rating.set(d.get("rating") or 0)
         self.tags.setText(", ".join(d.get("tags") or []))
         mix = d.get("mix") or {}
-        self.cq.setText(mix.get("cq_scene", ""))
         self.mix.setText(mix.get("notes", ""))
+        self.fill_effects()
         self.notes.setPlainText(d.get("notes", ""))
         self._fill_sounds()
         self._fill_mpc(card)
@@ -719,14 +743,67 @@ class CardView(QWidget):
         # writes it. Touching it here would blank it whenever a card is opened with the MPC unplugged.
         d["rating"] = self.rating.value
         d["tags"] = [x.strip() for x in self.tags.text().split(",") if x.strip()]
-        d.setdefault("mix", {})["cq_scene"] = self.cq.text().strip()
-        d["mix"]["notes"] = self.mix.text().strip()
+        # 1.62: the CQ scene is the CQ line's now, so the old field is left exactly as it was
+        d.setdefault("mix", {})["notes"] = self.mix.text().strip()
         d["notes"] = self.notes.toPlainText().strip()
         self.card.save()
         self.title.setText(self.card.label)
         self.setup.setText("<b>To play:</b> " + self.card.setup_line())
         self._fill_patterns()
         self.changed.emit()
+
+    # ---------------------------------------------------------------- effects (1.62)
+    def fill_effects(self):
+        lib = self.effects_fn() if callable(self.effects_fn) else None
+        self._fx_lines = []
+        if lib is None or self.card is None:
+            self.fx.setRowCount(0)
+            self.fx_label.setText("Choose the Studio folder in Settings to see the effects.")
+            _fit(self.fx)
+            self._fx_buttons()
+            return
+        from sm.effects import library as EL
+        keep = self.fx.currentRow()
+        self._fx_lines = EL.card_lines(lib, self.card)
+        self.fx.setRowCount(len(self._fx_lines))
+        for i, x in enumerate(self._fx_lines):
+            st = x["setting"]
+            what = ("Studio default" if st.kind == "default" else
+                    "Song copy" if st.kind == "song" else f"{st.label} · your own")
+            if x.get("scene"):
+                what += f" · Scene {x['scene']}"
+            n = len(x["differs"])
+            diff = "" if st.kind == "default" else (f"{n} from {EL.STUDIO}" if n else f"same as {EL.STUDIO}")
+            if x["moved"]:
+                diff = "⚠ " + diff + " — the default has changed since"
+            if x["missing"]:
+                diff = "⚠ the song's copy isn't there — showing the default"
+            self.fx.setItem(i, 0, _item(x["device"], i))
+            self.fx.setItem(i, 1, _item(what))
+            self.fx.setItem(i, 2, _item(diff))
+        _fit(self.fx)
+        if 0 <= keep < len(self._fx_lines):
+            self.fx.selectRow(keep)
+        own = sum(1 for x in self._fx_lines if x["setting"].kind != "default")
+        self.fx_label.setText(f"{own} of {len(self._fx_lines)} devices have a setting of their own for this song; "
+                              "the rest are on the studio default. Every setting prints on the song sheet's "
+                              "Effects page.")
+        self._fx_buttons()
+
+    def _fx_current(self):
+        r = self.fx.currentRow()
+        return self._fx_lines[r] if 0 <= r < len(self._fx_lines) else None
+
+    def _fx_buttons(self):
+        x = self._fx_current()
+        self.fx_copy.setEnabled(x is not None and x["setting"].kind != "song")
+        self.fx_default.setEnabled(x is not None and x["setting"].kind != "default")
+        self.fx_open.setEnabled(x is not None)
+
+    def _fx_act(self, what):
+        x = self._fx_current()
+        if x is not None:
+            self.action.emit(f"{what}:{x['code']}")
 
     def _notes_out(self, ev):
         QPlainTextEdit.focusOutEvent(self.notes, ev)

@@ -1,8 +1,8 @@
 # Studio Manager
 
 Windows GUI app (Python 3.12 + PySide6): one app for the studio's songs, patterns, patches, kits and samples.
-Five sections on a rail — SONGS, PATTERNS, PATCHES, KITS, SAMPLES — with ⚙ Settings, History and ? Help (the
-updater) at its foot.
+Six sections on a rail — SONGS, PATTERNS, PATCHES, KITS, SAMPLES, EFFECTS (1.62) — with ⚙ Settings, History and
+? Help (the updater) at its foot.
 
 **Nigel owns this app and does not code or debug.** He says what he wants; Claude builds, tests, releases and
 copies to Drive. So: plain modules, a test for every core behaviour, no clever metaprogramming, and when
@@ -1438,6 +1438,28 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   no-card branch of `_mpc_tree`, which is why "not looked for yet" on screen means it never looked rather
   than that it looked and failed. `tests/samples/test_mpc_window.py` drives the real `_refresh` with
   `card = None`; nothing else could have caught it.
+- **`sm/effects/`** — **Effects** (1.62, spec section 30; Nigel, 14 Dec 2026: *I need a place to save settings
+  for my outboard effects for each song*). **Records only — nothing is ever sent to a pedal or the mixer** (his
+  choice); the Meraki's CCs are in its definition for a later version. `devices.py` holds the four built-in
+  device DEFINITIONS (Julianna JU, Meraki MR, Slöer SL, CQ-18T CQ); his own in
+  `Effects\_Studio Manager\Devices\<code>.json` **win for a code** and add new pedals with no release
+  (Settings › Effects — devices…, `devices_ui.py`). A control is `key`, `name`, `kind` (knob · fader · switch ·
+  number · onoff), `group`, `reach`, optional `cc`, `when` (shown only while another control holds a value — an
+  FX unit's parameters belong to its model, and a hidden control's values are KEPT) and `grid` (the CQ's channel
+  table). Values are strings as the box shows them — a knob is a clock position — and **an empty value is "not
+  noted"**, printed as a box; the studio defaults are only what Setup Guide chapter 7 states, never a guess.
+  `library.py` is the folder: `<Device>\Default\<code>000 STUDIO.json` (made at once if missing, never
+  deleted), `<Device>\User\<code><nnn> <name>.json` (numbers via `idfile`, never reused) and
+  `<Device>\Songs\<song label>\<song ID>.json`. **A song copy's ID is its file name and the card says only
+  `"effects": {"MR": "song"}`** (or a user ID, or nothing = the default), which is what lets `regenre` and
+  `songrename` carry the copies untouched: `songcopies.COPY_DIRS` has Effects, with the device folders read
+  off the disk (`_effect_devices`) because the device list is his. A copy is FULL and keeps `from` and
+  `from_values`, so `differs` (against the default now) and `default_moved` (the default has changed since the
+  copy) are different questions. `deletion.MINE["Effects"]` is User and Songs only. The card's Effects lines
+  (`card.fill_effects`, via `MainWindow.effects_lib`) replace the free-text CQ scene, which is now the CQ
+  setting's `Scene`; `_save_fields` no longer writes `mix.cq_scene`, so an old card keeps what it had.
+  `sheet.effects_page` prints every shown control, bold where it differs with the default in grey, L/R pairs on
+  one line, and `_splits` moves the mixer to its own page rather than split it. `tests/test_effects.py`.
 - **Device sharing** — the Deluge is used by one section at a time: `MainWindow.holders`,
   `take_device(dev, who)` / `give_device(dev, who)`. Taking pauses the Patches session's port; Samples holds
   it while open and hands it over via `release()` unless changes are pending. Songs' Read Deluge reads

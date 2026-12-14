@@ -1,3 +1,30 @@
+Studio Manager 1.62.0
+
+Effects: a place for every pedal's and the mixer's settings, song by song.
+
+- A new section, EFFECTS, under SAMPLES on the rail. It covers the Julianna, the Meraki, the Slöer and the
+  CQ-18T. Each device has a studio default, taken from chapter 7 of the Studio Setup Guide, and anything
+  that chapter doesn't give is left "not noted" rather than guessed.
+- Every control is there, including the ones you reach by holding Bypass, at power-up or inside the pedal.
+  Knobs are clock positions (9:00), faders 0–10, and switches by their position. For the CQ-18T: every
+  channel's fader, pan, mute and sends to the three pedals and the four FX units, the loop outputs, all
+  four FX units with their model's settings, and the scene name.
+- A song's own setting is a full copy, the same as a patch. Make song copy on the card or in Effects, then
+  change it in Effects. Changing the studio default never changes a song that has its own copy, but Effects
+  flags those copies, and Compare lets you take the new value line by line.
+- Your own named settings (Save as…, New from default…) get an ID such as MR001.
+- On the card, the Mix row becomes Effects: one line per device showing whether it is the song's copy or
+  the studio default, and how many values differ. The free-text "CQ-18T scene" field is now the CQ line's
+  scene.
+- The song sheet gets an Effects page with every device and every setting. The pedals sit side by side and
+  the mixer is below them. A value that differs from the studio default is in bold, with the default beside
+  it in grey. A value nobody has noted prints as a box to fill in. If the mixer won't fit on the same page,
+  it moves to a page of its own instead of being split.
+- New pedals: Settings › Effects — devices… adds one, or corrects one of the four, with no new release.
+- Records only: nothing is sent to the pedals or the mixer.
+- Delete, Change genre, Rename and Make a song copy of a song all carry a song's effects copies with the
+  rest of its copies.
+
 Studio Manager 1.61.1
 
 Glass Choir's duplicate patterns are cleared.

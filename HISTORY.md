@@ -1792,3 +1792,27 @@ newer take) and one drum Intro (B, "Intro (steady)", revision 3, the one taken i
 other takes are in Patterns' trash, where History › Deleted can bring them back. His eight files ship as
 `tests/data/glass_choir` and the test runs on them.
 
+
+
+## 1.62 — Effects (14 Dec 2026)
+
+Nigel: *I need a place to save settings for my outboard effects for each song. The printed page would include
+settings for all devices on one page by device/effect from the song page. The settings would be managed
+individually by device in the app as well as a patch ... It would include all settings, including those that
+are secondary on the device. There would be default studio settings, then those that are specific to a song.*
+His choices the same day: the three pedals and the CQ-18T's effects and sends, **with fader levels per song**;
+room for future pedals; a song's setting a **full copy**; **records only** for now; the spec first (v1.62,
+section 30), then *update the app*.
+
+Three decisions worth knowing before changing it. **A song copy's ID is its FILE name, never a field**, and
+the card says only `"effects": {"MR": "song"}` — so Change genre and Rename carry the copies through
+`songcopies.copy_dirs` with nothing of their own (spec 30.6 showed the copy's ID on the card; the word `song`
+is what makes a rename safe). **"Not noted" is a value**: most hold-Bypass settings were never written down,
+so a default that guessed them would print a confident wrong answer on the sheet. **The devices are data**:
+the four built in are definitions in `sm/effects/devices.py`, and his own in `Effects\_Studio Manager\Devices`
+win for a code, the genres.json arrangement again.
+
+The sheet's page break is measured, not guessed: `sheet._splits` lays the document out once at print_'s own
+96-dpi page size and, if the mixer's heading and its FX units land on different pages, builds it again with
+the mixer on a page of its own (the spec had only the FX units continuing; a channel table cut from its header
+is worse).

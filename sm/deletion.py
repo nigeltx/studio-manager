@@ -45,7 +45,7 @@ KEEP_RECORDS = 400                    # the history is a list, not an archive
 
 # The libraries, each a folder of the Studio folder. The name is what a record stores, so the trash can still be
 # found when the Studio folder itself has moved.
-LIBRARIES = ("Songs", "Patterns", "Patches", "Samples", "Kits")
+LIBRARIES = ("Songs", "Patterns", "Patches", "Samples", "Kits", "Effects")   # 1.62: Effects
 
 # What counts as "what you made", per library: the start of a path inside that library. "*" is any one folder — a
 # synth, an AI, a pack, a song. A path must be strictly BELOW one of these, so the area folders themselves
@@ -59,6 +59,8 @@ MINE = {
     "Patches":  (("*", "Sources", "AI", "*"), ("*", "Sources", "User"), ("*", "Songs")),
     "Samples":  (("AI", "*"), ("User",), ("Songs",)),
     "Kits":     (("*", "Sources", "AI", "*"), ("*", "Sources", "User"), ("*", "Songs")),
+    # 1.62: your own settings and a song's copies. A device's Default is never deleted, only changed.
+    "Effects":  (("*", "User"), ("*", "Songs")),
 }
 
 # Folders that are off limits wherever they appear in a path, at any depth.

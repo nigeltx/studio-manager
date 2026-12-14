@@ -54,6 +54,26 @@ def copy_sample_copies(win, old, new) -> list[tuple[str, str]]:
     return made
 
 
+def copy_effect_copies(studio_root, old, new) -> list[str]:
+    """1.62: each device's copy of the old song, copied as the new song's own. The card already says `song`
+    for those devices (the card is copied whole), so the copies are what makes that true."""
+    from sm.effects import library as EL
+    if not studio_root or not os.path.isdir(EL.effects_root(studio_root)):
+        return []
+    lib = EL.Library(studio_root)
+    made = []
+    for dev in lib.devices:
+        c = lib.song_copy(dev.code, old.sid)
+        if c is None:
+            continue
+        try:
+            lib.make_song_copy(c, new.sid, new.label)
+            made.append(dev.name)
+        except FileExistsError:
+            pass
+    return made
+
+
 # --------------------------------------------------------------------- where a song's copies live
 # 1.30: the one place that knows where a song's copies are kept. Was private to sm/regenre.py, which looked for
 # them under the song's bare ID ("Patterns\\Songs\\PG04") while every library actually names the folder after the
@@ -63,7 +83,8 @@ def copy_sample_copies(win, old, new) -> list[tuple[str, str]]:
 COPY_DIRS = (("Patterns", os.path.join("Patterns", "Songs")),
              ("Samples", os.path.join("Samples", "Songs")),
              ("Kits", os.path.join("Kits", "{synth}", "Songs")),
-             ("Patches", os.path.join("Patches", "{synth}", "Songs")))
+             ("Patches", os.path.join("Patches", "{synth}", "Songs")),
+             ("Effects", os.path.join("Effects", "{synth}", "Songs")))    # 1.62: one folder per DEVICE
 # 1.46: "Syntakt" was in this list. His Syntakt folders on Drive are left alone by his instruction, so a
 # song-copy folder under Patches\Syntakt\Songs keeps the ID it has when that song's genre changes, instead
 # of being renamed with the rest. That leaves an orphan, not an ambiguity: an ID is never freed anywhere in
@@ -93,9 +114,21 @@ def copy_dirs(studio_root: str, sid: str) -> list[tuple[str, str]]:
     """Every library folder that holds this song's own copies, with what it is called. -> [(what, folder)]."""
     out = []
     for what, pattern in COPY_DIRS:
-        for synth in (SYNTHS if "{synth}" in pattern else (None,)):
+        names = _effect_devices(studio_root) if what == "Effects" else SYNTHS
+        for synth in (names if "{synth}" in pattern else (None,)):
             base = os.path.join(studio_root, pattern.format(synth=synth) if synth else pattern)
             d = find_dir(base, sid)
             if d is not None:
                 out.append((f"{what} ({synth})" if synth else what, d))
     return out
+
+
+def _effect_devices(studio_root: str) -> list[str]:
+    """1.62: Effects has a folder per device, and a device is Nigel's to add (sm/effects/devices.py), so the list
+    is read off the disk rather than written here — a fixed list would leave a new pedal's copies behind when a
+    song is renamed, the 1.46 Syntakt orphan again."""
+    base = os.path.join(studio_root, "Effects")
+    try:
+        return sorted(n for n in os.listdir(base) if not n.startswith("_") and os.path.isdir(os.path.join(base, n)))
+    except OSError:
+        return []

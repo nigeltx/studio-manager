@@ -124,6 +124,7 @@ class MainWindow(QMainWindow):
         self.samples = None               # the Samples section's window (0.6), the same
         self.sample_db = None
         self.kits = None                  # the Kits section's window (1.14)
+        self.effects = None               # the Effects section's window (1.62)
         self.holders = {"deluge": None}      # the section using each now (spec 11.3, 12.3). 1.46: the Syntakt
         #                                      was the second entry; take_device/give_device still take a dev,
         #                                      because the Deluge is not the last MIDI instrument the app will
@@ -148,7 +149,7 @@ class MainWindow(QMainWindow):
         rv.addWidget(self.back_btn)
         QShortcut(QKeySequence("Alt+Left"), self, activated=self.go_back)
         for key, text in (("songs", "SONGS"), ("patterns", "PATTERNS"), ("patches", "PATCHES"),
-                          ("kits", "KITS"), ("samples", "SAMPLES")):
+                          ("kits", "KITS"), ("samples", "SAMPLES"), ("effects", "EFFECTS")):
             b = QToolButton()
             b.setText(text)
             b.setCheckable(True)
@@ -160,7 +161,9 @@ class MainWindow(QMainWindow):
                           "kits": "The kit library: the Deluge's and the MPC's kits, and a song's own",
                           "samples": "The sample library, the Deluge's card and the MPC's samples",
                           "patches": "The patch library, audition, Get from synth and the synths' slots",
-                          "patterns": "The pattern library, Request patterns, Read and Send to the Deluge"}[key])
+                          "patterns": "The pattern library, Request patterns, Read and Send to the Deluge",
+                          "effects": "Every pedal's and the mixer's settings: a studio default, and a song's own "
+                                     "copy when it needs one"}[key])
             b.clicked.connect(lambda _=False, k=key: self.show_section(k))
             style.rail_selected(b, key == "songs")       # 1.13.1: the section you are in, in reverse
             rv.addWidget(b)
@@ -234,6 +237,7 @@ class MainWindow(QMainWindow):
         self.card.action.connect(self._card_action)
         self.card.open_pattern.connect(self.open_pattern)
         self.card.open_sample.connect(self.open_sample)
+        self.card.effects_fn = self.effects_lib            # 1.62: the card's Effects lines
         self.stack.addWidget(self.card)
         # page 3: TARGETS › DELUGE › SONGS
         dp = QWidget(); dv = QVBoxLayout(dp)
@@ -336,6 +340,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage("The Studio folder isn't there — check Settings.")
             return
         self._migrate(root)
+        self._fx_lib = None                        # 1.62: the Effects library is read again too
         try:
             self._open_patch_db()
             self._open_sample_db()
@@ -764,6 +769,9 @@ class MainWindow(QMainWindow):
         if act in ("addpattern", "copypattern", "removepattern"):
             self._pattern_action(act, s)
             return
+        if act.startswith("effects_"):                    # 1.62
+            self._effects_action(act, s)
+            return
         if act == "genre":                                # 1.16: the card's Change Genre button
             self.change_genre(s.sid)
             return
@@ -1026,6 +1034,9 @@ class MainWindow(QMainWindow):
             made = songcopies.copy_sample_copies(self, old, new)
             if made:
                 out.append(f"{len(made)} sample cop{'ies' if len(made) != 1 else 'y'}")
+            made = songcopies.copy_effect_copies(self.settings.get("studio_root", ""), old, new)    # 1.62
+            if made:
+                out.append(f"{len(made)} effects cop{'ies' if len(made) != 1 else 'y'}")
         except Exception as e:  # noqa: BLE001
             log.exception("copying the song's patch and sample copies")
             QMessageBox.warning(self, APP_NAME, f"The song was copied, but not all its patch and sample copies: {e}")
@@ -1037,7 +1048,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Song sheet", "Open a song card first.")
             return
         try:
-            path = sheet.write_pdf(s, self.studio)
+            path = sheet.write_pdf(s, self.studio, effects=self.effects_lib())   # 1.62: and its Effects page
         except Exception as e:  # noqa: BLE001
             log.exception("Song sheet failed")
             QMessageBox.warning(self, "Song sheet", f"Couldn't write the song sheet: {e}")
@@ -1390,6 +1401,91 @@ class MainWindow(QMainWindow):
             for who in ("patterns", "patches", "samples", "kits"):
                 self.mark_stale(who, why="a one-time move")
 
+    def _effects_window(self):
+        """The Effects section (1.62, spec 30): every outboard device's settings. Records only."""
+        if self.effects is not None:
+            return self.effects
+        root = self.settings.get("studio_root")
+        if not root:
+            return None
+        from sm.effects.ui import EffectsWindow
+        w = EffectsWindow(root, hooks=self._effect_hooks())
+        self.sections.addWidget(w)
+        self.effects = w
+        return w
+
+    def _effect_hooks(self):
+        class Hooks:
+            def __init__(self, win):
+                self.win = win
+
+            def songs(self):
+                st = self.win.studio
+                return [(x.sid, x.label) for x in sorted(st.songs, key=lambda x: x.sid)] if st else []
+
+            def song_of(self, sid):
+                return self.win.studio.song(sid) if self.win.studio else None
+
+            def card_changed(self, sid):
+                if self.win.card.card is not None and self.win.card.card.sid == sid:
+                    self.win.card.fill_effects()
+
+            def delete(self, paths, labels):
+                from sm.ui import delete_dialog as DD
+                plan = DD.D.plan_files(self.win.settings["studio_root"], "Effects", paths, "Effects", labels)
+                rec = DD.do_delete(self.win.effects, plan)
+                return bool(rec and rec.moves)
+        return Hooks(self)
+
+    def effects_lib(self):
+        """The Effects library for the card and the sheet — the section's own when it is open, so both agree."""
+        if self.effects is not None:
+            return self.effects.lib
+        root = self.settings.get("studio_root")
+        if not root:
+            return None
+        cached = getattr(self, "_fx_lib", None)
+        if cached is None or cached.studio_root != root:
+            from sm.effects import library as EL
+            cached = self._fx_lib = EL.Library(root)
+        return cached
+
+    def _effects_action(self, act, s):
+        """The card's Effects lines (1.62): open a device's setting, make the song's own copy, or go back to the
+        studio default."""
+        what, code = act.split(":", 1)
+        lib = self.effects_lib()
+        if lib is None or lib.device(code) is None:
+            return
+        from sm.effects import library as EL
+        if what == "effects_open":
+            cur = lib.for_song(s.d.get("effects"), code, s.sid)
+            self.show_section("effects")
+            if self.effects is not None:
+                self.effects.show_setting(code, sid=cur.sid if cur.kind != "song" else None,
+                                          song=s.sid if cur.kind == "song" else None)
+        elif what == "effects_copy":
+            cur = lib.for_song(s.d.get("effects"), code, s.sid)
+            if cur.kind == "song":
+                return
+            try:
+                lib.make_song_copy(cur, s.sid, s.label)
+            except (FileExistsError, OSError) as e:
+                if not isinstance(e, FileExistsError):
+                    QMessageBox.warning(self, "Effects", f"Couldn't make the copy: {e}")
+                    return
+            EL.set_on_card(s, code, EL.SONG)
+            s.save()
+            if self.effects is not None:
+                self.effects.lib.scan()
+            self.card.fill_effects()
+            self.statusBar().showMessage(f"{s.sid} has its own {lib.device(code).name} setting — "
+                                         "change it in Effects")
+        elif what == "effects_default":
+            EL.set_on_card(s, code, None)
+            s.save()
+            self.card.fill_effects()
+
     def _kits_window(self):
         """The Kits section (1.14). It shares the Patches session, because only one section is on screen at a
         time, and it reads its folder straight from Drive — a kit.json is small."""
@@ -1493,17 +1589,27 @@ class MainWindow(QMainWindow):
 
     def _rail(self, key):
         """Which section you are in. 1.13.1: the one you are in is drawn in reverse, so it reads at a glance."""
-        for k in ("songs", "patches", "patterns", "kits", "samples"):
+        for k in ("songs", "patches", "patterns", "kits", "samples", "effects"):
             b = getattr(self, f"rail_{k}")
             b.setChecked(k == key)
             style.rail_selected(b, k == key)
 
     def _section_on_screen(self):
         cur = self.sections.currentWidget()
-        return next((k for k, w in (("patches", self.patches), ("patterns", self.patterns), ("samples", self.samples))
+        return next((k for k, w in (("patches", self.patches), ("patterns", self.patterns), ("samples", self.samples),
+                                    ("kits", self.kits), ("effects", self.effects))
                      if w is not None and cur is w), "songs")
 
     def show_section(self, key):
+        if key == "effects":                           # 1.62: small JSON files, read straight from Drive
+            w = self._effects_window()
+            if w is None:
+                self._rail(self._section_on_screen())
+                return
+            self.sections.setCurrentWidget(w)
+            self._rail(key)
+            w.scan()
+            return
         if key in ("patches", "patterns", "kits", "samples"):
             w = {"patches": self._patches_window, "patterns": self._patterns_window,
                  "kits": self._kits_window, "samples": self._samples_window}[key]()
@@ -1884,8 +1990,14 @@ class MainWindow(QMainWindow):
             w = self._samples_window()
             if w is not None:
                 w._edit_type_list()
+        def effect_devices():
+            from sm.effects.devices_ui import DevicesDialog
+            DevicesDialog(self, self.settings.get("studio_root", "")).exec()
+            if self.effects is not None:
+                self.effects.scan()
         extras = [("Samples — backups, conversion, audition…", samples_settings),
-                  ("Samples — sample types…", sample_types)]      # 1.28: the list is Nigel's to manage
+                  ("Samples — sample types…", sample_types),      # 1.28: the list is Nigel's to manage
+                  ("Effects — devices…", effect_devices)]         # 1.62: so is the list of pedals
         if SettingsDialog(self, self.settings, extras=extras, genres_fn=self.edit_genres).exec() == QDialog.Accepted:
             self._pill()
             if self.settings["studio_root"] != old:

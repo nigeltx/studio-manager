@@ -251,7 +251,8 @@ class DeletedDialog(QDialog):
 
 
 # --------------------------------------------------------------------------------- the one action
-SECTION = {"Songs": "songs", "Patterns": "patterns", "Patches": "patches", "Samples": "samples", "Kits": "kits"}
+SECTION = {"Songs": "songs", "Patterns": "patterns", "Patches": "patches", "Samples": "samples", "Kits": "kits",
+           "Effects": "effects"}
 
 
 def main_window(section_win):

@@ -27,7 +27,7 @@ def _kit_text(card) -> str:
     return kit.get("name") or kit.get("id") or card.kit or ""
 
 
-def build_html(card, studio) -> str:
+def build_html(card, studio, effects=None, cq_new_page: bool = False) -> str:
     d = card.d
     key = card.key_text()
     facts = " · ".join(x for x in [genres.genre_for(S.split_id(card.sid)[0]) or card.genre,
@@ -110,23 +110,161 @@ def build_html(card, studio) -> str:
             _e(studio.label_for(x["id"]) if x.get("id") else os.path.basename(x.get("path", "")) + " (not in the library)")
             for x in card.samples()) + "</p>")
     mix = d.get("mix") or {}
-    notes = [("CQ-18T scene", mix.get("cq_scene")), ("Mix", mix.get("notes")), ("Notes", d.get("notes"))]
+    # 1.62: the CQ scene is printed on the Effects page from the CQ's setting; an old card's typed one stays here
+    # only when there is no Effects page to carry it
+    notes = [("CQ-18T scene", None if effects is not None else mix.get("cq_scene")), ("Mix", mix.get("notes")),
+             ("Notes", d.get("notes"))]
     if any(v for _, v in notes):
         h.append("<h2>Notes</h2>")
         for k, v in notes:
             if v:
                 h.append(f"<p><b>{_e(k)}:</b> {_e(v)}</p>")
     h.append(f"<p class='foot'>Song sheet · {_e(card.sid)} · {time.strftime('%d %B %Y')} · Studio Manager</p>")
+    if effects is not None:
+        h.append(effects_page(card, effects, cq_new_page))
     css = ("body{font-family:'Segoe UI','Inter',sans-serif;font-size:12pt;color:#14161a}"
            "h1{font-size:20pt;margin:0} h2{font-size:12.5pt;color:#1d4ed8;margin-top:14pt;margin-bottom:3pt}"
            ".facts{color:#4f535b} .setup{background:#d8f0e4;padding:4pt}"
            "th{background:#e4e5e8;text-align:left;font-size:10.5pt}"
            "td{font-size:10.5pt;border-bottom:1px solid #c9cbd0} th,td{padding:2pt 4pt}"
-           ".warn{color:#9a3412} .small{font-size:10pt} .foot{color:#6b6f77;font-size:9pt;margin-top:12pt}")
+           ".warn{color:#9a3412} .small{font-size:10pt} .foot{color:#6b6f77;font-size:9pt;margin-top:12pt}"
+           ".fx td{font-size:9.5pt;border-bottom:none;padding:0pt 3pt} .fx th{font-size:9.5pt}"
+           ".dev{font-size:10.5pt;font-weight:bold} .src{color:#4f535b;font-size:9.5pt}"
+           ".grp{color:#6b6f77;font-size:9.5pt;font-weight:bold} .was{color:#6b6f77}"
+           ".cq td{font-size:9.5pt;padding:1pt 3pt} .cq th{font-size:9.5pt;padding:1pt 3pt}")
     return f"<html><head><style>{css}</style></head><body>{''.join(h)}</body></html>"
 
 
-def write_pdf(card, studio, path: str | None = None) -> str:
+# ------------------------------------------------------------------------------------ the Effects page (1.62)
+BOX = "□"                      # a value nobody has noted yet: room to write it down at the pedal
+
+
+def _val(s, base, key, kind_default):
+    """A value as the sheet prints it: bold with the studio default after it in grey when it differs."""
+    v = s.get(key)
+    b = base.get(key)
+    if not v:
+        return BOX
+    if s.kind != "default" and v != b:
+        return f"<b>{_e(v)}</b> <span class='was'>({_e(b or BOX)})</span>"
+    return _e(v)
+
+
+def _source_line(lib, s) -> str:
+    if s.kind == "default":
+        return "Studio default"
+    n = len(lib.differs(s))
+    what = "Song copy" if s.kind == "song" else f"{s.label} · your own"
+    bit = f"{what} · {n} change{'' if n == 1 else 's'}"
+    if lib.default_moved(s):
+        bit += " · ⚠ the default has changed since"
+    return bit
+
+
+def _pairs(cs):
+    """Left and right controls side by side on one line ("Feedback L · R   11:00 · 11:00"), so a stereo pedal
+    does not take twice the page. -> [(name, [keys])]."""
+    out, used = [], set()
+    keys = {c["key"]: c for c in cs}
+    for c in cs:
+        k = c["key"]
+        if k in used:
+            continue
+        if k.endswith(" L") and (k[:-2] + " R") in keys:
+            used.update({k, k[:-2] + " R"})
+            out.append((c["name"][:-2] + " L · R", [k, k[:-2] + " R"]))
+        else:
+            used.add(k)
+            out.append((c["name"], [k]))
+    return out
+
+
+def _pedal(lib, card, dev) -> str:
+    from sm.effects import devices as DV
+    s = lib.for_song(card.d.get("effects"), dev.code, card.sid)
+    base = lib.defaults[dev.code]
+    out = [f"<p class='dev'>{_e(dev.name.upper())} · {_e(dev.role)}</p><p class='src'>{_e(_source_line(lib, s))}</p>",
+           "<table class='fx' width='100%' cellspacing='0'>"]
+    shown = DV.shown(dev, s.values)
+    for g in DV.GROUP_ORDER:
+        cs = [c for c in shown if c["group"] == g]
+        if not cs:
+            continue
+        if g != "panel":
+            out.append(f"<tr><td colspan='3' class='grp'>{_e(DV.GROUPS[g].lower())}</td></tr>")
+        for name, keys in _pairs(cs):
+            if dev.code == "SL" and keys == ["X"]:            # the same position means a different thing per mode
+                name = f"X ({DV.SLOER_X[s.get('Mode')]})" if s.get("Mode") in DV.SLOER_X else "X"
+            vals = [s.get(k) for k in keys]
+            if len(keys) == 2 and vals[0] and vals[0] == vals[1] and base.get(keys[0]) == base.get(keys[1]):
+                keys = keys[:1]                               # the two sides agree: print it once
+            val = " · ".join(_e(s.get(k)) or BOX for k in keys)
+            differ = s.kind != "default" and any(s.get(k) != base.get(k) for k in keys)
+            if differ:
+                val = f"<b>{val}</b>"
+            was = (" · ".join(_e(base.get(k)) or BOX for k in keys)) if differ else ""
+            out.append(f"<tr><td width='54%'>{_e(name)}</td><td align='right'>{val}</td>"
+                       f"<td align='right' class='was'>{was}</td></tr>")
+    out.append("</table>")
+    return "".join(out)
+
+
+def _cq(lib, card, dev) -> str:
+    from sm.effects import devices as DV
+    s = lib.for_song(card.d.get("effects"), dev.code, card.sid)
+    base = lib.defaults[dev.code]
+    scene = s.get("Scene") or (card.d.get("mix") or {}).get("cq_scene", "")
+    h = [f"<p class='dev'>CQ-18T · mixer</p><p class='src'>{_e(_source_line(lib, s))}"
+         f"{' · Scene ' + _e(scene) if scene else ''}</p>",
+         "<table class='cq' width='100%' cellspacing='0' cellpadding='1'><tr><th>Channel</th>"
+         + "".join(f"<th>{_e(c)}</th>" for c in DV.CQ_COLUMNS) + "</tr>"]
+    for ch in DV.CQ_CHANNELS:
+        h.append(f"<tr><td>{_e(ch)}</td>" + "".join(
+            f"<td>{_val(s, base, DV.cq_key(ch, col), 'number')}</td>" for col in DV.CQ_COLUMNS) + "</tr>")
+    h.append("</table>")
+    outs = " · ".join(f"{o} {_val(s, base, o, 'number')}" for o in ("OUT 1+2", "OUT 3+4", "OUT 5+6", "Main LR"))
+    h.append(f"<p class='small'><b>Outputs</b> {outs}</p>")
+    rows = []
+    for n in (1, 2, 3, 4):
+        u = f"FX {n}"
+        model = s.get(f"{u} · Model")
+        if model == DV.NOT_USED:
+            rows.append(f"<tr><td><b>{u}</b></td><td>Not used</td></tr>")
+            continue
+        bits = [f"{_val(s, base, f'{u} · Model', 'switch')}"]
+        for c in DV.shown(dev, s.values):
+            if c["group"] == f"fx{n}" and c["key"] != f"{u} · Model":
+                bits.append(f"{_e(c['name'])} {_val(s, base, c['key'], c['kind'])}")
+        rows.append(f"<tr><td><b>{u}</b></td><td>{' · '.join(bits)}</td></tr>")
+    h.append("<p class='grp'>FX units</p><table class='fx' width='100%' cellspacing='0'>" + "".join(rows)
+             + "</table>")
+    return "".join(h)
+
+
+CQ_START, CQ_END = "CQ-18T · mixer", "FX units"
+
+
+def effects_page(card, lib, cq_new_page: bool = False) -> str:
+    """Every device, every setting, on a page of its own (spec 30.7): the pedals side by side across the top,
+    three to a row, the mixer below. The text is 9.5 pt at the smallest; a page that will not hold it runs on."""
+    pedals = [d for d in lib.devices if d.code != "CQ"]
+    h = ["<div style='page-break-before:always'></div>",
+         f"<h1>{_e(card.sid)} {_e(card.name)} — Effects</h1>",
+         f"<p class='src'>Bold differs from the studio default, shown after it in grey. {BOX} = not noted yet.</p>"]
+    for i in range(0, len(pedals), 3):
+        h.append("<table width='100%' cellspacing='3' cellpadding='2'><tr>")
+        for dev in pedals[i:i + 3]:
+            h.append(f"<td width='33%' valign='top' style='border:1px solid #c9cbd0'>{_pedal(lib, card, dev)}</td>")
+        h.append("</tr></table>")
+    cq = lib.device("CQ")
+    if cq is not None:
+        if cq_new_page:                    # the mixer's table is never split from its heading (write_pdf decides)
+            h.append("<div style='page-break-before:always'></div>")
+        h.append(_cq(lib, card, cq))
+    return "".join(h)
+
+
+def write_pdf(card, studio, path: str | None = None, effects=None) -> str:
     from PySide6.QtCore import QMarginsF, QSizeF
     from PySide6.QtGui import QPageLayout, QPageSize, QPdfWriter, QTextDocument
     path = path or os.path.join(card.folder, "Sheets", f"{card.sid} song sheet.pdf")
@@ -137,15 +275,41 @@ def write_pdf(card, studio, path: str | None = None) -> str:
     size = QPageSize(QSizeF(*PAGE_IN), QPageSize.Unit.Inch, "KindleScribe")
     w.setPageLayout(QPageLayout(size, QPageLayout.Orientation.Portrait, QMarginsF(0.32, 0.36, 0.32, 0.45),
                                 QPageLayout.Unit.Inch))
-    doc = QTextDocument()
-    doc.setHtml(build_html(card, studio))
-    f = doc.defaultFont()
-    f.setPointSizeF(12)
-    doc.setDefaultFont(f)
+    def make(cq_new_page):
+        doc = QTextDocument()
+        f = doc.defaultFont()
+        f.setPointSizeF(12)
+        doc.setDefaultFont(f)
+        doc.setHtml(build_html(card, studio, effects, cq_new_page))
+        return doc
+    cq_new_page = effects is not None and _splits(make(False), w)   # 1.62: never split the mixer's table
+    doc = make(cq_new_page)
     doc.print_(w)
     del w
     _fix_info(path)
     return path
+
+
+def _page_of(doc, text, page_h):
+    """The page a line of text lands on, laid out a page at a time. -> 0-based, or None."""
+    b = doc.begin()
+    while b.isValid():
+        if text in b.text():
+            return int(doc.documentLayout().blockBoundingRect(b).top() // page_h)
+        b = b.next()
+    return None
+
+
+def _splits(doc, writer) -> bool:
+    """Would the mixer's block start on one page and end on another, once laid out on the writer's page?"""
+    from PySide6.QtCore import QSizeF
+    from PySide6.QtGui import QPageLayout
+    r = writer.pageLayout().paintRect(QPageLayout.Unit.Inch)
+    dpi = 96.0                         # what print_ lays a document out at before scaling it to the printer
+    doc.setPageSize(QSizeF(r.width() * dpi, r.height() * dpi))
+    h = r.height() * dpi
+    a, b = _page_of(doc, CQ_START, h), _page_of(doc, CQ_END, h)
+    return a is not None and b is not None and a != b
 
 
 def _fix_info(path: str):

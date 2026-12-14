@@ -1,0 +1,292 @@
+"""The Effects library on Drive (spec 30.5):
+
+    Effects\\<Device>\\Default\\<code>000 STUDIO.json        the studio default — one per device, never deleted
+    Effects\\<Device>\\User\\<code><nnn> <name>.json          your own named settings (MR004 Slapback)
+    Effects\\<Device>\\Songs\\<song label>\\<song ID>.json    a song's own copy, one per device per song
+    Effects\\_Studio Manager\\Devices\\<code>.json            device definitions (sm/effects/devices.py)
+    Effects\\_Studio Manager\\ids.json                        the numbers handed out, merged across PCs
+
+**A song copy's ID is its FILE name, never a field inside it**, and the card says only that it uses the song's
+own copy (`"effects": {"MR": "song"}`), not an ID. That is what lets Change genre and Rename song carry the copies
+with nothing of their own: `sm/regenre.py` renames the song folder in every library and every file in it named
+after the old ID, and the copy is found again by the folder, exactly as a pattern copy is.
+
+**A full copy** (Nigel's choice, 14 Dec 2026): the copy holds every value. It remembers what it came from and what
+that looked like at the time (`from`, `from_values`), which is what tells "differs from the studio default" apart
+from "the studio default has moved since this copy was made".
+
+Nothing here deletes: a setting leaves through sm/deletion.py, like everything else.
+"""
+from __future__ import annotations
+
+import json
+import os
+import re
+import time
+
+from sm import idfile
+from sm import songcopies
+from sm.effects import devices as DV
+
+FORMAT = "studio-manager-effect-setting"
+APP_DIR = "_Studio Manager"
+DEFAULT, USER, SONGS = "Default", "User", "Songs"
+STUDIO = "STUDIO"
+SONG = "song"                       # the card's word for "this song's own copy"
+ID_RX = re.compile(r"^([A-Z]{2})(\d{3,})\b")
+
+
+def effects_root(studio_root: str) -> str:
+    return os.path.join(studio_root, "Effects")
+
+
+class Setting:
+    def __init__(self, device: DV.Device, kind: str, sid: str, name: str, path: str, d: dict):
+        self.device = device
+        self.kind = kind            # "default" | "user" | "song"
+        self.sid = sid              # MR000, MR004, or the song's ID
+        self.name = name
+        self.path = path
+        self.d = d
+
+    @property
+    def values(self) -> dict:
+        return self.d.setdefault("values", {})
+
+    @property
+    def label(self) -> str:
+        return f"{self.sid} {self.name}".strip()
+
+    @property
+    def what(self) -> str:
+        return {"default": "studio default", "user": "your own", "song": "song copy"}[self.kind]
+
+    def get(self, key) -> str:
+        return (self.values.get(key) or "").strip()
+
+    def save(self):
+        self.d["format"] = FORMAT
+        self.d["device"] = self.device.code
+        if self.kind != "song":
+            self.d["name"] = self.name
+        os.makedirs(os.path.dirname(self.path), exist_ok=True)
+        tmp = self.path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(self.d, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, self.path)
+
+
+def _read(path) -> dict | None:
+    try:
+        with open(path, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return None
+    return d if isinstance(d, dict) and d.get("format") == FORMAT else None
+
+
+def _safe(name: str) -> str:
+    return re.sub(r'[<>:"/\\|?*]', "-", name).strip(" .") or "Untitled"
+
+
+class Library:
+    """Every device's settings, read from Drive. Small JSON files, so it is read straight from the folder."""
+
+    def __init__(self, studio_root: str):
+        self.studio_root = studio_root
+        self.root = effects_root(studio_root)
+        self.devices: list[DV.Device] = []
+        self.problems: list[str] = []
+        self.defaults: dict[str, Setting] = {}
+        self.user: dict[str, list[Setting]] = {}
+        self.songs: dict[str, list[Setting]] = {}
+        self.scan()
+
+    # -------------------------------------------------------------------------------- reading
+    def device(self, code) -> DV.Device | None:
+        return next((d for d in self.devices if d.code == code), None)
+
+    def dev_dir(self, dev, *more) -> str:
+        return os.path.join(self.root, dev.folder, *more)
+
+    def default_path(self, dev) -> str:
+        return self.dev_dir(dev, DEFAULT, f"{dev.code}000 {STUDIO}.json")
+
+    def scan(self):
+        self.devices, self.problems = DV.load(self.root)
+        self.defaults, self.user, self.songs = {}, {}, {}
+        for dev in self.devices:
+            self.defaults[dev.code] = self._default(dev)
+            self.user[dev.code] = self._user(dev)
+            self.songs[dev.code] = self._songs(dev)
+        return self
+
+    def _default(self, dev) -> Setting:
+        path = self.default_path(dev)
+        d = _read(path)
+        if d is None:                     # made at once from the definition's defaults, the rest not noted
+            d = {"values": dict(dev.defaults), "made": time.strftime("%Y-%m-%d")}
+            s = Setting(dev, "default", f"{dev.code}000", STUDIO, path, d)
+            try:
+                s.save()
+            except OSError as e:
+                self.problems.append(f"Couldn't write {dev.name}'s studio default: {e}")
+            return s
+        return Setting(dev, "default", f"{dev.code}000", STUDIO, path, d)
+
+    def _user(self, dev) -> list[Setting]:
+        out, base = [], self.dev_dir(dev, USER)
+        if os.path.isdir(base):
+            for n in sorted(os.listdir(base)):
+                m = ID_RX.match(n)
+                if not n.lower().endswith(".json") or not m:
+                    continue
+                d = _read(os.path.join(base, n))
+                if d is None:
+                    self.problems.append(f"{dev.name} › User › {n} isn't a setting")
+                    continue
+                sid = m.group(0)
+                name = d.get("name") or os.path.splitext(n)[0][len(sid):].strip()
+                out.append(Setting(dev, "user", sid, name, os.path.join(base, n), d))
+        return out
+
+    def _songs(self, dev) -> list[Setting]:
+        out, base = [], self.dev_dir(dev, SONGS)
+        if os.path.isdir(base):
+            for folder in sorted(os.listdir(base)):
+                fp = os.path.join(base, folder)
+                if not os.path.isdir(fp) or folder.startswith("_"):
+                    continue
+                for n in sorted(os.listdir(fp)):
+                    if not n.lower().endswith(".json"):
+                        continue
+                    sid = os.path.splitext(n)[0]
+                    if not songcopies.names_song(folder, sid):
+                        continue              # only the file named after the folder's song is its copy
+                    d = _read(os.path.join(fp, n))
+                    if d is None:
+                        self.problems.append(f"{dev.name} › Songs › {folder} › {n} isn't a setting")
+                        continue
+                    name = folder[len(sid):].strip(" -_.")
+                    out.append(Setting(dev, "song", sid, name, os.path.join(fp, n), d))
+        return out
+
+    def every(self, code) -> list[Setting]:
+        return [self.defaults[code], *self.user.get(code, []), *self.songs.get(code, [])]
+
+    def song_copy(self, code, sid) -> Setting | None:
+        return next((s for s in self.songs.get(code, []) if s.sid.upper() == sid.upper()), None)
+
+    def by_id(self, code, sid) -> Setting | None:
+        return next((s for s in self.every(code) if s.kind != "song" and s.sid == sid), None)
+
+    def for_song(self, card_effects: dict | None, code: str, sid: str) -> Setting:
+        """The setting a song uses on one device: its own copy, one of yours it points at, or the default.
+        A card that says `song` but has no copy (deleted, or a second PC not synced) falls back to the default
+        rather than printing nothing."""
+        want = (card_effects or {}).get(code) or ""
+        if want == SONG:
+            s = self.song_copy(code, sid)
+            if s is not None:
+                return s
+        elif want:
+            s = self.by_id(code, want)
+            if s is not None:
+                return s
+        return self.defaults[code]
+
+    # -------------------------------------------------------------------------------- comparing
+    def differs(self, s: Setting) -> list[str]:
+        """The shown controls whose value is not the studio default's."""
+        if s.kind == "default":
+            return []
+        base = self.defaults[s.device.code]
+        return [c["key"] for c in DV.shown(s.device, s.values) if s.get(c["key"]) != base.get(c["key"])]
+
+    def default_moved(self, s: Setting) -> list[str]:
+        """Controls where the studio default has changed since this copy was made from it."""
+        if s.kind == "default" or s.d.get("from") != self.defaults[s.device.code].sid:
+            return []
+        then = s.d.get("from_values") or {}
+        now = self.defaults[s.device.code]
+        return [c["key"] for c in DV.shown(s.device, s.values)
+                if (then.get(c["key"]) or "").strip() != now.get(c["key"])]
+
+    @staticmethod
+    def not_noted(s: Setting) -> list[str]:
+        return [c["key"] for c in DV.shown(s.device, s.values) if not s.get(c["key"])]
+
+    # -------------------------------------------------------------------------------- writing
+    def make_song_copy(self, source: Setting, sid: str, label: str) -> Setting:
+        """The song's own copy of `source`, in Effects\\<Device>\\Songs\\<song label>\\<song ID>.json. A song has
+        one copy per device: making it again over an existing one is refused, never overwritten."""
+        dev = source.device
+        base = self.dev_dir(dev, SONGS)
+        folder = songcopies.find_dir(base, sid) or os.path.join(base, _safe(label or sid))
+        path = os.path.join(folder, f"{sid}.json")
+        if os.path.exists(path):
+            raise FileExistsError(f"{sid} already has its own {dev.name} setting")
+        d = {"values": dict(source.values), "from": source.sid, "from_values": dict(source.values),
+             "made": time.strftime("%Y-%m-%d")}
+        s = Setting(dev, "song", sid, os.path.basename(folder)[len(sid):].strip(), path, d)
+        s.save()
+        self.songs.setdefault(dev.code, []).append(s)
+        return s
+
+    def save_as(self, source: Setting, name: str) -> Setting:
+        """One of your own, copied from any setting, with the next number for the device."""
+        dev = source.device
+        sid = self.next_id(dev)
+        path = self.dev_dir(dev, USER, f"{sid} {_safe(name)}.json")
+        d = {"values": dict(source.values), "from": source.sid, "from_values": dict(source.values),
+             "made": time.strftime("%Y-%m-%d")}
+        s = Setting(dev, "user", sid, name.strip(), path, d)
+        s.save()
+        self.user.setdefault(dev.code, []).append(s)
+        return s
+
+    def ids_path(self) -> str:
+        return os.path.join(self.root, APP_DIR, "ids.json")
+
+    def next_id(self, dev) -> str:
+        """The next number for a device. Never reused: the highest in ids.json, on any PC, or on Drive."""
+        _ids, last = idfile.read(self.ids_path())
+        n = last.get(dev.code, 0)
+        for s in self.user.get(dev.code, []):
+            m = ID_RX.match(s.sid)
+            n = max(n, int(m.group(2)) if m else 0)
+        sid = f"{dev.code}{n + 1:03d}"
+        os.makedirs(os.path.dirname(self.ids_path()), exist_ok=True)
+        idfile.save(self.ids_path(), {}, {dev.code: n + 1})
+        return sid
+
+    def make_folders(self):
+        for dev in self.devices:
+            for sub in (DEFAULT, USER, SONGS):
+                os.makedirs(self.dev_dir(dev, sub), exist_ok=True)
+        os.makedirs(DV.devices_dir(self.root), exist_ok=True)
+
+
+# ------------------------------------------------------------------------------------ what the card shows
+def card_lines(lib: Library, card) -> list[dict]:
+    """One line per device for a song card, in the devices' order (signal chain, then the mixer)."""
+    eff = card.d.get("effects") or {}
+    out = []
+    for dev in lib.devices:
+        s = lib.for_song(eff, dev.code, card.sid)
+        line = {"code": dev.code, "device": dev.name, "setting": s, "differs": lib.differs(s),
+                "moved": lib.default_moved(s), "missing": eff.get(dev.code) == SONG and s.kind != "song"}
+        if dev.code == "CQ":
+            line["scene"] = s.get("Scene") or (card.d.get("mix") or {}).get("cq_scene", "")
+        out.append(line)
+    return out
+
+
+def set_on_card(card, code: str, value: str | None):
+    """Point a card's device at the song's own copy (`song`), one of yours (an ID), or the default (None)."""
+    eff = dict(card.d.get("effects") or {})
+    if value:
+        eff[code] = value
+    else:
+        eff.pop(code, None)
+    card.d["effects"] = eff
