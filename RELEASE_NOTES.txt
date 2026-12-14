@@ -1,18 +1,19 @@
-Studio Manager 1.60.0
+Studio Manager 1.61.0
 
-Request patterns is now New or Replace, and every section gets a letter.
+One pattern per part per section, with no letters, and a section can be removed.
 
-- Variations are gone. A request is either New patterns or Replace a pattern.
-- New: nothing is ticked to start with. Tick the sections you want and you get one new pattern for each,
-  each on its own. Ticking Intro no longer asks for a Chorus as well.
-- Every section gets a letter from the first request: IM02 DR Intro A, then Intro B. If you delete a
-  pattern, its letter is used again, so a deleted Intro A makes the next Intro "Intro A".
-- A request for a song needs at least one section ticked, so every pattern is named for its section.
-- Replace: pick the song, then the pattern from the drop-down. Its part, length, style and section fill in
-  and lock. The request keeps its ID and asks Claude to overwrite it without keeping the old one.
-  "Revise with Claude…" on a pattern is now "Replace with Claude…".
-- The pattern list and the Deluge's file names no longer show the section twice ("IM02 DR Intro Intro").
-  The next send renames those files on the card.
-- The "Also suits" MPC tick is gone. DRUMS-3 is the MPC's own pad layout, so it did nothing.
-- When an ID is reused, feedback.json keeps the old pattern's reason, so Claude still knows not to write
-  that one again.
+- Sections no longer get letters. A section's pattern is just IM02 DR Intro, and a request is for one
+  part of one section. Pick the section from a drop-down instead of ticking boxes.
+- New and Replace are still the choice, and the app checks it. New won't let you request a part that the
+  section already has. It tells you to use Replace instead. Replace only lists patterns the song has.
+- Replace warns you if the pattern holds changes you made on the Deluge, whether you've taken them in or
+  they're still waiting on the card. Copy asks again before putting the request on the clipboard.
+- Changes you make to a section on the Deluge still come back into its pattern through "Changed on the
+  Deluge…", the same as before.
+- Remove a section: right-click a song's pattern, or the song under SOURCES, and choose Remove. Every
+  part's pattern for that section goes to the trash, and Undo in History brings it back. The card loses
+  those lines and the section's place in the arrangement. The clips stay in the Deluge song.
+- One-time tidy: where 1.60 gave a section letters, the newest pattern for each song, part and section
+  becomes the plain one (Intro B becomes Intro). The older ones go to the trash, where Undo can bring them
+  back. Their verdicts and the song card follow the kept pattern. The old file names stay on the Deluge's
+  card until you send the patterns again.

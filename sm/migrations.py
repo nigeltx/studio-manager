@@ -266,6 +266,13 @@ def _drums2_send(root: str) -> list[str]:
     return [f"the DRUMS-2 tick is now DRUMS-3 ({', '.join(n or 'own' for n in now)})"]
 
 
+def _unletter_sections(root: str) -> list[str]:
+    """1.61: sections lose their letters (Nigel, 13 Dec 2026: *no more A, B, C*), keeping the latest of each
+    lettered section. See `library.unletter_sections`."""
+    from sm.patterns import library as L
+    return list(L.unletter_sections(root) or [])
+
+
 # (what it is called in the log, the function). Order matters: the marker folders are renamed first, because
 # everything after it writes into one, and the kits move must happen before any kit is read.
 STEPS = (
@@ -280,6 +287,7 @@ STEPS = (
     ("the pattern send onto DRUMS-3", _drums3_send),
     ("the pattern library into DRUMS-3", _patterns_drums3),
     ("a DRUMS-2 send tick onto DRUMS-3", _drums2_send),
+    ("the lettered sections down to one each", _unletter_sections),
 )
 
 LEVEL = len(STEPS)

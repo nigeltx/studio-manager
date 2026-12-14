@@ -33,8 +33,8 @@ def verdict_lines(fb: dict) -> list:
     out = []
     gone = [(k, (v or {}).get("why") or "") for k, v in sorted((fb.get("gone") or {}).items())]
     if gone:
-        # 1.60: a deleted pattern's ID is handed out again (Main A deleted means the next Main is Main A),
-        # so it is the old pattern that is not wanted, never the name
+        # A section's ID is the same for every pattern it ever has (1.61: PT02 DR Intro, no letters), so it
+        # is the old pattern that is not wanted, never the name
         out.append("Already tried and thrown away for this song — don't write these again (an ID here may be "
                    "reused; it is the old pattern that isn't wanted): "
                    + "; ".join(f"{k}" + (f" ({w})" if w else "") for k, w in gone) + ".")
@@ -51,14 +51,15 @@ def verdict_lines(fb: dict) -> list:
 
 def build(f: dict) -> str:
     """f: mode ("new" or "replace"), replace (the pattern ID being replaced), replace_section, replace_what,
-    sections (lettered for a song: "Intro A"), ids, genre, part, key, scale, bars, bpm, style, extra;
+    sections (one, for a song: ["Intro"]), ids, genre, part, key, scale, bars, bpm, style, extra;
     song (1.51) and feedback (1.53, the song's feedback.json as read).
 
-    1.60 (Nigel, 13 Dec 2026: *We need to remove the variation functionality because all requests will be
-    new ... The request type should be either new or replace*). A request is NEW patterns, one per section,
-    each a pattern of its own; or it REPLACES one pattern, keeping its ID and section and leaving no copy of
-    the old one (his choice). There is no main pattern and no "from" any more: 1.59 made every ticked section
-    a variation of the Chorus, which is how a request for an Intro came back with a second Chorus."""
+    1.61 (Nigel, 13 Dec 2026: *I just want the request to nail a section ... So no more A, B, C* and *I can
+    only request one part at a time*). A request is ONE pattern: one part of one section. NEW writes a section
+    the song hasn't got; REPLACE writes over one it has, keeping its ID and leaving no copy of the old one
+    (1.60, his choice). There is no main pattern and no "from": 1.59 made every ticked section a variation of
+    the Chorus, which is how a request for an Intro came back with a second Chorus.
+    """
     lines = []
     song = f.get("song") or {}
     what = song.get("label") or song.get("id") or ""
@@ -85,8 +86,11 @@ def build(f: dict) -> str:
             # song-specific patterns*). The song is the subject, so it is named first and its own key, scale
             # and tempo are the defaults — a pattern written for a song that is in a different key is a
             # misfit the card would then report.
-            lines.append(f"Studio Manager — {n} new {part.lower()} pattern{'s' if n != 1 else ''} for "
-                         f"{what}{each}.")
+            if n == 1 and secs:
+                lines.append(f"Studio Manager — a new {part.lower()} pattern for the {secs[0]} section of {what}.")
+            else:
+                lines.append(f"Studio Manager — {n} new {part.lower()} pattern{'s' if n != 1 else ''} for "
+                             f"{what}{each}.")
             if song.get("sketch"):
                 lines.append("This song is a sketch: its ID changes when it becomes a real song, and the app "
                              "renames the patterns with it, so write them for the song as it is now.")
@@ -146,9 +150,9 @@ def build(f: dict) -> str:
 
 
 def section_lines(secs: list, ids: list) -> list:
-    """1.60: one NEW pattern per section, each a pattern of its own, its ID paired with its section so none
-    is mixed up. A song's sections carry their letter ("Intro A") and it goes in the file's "section" and
-    "name" as well as its ID, which is what stops a list showing "Intro Intro"."""
+    """One NEW pattern per section, each a pattern of its own, its ID paired with its section so none is
+    mixed up. Since 1.61 a song request is always one section, and the section has no letter: it goes in the
+    file's "section" and "name" as well as its ID, which is what stops a list showing "Intro Intro"."""
     out = []
     if not secs:
         if ids:

@@ -102,7 +102,8 @@ def test_the_migration_is_the_last_pattern_step_and_runs_from_rescan(tmp_path):
     names = [w for w, _f in migrations.STEPS]
     assert names.index("the TRIG notes out of the pattern library") < names.index(
         "the pattern library into DRUMS-3"), "1.58's rewrite comes after, so a TRIG note never meets it"
-    assert names[-1] == "a DRUMS-2 send tick onto DRUMS-3", "1.58's last step is a setting, not a file"
+    assert names.index("a DRUMS-2 send tick onto DRUMS-3") == names.index("the pattern library into DRUMS-3") + 1, \
+        "1.58's last step is a setting, not a file"
     assert migrations.LEVEL == len(migrations.STEPS)
     # it is reached through the Patterns folder of a Studio, like every other pattern step
     root = str(tmp_path)

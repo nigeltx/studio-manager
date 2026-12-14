@@ -499,7 +499,7 @@ def write_song_feedback(lib: Library, db: DB, song_id: str, song_label: str = ""
         if k not in live:
             gone[k] = v
             continue
-        # 1.60: IDs are reused once a pattern is deleted (Intro A gone -> the next Intro is Intro A), so a
+        # 1.60: IDs are reused (since 1.61 a section has one ID for every pattern it ever has), so a
         # live pattern under a gone entry's ID is either that pattern brought back by Undo, or a NEW pattern
         # with the old one's name. Only the first may drop the entry; the second would erase the only record
         # of why the old one went - the reason the next request reads. Without a hash it cannot be told, so
@@ -611,27 +611,16 @@ def next_song_ids(root: str, song_id: str, song_label: str, code: str, n: int = 
     A song's pattern is named for the song and the part, not from the library's `PTDR001` registry: the
     library mints an ID per GENRE, and a song pattern belongs to one song.
 
-    **With a `section` the ID carries it, with a LETTER** — `PT02 DR Intro A`, then `Intro B` (1.60, Nigel,
-    13 Dec 2026: *The first request should assume that duplicates will come so always start with Intro A*).
-    The section is in the NAME because that is what he reads on the Deluge's file list. **A deleted
-    pattern's letter is free again** (*If a pattern is deleted, for example Main A, then reuse the name*), so
-    only the live files at the top of the folder count: a delete moves the file to the library's trash, and
-    Archive holds revisions under their own names (`IM02 DR r1`), not a claim on a letter.
+    **With a `section` there is exactly one ID, and it has no letter** — `PT02 DR Intro` (1.61, Nigel,
+    13 Dec 2026: *It's too difficult to keep track of variations on requests. I just want the request to nail
+    a section ... So no more A, B, C*). A song has one pattern per part per section, so the section's ID is
+    the same whether or not the file exists yet: `section_exists` is what says New may not use it.
+    The section is in the NAME because that is what he reads on the Deluge's file list.
     """
+    if section and section.strip():
+        return [section_id(song_id, code, section)]
     folder = song_folder(root, song_id, song_label)
     out = []
-    if section and section.strip():
-        stem = f"{song_id} {code} {section.strip()}"
-        taken = {os.path.splitext(os.path.basename(f))[0].upper()
-                 for f in glob.glob(os.path.join(folder, "*" + EXT))}
-        for k in range(1, 10_000):
-            pid = f"{stem} {letters(k)}"
-            if pid.upper() not in taken:
-                out.append(pid)
-                taken.add(pid.upper())
-                if len(out) >= max(1, n):
-                    break
-        return out
     taken = set()
     for f in glob.glob(os.path.join(folder, "**", "*" + EXT), recursive=True):
         taken.add(os.path.splitext(os.path.basename(f))[0].upper())
@@ -646,19 +635,171 @@ def next_song_ids(root: str, song_id: str, song_label: str, code: str, n: int = 
     return out
 
 
-def letters(k: int) -> str:
-    """1 -> 'A' … 26 -> 'Z', 27 -> 'AA', the way a spreadsheet counts columns."""
-    out = ""
-    while k > 0:
-        k, r = divmod(k - 1, 26)
-        out = chr(65 + r) + out
-    return out
+def section_id(song_id: str, code: str, section: str) -> str:
+    """'PT02', 'DR', 'Intro' -> 'PT02 DR Intro' — the one ID a part of a song's section has (1.61)."""
+    return f"{song_id} {code} {(section or '').strip()}".strip()
+
+
+def section_exists(root: str, song_id: str, song_label: str, pid: str) -> str:
+    """The live file a song pattern ID already has, or "" (1.61). Only the TOP of the song's folder counts:
+    a deleted pattern is in the library's trash and an Archive holds old revisions, and neither is a pattern
+    the song has. This is what makes New refuse a section the song already has and Replace refuse one it
+    has not."""
+    folder = song_folder(root, song_id, song_label)
+    want = (pid or "").upper()
+    for f in glob.glob(os.path.join(folder, "*" + EXT)):
+        if os.path.splitext(os.path.basename(f))[0].upper() == want:
+            return f
+    return ""
 
 
 def section_of(pid: str, song_id: str = "") -> str:
-    """The lettered section a song pattern's ID names — 'IM02 DR Intro A' -> 'Intro A'; '' for 'IM02 DR'."""
+    """The section a song pattern's ID names — 'IM02 DR Intro' -> 'Intro'; '' for 'IM02 DR'. An ID from 1.60
+    still reads with its letter ('Intro A'); `plain_section` takes the letter off."""
     bits = (pid or "").split()
     return " ".join(bits[2:]) if len(bits) > 2 and (not song_id or bits[0].upper() == song_id.upper()) else ""
+
+
+_LETTER = re.compile(r"^[A-Z]{1,2}$")
+
+
+def plain_section(sec: str) -> str:
+    """'Intro A' -> 'Intro', 'Intro' -> 'Intro' (1.61). Only a section word from `model.SECTIONS` followed by
+    a letter is a 1.60 lettered section: a section of his own called 'Groove A' was never given a letter by
+    the app, and taking its A off would merge it with another."""
+    bits = (sec or "").split()
+    if len(bits) == 2 and bits[0] in m.SECTIONS and _LETTER.match(bits[1]):
+        return bits[0]
+    return (sec or "").strip()
+
+
+def unletter_sections(studio_root: str) -> list[str]:
+    """1.61's one-time tidy (Nigel, 13 Dec 2026: *no more A, B, C* and, for the sections 1.60 lettered,
+    *keep the latest*). In each song's folder every `<song> <part> <Section> <letter>` pattern is grouped by
+    song, part and section; the LATEST of each group — newest file, then highest letter — becomes the plain
+    `<song> <part> <Section>`, and the others are deleted through `sm/deletion.py`, so History › Deleted can
+    put them back. -> what it did, for the log.
+
+    The renamed file keeps everything but its ID, name and section. The song card's lines and the song's
+    feedback.json follow the ID, so a verdict he gave the latest one stays with it; a line for a deleted one
+    is taken off the card. Nothing on the Deluge's card is touched: the old file is still there under its old
+    name until the pattern is sent again.
+
+    Idempotent: once no lettered file is left, it reads one folder listing per song and writes nothing. A
+    group whose plain ID is already taken is left alone and said so — the plain one is his, and a migration
+    never overwrites what it did not write."""
+    from sm import deletion as D
+    proot = os.path.join(studio_root, "Patterns")
+    songs = os.path.join(proot, "Songs")
+    if not os.path.isdir(songs):
+        return []
+    out: list[str] = []
+    renamed: dict = {}            # song ID -> {old ID: new ID}
+    dropped: dict = {}            # song ID -> {old ID}
+    going: list = []
+    for name in sorted(os.listdir(songs)):
+        folder = os.path.join(songs, name)
+        if not os.path.isdir(folder) or name.lower() in marker.SKIP:
+            continue
+        groups: dict = {}
+        for f in sorted(glob.glob(os.path.join(folder, "*" + EXT))):
+            pid = os.path.splitext(os.path.basename(f))[0]
+            bits = pid.split()
+            if len(bits) != 4 or bits[2] not in m.SECTIONS or not _LETTER.match(bits[3]):
+                continue
+            groups.setdefault((bits[0], bits[1], bits[2]), []).append((f, pid, bits[3]))
+        for (sid, code, sec), files in sorted(groups.items()):
+            plain = section_id(sid, code, sec)
+            target = os.path.join(folder, plain + EXT)
+            if os.path.exists(target):
+                out.append(f"{name}: {plain} is already there, so its lettered ones were left alone")
+                continue
+            files.sort(key=lambda x: (os.path.getmtime(x[0]), len(x[2]), x[2]))
+            keep, rest = files[-1], files[:-1]
+            try:
+                with open(keep[0], encoding="utf-8") as fh:
+                    d = json.load(fh)
+            except (OSError, ValueError) as e:
+                out.append(f"{name}: {keep[1]} left alone ({e})")
+                continue
+            d["id"], d["section"] = plain, sec
+            if (d.get("name") or "").strip() in ("", keep[1], f"{sec} {keep[2]}"):
+                d["name"] = sec
+            tmp = keep[0] + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as fh:
+                json.dump(d, fh, indent=1)
+            os.replace(tmp, keep[0])
+            os.rename(keep[0], target)
+            renamed.setdefault(sid.upper(), {})[keep[1]] = plain
+            for f, pid, _ in rest:
+                going.append(f)
+                dropped.setdefault(sid.upper(), set()).add(pid)
+            out.append(f"{name}: {keep[1]} is now {plain}"
+                       + (f"; {', '.join(x[1] for x in rest)} deleted" if rest else ""))
+            # the song's feedback.json follows the ID, so the verdict he gave stays with the pattern
+            fb = os.path.join(folder, FEEDBACK)
+            d = read_song_feedback(fb)
+            pats = d.get("patterns") or {}
+            if keep[1] in pats:
+                pats[plain] = pats.pop(keep[1])
+                tmp = fb + ".tmp"
+                with open(tmp, "w", encoding="utf-8") as fh:
+                    json.dump(d, fh, indent=1)
+                os.replace(tmp, fb)
+    if going:
+        plan = D.plan_files(studio_root, "Patterns", going, what="Patterns")
+        plan.title = "lettered sections (1.61 keeps the latest)"
+        rec = D.run(plan)
+        out += [f"couldn't delete {x}" for x in rec.problems]
+    if renamed or dropped:
+        out += _unletter_cards(studio_root, renamed, dropped)
+    return out
+
+
+def _unletter_cards(studio_root: str, renamed: dict, dropped: dict) -> list[str]:
+    """The card half of `unletter_sections`: a line for the kept pattern follows it to its plain ID (a
+    clip's "closest to" as well), and a line for a deleted one comes off. A card that cannot be read is left
+    alone and said so, never half-written."""
+    from sm import song as S
+    songs = os.path.join(studio_root, "Songs")
+    out: list[str] = []
+    if not os.path.isdir(songs):
+        return out
+    for name in sorted(os.listdir(songs)):
+        folder = os.path.join(songs, name)
+        if not os.path.isdir(folder) or name.lower() in marker.SKIP:
+            continue
+        for f in sorted(os.listdir(folder)):
+            if not f.lower().endswith(".song"):
+                continue
+            try:
+                card = S.load(os.path.join(folder, f))
+            except S.SongError as e:
+                out.append(f"{f} left alone ({e})")
+                continue
+            ren, drop = renamed.get(card.sid.upper(), {}), dropped.get(card.sid.upper(), set())
+            if not ren and not drop:
+                continue
+            lines, changed = [], False
+            for x in card.patterns():
+                pid = x.get("id", "")
+                if pid in drop:
+                    changed = True
+                    continue
+                if pid in ren:
+                    x["id"], changed = ren[pid], True
+                near = x.get("near")
+                if isinstance(near, dict) and near.get("id") in ren:
+                    near["id"], changed = ren[near["id"]], True
+                elif isinstance(near, dict) and near.get("id") in drop:
+                    x.pop("near", None)
+                    changed = True
+                lines.append(x)
+            if changed:
+                card.d["patterns"] = lines
+                card.save()
+                out.append(f"{card.label}: pattern lines follow the plain section IDs")
+    return out
 
 
 def make_song_copy(root: str, p, song_id: str, song_label: str = "", origin: str = "") -> str:

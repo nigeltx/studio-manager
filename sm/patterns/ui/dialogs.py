@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QAbstractItemView, QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
+from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QLabel,
                                QLineEdit, QMessageBox, QPlainTextEdit,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
@@ -22,34 +22,30 @@ def _part_of(pid: str) -> str:
     return ""
 
 
-def section_order(secs: list) -> list:
-    """The sections in the song's own order (`model.SECTIONS`). 1.59 put the Chorus first as the main
-    pattern the others varied from; 1.60 took variations out, so it is just one more section."""
-    secs = [x for x in secs if x]
-    return [x for x in m.SECTIONS if x in secs] + [x for x in secs if x not in m.SECTIONS]
-
-
 NEW, REPLACE = "new", "replace"
 
 
 class RequestDialog(QDialog):
     """Request patterns (spec Table 11.4). Copy puts the request on the clipboard to paste into the Music Studio chat.
 
-    1.60 (Nigel, 13 Dec 2026: *We need to remove the variation functionality because all requests will be
-    new ... The request type should be either new or replace. If replace, the drop down should show the
-    existing patterns for that song and the request should be populated with the selected pattern's section*):
-    NEW asks for one pattern per ticked section, each on its own, named with a letter ("Intro A") that a later
-    request moves on ("Intro B") and a delete frees again; REPLACE picks one of the song's patterns and asks
-    for a new one in its place under the same ID. A song still fills in its genre, tempo, key and scale and
-    locks them (1.59). Nothing is ticked to start with: 1.59 ticked the Chorus, and a request for an Intro
-    then quietly asked for a Chorus as well."""
+    1.61 (Nigel, 13 Dec 2026: *I just want the request to nail a section, then update the section either by
+    a request or by the deluge section changing. So no more A, B, C*; *I can only request one part at a
+    time*; and he kept New or Replace *just to make sure I don't do something stupid*). A song request is ONE
+    part of ONE section, and that section's ID has no letter: `PT02 DR Intro`. **NEW refuses a section the
+    song already has** for that part, and **REPLACE only offers what it has**, so the choice is a check, not
+    just a label. Replacing a pattern that holds changes made on the Deluge — taken in, or still waiting on
+    the card — asks first (`deluge_edits`), because the request would write over his own work. A song still
+    fills in its genre, tempo, key and scale and locks them (1.59)."""
 
     def __init__(self, parent, patterns: list, next_ids=None, genre="Psychill", part="Drums", revise="",
-                 songs=None, song_facts=None, song_ids=None, song="", song_feedback=None):
+                 songs=None, song_facts=None, song_ids=None, song="", song_feedback=None,
+                 exists=None, deluge_edits=None):
         super().__init__(parent)
+        self.exists = exists                  # (sid, label, pid) -> the file it already has, or ""
+        self.deluge_edits = deluge_edits or (lambda pid: "")   # pid -> what was changed on the Deluge, or ""
         self.next_ids = next_ids              # (code, count) -> ['PCBS015', …], from the registry
         self.song_facts = song_facts or (lambda sid: {})
-        self.song_ids = song_ids              # (sid, label, code, n, section) -> ['PT02 DR Intro A', …]
+        self.song_ids = song_ids              # (sid, label, code, n, section) -> ['PT02 DR Intro']
         self.song_feedback = song_feedback or (lambda sid: {})
         self.patterns = list(patterns)
         self._by_id = {p.pid: p for p in self.patterns}
@@ -64,7 +60,7 @@ class RequestDialog(QDialog):
         v.addWidget(intro)
         form = QFormLayout()
         self.kind = QComboBox()
-        self.kind.addItem("New patterns", NEW)
+        self.kind.addItem("New pattern", NEW)
         self.kind.addItem("Replace a pattern", REPLACE)
         form.addRow("Request", self.kind)
         self.song = QComboBox()
@@ -99,19 +95,16 @@ class RequestDialog(QDialog):
         form.addRow("Style", self.style)
         self.revise = QLineEdit(); self.revise.setPlaceholderText("e.g. fewer ghost hats, more kick variation")
         form.addRow("What to change", self.revise)
-        self.secs: list = []
-        w = QWidget(); h = QHBoxLayout(w); h.setContentsMargins(0, 0, 0, 0)
+        # 1.61: one section per request, picked rather than ticked; nothing is chosen to start with
+        self.sec = QComboBox()
+        self.sec.addItem("Choose a section", "")
         for name in m.SECTIONS:
-            box = QCheckBox(name)
-            box.stateChanged.connect(self._update)
-            h.addWidget(box)
-            self.secs.append(box)
-        h.addStretch(1)
-        self.secs_row = w
-        form.addRow("Sections", w)
+            self.sec.addItem(name, name)
+        self.secs_row = self.sec
+        form.addRow("Section", self.sec)
         self.ids_lbl = QLabel()
         self.ids_lbl.setWordWrap(True)
-        form.addRow("IDs to use", self.ids_lbl)
+        form.addRow("ID", self.ids_lbl)
         v.addLayout(form)
         v.addWidget(QLabel("Anything else"))
         self.extra = QPlainTextEdit(); self.extra.setMaximumHeight(70)
@@ -141,7 +134,7 @@ class RequestDialog(QDialog):
         self.pick.currentIndexChanged.connect(self._picked)
         for wdg in (self.bpm, self.style, self.revise):
             wdg.textChanged.connect(self._update)
-        for wdg in (self.genre, self.part, self.key, self.scale, self.bars):
+        for wdg in (self.genre, self.part, self.key, self.scale, self.bars, self.sec):
             wdg.currentIndexChanged.connect(self._update)
         self.extra.textChanged.connect(self._update)
         self._song_picked(refill=False)
@@ -156,8 +149,8 @@ class RequestDialog(QDialog):
         return self._by_id.get(self.pick.currentData() or "") if self.mode() == REPLACE else None
 
     def sections(self) -> list:
-        """The ticked sections, in the song's order."""
-        return section_order([b.text() for b in self.secs if b.isChecked()])
+        """The section picked, as a list of one (or none)."""
+        return [self.sec.currentData()] if self.sec.currentData() else []
 
     def _song_patterns(self) -> list:
         sid = self.song.currentData() or ""
@@ -180,8 +173,7 @@ class RequestDialog(QDialog):
             self.part.blockSignals(True); self.bars.blockSignals(True)
             self.part.setCurrentText(self._new_part); self.bars.setCurrentText(self._new_bars)
             self.part.blockSignals(False); self.bars.blockSignals(False)
-            for b in self.secs:
-                b.blockSignals(True); b.setChecked(False); b.blockSignals(False)
+            self.sec.blockSignals(True); self.sec.setCurrentIndex(0); self.sec.blockSignals(False)
         else:
             self._new_part, self._new_bars = self.part.currentText(), self.bars.currentText()
         self._picked()
@@ -205,13 +197,19 @@ class RequestDialog(QDialog):
                                else (getattr(p, "style", "") or ""))
             for wdg in (self.part, self.bars, self.style):
                 wdg.blockSignals(False)
-            base = self._section_of(p).split(" ")[0] if self._section_of(p) else ""
-            for box in self.secs:
-                box.blockSignals(True); box.setChecked(box.text() == base); box.blockSignals(False)
+            from sm.patterns import library as L
+            base = L.plain_section(self._section_of(p))
+            self.sec.blockSignals(True)
+            i = self.sec.findData(base) if base else 0
+            if i < 0:                                   # a section of his own: shown as it is
+                self.sec.addItem(base, base)
+                i = self.sec.count() - 1
+            self.sec.setCurrentIndex(i)
+            self.sec.blockSignals(False)
         self._update()
 
     def _section_of(self, p) -> str:
-        """The section a pattern is for, as its ID says it ("IM02 DR Intro A" -> "Intro A"), which is the
+        """The section a pattern is for, as its ID says it ("IM02 DR Intro" -> "Intro"), which is the
         truth for a song pattern; a library pattern's ID says none, so its own field answers."""
         from sm.patterns import library as L
         sec = L.section_of(p.pid, getattr(p, "song", "") or "")
@@ -240,11 +238,10 @@ class RequestDialog(QDialog):
         secs = self.sections()
         part_code = m.PARTS.get(self.part.currentText().lower(), self.part.currentText()[:2].upper())
         if sid and self.song_ids:
-            # one ID per ticked section, each the next free letter in the song's folder: Intro A, Intro B …
+            # 1.61: the section's one ID, no letter — PT02 DR Intro
             label = facts.get("label") or sid
             ids = [self.song_ids(sid, label, part_code, 1, sec)[0] for sec in secs]
-            from sm.patterns import library as L
-            named = [L.section_of(i, sid) or s for i, s in zip(ids, secs)]
+            named = secs
         else:
             code = m.pattern_code(self.genre.currentText(), self.part.currentText().lower())
             ids = self.next_ids(code, max(1, len(secs))) if (self.next_ids and code) else []
@@ -300,8 +297,13 @@ class RequestDialog(QDialog):
         f = self.fields()
         ready = True
         if new:
+            taken = self._taken(f)
             if sid and not f["sections"]:
-                self.ids_lbl.setText("tick the sections you want — one new pattern each")
+                self.ids_lbl.setText("choose the section this pattern is for")
+                ready = False
+            elif taken:
+                self.ids_lbl.setText(f"<span style='color:#b45309'>{taken} is already in this song — choose "
+                                     f"<b>Replace a pattern</b> to change it</span>")
                 ready = False
             else:
                 self.ids_lbl.setText(", ".join(f["ids"]))
@@ -310,11 +312,28 @@ class RequestDialog(QDialog):
                 self.ids_lbl.setText("this song has no patterns to replace yet")
                 ready = False
             else:
-                self.ids_lbl.setText(f["replace"] + " — same ID; the old pattern is overwritten, not kept")
+                said = self.deluge_edits(f["replace"])
+                self.ids_lbl.setText(f["replace"] + " — same ID; the old pattern is overwritten, not kept"
+                                     + (f"<br><span style='color:#b45309'>⚠ {said}</span>" if said else ""))
         self.copy_btn.setEnabled(ready)
         self.out.setPlainText(request.build(f) if ready else "")
 
+    def _taken(self, f) -> str:
+        """NEW for a section the song already has, for this part: the ID that is taken, or "" (1.61)."""
+        sid = self.song.currentData()
+        if not sid or not self.exists or not f.get("ids"):
+            return ""
+        label = (f.get("song") or {}).get("label") or sid
+        return f["ids"][0] if self.exists(sid, label, f["ids"][0]) else ""
+
     def copy(self):
+        if self.mode() == REPLACE:
+            said = self.deluge_edits(self.fields().get("replace") or "")
+            if said and QMessageBox.question(
+                    self, "Request patterns",
+                    f"{said}.<br><br>The new pattern will be written over it, and nothing is kept.<br><br>"
+                    "Copy the request anyway?") != QMessageBox.Yes:
+                return
         QApplication.clipboard().setText(self.out.toPlainText())
         QMessageBox.information(self, "Request patterns", "The request is on the clipboard. Paste it into the Music "
                                                           "Studio chat.")

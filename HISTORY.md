@@ -1756,3 +1756,23 @@ would have let `write_song_feedback` drop the old pattern's gone entry the momen
 treated a live ID as an Undo. Gone entries carry the pattern's hash now, and a new pattern under an old ID
 keeps the old reason as `"<ID> (gone <date>)"`.
 
+## 1.61 — one pattern per part per section, and no letters (13 Dec 2026)
+
+Nigel, the same evening as 1.60: *It's too difficult to keep track of variations on requests. I just want
+the request to nail a section, then update the section either by a request or by the deluge section
+changing. So no more A, B, C. I also want the ability to remove a section entirely.*
+
+Asked before building, and his answers: **one part at a time**; keep **New or Replace** *just to make sure
+I don't do something stupid*, so New now refuses a section the song already has for that part; the app
+**warns** before a Replace writes over changes made on the Deluge; **Remove section keeps the clips** in the
+Deluge song; and for the sections 1.60 had already lettered, **keep the latest**. He also narrowed a
+standing rule while answering: the Studio Cleanup list is only for what the app or Claude cannot delete
+itself, so the older lettered patterns go through `sm/deletion.py` rather than onto that list.
+
+What 1.60 had built that went: `letters()`, the letter in `next_song_ids`, the section ticks. What stayed:
+Replace keeping no copy, the take-back archiving, and the hash on a gone entry — which matters more now,
+because every pattern a section ever has shares its one ID.
+
+The spec PDF was not revised for this release; it has not been rebuilt since 1.33, and this file and
+CLAUDE.md are where the design has been recorded since.
+

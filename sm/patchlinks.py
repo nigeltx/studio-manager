@@ -262,6 +262,10 @@ class PatternHooks:
     def remove_from_song(self, sid, pid):
         self.win.remove_pattern_from_song(sid, pid)
 
+    def remove_section(self, sid, section, pids):
+        """1.61: a section taken out of a song — its pattern lines and its place in the arrangement."""
+        self.win.remove_section_from_song(sid, section, pids)
+
     def open_song(self, sid):
         self.win.open_song(sid)
 

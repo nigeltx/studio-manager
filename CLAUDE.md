@@ -203,21 +203,42 @@ empty. **REPLACE**: `dialog.pick` lists the patterns of the song picked (a libra
 and the one picked fills part, length, style and section and locks them; the request keeps its ID and
 section and tells Claude to **overwrite the file and keep no Archive copy** (his choice — unlike a take-back,
 which archives). "Replace with Claude…" on a pattern opens on it and its song.
-**Every section carries a LETTER from the first** — `IM02 DR Intro A`, then `Intro B`
-(`library.next_song_ids`, `letters()`; *always start with Intro A*). The section and the file's `name` are
-both "Intro A". **A deleted pattern's letter is handed out again** (*If a pattern is deleted, for example Main
-A, then reuse the name*): only the live files at the TOP of the song folder count, because a delete moves the
-file to the library's trash and Archive holds revisions under their own names. `library.section_of` reads the
-section back off an ID.
-**A reused ID must not erase the old pattern's reason.** `write_song_feedback` dropped a gone entry whose ID
-was live again, which was right for Undo and wrong once IDs are reused: the new Intro A would wipe the only
+**A song request is ONE part of ONE section, and a section has no letter** (1.61, Nigel, 13 Dec 2026: *It's
+too difficult to keep track of variations on requests. I just want the request to nail a section, then
+update the section either by a request or by the deluge section changing. So no more A, B, C*; *I can only
+request one part at a time*). 1.60's letters (`Intro A`, `Intro B`) lasted one day. A section's ID is
+`library.section_id` — `IM02 DR Intro` — and it never moves on, so `next_song_ids` with a section returns
+that one ID whether or not the file exists. **New and Replace stayed as a check, not a label** (*just to
+make sure I don't do something stupid*): `library.section_exists` (live files at the TOP of the song folder
+only — trash and Archive are not sections the song has) makes **New refuse a part the section already has**
+and tell him to Replace, and Replace only lists what is there. The dialog's sections are one combo, not
+ticks. **Replace warns before writing over work done on the Deluge** (*the app should warn me*):
+`MainWindow._deluge_edits` names a pattern that was TAKEN IN (`from_deluge`, which the take-back writes) and
+one whose clip on the song's card is "closest to" it but not taken in yet; the dialog shows it under the ID
+and Copy asks again. **The Deluge side of "update the section" is the 1.56 take-back, unchanged** — it
+archives and keeps the ID, unlike Replace, which keeps no copy.
+**Remove a section** (Patterns › a song pattern or SOURCES › the song, right-click): every part's pattern for
+the section goes through `sm/deletion.py` (Undo works), **no verdict is filed** — taking a section out says
+nothing about whether its patterns were good — and `hooks.remove_section` → `song.remove_section` takes the
+card's lines for those IDs and the section's arrangement entries. **The Deluge's clips stay** (his choice),
+so a line for an unmatched clip stays too: the next Read Deluge would only put it back.
+**`migrations._unletter_sections` → `library.unletter_sections`** did the one-time tidy, *keep the latest*:
+per song, part and section the newest file (then the highest letter) becomes the plain ID, its feedback.json
+entry and card lines (a clip's `near` too) follow it, and the others go to the library's trash through
+`sm/deletion.py`. Only a word from `model.SECTIONS` plus one or two capitals counts as lettered
+(`library.plain_section`), so a section of his own called `Groove A` is never touched; a plain ID already
+taken leaves that group alone. The renamed patterns' old files stay on the Deluge's card until they are
+sent again. `library.section_of` still reads a 1.60 ID with its letter.
+**A reused ID must not erase the old pattern's reason** (1.60, and more true since 1.61, where a section's ID
+is the same for every pattern it ever has). `write_song_feedback` dropped a gone entry whose ID
+was live again, which was right for Undo and wrong once IDs are reused: the new Intro would wipe the only
 record of why the old one went. So a gone entry now carries the pattern's `hash`; a live pattern with that
 hash is the old one back (Undo, entry dropped), anything else is a new pattern under the old name, and the
 entry is kept as `"<ID> (gone <decided>)"`. An entry without a hash (written before 1.60) is kept — a
 duplicated line costs nothing, a lost reason costs a repeated pattern. The request's thrown-away line says an
 ID there may be reused.
-**`Pattern.label` no longer repeats the name when the ID already holds it** — `IM02 DR Intro A`, not
-`IM02 DR Intro A Intro A` (*The section names are duplicated, such as intro intro*).
+**`Pattern.label` no longer repeats the name when the ID already holds it** — `IM02 DR Intro`, not
+`IM02 DR Intro Intro` (*The section names are duplicated, such as intro intro*).
 **The "Also suits" ticks are gone** (*I don't know what the MPC checkbox does*): DRUMS-3 is the MPC's own pad
 layout, so asking a DRUMS-3 pattern to suit MPC as well asked nothing. A `.pmpat` may still carry
 `standards`, and `check_pattern` still checks it.

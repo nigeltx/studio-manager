@@ -309,3 +309,37 @@ def program_text(synth: str, slot) -> str:
         return ""
     bank, sub, pgm = p
     return f"Bank {'NONE' if bank is None else bank} · Sub {sub} · Pgm {pgm}"
+
+
+def remove_section(card: "Song", section: str, pids=()) -> bool:
+    """Take a section out of a card (1.61): the pattern lines for `pids` and every arrangement entry whose
+    name is the section (`Intro`, or 1.60's `Intro A`). -> whether anything changed. A line for a clip that
+    matched nothing stays: the clips are still in the Deluge song, so the next Read Deluge would only put it
+    back. The card's other sections, and its sounds' "plays in", are left alone."""
+    want = (section or "").strip().lower()
+    if not want:
+        return False
+    pids = set(pids or ())
+    changed = False
+    keep = []
+    for x in card.patterns():
+        if x.get("id") in pids:
+            changed = True
+            continue
+        keep.append(x)
+    if changed:
+        card.d["patterns"] = keep
+    names = card.section_names()
+    def is_it(sec_id):
+        name = (names.get(sec_id) or sec_id or "").strip().lower()
+        bits = name.split()
+        return name == want or (len(bits) == 2 and bits[0] == want and len(bits[1]) <= 2 and bits[1].isalpha())
+    arr = card.arrangement()
+    left = [a for a in arr if not is_it(a[0])]
+    if len(left) != len(arr):
+        gone = {a[0] for a in arr if is_it(a[0])}
+        card.d["arrangement"] = left
+        for k in gone:
+            names.pop(k, None)
+        changed = True
+    return changed

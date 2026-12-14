@@ -1177,6 +1177,11 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         if d and d[0] == "song":
             ps = self.lib.copies_of(d[1])
             menu.addAction("Send the song's copies to the Deluge…", lambda: self.send_patterns(ps, d[1]))
+            secs = self._sections_of(d[1])
+            if secs:                                              # 1.61
+                sub = menu.addMenu("Remove a section")
+                for sec in secs:
+                    sub.addAction(f"{sec}…", lambda sec=sec: self.remove_section(d[1], sec))
             if self.hooks:
                 menu.addAction("Open the song card", lambda: self.hooks.open_song(d[1]))
         if d and d[0] == "deluge":
@@ -1211,6 +1216,9 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
                 menu.addAction("Delete it…", lambda: (self._show_pattern(p), self._drop_this()))
                 menu.addSeparator()
                 menu.addAction("Retire", lambda: self.retire_copy(p))
+                sec = L.plain_section(L.section_of(p.pid, p.song) or p.section or "")
+                if sec and sec[:1].isupper():                     # 1.61
+                    menu.addAction(f"Remove the {sec} section…", lambda: self.remove_section(p.song, sec))
             keep = [x for x in sel if x.path]              # 1.30: your own patterns, whatever the source
             if keep:
                 menu.addSeparator()
@@ -1288,5 +1296,65 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
                           song_ids=(lambda sid, label, code, n, sec="":
                                     L.next_song_ids(self.lib.root, sid, label, code, n, sec))
                           if self.lib else None,
-                          song_feedback=self._song_feedback if self.lib else None)
+                          song_feedback=self._song_feedback if self.lib else None,
+                          exists=(lambda sid, label, pid: L.section_exists(self.lib.root, sid, label, pid))
+                          if self.lib else None,
+                          deluge_edits=self._deluge_edits)
         d.exec()
+
+    def _deluge_edits(self, pid: str) -> str:
+        """What a Replace would write over that he did on the Deluge (1.61, Nigel: *the app should warn me*).
+        Two things count: a pattern that has been TAKEN IN from the Deluge (`from_deluge`, written by the
+        take-back), and a clip on the song's card that is a changed version of it not taken in yet (the
+        card's "closest to" line). "" when neither."""
+        p = next((x for x in (self.lib.copies if self.lib else []) if x.pid == pid), None)
+        said = []
+        when = (p.data or {}).get("from_deluge") if p is not None else ""
+        if when:
+            said.append(f"{pid} holds changes you made on the Deluge, taken in {when}")
+        song = (p.song if p is not None else "") or (pid.split()[0] if pid else "")
+        h = self.hooks
+        cards = h.song_cards() if h and hasattr(h, "song_cards") else []
+        for card in cards:
+            if card.sid.upper() != song.upper():
+                continue
+            for x in card.patterns():
+                near = x.get("near") if isinstance(x, dict) else None
+                if isinstance(near, dict) and near.get("id") == pid:
+                    said.append(f"the Deluge has a changed {pid} that hasn't been taken in yet")
+                    break
+        return "; and ".join(said)
+
+    def remove_section(self, song: str, section: str) -> bool:
+        """Take a whole section out of a song (1.61, Nigel: *I also want the ability to remove a section
+        entirely*): every part's pattern for it goes to the library's trash, through the one delete path so
+        History › Undo can put it back, and the song card loses its lines and the section's place in the
+        arrangement. **The Deluge's clips stay** (his choice), and nothing is filed as a verdict: taking a
+        section out says nothing about whether its patterns were any good."""
+        from sm.ui import delete_dialog as DD
+        if not self.lib:
+            return False
+        ps = [p for p in self.lib.copies_of(song)
+              if L.plain_section(L.section_of(p.pid, song) or p.section or "") == section and p.path]
+        if not ps:
+            QMessageBox.information(self, APP_NAME, f"{song} has no {section} patterns.")
+            return False
+        sroot = DD.studio_root(self)
+        if not sroot:
+            return False
+        plan = DD.D.plan_files(sroot, "Patterns", [p.path for p in ps], what="Patterns")
+        plan.title = (f"the {section} section of {song} ({len(ps)} pattern{'' if len(ps) == 1 else 's'}; "
+                      "its clips stay on the Deluge)")
+        if not DD.do_delete(self, plan):
+            return False
+        if self.hooks and hasattr(self.hooks, "remove_section"):
+            self.hooks.remove_section(song, section, [p.pid for p in ps])
+        self._write_song_feedback(song)
+        self.scan()
+        return True
+
+    def _sections_of(self, song: str) -> list:
+        """The sections a song has patterns for, in the song's order (1.61)."""
+        have = {L.plain_section(L.section_of(p.pid, song) or p.section or "") for p in self.lib.copies_of(song)}
+        have.discard("")
+        return [x for x in m.SECTIONS if x in have] + sorted(x for x in have if x not in m.SECTIONS)

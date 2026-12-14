@@ -697,6 +697,20 @@ class MainWindow(QMainWindow):
             if self.current == ("song", sid) and self.card.card is s:
                 self.card.show_card(s, st)
 
+    def remove_section_from_song(self, sid, section, pids):
+        """Patterns' Remove a section (1.61): the card loses the section's pattern lines and the section's
+        entries in its arrangement, in one save. The Deluge's song is not touched — Songs never writes it."""
+        st = self.studio
+        s = st.song(sid) if st else None
+        if s is None:
+            return
+        if S.remove_section(s, section, pids):
+            s.save()
+            st.journal("section removed", sid, section)
+        st.read_patterns()
+        if self.current == ("song", sid) and self.card.card is s:
+            self.card.show_card(s, st)
+
     def _make_current(self):
         c = self.current
         if not c or not self.studio:
