@@ -153,3 +153,24 @@ def test_the_kits_window_lists_built_kits_and_syncs(world, tmp_path, monkeypatch
     assert shown == {"states": ["not-sent"], "chosen": ["send"]}
     assert pump_until(QApplication.instance(),
                       lambda: os.path.isfile(os.path.join(card, "Kits", "PGMP001 Listed.xpm")), 5)
+
+
+def test_a_pc_with_no_audio_output_still_builds(world):
+    """1.63.0's first CI run: the Windows runner has PortAudio and no output device, so play() raised
+    PortAudioError out of Use on pad and took the pick down with it. Hearing a pad is a help, not a step."""
+    d = dialog(world, new={"kind": "user", "genre": "PG", "name": "Silent PC"})
+
+    class Deaf:
+        available, error = True, ""
+
+        def play(self, *_a, **_k):
+            raise RuntimeError("Error querying device -1")
+
+        def stop(self):
+            pass
+    d.player = Deaf()
+    d.list.setCurrentCell(0, 0)
+    d.use_row()
+    assert d.pads[0].source and "Couldn't play" in d.status.text()
+    d.dirty = False
+    d.close()

@@ -395,7 +395,10 @@ class BuildDialog(QDialog):
         if self.player is None or not self.player.available:
             self.status.setText((self.player.error if self.player else "") or "No audio output.")
             return
-        self.player.play(data, rate)
+        try:
+            self.player.play(data, rate)
+        except Exception as e:  # noqa: BLE001 - PortAudioError with no output device (CI found it): say so, go on
+            self.status.setText(f"Couldn't play it: {e}")
 
     def play_row(self):
         s = self.selected_sample()
