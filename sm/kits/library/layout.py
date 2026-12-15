@@ -118,8 +118,8 @@ def is_library(root: str) -> bool:
 def make_library(root: str) -> str:
     """Make the empty folders. Safe to call again: nothing that exists is touched.
 
-    The MPC gets its four Sources kinds and nothing else (1.38): Claude does not design MPC kits, so there is
-    no AI folder, and song kits are not a feature yet, so an empty Songs folder would be a promise.
+    The MPC gets its four Sources kinds (1.38) and, since 1.63, a Songs folder - song kits are built now
+    (`mpcbuild`). Still no AI folder: Claude does not design MPC kits, and an empty folder is a promise.
     """
     for synth in SCANNED:
         for kind in ("factory", "paid", "free", "user"):
@@ -129,6 +129,7 @@ def make_library(root: str) -> str:
         os.makedirs(backups_dir(root, synth), exist_ok=True)
     for kind in ("factory", "paid", "free", "user"):
         os.makedirs(source_dir(root, "mpc", kind), exist_ok=True)
+    os.makedirs(songs_dir(root, "mpc"), exist_ok=True)      # 1.63: song kits are a feature now (mpcbuild)
     os.makedirs(mine_dir(root), exist_ok=True)
     return root
 

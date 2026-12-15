@@ -1,26 +1,35 @@
-Studio Manager 1.62.0
+Studio Manager 1.63.0
 
-Effects: a place for every pedal's and the mixer's settings, song by song.
+Build your own MPC kits from your Samples library, hear them as you go, and keep them in step with the MPC.
 
-- A new section, EFFECTS, under SAMPLES on the rail. It covers the Julianna, the Meraki, the Slöer and the
-  CQ-18T. Each device has a studio default, taken from chapter 7 of the Studio Setup Guide, and anything
-  that chapter doesn't give is left "not noted" rather than guessed.
-- Every control is there, including the ones you reach by holding Bypass, at power-up or inside the pedal.
-  Knobs are clock positions (9:00), faders 0–10, and switches by their position. For the CQ-18T: every
-  channel's fader, pan, mute and sends to the three pedals and the four FX units, the loop outputs, all
-  four FX units with their model's settings, and the scene name.
-- A song's own setting is a full copy, the same as a patch. Make song copy on the card or in Effects, then
-  change it in Effects. Changing the studio default never changes a song that has its own copy, but Effects
-  flags those copies, and Compare lets you take the new value line by line.
-- Your own named settings (Save as…, New from default…) get an ID such as MR001.
-- On the card, the Mix row becomes Effects: one line per device showing whether it is the song's copy or
-  the studio default, and how many values differ. The free-text "CQ-18T scene" field is now the CQ line's
-  scene.
-- The song sheet gets an Effects page with every device and every setting. The pedals sit side by side and
-  the mixer is below them. A value that differs from the studio default is in bold, with the default beside
-  it in grey. A value nobody has noted prints as a box to fill in. If the mixer won't fit on the same page,
-  it moves to a page of its own instead of being split.
-- New pedals: Settings › Effects — devices… adds one, or corrects one of the four, with no new release.
-- Records only: nothing is sent to the pedals or the mixer.
-- Delete, Change genre, Rename and Make a song copy of a song all carry a song's effects copies with the
-  rest of its copies.
+- Kits › New MPC kit… asks whether you're making a library kit, which gets a genre ID such as PGMP012, or a
+  song kit named for the song, such as PG04 Ember Kit. Then it opens the builder.
+- The builder shows DRUMS-3's pads laid out as they are on the MPC: A13–A16 across the top, A01–A04 across
+  the bottom, and B01 for the second kick. Clicking a pad chooses it and plays it. The PC keys 1–4, Q–R,
+  A–F and Z–V play the pads in the same layout, and B plays B01.
+- The list on the right is your Samples library, showing the chosen pad's type first: kicks for the Kick
+  pad, rumbles then kicks for B01, percussion then FX for Perc/FX, and for the three toms the ones whose name
+  says low, mid or high. Space plays a row, the arrow keys move and play, and Enter puts it on the pad.
+  "Show all types" lifts the filter.
+- Each pad has level, tune (semitones and cents), pan and a choke group. The open and closed hats choke
+  each other from the start. A pad plays with its settings applied, so it's close to what the MPC will
+  play. "Play the kit" runs through every pad.
+- Save writes the kit as the MPC saves one: the program plus a folder of its samples, each named by its
+  sample ID. It is built inside an empty drum program your MPC saved, so everything the builder doesn't
+  set is the MPC's own default. When you edit a kit, only what you change in the builder is touched, so
+  filters or layers you set on the MPC are kept.
+- A sample you replace is moved to the kit's Archive folder, never deleted.
+- Send to MPC writes the kit to a Kits folder at the top of the SD card. A copy already there goes to
+  SM_TRASH first. Add the Kits folder as a Places shortcut on the MPC so it's one tap away.
+- Sync with MPC… compares each kit with what's on the MPC and suggests what to do: Send if you changed it
+  here, Get from MPC if you changed it on the MPC and saved it (on the card, or in MPC Documents\Programs,
+  where the MPC saves by default; the app only reads there). If both sides changed, you choose which one
+  wins and nothing is merged. A kit you made on the MPC and named after a song is offered as that song's
+  kit. Nothing is written until you press Do it.
+- On any MPC kit, right-click › Make a song copy… opens the builder on a copy for a song. An Akai kit needs
+  the card plugged in for this.
+- Built kits appear in the Kits list with their state (not sent, sent or changed here) and can be deleted
+  like the rest of your own work.
+- Changing a song's genre or name also moves its MPC song kits.
+- A project keeps its own copy of every kit it uses. After sending a kit, load it into the project again
+  on the MPC.

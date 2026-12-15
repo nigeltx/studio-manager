@@ -325,8 +325,22 @@ def test_an_mpc_kit_cannot_be_deleted_from_the_library(qapp, tmp_path):
     w, _root = _window(tmp_path, {f"{TECHNO}/A.xpm": _entry("Techno", TECHNO, "A.xpm")})
     w.refresh()
     w.table.selectRow(0)
-    src = open("sm/kits/ui/main_window.py", encoding="utf-8").read()
-    assert "act.setEnabled(False)" in src and "MK.SYNTH for k in kits" in src
+    # 1.63: asked of the menu the window really builds, not of its source text - the old check read the
+    # source for one spelling of the guard, and the guard had to grow when built kits became deletable.
+    from PySide6.QtWidgets import QMenu
+    from sm.kits.ui import main_window as KW
+    seen = {}
+
+    class Menu(QMenu):
+        def exec(self, *_a):
+            seen.update({a.text(): a.isEnabled() for a in self.actions() if a.text()})
+    orig = KW.QMenu
+    KW.QMenu = Menu
+    try:
+        w._table_menu(w.table.viewport().rect().center())
+    finally:
+        KW.QMenu = orig
+    assert seen.get("Delete from the library…") is False, seen
     assert all(k.folder == "" for k in w.kits), "nothing for a delete plan to act on either"
 
 

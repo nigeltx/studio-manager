@@ -1816,3 +1816,35 @@ The sheet's page break is measured, not guessed: `sheet._splits` lays the docume
 96-dpi page size and, if the mixer's heading and its FX units land on different pages, builds it again with
 the mixer on a page of its own (the spec had only the FX units continuing; a channel table cut from its header
 is worse).
+
+
+
+## 1.63 — Building MPC kits (15 Dec 2026)
+
+Nigel: *I would like the ability to be able to assemble my own MPC kits from samples in the app. It would use
+the current drum standard (drums-3) and allow me to select and audition samples while building the kit. I
+would then be able to sync the kit with the MPC.* His choices the same day: a built kit is **either** a library
+kit with a genre ID (`PGMP012`) or a song kit named for the song (`PG04 Ember Kit`), chosen when it is made;
+samples come from the **Samples library**; a pad sets **level, tune, pan and choke**; sync is **two-way**. Then:
+a bench check first, the spec (v1.63, section 31), and *proceed*.
+
+**Bench check 37 came first, and it is what the module rests on.** Appendix A had asked since v1.30 whether a
+program the APP wrote would load. Nigel saved an empty drum program from the MPC (`ZZ00 Blank`, now
+`sm/data/mpc-blank-drum.xpm`), the app wrote seventeen library samples and five settings into it as
+`ZZ98 Built Kit`, and on the instrument every pad played its sample and every setting showed and behaved as
+written. The fields are in `mpcbuild.apply_pad`'s docstring and the project's
+`claude/mpc-bench-test/findings-2026-12-15-built-kit.md`. Two measurements from it matter later: Akai's
+default pad level 0.70794576 is exactly −3 dB, so `mixable.volume` is a linear gain; and a dump of the blank
+with `indent=4` is the MPC's own text except one float's seventeenth digit, which parses to the same double —
+which is why a built kit MAY be re-serialised while Akai's programs (spec 29.2) may not.
+
+Decisions worth knowing before changing it. **An edit only touches what the builder sets**: a kit is loaded
+from its own program, and a filter or a second layer set on the MPC survives every save and sync — the app
+never rebuilds a kit from what it knows. **Sync is fingerprints, never dates**, and a kit remembers every
+fingerprint it has had (`sync.seen`): the first draft knew only the last sent and the last taken in, and after
+taking a kit in from the internal drive it read the card's older copy as a change made on the instrument. A
+stale copy is something to send over, not to take back. **The card's `Kits\` is the app's**, and the two walks
+of the whole card leave its top level out (`mpcnorm.find_programs`, `card.MpcCard.scan`): otherwise MPC kits…
+would offer to normalize kits that are already DRUMS-3 and Samples would list their WAVs as Akai's factory
+content. **The samples are copies inside the kit**, named by sample ID: a kit keeps playing the same after a
+library sample is retyped, renamed or deleted.

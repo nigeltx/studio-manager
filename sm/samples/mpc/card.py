@@ -60,6 +60,7 @@ OLD_HOME = "MPC"                              # where 1.31.0-1.31.1 put its mark
 APPDIR = HOME + "/" + marker.NAME
 MARKER = APPDIR + "/card.json"
 TRASH = APPDIR + "/Trash"
+BUILT_KITS = "Kits"                            # 1.63: kits/library/mpcbuild.CARD_DIR, never scanned as samples
 
 AUDIO = (".wav", ".aif", ".aiff", ".flac")    # what the MPC imports, of the kinds the library holds
 ID_RX = re.compile(r"^([A-Z]{2}\d{3,})\b")    # "KK0046 Fun Kick.wav" -> KK0046; `{3,}`, so no width to outgrow
@@ -226,6 +227,10 @@ class MpcCard:
         out = []
         for here, dirs, files in os.walk(self.root):
             dirs[:] = [d for d in dirs if d.lower() not in SKIP_DIRS]
+            if here == self.root:
+                # 1.63: the built kits' WAVs are copies of library samples inside a kit, not the MPC's own
+                # content - listed as factory they would be "Akai's" samples the app had written itself.
+                dirs[:] = [d for d in dirs if d.lower() != BUILT_KITS.lower()]
             mine = here == ours or here.startswith(ours + os.sep)
             for n in files:
                 if os.path.splitext(n)[1].lower() not in AUDIO:

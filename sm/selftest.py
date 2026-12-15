@@ -197,7 +197,12 @@ def run(where: str) -> int:
         msg, left = rec.preset()
         assert len(msg) == 756 and S37.checksum_ok(msg) and not left, "a built Sub 37 preset is not valid"
         # 1.26: thirteen kit guide PDFs were checked here too. The app ships no kit data now.
-        return "Sub 37 Init Preset, a built preset"
+        # 1.63: it does again - the empty drum program the MPC saved, which every built kit starts from.
+        from sm.kits.library import mpcbuild as MB
+        head, doc = MB.load(MB.blank_path())
+        assert len(doc["data"]["drum"]["instruments"]) == 128 and "\nSerialisableProgramData\n" in head, \
+            "the MPC's blank drum program is not the one bench check 37 used"
+        return "Sub 37 Init Preset, a built preset, the MPC's blank drum program"
     step("open every data file the app ships", shipped_data)
     lines.append("PASS" if not failed else "FAIL")
     with open(os.path.join(where, "selftest.txt"), "w", encoding="utf-8") as f:

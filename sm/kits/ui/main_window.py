@@ -25,6 +25,7 @@ from sm.ui import style
 from ..library import kits as K
 from ..library import layout as L
 from ..library import mpckits as MK
+from ..library import mpcbuild as MB
 from .kitview import KitView
 from .mpckitview import MpcKitView
 from .mpcnorm_ui import MpcNormMixin
@@ -109,6 +110,18 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
                                          "Reads only — nothing on the MPC is written.")
         self.mpc_projects_act.triggered.connect(lambda: self.check_projects())
         tb.addAction(self.mpc_projects_act)
+        # 1.63 (spec section 31): kits Nigel builds himself, from the Samples library on DRUMS-3's pads, and the
+        # two-way sync with the MPC. First on the toolbar's MPC half because it is the one he will use daily.
+        self.new_kit_act = QAction("New MPC kit…", self)
+        self.new_kit_act.setToolTip("Build a kit from your Samples library on DRUMS-3's seventeen pads, hearing "
+                                    "each sample as you go. A library kit or a song's own.")
+        self.new_kit_act.triggered.connect(lambda: self.new_kit())
+        self.sync_act = QAction("Sync with MPC…", self)
+        self.sync_act.setToolTip("Send the kits you built to the MPC, and bring back the ones you changed "
+                                 "and saved there. Shows the plan first.")
+        self.sync_act.triggered.connect(lambda: self.sync_kits())
+        tb.insertAction(self.mpc_act, self.new_kit_act)
+        tb.insertAction(self.mpc_act, self.sync_act)
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, song or genre")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
@@ -194,6 +207,10 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
             self.kits += MK.read(self.root)
         except (OSError, ValueError) as e:
             log.warning("Couldn't read the MPC kits: %s", e)
+        try:                                          # 1.63: the kits built here, from MPC\Sources\User and Songs
+            self.kits += MB.scan(self.root)
+        except (OSError, ValueError) as e:
+            log.warning("Couldn't read the built MPC kits: %s", e)
         self.fill_tree(); self.refresh()
 
     def read_from_deluge(self):
@@ -451,7 +468,7 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         self.rows = rows
         self.table.setRowCount(len(rows))
         for i, k in enumerate(rows):
-            cells = (k.kid or "—", k.name + ("  ⚠" if k.problem else ""), k.song,
+            cells = (k.kid or "—", getattr(k, "short", k.name) + ("  ⚠" if k.problem else ""), k.song,
                      _genres.label(k.code) if k.code else "", k.source_label,
                      getattr(k, "state", ""))
             for c, text in enumerate(cells):
@@ -472,9 +489,17 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         if not kits:
             return
         m = QMenu(self)
+        built = [k for k in kits if getattr(k, "built", False)]
+        if len(kits) == 1 and built:                    # 1.63
+            m.addAction("Edit kit…", lambda: self.edit_kit(built[0]))
+            m.addAction("Send to MPC", lambda: self.send_kit(built[0]))
+        if len(kits) == 1 and kits[0].synth == MK.SYNTH:
+            m.addAction("Make a song copy…", lambda: self.song_copy(kits[0]))
+            m.addSeparator()
         # 1.39: an MPC kit is Akai's program on the card, and the app never removes one - Revert in
         # MPC kits… is what puts a kit back, and that restores contents rather than taking anything away.
-        if any(k.synth == MK.SYNTH for k in kits):
+        # 1.63: a kit BUILT here is the app's own work, and goes through the library's trash like any other.
+        if any(k.synth == MK.SYNTH and not getattr(k, "built", False) for k in kits):
             act = m.addAction("Delete from the library…")
             act.setEnabled(False)
             act.setToolTip("An MPC kit is Akai's own file on the card; use Revert in MPC kits… instead")
@@ -490,7 +515,10 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         sroot = DD.studio_root(self)
         if not sroot:
             return
-        plan = DD.D.plan_files(sroot, "Kits", [k.folder for k in kits if k.folder], what="Kits")
+        paths = []
+        for k in kits:
+            paths += [p for p in getattr(k, "paths", []) if os.path.exists(p)] or ([k.folder] if k.folder else [])
+        plan = DD.D.plan_files(sroot, "Kits", paths, what="Kits")
         plan.title = kits[0].label if len(kits) == 1 else f"{len(kits):,} kits"
         if DD.do_delete(self, plan):
             self.scan()
@@ -518,6 +546,9 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         Routing on `synth` rather than on whether `rows` happens to be empty: a Deluge kit with no rows is a
         kit the app failed to read and should say so on its own page, not be quietly shown as an MPC one.
         """
+        if getattr(kit, "built", False):              # 1.63: a built kit's page IS its builder
+            self.edit_kit(kit)
+            return
         if kit.synth == MK.SYNTH:
             self.mpcview.show_kit(kit, notes=self._mpc_notes(), kits_root=self.root)
             self.center.setCurrentIndex(2)
@@ -540,6 +571,132 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
             return False
         self.show_kit(kit)
         return True
+
+    # ------------------------------------------------------------------ building kits (1.63)
+    def _sample_db(self):
+        return self.hooks.sample_db() if (self.hooks and hasattr(self.hooks, "sample_db")) else None
+
+    def _samples_root(self) -> str:
+        return self.hooks.samples_root() if (self.hooks and hasattr(self.hooks, "samples_root")) else ""
+
+    def _songs(self) -> list:
+        return self.hooks.songs() if (self.hooks and hasattr(self.hooks, "songs")) else []
+
+    def _open_builder(self, **kw):
+        """Non-modal, so the click that opened it cannot open it a second time, and Samples' player keeps going
+        while it is up. One builder at a time."""
+        from .mpcbuild_ui import BuildDialog
+        if getattr(self, "_builder", None) is not None and self._builder.isVisible():
+            self._builder.raise_(); self._builder.activateWindow()
+            return self._builder
+        if self._sample_db() is None:
+            QMessageBox.information(self, APP, "The Samples library hasn't been read on this PC yet. Open "
+                                    "Samples once, then build the kit here.")
+        dlg = BuildDialog(self, self.root, sample_db=self._sample_db(), samples_root=self._samples_root(), **kw)
+        dlg.setAttribute(Qt.WA_DeleteOnClose)
+        dlg.destroyed.connect(lambda *_: (setattr(self, "_builder", None), self.scan()))
+        self._builder = dlg
+        dlg.show()
+        return dlg
+
+    def new_kit(self, kind: str = "user", song: str = ""):
+        from .mpcbuild_ui import NewKitDialog
+        if not self.root:
+            QMessageBox.information(self, APP, "Set your Studio folder in Settings first.")
+            return None
+        dlg = NewKitDialog(self, self._songs(), kind=kind, song=song)
+        if dlg.exec() != QDialog.Accepted:
+            return None
+        return self._open_builder(new=dlg.result_dict())
+
+    def edit_kit(self, kit):
+        if getattr(self, "_builder", None) is not None and self._builder.isVisible() \
+                and self._builder.program == kit.program:
+            self._builder.raise_()
+            return self._builder
+        return self._open_builder(program=kit.program)
+
+    def song_copy(self, kit):
+        """Make a song copy… of any MPC kit: the builder opens on a copy named for the song, its pads filled
+        from the kit. An Akai kit is read off the card, so the card has to be here for one of those."""
+        from .mpcbuild_ui import NewKitDialog
+        if getattr(kit, "built", False):
+            src = kit.program
+        else:
+            from .mpcbuild_ui import mpc_card
+            from ..library import mpcnorm as N
+            card = mpc_card()
+            # the record's key is the pack's identifier and the file name - the one thing that tells apart
+            # the 32 kits Akai ships under the same name in two packs (1.36)
+            src = N.program_keys(card).get(kit.key, "") if card else ""
+            if not src:
+                QMessageBox.information(self, APP, f"{kit.label} is on the MPC's card, which isn't here. "
+                                        "Put the MPC in controller mode and try again.")
+                return None
+        try:
+            start = MB.from_kit(src)
+        except MB.BuildError as e:
+            QMessageBox.warning(self, APP, f"{kit.label} can't be copied:\n\n{e}")
+            return None
+        bare = kit.name
+        for pre in (kit.kid, kit.song):
+            if pre and bare.startswith(pre):
+                bare = bare[len(pre):].strip()
+        dlg = NewKitDialog(self, self._songs(), kind="songs", name=bare)
+        dlg.lib.setEnabled(False)
+        if dlg.exec() != QDialog.Accepted:
+            return None
+        return self._open_builder(new=dlg.result_dict(), start=start)
+
+    def send_kit(self, kit):
+        from .mpcbuild_ui import mpc_card
+        root = mpc_card()
+        if not root:
+            QMessageBox.information(self, APP, "The MPC's card isn't here. Put the MPC in controller mode — it "
+                                    "must be the card Samples has set up.")
+            return
+        try:
+            MB.send(self.root, kit, root)
+        except (MB.BuildError, OSError) as e:
+            QMessageBox.warning(self, APP, f"{kit.label} couldn't be sent.\n\n{e}")
+            return
+        self.scan()
+        self.statusBar().showMessage(f"Sent {kit.label} to the MPC's {MB.CARD_DIR} folder. A project keeps its "
+                                     "own copy: load the kit into it again on the MPC.")
+
+    def sync_kits(self):
+        """Look on a job (fingerprinting reads every kit), then show the plan, then do only what was ticked."""
+        from sm.ui.jobs import Job, run_job
+        from .mpcbuild_ui import SyncDialog, do_sync, mpc_card
+        if not self.root:
+            return
+        card_root = mpc_card()
+        songs = self._songs()
+        prog = QProgressDialog("Looking at the MPC…", None, 0, 0, self)
+        prog.setWindowTitle("Sync with MPC"); prog.setMinimumDuration(200); prog.setWindowModality(Qt.WindowModal)
+
+        def work():
+            return MB.plan_sync(self.root, MB.mpc_places(card_root), songs=songs)
+
+        def failed(msg):
+            prog.close()
+            QMessageBox.warning(self, APP, f"The MPC couldn't be read.\n\n{msg}")
+
+        def done(lines):
+            prog.close()
+            if not lines:
+                QMessageBox.information(self, APP, "There are no built kits yet, and nothing on the MPC named "
+                                        "for a song. New MPC kit… makes one.")
+                return
+            dlg = SyncDialog(self, lines, card_root)
+            if dlg.exec() != QDialog.Accepted:
+                return
+            said = do_sync(self.root, dlg.chosen(), card_root, dict(songs))
+            self.scan()
+            if said:
+                QMessageBox.information(self, APP, "\n".join(said))
+
+        run_job(Job(work), done=done, failed=failed)
 
     # ------------------------------------------------------------------ Studio Manager asks for these
     def set_root(self, root: str):

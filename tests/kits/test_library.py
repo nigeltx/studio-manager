@@ -52,13 +52,13 @@ def test_the_library_folders_are_made_for_the_deluge_alone(tmp_path):
 
 def test_the_mpc_gets_its_four_source_kinds_and_nothing_it_has_no_feature_for(tmp_path):
     """1.38. The MPC's originals belong in Sources, so the folders are laid down — but Claude does not design
-    MPC kits and song kits are not a feature yet, so an AI or a Songs folder would be a promise."""
+    MPC kits, so an AI folder would be a promise. 1.63: song kits ARE a feature now, so Songs is laid down."""
     root = str(tmp_path / "Kits")
     L.make_library(root)
     for kind in ("Factory", "Paid", "Free", "User"):
         assert os.path.isdir(os.path.join(root, "MPC", "Sources", kind)), kind
     assert not os.path.exists(os.path.join(root, "MPC", "Sources", "AI"))
-    assert not os.path.exists(os.path.join(root, "MPC", "Songs"))
+    assert os.path.isdir(os.path.join(root, "MPC", "Songs"))
 
 
 def test_scanning_a_library_does_not_walk_the_mpcs_program_files(tmp_path):

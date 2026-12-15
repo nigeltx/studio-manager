@@ -89,7 +89,7 @@ COPY_DIRS = (("Patterns", os.path.join("Patterns", "Songs")),
 # song-copy folder under Patches\Syntakt\Songs keeps the ID it has when that song's genre changes, instead
 # of being renamed with the rest. That leaves an orphan, not an ambiguity: an ID is never freed anywhere in
 # the app, so PG04 can never come to mean a second song, and nothing reads Patches\Syntakt any more.
-SYNTHS = ("Take 5", "Sub 37", "Deluge", "Iridium")      # 1.49: the Iridium joins
+SYNTHS = ("Take 5", "Sub 37", "Deluge", "Iridium", "MPC")   # 1.49: the Iridium; 1.63: the MPC, for built song kits
 
 
 def names_song(name: str, sid: str) -> bool:

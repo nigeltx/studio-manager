@@ -1293,8 +1293,39 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   the section covers, `SCANNED = ("deluge",)` is the ones whose Sources holds kit FOLDERS to walk. An MPC kit
   is Akai's single program file, so `kits.scan` walking its Sources for a `kit.json` would stat hundreds of
   files on Drive every Rescan and find nothing; and `make_library` gives the MPC its four Sources kinds and
-  **no AI or Songs folder**, because Claude does not design MPC kits and song kits are not a feature yet — an
-  empty folder is a promise. `tests/kits/test_library.py` reads both.
+  **no AI folder**, because Claude does not design MPC kits — an empty folder is a promise — and, since 1.63,
+  a Songs folder, because song kits are built now (`mpcbuild`). `tests/kits/test_library.py` reads both.
+- **`sm/kits/library/mpcbuild.py` + `ui/mpcbuild_ui.py`** — **kits Nigel BUILDS for the MPC** (1.63, spec
+  section 31; Nigel, 15 Dec 2026: *assemble my own MPC kits from samples in the app … use the current drum
+  standard (drums-3) … select and audition samples while building the kit … sync the kit with the MPC*). A
+  built kit is `<name>.xpm` + `<name>_[ProgramData]\` with its WAVs named by sample ID, exactly what the MPC
+  saves (bench check 40), in `Kits\MPC\Sources\User\` (`PGMP012 Night Drive`, an ID from the same registry as
+  Akai's kits; `next_id` also reads the record and every built name so no number is reused) or
+  `Kits\MPC\Songs\<song>\` (`PG04 Ember Kit`). **Bench check 37 (15 Dec 2026) proved the write on the
+  instrument**: a NEW kit starts from `sm/data/mpc-blank-drum.xpm`, the empty drum program the MPC itself saved,
+  so every value not set is Akai's default; an EDITED kit starts from its own program and only `apply_pad`'s
+  fields change (layer 0's sample with `sliceIndex` 128 and `sliceInfo.End` = frames − 1, `mixable.volume` as a
+  linear gain — Akai's 0.708 is −3 dB — `mixable.pan` 0–1, `coarseTune`/`fineTune`, `whichMuteGroup`), so what
+  he sets on the MPC survives. **These may be re-serialised** (`json.dumps(indent=4)`), unlike Akai's programs
+  in `mpcnorm`: the dump reproduces the blank's text except one float spelling, same double. The seventeen pads
+  are `PADS` (DRUMS-3, B01 the second kick); the hats choke each other by default. `save` reads back what it
+  wrote and moves a WAV no pad plays to the kit folder's `Archive\`, never deletes. **Sync** (`plan_sync`,
+  `send`, `take_in`) decides by **fingerprint** (the program's JSON plus the data folder's names and sizes,
+  never a date) against `Kits\_Studio Manager\mpc-built.json`; every fingerprint a kit has had is kept in
+  `sync.seen`, because an OLD copy on the card is something to send over, not a change made on the MPC — the
+  first draft lacked it and read the card's stale copy as an edit after a take-in from the internal drive.
+  Send writes the card's top-level `Kits\` (folder first, both via a `.~sm` name and renamed into place),
+  moves a copy already there to `SM_TRASH`, and refuses a drive without Samples' marker. Get reads the card's
+  `Kits\` and every drive's `MPC Documents\Programs` (where the MPC saves by default) and never writes there; the
+  library copy goes to `Archive\` first, and a `-2` name-clash suffix is the MPC's, not a new kit. A program on
+  the MPC named for a song the library has no kit of is offered as **Take in**. **The card's `Kits\` is skipped
+  at the card's TOP LEVEL** by `mpcnorm.find_programs`/`find_packs` (`_skip_built`) and `MpcCard.scan`
+  (`BUILT_KITS`) — only the top level, because a pack can have a folder called Kits. A kit renamed with its
+  song (regenre moves the folder) is found again in the record **by fingerprint**. The builder is non-modal
+  (`MainWindow._open_builder`), so the row click that opens it cannot open it twice; a built kit's "page" is
+  its builder. The picker reads Samples' database through the `sample_db` / `samples_root` hooks and offers a
+  pad its own type first from the registry's `voice` field (`types_for`), so Nigel's type list reaches it.
+  `songcopies.SYNTHS` gained "MPC" and `layout.make_library` lays down `MPC\Songs`.
 - **`sm/samples/`** — the Sample Manager 1.1's package, moved in. **The list of sample types is Nigel's,
   not the code's** (1.28, Nigel: *It would be ideal if I could manage this list instead of constantly
   changing the app*). `library/typereg.py` is the registry, same arrangement as genres.json and

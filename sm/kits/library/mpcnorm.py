@@ -843,6 +843,15 @@ def map_from_file(path: str) -> tuple[dict[str, int], list[str]]:
     return by_voice, silent
 
 
+def _skip_built(root: str, here: str, dirs: list) -> list:
+    """1.63: the card's top-level `Kits` folder holds the kits Nigel BUILT (`mpcbuild`). They are DRUMS-3 from
+    the start and live in the library already; walked as Akai's, MPC kits… would offer to normalize them and
+    the record would gain entries for files that are not Akai's. Only the top level is skipped - a pack may
+    well have a folder of its own called Kits."""
+    from . import mpcbuild
+    return mpcbuild.skips_on_card(root, here, dirs)
+
+
 def find_programs(folder: str, recurse: bool = True) -> list:
     """`[(path, Pack)]` for every drum program under `folder`. **Opens no program.**
 
@@ -871,6 +880,7 @@ def find_programs(folder: str, recurse: bool = True) -> list:
                    and not any(d.endswith(x) for x in DATA_FOLDERS)
                    and d.lower() not in marker.SKIP
                    and d.upper() not in trash.ALL]
+        dirs[:] = _skip_built(folder, here, dirs)
         for name in sorted(files):
             full = os.path.join(here, name)
             if is_program(full):
@@ -896,6 +906,7 @@ def find_packs(folder: str) -> list:
                    and not any(d.endswith(x) for x in DATA_FOLDERS)
                    and d.lower() not in marker.SKIP
                    and d.upper() not in trash.ALL]
+        dirs[:] = _skip_built(folder, here, dirs)
         pack = pack_at(here)
         if pack is not None and pack.pid not in seen:
             seen.add(pack.pid)

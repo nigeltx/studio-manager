@@ -1533,6 +1533,15 @@ class MainWindow(QMainWindow):
             def give_deluge(self, who):
                 self.win.give_deluge(who)
 
+            # 1.63: Build MPC kit picks from the Samples library. The database is Samples' own (opened here
+            # if Samples has never been shown this session); the root is where its files are.
+            def sample_db(self):
+                return self.win._open_sample_db()
+
+            def samples_root(self):
+                r = self.win.settings.get("studio_root")
+                return os.path.join(r, "Samples") if r else ""
+
             def deluge_source(self):
                 """'usb', or the card's drive when Settings points at one (1.28.1). Kits used to hardcode
                 "usb", so a card in a reader was still read down the cable at about a second a file."""
