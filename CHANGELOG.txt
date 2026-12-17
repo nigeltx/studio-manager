@@ -1,3 +1,13 @@
+Studio Manager 1.65.0
+
+A song's file on the Deluge now follows its new ID or name, and songs renamed before this release can be put right.
+
+- Change genre now renames the song's file in SONGS on the Deluge as well as its patterns: ZZ03.XML becomes ER01.XML, and ZZ03A.XML becomes ER01A.XML. Before this, a sketch that got a real genre stayed ZZ03 on the Deluge, so Read Deluge couldn't match it to its card and the song seemed never to come in.
+- Rename does the same where the song file's name contains the song's name: "PT02 Ember Gate.XML" becomes "PT02 Night Garden.XML". A file named only by its ID, like PT02.XML, is left as it is.
+- As before, the Deluge goes first. Nothing changes on Drive unless the Deluge is connected and the move works. If a file with the new name is already on the Deluge, nothing is overwritten and the rename stops.
+- After Read Deluge, any song files still under an old ID or name are listed (for example ZZ03.XML → ER01.XML) with an offer to rename them. The app works this out from its own history of genre changes and renames. It only renames a file whose old ID has no card, to an ID that has one. It says nothing when everything is up to date.
+- Every rename is in Patterns › History, and Undo puts the song files back unless the Deluge has saved them again since.
+
 Studio Manager 1.64.0
 
 The Syntakt can stand in for the MPC: its drum mapping is kept in the app, and the app writes the Deluge kit that plays it.

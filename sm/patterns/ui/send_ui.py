@@ -23,6 +23,18 @@ KIND_COLOUR = {"new": "#282828", "replace": "#b45309", "rename": "#545454", "upt
                "blocked": "#b91c1c"}
 
 
+def moved_words(plan) -> str:
+    """'3 pattern files and the song file moved on the Deluge' - what a rename did, counted by kind."""
+    songs = sum(1 for ln in plan.todo() if ln.path.upper().startswith("SONGS/") and ln.result == "done")
+    pats = sum(1 for ln in plan.todo() if not ln.path.upper().startswith("SONGS/") and ln.result == "done")
+    bits = []
+    if pats:
+        bits.append(f"{pats} pattern file{'s' if pats != 1 else ''}")
+    if songs:
+        bits.append("the song file" if songs == 1 else f"{songs} song files")
+    return (" and ".join(bits) or "nothing") + " moved on the Deluge"
+
+
 class PlanDialog(QDialog):
     def __init__(self, parent, plan: sd.Plan, title: str, usb: bool):
         super().__init__(parent)
@@ -194,7 +206,7 @@ class SendMixin:
         return len(songmove.files_for(self.dfiles, folder_name))
 
     def rename_song_on_card(self, old_folder: str, new_folder: str, old_id: str = "", new_id: str = "",
-                            then=None):
+                            then=None, old_name: str = "", new_name: str = "", sid: str = ""):
         """Move a song's patterns into its new folder on the card. `then(ok, message)` when it is over.
 
         A song's pattern folder on the card is named after the song's whole label, so a rename that stops at
@@ -216,6 +228,11 @@ class SendMixin:
             try:
                 files = t.read_all(progress)
                 plan = songmove.plan_move(files, old_folder, new_folder, old_id, new_id)
+                # 1.65: and the song file itself in SONGS (*The song is not being renamed on the deluge*).
+                # Planned against the card as it is now, in the same pass, so the song and its patterns move
+                # together or the whole thing is reported as not done.
+                plan.lines += songmove.plan_song_files(t, t.song_files(), old_id or sid, new_id,
+                                                       old_name, new_name)
                 plan.how = t.how
                 if plan.lines:
                     sd.apply(plan, t, progress)
@@ -233,12 +250,61 @@ class SendMixin:
                 return
             self._save_history(sd.record(plan))
             bad = [ln for ln in plan.todo() if ln.result != "done"]
-            n = len(plan.todo()) - len(bad)
             if bad:
-                done(False, f"{n} of {len(plan.todo())} pattern files moved on the Deluge; "
+                n = len(plan.todo()) - len(bad)
+                done(False, f"{n} of {len(plan.todo())} files moved on the Deluge; "
                             + "; ".join(f"{ln.label}: {ln.result}" for ln in bad[:4]))
             else:
-                done(True, f"{n} pattern file{'s' if n != 1 else ''} moved on the Deluge")
+                done(True, moved_words(plan))
+
+        def failed(msg):
+            self.reading = False
+            done(False, msg.split(": ", 1)[-1])
+        run_job(Job(work, wants_progress=True), finished, failed,
+                lambda i, n, s: self.statusBar().showMessage(f"The Deluge: {s} ({i + 1} of {n})…"))
+
+    def fix_song_files(self, moves: list, then=None):
+        """1.65: rename song files in SONGS that still carry an ID or a name the app has since changed.
+        `moves` is [(file, new file, why)] from `songmove.catch_up`, made against the last read; the card is
+        listed again here and anything no longer there, or already taken, is left alone. The same rename
+        lines, history and Undo as a send."""
+        from sm.patterns import songmove
+        done = then or (lambda ok, msg: None)
+        if self.reading:
+            done(False, "The Deluge is busy with another job.")
+            return
+        src = self.settings.get("deluge", "usb")
+        self.reading = True
+        self.statusBar().showMessage("Renaming song files on the Deluge…")
+
+        def work(progress):
+            t = sd.open_target(src)
+            try:
+                now = {n.lower(): n for n in t.song_files()}
+                plan = sd.Plan(how=t.how)
+                for frm, to, why in moves:
+                    if frm.lower() not in now or (to.lower() in now and to.lower() != frm.lower()):
+                        continue
+                    rel = f"{sd.SONGS}/{now[frm.lower()]}"
+                    plan.lines.append(sd.Line("rename", "", f"song {os.path.splitext(frm)[0]}",
+                                              f"{sd.SONGS}/{to}", old=rel, hash=sd.file_hash(t.read(rel)),
+                                              note=why))
+                if plan.lines:
+                    sd.apply(plan, t, progress)
+                return plan
+            finally:
+                t.close()
+
+        def finished(plan):
+            self.reading = False
+            if not plan.lines:
+                done(True, "nothing needed renaming")
+                return
+            self._save_history(sd.record(plan))
+            bad = [ln for ln in plan.todo() if ln.result != "done"]
+            ok = len(plan.todo()) - len(bad)
+            done(not bad, f"{ok} of {len(plan.todo())} song files renamed on the Deluge"
+                 + ("; " + "; ".join(f"{ln.label}: {ln.result}" for ln in bad[:4]) if bad else ""))
 
         def failed(msg):
             self.reading = False
@@ -346,7 +412,8 @@ class SendMixin:
         def work(progress):
             t = sd.open_target(src)
             try:
-                files = t.read_all()
+                # 1.65: a song file is not a pattern, so read_all does not list it; give Undo its hash too
+                files = t.read_all() + sd.song_entries(t, [st["src"] for st in steps])
                 sd.apply_undo(steps, t, files, progress)
                 return t.read_all(), t.how
             finally:

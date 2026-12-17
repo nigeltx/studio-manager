@@ -1876,3 +1876,16 @@ whose hash has moved — a kit saved again on the Deluge. The history is `Kits\_
 The rows come from a MIDI row his own Deluge wrote (`sm/data/deluge-midi-kit.XML`, the same capture as
 `tests/data/kits/Mpc.XML`), the way `tools/drums3/drums3.py` built his MPC kit on 12 Dec. Kits › Deluge drum
 kits… writes either machine's kit, so swapping back to the MPC is the same button.
+
+## 1.65 — The song file follows the song on the Deluge (17 Dec 2026)
+
+Nigel: *When i read the deluge in the app none of my new songs come in, like sketches*, then *The song is not
+being renamed on the deluge*. Change genre and Rename had moved a song's pattern folder and files on the card
+since 1.54, but never its file in SONGS. A sketch ZZ03 that became ER01 was still `ZZ03.XML` on the Deluge, Read
+Deluge matched it to no card, and nothing said why. Before reaching that, the firmware's USB directory listing
+(`smsysex.cpp`, `getDirEntries`) was read to rule out a truncated listing: it pages correctly, and Rohan's FatFs
+keeps `altname` filled for every entry, so a short 8.3 name does not end the list early.
+
+He agreed four things: the song file moves on a genre change; on a rename where the file carries the name; both
+Deluge-first through the existing rename lines, history and Undo; and a one-time catch-up driven by history.txt,
+offered after every Read Deluge, for the songs changed before this release.

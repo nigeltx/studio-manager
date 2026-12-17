@@ -323,6 +323,19 @@ choice: refuse until the Deluge is connected). Nothing on Drive is touched until
 moved, because the common failure is that it is unplugged and then nothing at all has happened. Done the
 other way round, that failure would leave the app's own record changed and the instrument naming a song the
 library no longer has.
+**The SONG file moves too, since 1.65** (Nigel, 17 Dec 2026: *The song is not being renamed on the deluge*).
+1.54 moved a song's PATTERNS on the card and left `SONGS/ZZ03.XML` alone, so a sketch that became ER01 matched
+no card and Read Deluge looked as if it had never seen the song. `songmove.plan_song_files` adds rename lines for
+this song's files in SONGS to the same plan (`rename_song_on_card`, Deluge first, as before): the ID at the start
+with up to two version letters (`ZZ03A` -> `ER01A`, never `ZZ031`), and the NAME only where the file carries the
+old name (`PT02.XML` has none). Targets list SONGS with `song_files()`. **A song file is not a pattern**, so its
+line's hash is `send.file_hash` of its bytes and Undo is handed `send.song_entries` beside `read_all`, or it would
+report every song file as gone. A name already on the card fails the move and Drive is not touched.
+**The catch-up for songs changed before 1.65 runs after every Read Deluge** (`MainWindow._offer_song_file_fixes`
+-> `songmove.catch_up` -> Patterns' `fix_song_files`): Studio's history.txt holds every `change genre` (followed
+through, ZZ03 -> ER01 -> EI01) and `rename song`, so a file whose ID has no card and whose later ID has one is
+offered for a rename. It says nothing when nothing is behind, and waits for Patterns' own read to free the Deluge.
+
 **`_save_fields` must never write `d["name"]`** — the same rule as `d["kit"]`, two fields below it in the
 same function and for the same reason: the field is filled from somewhere other than typing, so writing it
 back on every save is a silent revert waiting for its first chance.

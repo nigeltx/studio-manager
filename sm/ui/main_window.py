@@ -897,8 +897,9 @@ class MainWindow(QMainWindow):
         for what, _frm, to in plan.copies:
             bits.append(f"{what}: its folder becomes “{os.path.basename(to)}”.")
         bits.append("On the Deluge: the song's pattern folder is renamed"
-                    + (f" ({on_card} file{'s' if on_card != 1 else ''} at the last read)." if on_card
-                       else ", if anything of it is there."))
+                    + (f" ({on_card} file{'s' if on_card != 1 else ''} at the last read)," if on_card
+                       else ", if anything of it is there,")
+                    + " and so is its song file in SONGS, where the file's name has the old name in it.")
         if QMessageBox.question(self, "Rename song",
                                 f"Rename {s.sid} “{s.name}” to “{plan.new_name}”?\n\n"
                                 + "\n".join(f"• {b}" for b in bits)
@@ -930,7 +931,8 @@ class MainWindow(QMainWindow):
             self._go_song(s.sid)
             self.statusBar().showMessage(f"{s.sid} is now “{plan.new_name}” — {msg}.")
 
-        w.rename_song_on_card(old_folder, new_folder, then=card_done)
+        w.rename_song_on_card(old_folder, new_folder, then=card_done, old_name=plan.old_name,
+                              new_name=plan.new_name, sid=s.sid)
 
     def change_genre(self, sid=None):
         """Songs › right-click › Change genre… (1.15). A song's ID says its genre, so this renames the song:
@@ -977,7 +979,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{plan.old_id} is now {plan.new_id} — {plan.genre}; {msg}")
 
         w.rename_song_on_card(os.path.basename(plan.folder_from), os.path.basename(plan.folder_to),
-                              plan.old_id, plan.new_id, then=card_done)
+                              plan.old_id, plan.new_id, then=card_done, sid=plan.old_id)
 
     def delete_song(self, sid=None):
         """Songs › right-click › Delete the song… (1.30). The song's own folder, and the copies the other
@@ -1085,6 +1087,7 @@ class MainWindow(QMainWindow):
             w = self._patterns_window()
             if w is not None and w.lib is not None:
                 w.offer_takeback()
+            self._offer_song_file_fixes(files)
 
         def failed(msg):
             prog.close()
@@ -1095,6 +1098,50 @@ class MainWindow(QMainWindow):
             prog.close()
             return
         run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
+
+    def _offer_song_file_fixes(self, files):
+        """1.65: song files on the Deluge still named under an ID or a name the app has since changed.
+
+        Before 1.65 Change genre and Rename moved a song's patterns on the card and left its SONG file alone,
+        so a sketch that became ER01 was still ZZ03.XML and Read Deluge matched it to nothing. The history
+        records every change, so the read can see which files are behind and offer to rename them. It says
+        nothing when nothing is behind, which is what makes it safe to run after every read."""
+        from sm.patterns import songmove
+        names = [os.path.basename(f.path) for f in files]
+        cards = {s.sid: s.name for s in self.studio.songs}
+        moves = songmove.catch_up(names, self.studio.history(100000), cards)
+        if not moves:
+            return
+        listed = "\n".join(f"• {frm} → {to}  ({why})" for frm, to, why in moves[:15])
+        more = f"\n…and {len(moves) - 15} more" if len(moves) > 15 else ""
+        if QMessageBox.question(self, "Song files on the Deluge",
+                                f"{len(moves)} song file{'s' if len(moves) != 1 else ''} on the Deluge still "
+                                f"use{'s' if len(moves) == 1 else ''} a name the app has since changed, so "
+                                f"Read Deluge can't match {'it' if len(moves) == 1 else 'them'} to a card:\n\n"
+                                f"{listed}{more}\n\nRename {'it' if len(moves) == 1 else 'them'} on the Deluge? "
+                                "Undo is in Patterns › History.") != QMessageBox.Yes:
+            return
+        w = self._patterns_window()
+        if w is None:
+            QMessageBox.warning(self, APP_NAME, "Patterns couldn't be opened, so the Deluge can't be changed.")
+            return
+
+        def fixed(ok, msg):
+            if not ok:
+                QMessageBox.warning(self, APP_NAME, f"Not everything was renamed: {msg}")
+            self.statusBar().showMessage(f"{msg}. Press Read Deluge to match them to their cards.")
+        # Patterns reads PATTERNS straight after Songs reads SONGS (one Read Deluge, spec 11.4), so it may
+        # still hold the Deluge when this answer comes back. Wait for it rather than report "busy".
+        from PySide6.QtCore import QTimer
+        tries = {"n": 0}
+
+        def go():
+            if w.reading and tries["n"] < 240:
+                tries["n"] += 1
+                QTimer.singleShot(250, go)
+                return
+            w.fix_song_files(moves, then=fixed)
+        go()
 
     def read_mpc(self):
         """Read the MPC's projects and fill in each song's kit, instruments and samples (1.48).

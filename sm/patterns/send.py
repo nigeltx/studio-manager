@@ -24,6 +24,7 @@ from sm import marker, trash
 from sm.patterns import standards as S    # 1.22: 'standards' is make_plan's parameter, so the registry is S
 
 log = logging.getLogger("sm.patterns.send")
+SONGS = "SONGS"                    # 1.65: where the Deluge keeps its songs (sm.deluge.TOP)
 TRASH = trash.NAME                 # 1.23: one name for both sections (sm/trash.py)
 KINDS = ("new", "replace", "rename", "uptodate", "blocked")
 SECONDS_PER_FILE_USB = 1.0
@@ -257,6 +258,13 @@ class CardTarget:
         os.makedirs(os.path.dirname(self._p(dst)), exist_ok=True)
         shutil.move(self._p(src), self._p(dst))
 
+    def song_files(self) -> list[str]:
+        """1.65: the file names directly in SONGS — the folder Read Deluge reads. Empty when there is none."""
+        d = self._p(SONGS)
+        if not os.path.isdir(d):
+            return []
+        return sorted(n for n in os.listdir(d) if n.lower().endswith(".xml") and os.path.isfile(os.path.join(d, n)))
+
     def close(self):
         pass
 
@@ -298,6 +306,14 @@ class UsbTarget:
             self.link.rename("/" + src, "/" + dst)
         else:
             self.link.move("/" + src, "/" + dst)
+
+    def song_files(self) -> list[str]:
+        try:
+            items = self.link.listdir("/" + SONGS)
+        except FileNotFoundError:
+            return []
+        return sorted(i.get("name", "") for i in items
+                      if not i.get("attr", 0) & 0x10 and i.get("name", "").lower().endswith(".xml"))
 
     def close(self):
         try:
@@ -389,6 +405,27 @@ def undo_plan(record: dict) -> list[dict]:
             steps.append({"action": "rename back", "src": ln["path"], "dst": ln["old"], "label": ln["label"],
                           "expect": ln["hash"]})
     return steps
+
+
+def file_hash(data: bytes) -> str:
+    """1.65: what identifies a SONG file on the card for Undo. A pattern file is known by its pattern's hash
+    (what `read_all` gives); a song file is not a pattern, so it is known by its bytes."""
+    import hashlib
+    return hashlib.sha1(data).hexdigest()
+
+
+def song_entries(target, rels: list) -> list[dict]:
+    """The song files among `rels` as `read_all` would give them — path and hash — so `apply_undo` can check
+    a song file the same way it checks a pattern. A file that is not there is simply missing from the list,
+    which `apply_undo` already reports as gone."""
+    out = []
+    for rel in dict.fromkeys(r for r in rels if r.upper().startswith(SONGS + "/")):
+        try:
+            if target.exists(rel):
+                out.append({"path": rel, "hash": file_hash(target.read(rel))})
+        except Exception:  # noqa: BLE001 - one unreadable file must not stop the undo of the rest
+            continue
+    return out
 
 
 def apply_undo(steps: list[dict], target, files: list[dict], progress=None) -> list[dict]:

@@ -1,10 +1,9 @@
-Studio Manager 1.64.0
+Studio Manager 1.65.0
 
-The Syntakt can stand in for the MPC: its drum mapping is kept in the app, and the app writes the Deluge kit that plays it.
+A song's file on the Deluge now follows its new ID or name, and songs renamed before this release can be put right.
 
-- Patterns › Mappings… has a Syntakt column. Each voice shows the Syntakt track it plays on and the note that triggers it, for example "track 9 · note 8 (G#-2)" for the kick. Kick, snare and rim are on analog tracks 9–11; ride and crash share the analog cymbal track 12; hats, clap, shaker, the three toms, Perc/FX and the rumble are on digital tracks 1–8. Print… puts the column on the mapping sheet too.
-- Drum patterns are still sent in DRUMS-3. Nothing is sent "in Syntakt": the Deluge kit does the folding, so every pattern plays on either machine without a second file.
-- Kits › Deluge drum kits… shows the Deluge kit for the MPC or the Syntakt, row by row, with the note each row sends (in the Deluge's note names, middle C = C3) and the MIDI channel (10 for both). Write to the Deluge… puts it on the card as KITS/SYNTAKT.XML or KITS/Mpc.XML, over USB or with the card in a reader.
-- The write is checked against the card first and confirmed before anything changes. The file is read back before it takes its name, a kit already there goes to SM_TRASH, and Undo last write puts it back. Undo leaves a kit alone if you've changed and saved it on the Deluge since.
-- On the Syntakt, set the Auto Channel (or a track channel) to the kit's channel. Notes 0–11 trigger tracks 1–12.
-- Voices that share a Syntakt track sound the same and can't play on the same step.
+- Change genre now renames the song's file in SONGS on the Deluge as well as its patterns: ZZ03.XML becomes ER01.XML, and ZZ03A.XML becomes ER01A.XML. Before this, a sketch that got a real genre stayed ZZ03 on the Deluge, so Read Deluge couldn't match it to its card and the song seemed never to come in.
+- Rename does the same where the song file's name contains the song's name: "PT02 Ember Gate.XML" becomes "PT02 Night Garden.XML". A file named only by its ID, like PT02.XML, is left as it is.
+- As before, the Deluge goes first. Nothing changes on Drive unless the Deluge is connected and the move works. If a file with the new name is already on the Deluge, nothing is overwritten and the rename stops.
+- After Read Deluge, any song files still under an old ID or name are listed (for example ZZ03.XML → ER01.XML) with an offer to rename them. The app works this out from its own history of genre changes and renames. It only renames a file whose old ID has no card, to an ID that has one. It says nothing when everything is up to date.
+- Every rename is in Patterns › History, and Undo puts the song files back unless the Deluge has saved them again since.
