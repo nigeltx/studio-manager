@@ -1848,3 +1848,31 @@ of the whole card leave its top level out (`mpcnorm.find_programs`, `card.MpcCar
 would offer to normalize kits that are already DRUMS-3 and Samples would list their WAVs as Akai's factory
 content. **The samples are copies inside the kit**, named by sample ID: a kit keeps playing the same after a
 library sample is retyped, renamed or deleted.
+
+## 1.64 — The Syntakt stands in for the MPC (16 Dec 2026)
+
+Nigel, after working out a DRUMS-3 mapping for his Syntakt in chat: *I'm using the syntakt as a substitute for
+the mpc at the moment. I indeed need the mapping kept in the app*. Of the two shapes offered — the mapping as a
+record on the card, or the record plus the app writing the Deluge kit — he chose the second.
+
+**The mapping is his, row by row.** The Syntakt has twelve tracks (1–8 digital, 9–11 analog drum, 12 the analog
+cymbal track) and notes 0–11 trigger tracks 1–12 at their set pitch on a track channel or the Auto Channel. The
+first proposal put the toms on analog 11 and the rim on digital 3; he swapped them. Ride and crash share track 12
+(*I don't want both to sound together*); the three toms share track 3, Perc/FX 1+3 share 6 and 2+4 share 7, and
+the rumble has digital 8. Channel 10, his choice, because the Syntakt is taking the MPC's place. Pitched notes on
+a track's own channel were offered as the way to make shared voices sound different and not taken up.
+
+**The Syntakt is NOT a Deluge kit standard**, and that is the design. It has no `base`, so nothing can be sent in
+it and `model.LAYOUTS` never sees it. Patterns go in DRUMS-3 as always; `kits/library/drumkits.py` writes a
+Deluge kit with DRUMS-3's seventeen rows, each sending the Syntakt note for its voice, so the folding of sixteen
+voices onto twelve tracks happens in the KIT. A Syntakt standard WITH a base would have folded the rows of every
+sent pattern instead, and a pattern would then need a second file per machine. `mapping.reach` has a third word
+for it, `"kit"`. `standards.text` shows `track 9 · note 8 (G#-2)` for a standard with `track_notes`, and
+`parse` reads that cell back by its "note", because the first number in it is the track.
+
+**The kit writer is the Patterns send, reused**: `send.Line`/`Plan`/`apply` (temporary name, read back, then
+renamed; the replaced kit to SM_TRASH), `send.record`, and `send.undo_plan`/`apply_undo`, which refuses a file
+whose hash has moved — a kit saved again on the Deluge. The history is `Kits\_Studio Manager\deluge-kits.json`.
+The rows come from a MIDI row his own Deluge wrote (`sm/data/deluge-midi-kit.XML`, the same capture as
+`tests/data/kits/Mpc.XML`), the way `tools/drums3/drums3.py` built his MPC kit on 12 Dec. Kits › Deluge drum
+kits… writes either machine's kit, so swapping back to the MPC is the same button.

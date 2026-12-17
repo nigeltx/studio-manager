@@ -28,9 +28,10 @@ def _pat(notes, layout="DRUMS-3", suits=()):
 # ---------------------------------------------------------------- the registry
 def test_the_built_in_standards_are_the_ones_we_said():
     a = S.load()
-    assert set(a) == {"DRUMS-3", "DRUMS-3", "MPC"}, \
+    assert set(a) == {"DRUMS-3", "MPC", "Syntakt"}, \
         "Syntakt Kits went in 1.26; MPC DRUMS-2 arrived in 1.33; TR-8S went in 1.46 with the machine; " \
-        "DRUMS-1 and GM1 went in 1.50; DRUMS-3 arrived in 1.57"
+        "DRUMS-1 and GM1 went in 1.50; DRUMS-3 arrived in 1.57; the Syntakt came back in 1.64 as a card " \
+        "standard played through a Deluge kit"
     assert a["DRUMS-3"]["written_in"] is True
     assert S.names(a)[0] == "DRUMS-3"                     # what the library is written in comes first
 
@@ -177,7 +178,7 @@ def test_mine_is_kept_on_drive_and_wins(tmp_path):
     S.save(root, mine)
     a = S.load(root)
     assert "MPC Kit" in a and a["MPC Kit"]["mine"] is True
-    assert set(a) == {"DRUMS-3", "MPC"} | {"MPC Kit"}
+    assert set(a) == {"DRUMS-3", "MPC", "Syntakt"} | {"MPC Kit"}
     # a built-in corrected here is the one that counts, so a fix survives the next release
     S.save(root, {"MPC": {"kind": "notes", "device": "a General MIDI kit", "base": 36,
                           "places": {"kick": 36}, "cant": {}}})
@@ -814,12 +815,13 @@ def test_a_melodic_pattern_is_never_missing_a_standard():
 def test_which_standards_a_pattern_suits_is_worked_out_from_the_registry():
     plain = _drum(voices=("kick", "snare", "chat"))
     good, lost = m.fits(plain)
-    assert good == ["MPC"] and lost == {}, "its own standard, DRUMS-3, is not listed among the others"
+    # 1.64: the Syntakt places every DRUMS-3 voice (some share a track), so it is on the Plays on line too
+    assert good == ["MPC", "Syntakt"] and lost == {}, "its own standard, DRUMS-3, is not listed among the others"
     # the MPC places the rumble on note 35; DRUMS-3 plays it on the second kick, pad B01 (1.57.1, Nigel:
     # *rumble on second kick*), so a rumble costs neither anything
     rumble = _drum(voices=("kick", "kick2", "chat"))
     good, lost = m.fits(rumble)
-    assert good == ["MPC"] and lost == {}, "its own standard, DRUMS-3, is not listed among the others"
+    assert good == ["MPC", "Syntakt"] and lost == {}, "its own standard, DRUMS-3, is not listed among the others"
     # a second Perc / FX is what the MPC standard cannot place: the normalizer wrote one perc note
     perc = _drum(voices=("kick", "perc2", "chat"))
     good, lost = m.fits(perc)

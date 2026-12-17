@@ -128,8 +128,31 @@ BUILT_IN: dict = {
                  "click": "DRUMS-3 has no kick click - a click belongs in the kick sample",
                  "trig": "TRIG went with the Syntakt in 1.26"},
     },
+    "Syntakt": {
+        # 1.64 (Nigel, 16 Dec 2026: *I'm using the syntakt as a substitute for the mpc at the moment. I indeed
+        # need the mapping kept in the app*). The Syntakt has twelve tracks - 1-8 digital, 9-11 analog drum,
+        # 12 the analog cymbal track - and notes 0-11 trigger tracks 1-12 at their set pitch on any track
+        # channel or the Auto Channel. So this is NOT a Deluge kit standard: no base, and nothing is ever sent
+        # in it. DRUMS-3 patterns are sent as they are and the Deluge's Syntakt kit (`kits/library/drumkits.py`,
+        # Kits > Deluge drum kits...) has DRUMS-3's seventeen rows, each sending the note below. Folding sixteen
+        # voices onto twelve tracks happens in the KIT, which is why a pattern needs no second file.
+        # The places are his, row by row, after swapping the rim onto analog 11 and the toms onto digital 3.
+        # Shared tracks sound alike and cannot layer: ride and crash never need to sound together (his words).
+        "kind": "notes", "device": "Elektron Syntakt, played by the Deluge's Syntakt kit", "positions": 12,
+        "track_notes": True, "deluge_kit": "Syntakt", "channel": 10,
+        "about": "Twelve tracks, note = track - 1, on MIDI channel 10. Kick, snare and rim on analog tracks 9-11, "
+                 "ride and crash sharing the analog cymbal track 12; hats, clap, shaker, the three toms, Perc/FX "
+                 "and the rumble on digital tracks 1-8. DRUMS-3 patterns play on it unchanged through the "
+                 "Deluge's Syntakt kit; voices that share a track sound alike and cannot layer.",
+        "places": {"chat": 0, "ohat": 1, "toml": 2, "tomm": 2, "tomh": 2, "clap": 3, "shaker": 4,
+                   "perc": 5, "perc3": 5, "perc2": 6, "perc4": 6, "kick2": 7, "kick": 8, "snare": 9,
+                   "rim": 10, "ride": 11, "crash": 11},
+        "cant": {"vocal": "the Syntakt has no vocal track",
+                 "click": "the Syntakt kit has no kick click - a click belongs in the kick",
+                 "trig": "TRIG went with the Syntakt in 1.26"},
+    },
 }
-WRITTEN_IN = "DRUMS-3"          # what the library is written in (1.58; DRUMS-2 from 1.1 to 1.57)
+WRITTEN_IN = "DRUMS-3"         # what the library is written in (1.58; DRUMS-2 from 1.1 to 1.57)
 UNSAID = "DRUMS-2"              # what a kit .pmpat that names no layout was written in: every one is pre-1.58
 OLD_DEFAULT = "DRUMS-1"         # what a SET with no layout at all is read as
 
@@ -298,6 +321,15 @@ def shared(std: dict, voice: str) -> list:
     return [v for v, p in (std.get("places") or {}).items() if p == at and v != voice]
 
 
+NOTE_LETTERS = ("C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B")
+
+
+def note_name(n: int) -> str:
+    """A MIDI note as the Deluge names it: middle C (60) is C3, so note 0 is C-2. The MPC names it the same
+    way; the Syntakt's own screen calls note 0 C0, which is why the card gives the number as well."""
+    return f"{NOTE_LETTERS[n % 12]}{n // 12 - 2}"
+
+
 def text(std: dict, voice: str) -> str:
     """The cell on the mapping card: where this voice lands, said the way the device says it."""
     at = place(std, voice)
@@ -306,6 +338,8 @@ def text(std: dict, voice: str) -> str:
     kind = std.get("kind")
     if kind == "rows":
         return f"row {at + 1}"
+    if kind == "notes" and std.get("track_notes"):
+        return f"track {at + 1} · note {at} ({note_name(at)})"
     if kind == "notes":
         return f"note {at}"
     if kind == "pads":
@@ -395,10 +429,21 @@ def is_deluge_kit(std: dict) -> bool:
 def parse(std: dict, said: str):
     """A cell typed on the mapping card -> a place, or None for "it has no place here". Read in the standard's
     own terms and forgiving about the words: "row 3", "3", "track 8 · note 55", "8/55" all land."""
-    nums = [int(x) for x in __import__("re").findall(r"\d+", said or "")]
+    import re
+    nums = [int(x) for x in re.findall(r"\d+", said or "")]
     if not nums:
         return None
     kind = std.get("kind")
+    if kind == "notes" and std.get("track_notes"):
+        # 1.64: the cell says "track 9 · note 8 (G#-2)", so the first number is the TRACK, and a note name
+        # carries a digit of its own. "note 8" wins, then "track 9" (note 8), then a bare number is a note.
+        hit = re.search(r"note\s*(\d+)", said, re.I)
+        if hit:
+            return int(hit.group(1))
+        hit = re.search(r"track\s*(\d+)", said, re.I)
+        if hit:
+            return max(0, int(hit.group(1)) - 1)
+        return nums[0]
     if kind == "rows":
         return max(0, nums[0] - 1)                      # the card counts rows from 1, as the Deluge does
     if kind == "notes":

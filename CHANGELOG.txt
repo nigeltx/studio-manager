@@ -1,3 +1,14 @@
+Studio Manager 1.64.0
+
+The Syntakt can stand in for the MPC: its drum mapping is kept in the app, and the app writes the Deluge kit that plays it.
+
+- Patterns › Mappings… has a Syntakt column. Each voice shows the Syntakt track it plays on and the note that triggers it, for example "track 9 · note 8 (G#-2)" for the kick. Kick, snare and rim are on analog tracks 9–11; ride and crash share the analog cymbal track 12; hats, clap, shaker, the three toms, Perc/FX and the rumble are on digital tracks 1–8. Print… puts the column on the mapping sheet too.
+- Drum patterns are still sent in DRUMS-3. Nothing is sent "in Syntakt": the Deluge kit does the folding, so every pattern plays on either machine without a second file.
+- Kits › Deluge drum kits… shows the Deluge kit for the MPC or the Syntakt, row by row, with the note each row sends (in the Deluge's note names, middle C = C3) and the MIDI channel (10 for both). Write to the Deluge… puts it on the card as KITS/SYNTAKT.XML or KITS/Mpc.XML, over USB or with the card in a reader.
+- The write is checked against the card first and confirmed before anything changes. The file is read back before it takes its name, a kit already there goes to SM_TRASH, and Undo last write puts it back. Undo leaves a kit alone if you've changed and saved it on the Deluge since.
+- On the Syntakt, set the Auto Channel (or a track channel) to the kit's channel. Notes 0–11 trigger tracks 1–12.
+- Voices that share a Syntakt track sound the same and can't play on the same step.
+
 Studio Manager 1.63.0
 
 Build your own MPC kits from your Samples library, hear them as you go, and keep them in step with the MPC.

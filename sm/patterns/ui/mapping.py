@@ -56,10 +56,15 @@ def reach(std: dict) -> str:
     because a standard can be describable without being sendable."""
     if S.is_deluge_kit(std):
         return "deluge"
+    if std.get("deluge_kit"):
+        # 1.64: the Syntakt. Nothing is sent in it - DRUMS-3 patterns go as they are - but Kits writes the
+        # Deluge kit whose rows send its notes, so it is more than a description.
+        return "kit"
     return "card"
 
 
 REACH_WORDS = {"deluge": "sent to the Deluge",
+               "kit": "played through a Deluge kit that Kits › Deluge drum kits… writes; patterns go in DRUMS-3",
                "card": "described and printed only — nothing can write to it yet"}
 
 

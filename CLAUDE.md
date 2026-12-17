@@ -158,6 +158,17 @@ never listed, ticked or sent: `mapping.chosen_standards` skips a retired name an
 moves a saved DRUMS-2 tick to DRUMS-3. A user `standards.json` holding an edited DRUMS-2 is ignored on load.
 `content_hash` is untouched, as ever.
 
+**The Syntakt is a card standard played through a Deluge kit** (1.64, Nigel, 16 Dec 2026: *I'm using the
+syntakt as a substitute for the mpc at the moment. I indeed need the mapping kept in the app*). `track_notes`,
+no `base`, `channel` 10, `deluge_kit` "Syntakt": each voice's place is the Syntakt's trigger note (track − 1).
+**Nothing is ever sent in it**: patterns go in DRUMS-3, and `sm/kits/library/drumkits.py` (Kits › Deluge drum
+kits…) writes `KITS/SYNTAKT.XML` — DRUMS-3's seventeen rows, each sending that voice's Syntakt note — or
+`KITS/Mpc.XML` for the MPC. The FOLDING (three toms on one track, ride and crash on another) lives in the kit,
+which is why a pattern needs no second file; giving it a base would fold every sent pattern's rows instead.
+`mapping.reach` calls it `"kit"`. The write reuses `send.apply` / `record` / `undo_plan`; its history is
+`Kits\_Studio Manager\deluge-kits.json`. Its rows are his, settled in chat; `tests/kits/test_drumkits.py`
+holds them as `NIGELS`.
+
 **Every send writes a Deluge kit, and `base` is the whole path to an external drum machine.** A Deluge kit row
 can be a `<midiOutput channel note>` row, so the Deluge sequences and the MPC makes the sound. That is what a
 `notes` standard's **`base`** is for (1.20, Nigel: *I may have gm kits on my gear*): `standards.row_for` turns a
