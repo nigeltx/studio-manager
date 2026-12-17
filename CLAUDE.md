@@ -327,14 +327,17 @@ library no longer has.
 1.54 moved a song's PATTERNS on the card and left `SONGS/ZZ03.XML` alone, so a sketch that became ER01 matched
 no card and Read Deluge looked as if it had never seen the song. `songmove.plan_song_files` adds rename lines for
 this song's files in SONGS to the same plan (`rename_song_on_card`, Deluge first, as before): the ID at the start
-with up to two version letters (`ZZ03A` -> `ER01A`, never `ZZ031`), and the NAME only where the file carries the
-old name (`PT02.XML` has none). Targets list SONGS with `song_files()`. **A song file is not a pattern**, so its
+with up to two version letters (`ZZ03A` -> `ER01A`, never `ZZ031`). **Since 1.66 a song file is always
+`<ID><letters> <the card's name>.XML`** (`songmove.deluge_song_name`; Nigel: *the file name on the deluge should
+contain the song id and as much as the song name as will fit*, with no practical limit: FatFs takes 255, the Deluge
+scrolls). Whatever followed the ID before, an old name or a sketch title, is replaced. Targets list SONGS with `song_files()`. **A song file is not a pattern**, so its
 line's hash is `send.file_hash` of its bytes and Undo is handed `send.song_entries` beside `read_all`, or it would
 report every song file as gone. A name already on the card fails the move and Drive is not touched.
 **The catch-up for songs changed before 1.65 runs after every Read Deluge** (`MainWindow._offer_song_file_fixes`
 -> `songmove.catch_up` -> Patterns' `fix_song_files`): Studio's history.txt holds every `change genre` (followed
 through, ZZ03 -> ER01 -> EI01) and `rename song`, so a file whose ID has no card and whose later ID has one is
-offered for a rename. It says nothing when nothing is behind, and waits for Patterns' own read to free the Deluge.
+offered for a rename — and since 1.66 so is any song file not yet named `<ID> <name>` (`PT02.XML` -> `PT02 Fractal
+Dawn.XML`), never onto a name already on the card. It says nothing when nothing is behind, and waits for Patterns' own read to free the Deluge.
 
 **`_save_fields` must never write `d["name"]`** — the same rule as `d["kit"]`, two fields below it in the
 same function and for the same reason: the field is filled from somewhere other than typing, so writing it

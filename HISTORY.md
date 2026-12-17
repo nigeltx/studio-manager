@@ -1877,6 +1877,15 @@ The rows come from a MIDI row his own Deluge wrote (`sm/data/deluge-midi-kit.XML
 `tests/data/kits/Mpc.XML`), the way `tools/drums3/drums3.py` built his MPC kit on 12 Dec. Kits › Deluge drum
 kits… writes either machine's kit, so swapping back to the MPC is the same button.
 
+## 1.66 — song files named `<ID> <name>` (17 Dec 2026)
+
+Straight after 1.65, Nigel: *the file name on the deluge should contain the song id and as much as the song name
+as will fit. For example, ER01 Iridium.* Asked what limits "as will fit", he chose no practical limit (the
+Deluge's FatFs takes 255-character names and its screen scrolls), and asked for every song, not only one being
+renamed. So the 1.65 rule, which changed a name only where the file already carried one, became a single name
+for every song file, and the Read Deluge catch-up offers it for any file that is behind. The version letters stay,
+because they are the only thing telling two saves of one song apart.
+
 ## 1.65 — The song file follows the song on the Deluge (17 Dec 2026)
 
 Nigel: *When i read the deluge in the app none of my new songs come in, like sketches*, then *The song is not

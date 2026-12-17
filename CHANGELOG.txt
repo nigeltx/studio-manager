@@ -1,3 +1,14 @@
+Studio Manager 1.66.0
+
+Song files on the Deluge are named with the song's ID and name
+
+- A song's file in SONGS is now named "<ID> <song name>", for example "ER01 Iridium.XML". A version letter the
+  Deluge added (ER01A) is kept.
+- Change genre and Rename give the song file this name.
+- After Read Deluge, every song file not yet named this way is offered for a rename (for example
+  PT02.XML -> PT02 Fractal Dawn.XML). Nothing is renamed onto a file that is already there, and Undo is in
+  Patterns > History.
+
 Studio Manager 1.65.0
 
 A song's file on the Deluge now follows its new ID or name, and songs renamed before this release can be put right.

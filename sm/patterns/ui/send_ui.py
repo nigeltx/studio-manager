@@ -206,7 +206,8 @@ class SendMixin:
         return len(songmove.files_for(self.dfiles, folder_name))
 
     def rename_song_on_card(self, old_folder: str, new_folder: str, old_id: str = "", new_id: str = "",
-                            then=None, old_name: str = "", new_name: str = "", sid: str = ""):
+                            then=None, old_name: str = "", new_name: str = "", sid: str = "",
+                            song_name: str = ""):
         """Move a song's patterns into its new folder on the card. `then(ok, message)` when it is over.
 
         A song's pattern folder on the card is named after the song's whole label, so a rename that stops at
@@ -232,7 +233,7 @@ class SendMixin:
                 # Planned against the card as it is now, in the same pass, so the song and its patterns move
                 # together or the whole thing is reported as not done.
                 plan.lines += songmove.plan_song_files(t, t.song_files(), old_id or sid, new_id,
-                                                       old_name, new_name)
+                                                       song_name or new_name or old_name)
                 plan.how = t.how
                 if plan.lines:
                     sd.apply(plan, t, progress)

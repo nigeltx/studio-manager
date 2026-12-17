@@ -15,24 +15,30 @@ from sm.patterns import songmove as M
 SID, OLD, NEW = "PT02", "Ember Gate", "Night Garden"
 
 
-# ---------------------------------------------------------------- the naming rule
-def test_the_id_changes_with_its_version_letters():
-    assert M.song_file_renamed("ZZ03.XML", "ZZ03", "ER01") == "ER01.XML"
-    assert M.song_file_renamed("ZZ03A.XML", "ZZ03", "ER01") == "ER01A.XML"
-    assert M.song_file_renamed("zz03 sketch.XML", "ZZ03", "ER01") == "ER01 sketch.XML"
+# ---------------------------------------------------------------- the naming rule (1.66)
+def test_a_song_file_is_its_id_and_its_name():
+    assert M.deluge_song_name("ZZ03.XML", "ER01", "Iridium") == "ER01 Iridium.XML"
+    assert M.deluge_song_name("ZZ03A.XML", "ER01", "Iridium") == "ER01A Iridium.XML", "version letter kept"
+    assert M.deluge_song_name("zz03 sketch.XML", "ER01", "Iridium") == "ER01 Iridium.XML"
+    assert M.deluge_song_name(f"{SID}.XML", SID, NEW) == f"{SID} {NEW}.XML"
+    assert M.deluge_song_name(f"{SID} {OLD}.XML", SID, NEW) == f"{SID} {NEW}.XML"
+    assert M.deluge_song_name(f"{SID} {NEW}.XML", SID, NEW) == f"{SID} {NEW}.XML"
+
+
+def test_the_whole_name_fits_and_an_unsafe_character_does_not_reach_the_card():
+    long = "A Very Long Song Name That Goes On And On Past Forty Characters"
+    assert M.deluge_song_name("PT02.XML", "PT02", long) == f"PT02 {long}.XML"
+    assert "/" not in M.deluge_song_name("PT02.XML", "PT02", "Night/Day")
+    assert len(M.deluge_song_name("PT02.XML", "PT02", "x" * 400)) <= M.MAX_STEM + 4
+
+
+def test_a_file_with_no_song_id_is_left_alone():
+    assert M.deluge_song_name("SONG001.XML", "ER01", "Iridium") == "SONG001.XML"
 
 
 def test_another_songs_file_is_never_touched():
-    assert M.song_file_renamed("ZZ031.XML", "ZZ03", "ER01") == "ZZ031.XML"
-    assert M.song_file_renamed("ZZ04.XML", "ZZ03", "ER01") == "ZZ04.XML"
     assert not M.of_song("ZZ031.XML", "ZZ03") and M.of_song("ZZ03B.XML", "ZZ03")
-
-
-def test_a_name_changes_only_where_the_file_carries_it():
-    assert M.song_file_renamed(f"{SID} {OLD}.XML", "", "", OLD, NEW) == f"{SID} {NEW}.XML"
-    assert M.song_file_renamed(f"{SID}A {OLD}.XML", "", "", OLD, NEW) == f"{SID}A {NEW}.XML"
-    assert M.song_file_renamed(f"{SID}.XML", "", "", OLD, NEW) == f"{SID}.XML", "no name in it to change"
-    assert M.song_file_renamed(f"{SID} Other.XML", "", "", OLD, NEW) == f"{SID} Other.XML"
+    assert not M.of_song("ZZ04.XML", "ZZ03")
 
 
 # ---------------------------------------------------------------- on a card in a reader
@@ -48,10 +54,10 @@ def test_the_plan_renames_this_songs_files_and_undo_puts_them_back(tmp_path):
     card = _card(tmp_path, "ZZ03.XML", "ZZ03A.XML", "ZZ031.XML", "PT02.XML")
     t = send.CardTarget(str(card))
     assert t.song_files() == ["PT02.XML", "ZZ03.XML", "ZZ031.XML", "ZZ03A.XML"]
-    plan = send.Plan(lines=M.plan_song_files(t, t.song_files(), "ZZ03", "ER01"))
-    assert sorted(ln.path for ln in plan.lines) == ["SONGS/ER01.XML", "SONGS/ER01A.XML"]
+    plan = send.Plan(lines=M.plan_song_files(t, t.song_files(), "ZZ03", "ER01", "Iridium"))
+    assert sorted(ln.path for ln in plan.lines) == ["SONGS/ER01 Iridium.XML", "SONGS/ER01A Iridium.XML"]
     send.apply(plan, t)
-    assert sorted(os.listdir(card / "SONGS")) == ["ER01.XML", "ER01A.XML", "PT02.XML", "ZZ031.XML"]
+    assert sorted(os.listdir(card / "SONGS")) == ["ER01 Iridium.XML", "ER01A Iridium.XML", "PT02.XML", "ZZ031.XML"]
 
     steps = send.undo_plan(send.record(plan))
     files = t.read_all() + send.song_entries(t, [s["src"] for s in steps])
@@ -63,22 +69,22 @@ def test_the_plan_renames_this_songs_files_and_undo_puts_them_back(tmp_path):
 def test_undo_leaves_a_song_the_deluge_has_saved_since(tmp_path):
     card = _card(tmp_path, "ZZ03.XML")
     t = send.CardTarget(str(card))
-    plan = send.Plan(lines=M.plan_song_files(t, t.song_files(), "ZZ03", "ER01"))
+    plan = send.Plan(lines=M.plan_song_files(t, t.song_files(), "ZZ03", "ER01", "Iridium"))
     send.apply(plan, t)
-    (card / "SONGS" / "ER01.XML").write_bytes(b"<song>saved again on the Deluge</song>")
+    (card / "SONGS" / "ER01 Iridium.XML").write_bytes(b"<song>saved again on the Deluge</song>")
     steps = send.undo_plan(send.record(plan))
     send.apply_undo(steps, t, send.song_entries(t, [s["src"] for s in steps]))
     assert steps[0]["result"].startswith("skipped")
-    assert (card / "SONGS" / "ER01.XML").exists()
+    assert (card / "SONGS" / "ER01 Iridium.XML").exists()
 
 
 def test_a_name_already_taken_fails_rather_than_overwrites(tmp_path):
-    card = _card(tmp_path, "ZZ03.XML", "ER01.XML")
+    card = _card(tmp_path, "ZZ03.XML", "ER01 Iridium.XML")
     t = send.CardTarget(str(card))
-    plan = send.Plan(lines=M.plan_song_files(t, t.song_files(), "ZZ03", "ER01"))
+    plan = send.Plan(lines=M.plan_song_files(t, t.song_files(), "ZZ03", "ER01", "Iridium"))
     send.apply(plan, t)
     assert plan.lines[0].result.startswith("failed")
-    assert (card / "SONGS" / "ER01.XML").read_bytes() == b"<song name='ER01.XML'/>"
+    assert (card / "SONGS" / "ER01 Iridium.XML").read_bytes() == b"<song name='ER01 Iridium.XML'/>"
 
 
 # ---------------------------------------------------------------- catching up from the history
@@ -95,15 +101,22 @@ def test_id_changes_are_followed_through():
 def test_catch_up_names_only_files_behind_a_live_card():
     names = ["ZZ03.XML", "ZZ03 SKETCH.XML", "ZZ04.XML", "PT02.XML"]
     got = M.catch_up(names, H, {"EI01": "Iridium", "PT02": "Fractal Dawn", "ZZ04": "Fog"})
-    assert [(a, b) for a, b, _ in got] == [("ZZ03.XML", "EI01.XML"), ("ZZ03 SKETCH.XML", "EI01 Iridium.XML")]
+    assert [(a, b) for a, b, _ in got] == [("PT02.XML", "PT02 Fractal Dawn.XML"),
+                                            ("ZZ03 SKETCH.XML", "EI01 Iridium.XML"),
+                                            ("ZZ04.XML", "ZZ04 Fog.XML")], "one new name, given once"
 
 
-def test_catch_up_leaves_a_file_whose_id_still_has_a_card():
-    assert M.catch_up(["ZZ03.XML"], H, {"ZZ03": "Back again", "EI01": "Iridium"}) == []
+def test_catch_up_names_a_file_whose_id_still_has_a_card_after_that_card():
+    got = M.catch_up(["ZZ03.XML"], H, {"ZZ03": "Back again", "EI01": "Iridium"})
+    assert [(a, b) for a, b, _ in got] == [("ZZ03.XML", "ZZ03 Back again.XML")]
+
+
+def test_catch_up_says_nothing_when_every_file_is_already_right():
+    assert M.catch_up(["EI01 Iridium.XML", "EI01A Iridium.XML"], H, {"EI01": "Iridium"}) == []
 
 
 def test_catch_up_never_plans_onto_a_name_already_there():
-    assert M.catch_up(["ZZ03.XML", "EI01.XML"], H, {"EI01": "Iridium"}) == []
+    assert M.catch_up(["ZZ03.XML", "EI01 Iridium.XML"], H, {"EI01": "Iridium"}) == []
 
 
 # ---------------------------------------------------------------- through the window
@@ -149,10 +162,10 @@ def test_a_genre_change_on_the_card_renames_the_song_file(tmp_path, monkeypatch)
     pw = w._patterns_window()
     said = []
     pw.rename_song_on_card(f"{SID} {OLD}", f"PG05 {OLD}", SID, "PG05", then=lambda ok, msg: said.append((ok, msg)),
-                           sid=SID)
+                           sid=SID, song_name=OLD)
     assert pump_until(app, lambda: said, 20)
     assert said[0][0] and "song file" in said[0][1]
-    assert sorted(os.listdir(card / "SONGS")) == ["PG05.XML", "PG05A.XML"]
+    assert sorted(os.listdir(card / "SONGS")) == [f"PG05 {OLD}.XML", f"PG05A {OLD}.XML"]
     w.close()
 
 
@@ -165,5 +178,5 @@ def test_read_deluge_offers_to_catch_up(tmp_path, monkeypatch):
     class F:
         path = "SONGS/ZZ03.XML"
     w._offer_song_file_fixes([F()])
-    assert pump_until(app, lambda: (card / "SONGS" / f"{SID}.XML").exists(), 20)
+    assert pump_until(app, lambda: (card / "SONGS" / f"{SID} {OLD}.XML").exists(), 20)
     w.close()

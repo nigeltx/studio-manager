@@ -899,7 +899,7 @@ class MainWindow(QMainWindow):
         bits.append("On the Deluge: the song's pattern folder is renamed"
                     + (f" ({on_card} file{'s' if on_card != 1 else ''} at the last read)," if on_card
                        else ", if anything of it is there,")
-                    + " and so is its song file in SONGS, where the file's name has the old name in it.")
+                    + f" and its song file in SONGS becomes “{s.sid} {plan.new_name}”.")
         if QMessageBox.question(self, "Rename song",
                                 f"Rename {s.sid} “{s.name}” to “{plan.new_name}”?\n\n"
                                 + "\n".join(f"• {b}" for b in bits)
@@ -979,7 +979,7 @@ class MainWindow(QMainWindow):
             self.statusBar().showMessage(f"{plan.old_id} is now {plan.new_id} — {plan.genre}; {msg}")
 
         w.rename_song_on_card(os.path.basename(plan.folder_from), os.path.basename(plan.folder_to),
-                              plan.old_id, plan.new_id, then=card_done, sid=plan.old_id)
+                              plan.old_id, plan.new_id, then=card_done, sid=plan.old_id, song_name=s.name)
 
     def delete_song(self, sid=None):
         """Songs › right-click › Delete the song… (1.30). The song's own folder, and the copies the other
@@ -1115,9 +1115,9 @@ class MainWindow(QMainWindow):
         listed = "\n".join(f"• {frm} → {to}  ({why})" for frm, to, why in moves[:15])
         more = f"\n…and {len(moves) - 15} more" if len(moves) > 15 else ""
         if QMessageBox.question(self, "Song files on the Deluge",
-                                f"{len(moves)} song file{'s' if len(moves) != 1 else ''} on the Deluge still "
-                                f"use{'s' if len(moves) == 1 else ''} a name the app has since changed, so "
-                                f"Read Deluge can't match {'it' if len(moves) == 1 else 'them'} to a card:\n\n"
+                                f"{len(moves)} song file{'s' if len(moves) != 1 else ''} on the Deluge "
+                                f"{'is' if len(moves) == 1 else 'are'} not yet named with the song's ID and "
+                                f"name:\n\n"
                                 f"{listed}{more}\n\nRename {'it' if len(moves) == 1 else 'them'} on the Deluge? "
                                 "Undo is in Patterns › History.") != QMessageBox.Yes:
             return
@@ -1286,8 +1286,7 @@ class MainWindow(QMainWindow):
                 return
             s = self.studio.new_song(d.code, d.name.text().strip() or f.base.title())
             QMessageBox.information(self, "Make card", f"{f.base} is now {s.sid}. On the Deluge, save the song again "
-                                    f"under the name {s.sid} so it stays tied to this card — Studio Manager never "
-                                    "renames anything on the Deluge.")
+                                    f"as “{s.sid} {s.name}” so it stays tied to this card.")
         deluge.apply(s, f, self.studio)
         s.save()
         self._go_song(s.sid)

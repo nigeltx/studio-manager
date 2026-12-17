@@ -80,65 +80,55 @@ def plan_move(files: list, old_folder: str, new_folder: str, old_id: str = "", n
 
 
 # ------------------------------------------------------------------ the song file itself (1.65)
-# Nigel, 17 Dec 2026: *The song is not being renamed on the deluge*. From 1.54 a rename and a genre change moved
-# the song's PATTERNS on the card and left its SONG file alone, so a sketch that became ER01 was still ZZ03.XML
-# on the Deluge, Read Deluge matched it to no card, and the song looked as if it had never come in at all.
+# Nigel, 17 Dec 2026: *The song is not being renamed on the deluge*, and then the rule for what it should be
+# called: *the file name on the deluge should contain the song id and as much as the song name as will fit. For
+# example, ER01 Iridium* - with no practical limit (the card allows 255 characters and the Deluge scrolls), and
+# for every song, not only one being renamed.
 #
-# A Deluge song file is named by whoever saved it: `ZZ03.XML`, `ZZ03A.XML` (the Deluge's own next-version
-# letter), or `PT02 Fractal Dawn.XML`. So the ID is matched at the start with up to two letters after it, the
-# way `song.id_in` reads it, and the NAME is only touched when the file actually carries the old name — a file
-# called `PT04.XML` has no name in it to change.
+# So a song's file in SONGS is `<ID><version letters> <name>.XML`: `ER01 Iridium.XML`, and `ER01A Iridium.XML`
+# for the Deluge's own next-version letter, which is kept because it is the only thing telling two saves apart.
+# Anything else after the ID - an old name, a sketch's working title - is replaced, because the card is where
+# the song's name lives and the Deluge's list is where he reads it.
 
-_AFTER_ID = r"(?=[A-Z]{0,2}(?:$|[ _.\-]))"
-_ID_PART = re.compile(r"^([A-Z]{2}\d{2,}[A-Z]{0,2})([ _\-]+)(.+)$", re.I)
-
-
-def _same_name(a: str, b: str) -> bool:
-    norm = lambda x: re.sub(r"[\s_]+", " ", str(x or "")).strip().lower()
-    return bool(norm(a)) and norm(a) == norm(b)
+_FILE_ID = re.compile(r"^([A-Z]{2}\d{2,3})([A-Z]{0,2})(?=$|[ _.\-])", re.I)
+MAX_STEM = 200                                # well inside FatFs' 255-character long names, with ".XML"
 
 
-def song_file_renamed(name: str, old_id: str = "", new_id: str = "", old_name: str = "", new_name: str = "") -> str:
-    """What a song file in SONGS becomes. `name` comes back unchanged when it is not this song's or has nothing
-    in it to change. 'ZZ03.XML' -> 'ER01.XML', 'ZZ03A.XML' -> 'ER01A.XML', 'ZZ031.XML' (another song) untouched;
-    'PT02 Ember Gate.XML' -> 'PT02 Night Garden.XML' on a name change, 'PT02.XML' untouched."""
+def deluge_song_name(name: str, sid: str, song_name: str) -> str:
+    """What a song file in SONGS should be called. 'ZZ03.XML' for ER01 "Iridium" -> 'ER01 Iridium.XML';
+    'ZZ03A.XML' -> 'ER01A Iridium.XML'; a file with no song ID at the start comes back unchanged."""
     stem, ext = os.path.splitext(name)
-    out = stem
-    if old_id and new_id and old_id.upper() != new_id.upper():
-        m = re.match(re.escape(old_id) + _AFTER_ID, out, re.I)
-        if not m:
-            return name                       # not this song's file at all
-        out = new_id + out[m.end():]
-    if old_name and new_name and not _same_name(old_name, new_name):
-        m = _ID_PART.match(out)
-        if m and _same_name(m.group(3), old_name):
-            out = m.group(1) + m.group(2) + send.safe(new_name)
-    return out + ext if out != stem else name
+    m = _FILE_ID.match(stem)
+    if not m or not sid:
+        return name
+    title = send.safe(re.sub(r"\s+", " ", song_name or "")).strip()
+    new = sid.upper() + m.group(2).upper() + (f" {title}" if title else "")
+    return new[:MAX_STEM].rstrip(" .") + (ext or ".XML")
 
 
 def of_song(name: str, sid: str) -> bool:
     """Is this SONGS file one of this song's? The ID at the start, up to two version letters, then the end
-    or a separator."""
-    return bool(sid) and bool(re.match(re.escape(sid) + _AFTER_ID, os.path.splitext(name)[0], re.I))
+    or a separator - so ZZ031 is never ZZ03's."""
+    m = _FILE_ID.match(os.path.splitext(name)[0])
+    return bool(m and sid) and m.group(1).upper() == sid.upper()
 
 
-def plan_song_files(target, names: list, old_id: str, new_id: str = "", old_name: str = "",
-                    new_name: str = "") -> list:
-    """The rename lines for this song's files in SONGS. Each line carries the file's own hash, read now, so
-    Undo can tell the file it moved from one the Deluge has saved since. A name already taken is planned all
-    the same: `CardTarget.move` / `UsbTarget.move` refuse it, the line fails, and the caller changes nothing
-    on Drive — never a second song written over the first."""
+def plan_song_files(target, names: list, old_id: str, new_id: str, song_name: str) -> list:
+    """The rename lines that give this song's files in SONGS their right names, under the new ID if it is
+    changing. Each line carries the file's own hash, read now, so Undo can tell the file it moved from one the
+    Deluge has saved since. A name already taken by ANOTHER file is planned all the same: the move refuses it,
+    the line fails, and the caller changes nothing on Drive - never one song written over another."""
     lines = []
+    sid = new_id or old_id
     for n in names:
         if not of_song(n, old_id):
             continue
-        new = song_file_renamed(n, old_id, new_id, old_name, new_name)
+        new = deluge_song_name(n, sid, song_name)
         if new == n:
             continue
         rel, to = f"{send.SONGS}/{n}", f"{send.SONGS}/{new}"
-        lines.append(send.Line("rename", new_id or old_id, f"song {os.path.splitext(n)[0]}", to, old=rel,
-                               hash=send.file_hash(target.read(rel)),
-                               note=f"the Deluge song file becomes {new}"))
+        lines.append(send.Line("rename", sid, f"song {os.path.splitext(n)[0]}", to, old=rel,
+                               hash=send.file_hash(target.read(rel)), note=f"the Deluge song file becomes {new}"))
     return lines
 
 
@@ -163,51 +153,30 @@ def id_changes(history: list[str]) -> dict:
     return out
 
 
-def old_names(history: list[str]) -> dict:
-    """{song ID: [every name it has had]}, from the 'rename song' lines. The ID in such a line is the ID at
-    the time, so an ID that has changed since is followed by the caller."""
-    out = {}
-    for line in reversed(history):
-        parts = line.split("\t")
-        if len(parts) >= 3 and parts[1] == "rename song":
-            m = re.match(r"\s*(\S+):\s*[“\"](.*?)[”\"]\s*->", parts[2])
-            if m:
-                out.setdefault(m.group(1).upper(), []).append(m.group(2))
-    return out
-
-
 def catch_up(names: list, history: list[str], cards: dict) -> list:
-    """[(file, new file, why)] for the song files on the Deluge that still carry an ID or a name the app has
-    since changed. `cards` is {song ID: its current name} for every song with a card.
+    """[(file, new file, why)] for every song file on the Deluge that is not yet `<ID> <name>`. `cards` is
+    {song ID: its current name} for every song with a card.
 
-    Only a file whose ID has NO card of its own is moved, and only to an ID that HAS one: a ZZ03.XML beside a
-    live ZZ03 card is that song's, whatever the history says. Nothing is planned onto a name already on the
-    card, so a second file is never written over a first."""
-    ids = id_changes(history)
-    renamed = old_names(history)
-    taken = {n.lower() for n in names}
+    A file whose ID has a card is that song's, whatever the history says. A file whose ID has NO card follows
+    the history to the ID it became, and only if THAT has a card. Nothing is planned onto a name already on the
+    card, and two files never get the same new name, so nothing is ever written over."""
     from sm import song as S
+    ids = id_changes(history)
+    taken = {n.lower() for n in names}
     out = []
-    for n in names:
+    for n in sorted(names):
         sid = S.id_in(os.path.splitext(n)[0])
         if not sid:
             continue
-        new, why = n, []
-        target = sid
-        if sid not in cards and ids.get(sid) in cards:
-            target = ids[sid]
-            new = song_file_renamed(new, sid, target)
-            why.append(f"{sid} became {target}")
-        if target in cards:
-            was = renamed.get(target, []) + [o for old, now in ids.items() if now == target
-                                            for o in renamed.get(old, [])]
-            for old in was:
-                cand = song_file_renamed(new, "", "", old, cards[target])
-                if cand != new:
-                    new = cand
-                    why.append(f"renamed “{cards[target]}”")
-                    break
+        target, why = sid, "named after the song"
+        if sid not in cards:
+            target = ids.get(sid, "")
+            why = f"{sid} became {target}"
+        if target not in cards:
+            continue
+        new = deluge_song_name(n, target, cards[target])
         if new != n and new.lower() not in taken:
-            out.append((n, new, "; ".join(why)))
+            out.append((n, new, why))
             taken.add(new.lower())
+            taken.discard(n.lower())
     return out
