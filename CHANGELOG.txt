@@ -1,3 +1,8 @@
+Studio Manager 1.66.1
+
+- Make song copy on a song's Effects line now picks up a copy that is already on Drive straight away. Before, the
+  line said "the song's copy isn't there" until the next Rescan.
+
 Studio Manager 1.66.0
 
 Song files on the Deluge are named with the song's ID and name

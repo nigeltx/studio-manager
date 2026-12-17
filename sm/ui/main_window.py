@@ -1522,8 +1522,7 @@ class MainWindow(QMainWindow):
                     return
             EL.set_on_card(s, code, EL.SONG)
             s.save()
-            if self.effects is not None:
-                self.effects.lib.scan()
+            lib.scan()        # 1.66.1: a copy already on Drive (made elsewhere) is only known once the folder is read
             self.card.fill_effects()
             self.statusBar().showMessage(f"{s.sid} has its own {lib.device(code).name} setting — "
                                          "change it in Effects")

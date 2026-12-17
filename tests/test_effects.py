@@ -148,6 +148,22 @@ def test_card_lines_make_song_copy_and_back_to_default(win):
     assert "MR" not in win.studio.song("PC01").d["effects"]
 
 
+def test_make_song_copy_adopts_a_copy_already_on_drive(win):
+    """1.66.1: a song copy put on Drive from elsewhere (ER01's, 17 Dec 2026) while the card's library was already
+    read. The button pointed the card at it but never read the folder again, so the line said the copy wasn't
+    there."""
+    open_card(win, "PC01")
+    win.effects_lib()                                     # read before the file arrives, as on Nigel's PC
+    folder = os.path.join(win.settings["studio_root"], "Effects", "Meraki", "Songs", "PC01 Glass")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "PC01.json"), "w", encoding="utf-8") as f:
+        json.dump({"values": {"Tone": "10:00"}, "from": "MR000", "format": L.FORMAT, "device": "MR"}, f)
+    win.card.fx.selectRow(1)
+    win.card.fx_copy.click()
+    assert win.card.fx.item(1, 1).text() == "Song copy"
+    assert win.effects_lib().song_copy("MR", "PC01").get("Tone") == "10:00", "his copy, not a new one"
+
+
 def test_effects_section_opens_on_the_rail_and_edits_save(win):
     win.show_section("effects")
     QApplication.processEvents()

@@ -1877,6 +1877,14 @@ The rows come from a MIDI row his own Deluge wrote (`sm/data/deluge-midi-kit.XML
 `tests/data/kits/Mpc.XML`), the way `tools/drums3/drums3.py` built his MPC kit on 12 Dec. Kits › Deluge drum
 kits… writes either machine's kit, so swapping back to the MPC is the same button.
 
+## 1.66.1 — a song copy already on Drive (17 Dec 2026)
+
+ER01's four Effects settings were put on Drive from outside the app, and Make song copy on the card found them
+(`make_song_copy` raises FileExistsError, which the card treats as "use it") and pointed the card at them — but
+only re-read the library when the Effects section was open. With it closed the card read the cached library,
+which predated the files, so every line said the song's copy wasn't there. The card now re-reads the library
+after pointing it, whichever way the copy came.
+
 ## 1.66 — song files named `<ID> <name>` (17 Dec 2026)
 
 Straight after 1.65, Nigel: *the file name on the deluge should contain the song id and as much as the song name
