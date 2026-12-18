@@ -273,10 +273,16 @@ def slot_text(synth: str, slot) -> str:
     b, n = slot
     if synth == "take5":
         return f"U{b}-{n:02d}"
+    if synth == "iridium":                           # 1.67: one run of numbered slots, as the Load page shows them
+        return str(n)
     return f"{b}-{n:02d}"
 
 
 def parse_slot(synth: str, text: str):
+    if synth == "iridium":                           # 1.67: Patches records an Iridium slot as its plain number
+        m = re.match(r"^\s*(\d{1,4})\s*$", text or "")
+        n = int(m.group(1)) if m else 0
+        return [0, n] if 1 <= n <= 9999 else None
     m = re.match(r"^\s*U?(\d{1,2})\s*-\s*(\d{1,2})\s*$", (text or "").upper())
     if not m:
         return None

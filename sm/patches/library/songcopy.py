@@ -6,7 +6,8 @@ and outside the Patches rebuild. Two routes lead there:
 - On the synth (as Nigel works): audition, tweak, save it there as PG04A; Get from synth › Keep puts every sound whose
   name starts with a song ID in that song's folder (factory.keep_in_sources, song_folder_of).
 - In the app: Make a song copy… writes a copy of a patch, renamed PG04A, into the song's folder — for the
-  Take 5, whose files the app can rename. The Sub 37 can't be written: its copy is made on the synth.
+  Take 5 and (1.67) the Iridium, whose files the app can rename. The Sub 37 can't be written: its copy is made on
+  the synth. An Iridium copy also goes into bank Songs, and its name is the FIRST layer's (bench check 47).
 
 The folder is a source of type "songs" to the scanner, so the copy is a patch like any other, with its own ID.
 """
@@ -20,7 +21,7 @@ from .layout import synth_dir
 
 SONGS = "Songs"
 SONG_ID = re.compile(r"^([A-Z]{2}\d{2})([A-Z]?)$")
-RENAMEABLE = ("take5",)
+RENAMEABLE = ("take5", "iridium")
 
 
 def songs_dir(root: str, synth: str) -> str:
@@ -71,11 +72,14 @@ def rename(synth: str, data: bytes, name: str) -> bytes | None:
         old = len(t5_payload(data))
         body = body[:old] + bytes(max(0, old - len(body)))
         return head + body + b"\xF7"
+    if synth == "iridium":
+        from . import iridium
+        return iridium.rename(data, name, iridium.SONG_BANK)
     return None
 
 
 def file_name(synth: str, name: str) -> str:
-    ext = {"take5": ".syx", "sub37": ".syx", "deluge": ".XML"}[synth]
+    ext = {"take5": ".syx", "sub37": ".syx", "deluge": ".XML", "iridium": ".qpat"}[synth]
     return re.sub(r'[<>:"/\\|?*]', "_", name) + ext
 
 

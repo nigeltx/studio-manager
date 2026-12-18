@@ -1311,7 +1311,7 @@ class MainWindow(QMainWindow):
                     ("Plays in", ", ".join(s.section_label(x) for x in line.get("plays_in", [])))]
             if genres.SYNTHS.get(synth, {}).get("copies"):
                 sl = st.slot_of(line)
-                rows += [("Slot", S.slot_text(synth, sl) if sl else "not in a user slot when Patches last read the synth"),
+                rows += [("Slot", S.slot_text(synth, sl) if sl else ("not in a slot Patches has on record" if synth == "iridium" else "not in a user slot when Patches last read the synth")),
                          ("Program", S.program_text(synth, sl) if sl else "")]
             if p:
                 others = [x.sid for x in st.songs_using(p["id"]) if x.sid != s.sid]

@@ -187,7 +187,8 @@ class Details(QScrollArea):
                 names = ", ".join(x["place"] or "" for x in ss[:12]) + (f" and {len(ss) - 12} more" if len(ss) > 12 else "")
                 parts.append(f"<span style='background:#e7e7e7; color:#282828; font-weight:600;'>&nbsp;On the "
                              f"{SYNTH_LABEL.get(syn, syn)}&nbsp;</span> {names} "
-                             f"<span style='color:#909090;'>— as read {time.strftime('%d %b %H:%M', time.localtime(when))}</span>")
+                             f"<span style='color:#909090;'>— as {'recorded' if syn == 'iridium' else 'read'} "
+                             f"{time.strftime('%d %b %H:%M', time.localtime(when))}</span>")
         else:
             init = self.db.last_init(row["synth"]) if row["synth"] in SYNTH_LABEL else None
             parts.append("Not on the synth" + (" — as of the last read" if init else

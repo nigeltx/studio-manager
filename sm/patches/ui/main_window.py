@@ -23,6 +23,7 @@ from ..library.scanner import Scanner, find_deluge_cards, find_library_root
 from .audition import AuditionPanel
 from .details import Details
 from .session import Session
+from .iridium_ui import IridiumMixin
 from .synths import MODES, READ_SYNTHS, ReadDialog, ReadWorker
 from .type_dialog import TypeDialog
 from .library_dialogs import AlertsDialog, DuplicatesDialog, RebuildDialog, ReorganizeDialog
@@ -35,11 +36,11 @@ from sm import __version__ as APP_VERSION
 from sm.ui import style
 VERSION = f"{APP_VERSION} (Sources, Patches, Backups · duplicates · Take 5 user slots)"   # 1.19: the app's version
 SYNTH_ORDER = ["take5", "sub37", "deluge", "iridium"]      # 1.49: the Iridium, a file library only
-# 1.49: the synths TARGETS can show. A target is a device the app reads from or writes to, and there is no
-# route to the Iridium at all - no SysEx dump, no model ID, a Computer USB port that carries MIDI only (see
-# CLAUDE.md). Listing it there, even as "(0)", promises a transfer that cannot happen; the first screenshot
-# of this release did exactly that. It is a library, and LIBRARY and SOURCES are where it belongs.
-TARGET_SYNTHS = [s for s in SYNTH_ORDER if s != "iridium"]
+# The synths TARGETS shows. 1.49 left the Iridium out, because there was no route to it; 1.67 made one - files on
+# a transfer card, Import on the instrument (spec 32) - so it is a target now. Its list is the record of what is in
+# each slot (sm/patches/library/iridium.py), shown as a plain list: BankView lays out 16x16 banks, and the Iridium
+# is one run of numbered slots.
+TARGET_SYNTHS = list(SYNTH_ORDER)
 HELP = """<b>Search</b> — type words to match names, packs and notes, and add filters:<br>
 <code>synth:take5</code> &nbsp; <code>synth:sub37</code> &nbsp; <code>synth:deluge</code> &nbsp; <code>synth:iridium</code><br>
 <code>tag:pad tag:dark</code> (all must match) &nbsp; <code>rating:&gt;=4</code> &nbsp; <code>rating:0</code><br>
@@ -74,7 +75,7 @@ class ScanWorker(QObject):
 
 log = logging.getLogger("sm.patches.ui")
 
-class MainWindow(QMainWindow):
+class MainWindow(IridiumMixin, QMainWindow):
     def __init__(self, db: DB, songs=None, read_on_connect=None, open_kits=None):
         super().__init__()
         self.db = db
@@ -252,6 +253,7 @@ class MainWindow(QMainWindow):
         self.session.verified.connect(self._verified)
         self.session.message.connect(self.status_lbl.setText)
 
+        self.iridium_apply()                         # 1.67: the record of the Iridium's slots, into slot_state
         self.fill_tree()
         self.refresh()
         QTimer.singleShot(300, self._first_run)
@@ -346,6 +348,7 @@ class MainWindow(QMainWindow):
 
     def _scan_done(self, p):
         self._end_thread()
+        self.iridium_apply()                         # factory slots come from the factory files' names
         self.fill_tree(); self.refresh()
         total = self.db.one("SELECT COUNT(*) FROM patch")
         self.status_lbl.setText(f"Scanned {p.done:,} files · {total:,} patches in the library · {p.added:,} new"
@@ -541,7 +544,9 @@ class MainWindow(QMainWindow):
             n = self.db.one("SELECT COUNT(DISTINCT p.id) FROM patch p WHERE p.synth=? AND p.hash IN "
                             "(SELECT hash FROM slot_state WHERE synth=?)", (syn, syn)) or 0
             pr = QTreeWidgetItem([f"{name}  ({n:,})"]); pr.setData(0, Qt.UserRole, {"synth": syn, "onsynth": True})
-            pr.setToolTip(0, f"Only the patches that are on the {SYNTH_LABEL[syn]} now, as of its last read, laid out "
+            pr.setToolTip(0, "What the record says is in each slot: the factory patches in their own slots, and "
+                             "what you sent, synced or marked" if syn == "iridium" else
+                             f"Only the patches that are on the {SYNTH_LABEL[syn]} now, as of its last read, laid out "
                              "as its banks")
             parent.addChild(pr)
 
@@ -647,7 +652,7 @@ class MainWindow(QMainWindow):
             return
         self.center.setCurrentIndex(0)
         self.refresh()
-        if d.get("onsynth"):
+        if d.get("onsynth") and d["synth"] != "iridium":     # 1.67: the Iridium's slots are a list, not banks
             self.bankview.show_synth(d["synth"], SYNTH_LABEL[d["synth"]], {r["hash"] for r in self.model.rows})
             self.center.setCurrentIndex(2)
 
@@ -867,7 +872,9 @@ class MainWindow(QMainWindow):
         self.songs.made_copy(song, path, r)
         self.fill_tree(); self.refresh()
         self.status_lbl.setText(f"Made {name} for {self.songs.label(song)}, from {r['pid']}: "
-                                f"{os.path.relpath(path, root)}. Send to slot puts it on the synth.")
+                                f"{os.path.relpath(path, root)}. "
+                                + ("Sync 7000s puts it on the Iridium." if synth == "iridium"
+                                   else "Send to slot puts it on the synth."))
         return name
 
     def _space(self):
@@ -1031,6 +1038,7 @@ class MainWindow(QMainWindow):
             info = sub.addAction(f"Initialized {when}: {init['marked_factory']} factory presets" if init
                                  else "Not initialized yet")
             info.setEnabled(False)
+        self.iridium_menu(m.addMenu(SYNTH_LABEL["iridium"] + "  (transfer card)"))     # 1.67 (spec 32)
 
     def open_send_slot(self, rows=None):
         """Send to slot (spec 5.2, 7.1) for the selected Take 5 patches."""
@@ -1262,7 +1270,8 @@ class MainWindow(QMainWindow):
             m.addAction(f"Add to '{uslots.FOR_CRATE}' (Sync sends it)",
                         lambda: (self.db.crate_add(uslots.for_crate(self.db), [r["hash"] for r in t5]),
                                  self.fill_tree_counts_only()))
-        if len(sounds) == 1 and self.songs is not None and sounds[0]["synth"] in ("take5", "sub37"):
+        self.iridium_row_menu(m, sounds)                      # 1.67
+        if len(sounds) == 1 and self.songs is not None and sounds[0]["synth"] in ("take5", "sub37", "iridium"):
             m.addSeparator()
             m.addAction("Make a song copy…", lambda: self.make_song_copy(sounds[0]))
         rm = m.addMenu("Rate")

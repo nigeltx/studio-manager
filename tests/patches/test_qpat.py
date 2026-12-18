@@ -197,20 +197,34 @@ def test_other_synths_still_read_the_name_first():
     assert types == ["Pad"] and why == "name"
 
 
-def test_the_iridium_is_a_file_library_with_no_slots():
-    """No SysEx route exists to this instrument, so nothing asks it for a bank and nothing sends it a sound."""
+def test_the_iridium_has_slots_but_no_channel():
+    """1.49 said "no slots": there was no route at all. 1.67 has one - files on a transfer card, Import on the
+    instrument - and a record of what is in each slot, so a song's sound line shows a slot. The channel stays None:
+    Nigel loads a patch by hand, and nothing selects a program on it (17 Dec 2026)."""
     from sm import genres
-    assert genres.SYNTHS["iridium"]["copies"] is False
+    from sm import song as S
+    assert genres.SYNTHS["iridium"]["copies"] is True
     assert genres.SYNTHS["iridium"]["channel"] is None
     assert genres.synth_label("iridium") == "Iridium"
+    assert S.parse_slot("iridium", "7003") == [0, 7003] and S.slot_text("iridium", [0, 7003]) == "7003"
+    assert S.parse_slot("iridium", "0") is None and S.parse_slot("iridium", "10000") is None
+    assert S.program_text("iridium", [0, 7003]) == ""
 
 
-def test_there_is_no_iridium_driver():
-    """A guard, not a formality: the finding that there is no SysEx dump is only worth writing down if
-    nothing quietly adds one. Waldorf publishes no model ID, so a message cannot be built at all."""
+def test_there_is_still_no_waldorf_sysex():
+    """A guard, not a formality. The Iridium has no SysEx patch dump and Waldorf publish no model ID, so nothing may
+    build a message carrying Waldorf's 3E - the Sub 37 lost its firmware to an opcode sweep (7 Dec 2026). The one
+    thing the app asks it over USB is the loaded patch's name, by universal MIDI-CI (sm/patches/midi/midici.py)."""
     import sm.patches.drivers as drivers
     names = [n.lower() for n in os.listdir(os.path.dirname(drivers.__file__))]
     assert not any("iridium" in n or "waldorf" in n for n in names)
+    import inspect
+    from sm.patches.midi import midici
+    src = inspect.getsource(midici)
+    assert "0x3E" not in src and "0x3e" not in src
+    for msg in (midici.discovery(5), midici.pe_caps(5, 9), midici.pe_get(5, 9, 1, "ChannelList")):
+        assert msg[:4] == bytes([0xF0, 0x7E, 0x7F, 0x0D]) and msg[-1] == 0xF7
+        assert all(b < 0x80 for b in msg[1:-1])
 
 
 def test_the_types_are_in_a_canonical_order():
@@ -223,13 +237,13 @@ def test_the_types_are_in_a_canonical_order():
 
 
 # ------------------------------------------------------------------ what the window must not promise
-def test_the_iridium_is_not_a_target():
-    """A target is a device the app reads from or writes to, and there is no route to this one. The first
-    screenshot of 1.49 listed "IRIDIUM (0)" under TARGETS, which promises a transfer that cannot happen."""
-    from sm.patches.ui.main_window import SYNTH_ORDER, TARGET_SYNTHS
-    assert "iridium" in SYNTH_ORDER                      # it IS a library
-    assert "iridium" not in TARGET_SYNTHS                # it is NOT a device
-    assert set(TARGET_SYNTHS) < set(SYNTH_ORDER)
+def test_the_iridium_is_a_target_shown_as_a_list():
+    """1.67: a target now that there is a route. Its slots are one numbered run, not 16x16 banks, so it is shown as
+    the list and never handed to BankView, which raises for a synth it has no layout for."""
+    import inspect
+    from sm.patches.ui import main_window as mw
+    assert "iridium" in mw.SYNTH_ORDER and "iridium" in mw.TARGET_SYNTHS
+    assert 'd["synth"] != "iridium"' in inspect.getsource(mw.MainWindow._scope_changed)
 
 
 def test_the_audition_panel_says_why_rather_than_something_false(qapp):
@@ -277,8 +291,8 @@ def test_every_synth_in_synth_order_has_a_file_extension():
 
 
 def test_the_iridium_is_not_rebuilt():
-    """Same decision as TARGETS, and for the same reason: a rebuilt `Patches\\<Type>` view is the by-type
-    copy you would browse or carry to a device, and there is no route to this instrument at all. His library
+    """A rebuilt `Patches\\<Type>` view is the by-type copy you would browse or carry to a device, and 1.67 sends
+    Iridium patches to the transfer card straight from the library, so it buys nothing. His library
     is 1,248 `.qpat` files and 152 MB, so rebuilding it would put a second 152 MB on Drive for a synth
     nothing can be sent to — while the Patches section already lists it by type without copying a byte."""
     from sm.patches.library import layout, rebuild

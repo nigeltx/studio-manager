@@ -629,7 +629,7 @@ class CardView(QWidget):
             warn = ""
             if copies and not sl:
                 state = "not seen on the synth"
-                warn = "not in a user slot when Patches last read the synth"
+                warn = ("not in a slot Patches has on record" if synth == "iridium" else "not in a user slot when Patches last read the synth")
             elif copies:
                 state = "● on the synth"
             else:

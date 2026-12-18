@@ -23,8 +23,9 @@ def test_patch_names_and_renamed_copies():
     new = songcopy.rename("take5", t5, "PT01C")
     p = F.read_take5(new, "x.syx")[0]
     assert p.name == "PT01C" and len(new) == len(t5) and p.sound_hash != F.read_take5(t5, "x.syx")[0].sound_hash
-    # 1.46: a Syntakt .stsnd rename was checked here too. The Take 5 is the only RENAMEABLE synth now.
-    assert songcopy.RENAMEABLE == ("take5",)
+    # 1.46: a Syntakt .stsnd rename was checked here too. 1.67 adds the Iridium, whose .qpat the app renames
+    # (tests/patches/test_iridium.py checks that rename byte for byte).
+    assert songcopy.RENAMEABLE == ("take5", "iridium")
     assert songcopy.rename("sub37", b"\xF0", "PT01") is None
     assert songcopy.rename("deluge", b"<kit/>", "PT01") is None
 

@@ -88,6 +88,37 @@ class SongLinks:
         if self.win is not None:
             self.win.link_patch_copies()
 
+    def replaced(self, pairs) -> int:
+        """1.67: a song copy replaced by a newer version (Sync 7000s took the Iridium's in). pairs: {old hash: new
+        hash}. A card line on the old sound moves to the new one, rather than pointing at a sound that is gone while
+        link_patch_copies adds a second line for the new one. -> lines moved."""
+        st = self.studio_fn()
+        if st is None or not pairs:
+            return 0
+        n = 0
+        for song in st.songs:
+            dirty = False
+            for line in song.sounds():
+                if line.get("hash") in pairs:
+                    line["hash"] = pairs[line["hash"]]
+                    line.pop("origin", None)          # follow_ids gives it the new sound's ID
+                    dirty = True; n += 1
+            if dirty:
+                song.save()
+        if n and self.win is not None and self.db is not None:
+            from sm.patches.library import index as patch_index
+            st.patches = patch_index.build(self.db)
+            for song in st.songs:
+                fixed = False
+                for line in song.sounds():
+                    if not line.get("origin") and line.get("hash"):
+                        q = st.patch_by_hash(line["hash"])
+                        if q:
+                            line["origin"] = q["id"]; fixed = True
+                if fixed:
+                    song.save()
+        return n
+
     def _songs(self):
         st = self.studio_fn()
         return st.songs if st else []

@@ -1906,3 +1906,47 @@ keeps `altname` filled for every entry, so a short 8.3 name does not end the lis
 He agreed four things: the song file moves on a genre change; on a rename where the file carries the name; both
 Deluge-first through the existing rename lines, history and Undo; and a one-time catch-up driven by history.txt,
 offered after every Read Deluge, for the songs changed before this release.
+
+## 1.67 — the Iridium as a target (17 Dec 2026)
+
+Nigel: *I really need to be able to manage presets on the iridium. I need to be able to have the same treatment as
+the take 5 or sub37.* 1.49 had written the Iridium down as a file library with no route to it, so the first job was
+the bench, in a day of checks on his own instrument:
+
+- **USB** was tried first, at his asking (*is there no way to see if there is a way to do this over usb or midi?*).
+  The Iridium ignores a Universal Identity Request, answers MIDI-CI Discovery (Waldorf 3E 00 00, model 2C 00,
+  firmware 4.0.5.0) with a capability byte of 0x00, and then answers Property Exchange anyway: DeviceInfo,
+  ChannelList, ProgramList, X-ParameterList, X-ProgramEdit - **every one `canSet: none`**. ProgramList is 128
+  placeholders. ChannelList's `programTitle` is the loaded patch's name, which is the one thing worth having, so
+  that is all `sm/patches/midi/midici.py` asks. It needed MIDI USB In AND Out On; it answered in MIDI 2.0 mode.
+  Only universal SysEx was ever sent: never Waldorf's 3E, after the Sub 37's opcode sweep.
+- **The card** (bench checks 45-50, on a USB stick): Import shows everything, asks a start slot and offers
+  *overwrite existing entries*; without it a taken slot pushes the patch to the next free one (8000 -> 8001);
+  a renamed first layer is the name the Load page shows, and both layers play; bank Songs is not shown on the Load
+  page but the patch is in it; Export needs a folder, makes `export-NNN` in it and names every file
+  `<five-digit slot>-<name>.qpat`; **an export is byte for byte what was imported** (SHA-256 checked, even the
+  factory file's 2017 date survived), so a file's hash is identity across the trip; and several files import in
+  **file-name order** (written 3, 2, 1, they landed 1, 2, 3), with overwrite off and on.
+
+His choices: the microSD card (a USB stick works the same); send, song patches by ID, factory marks and locks; **no
+backups**; no program change from the Deluge - he loads by hand; factory patches shown at their factory slots and
+the rest of the record kept by hand; and, from *I have been using 7000* and *use 7000s for all of my song slots and
+export everything in 7000s* to *I could also import all 7000s, perhaps a way to keep in sync?*, **Sync 7000s**:
+export the range, compare by hash against the app's song copies and the last sync, write the whole set back
+packed from 7000, delete the range and import with overwrite on. Late the same evening: *I will need to
+occasionally refresh a factory slot that i accidentally changed or deleted* - Restore factory slots.
+
+Three things the build had to get right that the plan did not spell out:
+
+- **An old export must never be read as the Iridium now.** After a sync the export on the card predates it, and
+  reading it would turn every change made in the app since into "a change on the Iridium" and undo it. Export keeps
+  the files' own dates, so `stale_export` compares the export FOLDER's date and remembers the folder it read.
+  With no new export the sync refuses, unless he says the 7000s are empty: it deletes the range, so it has to see
+  it first.
+- **A song copy taken back in replaces the app's copy** rather than sitting beside it, through `sm/deletion.py`
+  (Undo works), and `SongLinks.replaced` moves the card's line to the new sound - otherwise the card would point
+  at a sound that had gone while `link_patch_copies` added a second line.
+- **The slot record lives on Drive** (`Patches\_Studio Manager\iridium.json`) and holds only what is NOT the
+  factory layout: the factory slots are read from the factory files' names every time, so 1,248 entries are never
+  written down twice and a re-scan of the factory set is the whole of "reset".
+

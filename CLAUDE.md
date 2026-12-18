@@ -802,21 +802,60 @@ improvement rather than a regression, and both were found by measuring against h
 origin `"meta"`; `update_type_guesses` reads only origin `"file"`. They are worth finding a patch by and say
 nothing about what it is, and a bank called "Community Patches" must not be allowed to decide.
 
-**It is a LIBRARY, not a TARGET, and it is not REBUILT either.** `ui/main_window.TARGET_SYNTHS` excludes it,
-because a target is a device the app reads from or writes to and there is no route to this one; and
-`layout.REBUILT` excludes it for the same reason (1.50.1), because a rebuilt `Patches\<Type>` view is the
-by-type copy you would browse or carry to a device — Nigel's library is 1,248 files and 152 MB, so
-rebuilding it would put a second 152 MB on Drive for a synth nothing can be sent to, while the Patches
-section already lists it by type without copying a byte. `layout.SYNTH_ORDER` still holds it, the same split
-Kits made between `SYNTHS` and `SCANNED` in 1.38. **A table keyed by synth covers EVERY synth in
-`SYNTH_ORDER`**: 1.49 added the Iridium to the library and to five tables but not to `rebuild.EXT`, and
-`targets()` does `EXT[w.synth]`, so the first rebuild after his 1,248 patches were scanned took the app down
-with `KeyError: 'iridium'` — every test passing, because none ran a rebuild over a library that held one.
-`tests/patches/test_qpat.py` asserts the coverage now; the first screenshot of 1.49 listed
-"IRIDIUM (0)" under TARGETS, which promises a transfer that cannot happen. The audition panel has its own
-line for it too - the fallback says "not a single sound", which is false of an Iridium patch and would send
-him looking for a fault in the file. `tests/patches/test_qpat.py` asserts both, and that no driver module
-for it exists.
+**It is not REBUILT** (1.50.1): `layout.REBUILT` excludes it, because a rebuilt `Patches\<Type>` view would put
+a second 152 MB of his 1,248 files on Drive while the Patches section already lists them by type without copying
+a byte. `layout.SYNTH_ORDER` still holds it. **A table keyed by synth covers EVERY synth in `SYNTH_ORDER`**: 1.49
+added the Iridium to five tables but not to `rebuild.EXT`, and the first rebuild after his patches were scanned
+took the app down with `KeyError: 'iridium'` — every test passing, because none ran a rebuild over a library that
+held one. `tests/patches/test_qpat.py` asserts the coverage. The audition panel has its own line for it: the
+fallback says "not a single sound", which is false of an Iridium patch. **1.49-1.66 kept it out of TARGETS too**,
+because there was no route; 1.67 made one (next section).
+
+### The Iridium as a target — `sm/patches/library/iridium.py` (1.67, spec 32)
+
+Nigel, 17 Dec 2026: *the same treatment as the take 5 or sub37*. **There is still no SysEx route**, so patches go
+as FILES on a **transfer card** (microSD or a USB stick) and he presses Import or Export on the instrument. The
+module reads and writes the card and the library and never talks to the Iridium; `ui/iridium_ui.py` is the
+window side (a mixin on Patches' MainWindow, Synths ▾ › Iridium and the list's right-click). Proven on his
+instrument the same day (spec Appendix A, checks 45-50):
+
+- **Import** asks a start slot and offers *overwrite existing entries*; without it a taken slot pushes the patch
+  to the next free one. **Several files import in FILE-NAME order**, so every file the app writes is named
+  `<five-digit slot>-<name>.qpat` (`slot_file`) and the name order IS the slot order. `placement` models both.
+- **Export** writes `export-NNN\<five-digit slot>-<name>.qpat`, **byte for byte what was imported** (hash
+  identity holds), and keeps the files' OLD dates — so the factory library's `00001-`…`01248-` prefixes are the
+  factory slots (`factory_slots`), and an export's age is its FOLDER's date (`stale_export`).
+- The Load page shows the **first layer's** name; a song copy is renamed there and put in bank `Songs`
+  (`rename`, which re-parses and compares every other byte, so a wrong offset can only refuse).
+
+**The card** carries `Studio Manager\studio-manager-card.json` (`claim`, only ever asked for); the app writes
+only under `Studio Manager\` (`To Iridium\` for sends and restores, `7000s\` for the sync set) and moves, never
+deletes, into the card's `SM_TRASH`. A drive without the marker is refused, as on the MPC.
+
+**The record** is `Patches\_Studio Manager\iridium.json`: `slots` holds only what differs from the factory
+layout (a hash, or `null` for a slot known EMPTY), `sync` the last synced set by name, `sent` what is waiting for
+Imported…. `on_iridium` = factory slots, then the record over them; `to_db` writes that into `slot_state` with
+bank 0 and `place` the plain number, which is what makes the song card, the details panel, search's `onsynth` and
+TARGETS › IRIDIUM all work unchanged. Run after every scan and every record change (`iridium_apply`).
+`song.slot_text`/`parse_slot` know the Iridium's plain numbers; `program_for` stays None (loaded by hand).
+**Factory slots are locked**: Send refuses an overwrite that would land on one.
+
+**Sync 7000s** (`plan_sync`, `result_set`, `write_set`, `after_sync`): song patches live in 7000-7999. Three
+views, compared BY NAME and decided BY HASH, never by date: the Iridium's export, the library's Iridium song
+copies (`app_songs`), and the last sync. A change on one side flows to the other, a change on both waits for his
+choice, a name that is not a song's passes through untouched. The set is written whole, packed from 7000 in name
+order, for *delete 7000-7999, Import at 7000 with overwrite on*. **It refuses without a NEW export** (unless he
+says the range is empty): it deletes the range, and an old export read as "now" would undo every app-side change
+since. A copy taken in replaces the app's through `sm/deletion.py`, and `SongLinks.replaced` moves the card's
+line to the new sound.
+
+**Restore factory slots** (`restore_factory`) writes Waldorf's untouched file named for its own slot, to import
+with overwrite on, and drops any hand mark for it.
+
+**USB** (`sm/patches/midi/midici.py`): MIDI-CI Discovery, PE Capabilities, then Get ChannelList, and its
+`programTitle` is the loaded patch's name. **Only universal SysEx (F0 7E 7F 0D …) is built there**, never
+Waldorf's 3E; `tests/patches/test_qpat.py` reads the source for it, and that no driver module exists. Its port goes
+through `hub.Device`, so behind `driver.PORTS`. Needs [Global] › MIDI USB In AND Out On; answered in MIDI 2.0 mode.
 
 ### The Sub 37 — `sm/patches/library/sub37*.py`
 

@@ -345,10 +345,10 @@ def genre_for(code: str) -> str:
 SYNTHS = {"sub37": {"label": "Sub 37", "channel": 15, "clip": "SUB 37", "copies": True},
           "take5": {"label": "Take 5", "channel": 16, "clip": "TAKE 5", "copies": True},
           "deluge": {"label": "Deluge", "channel": None, "clip": "", "copies": False},
-          # 1.49: a file library only. `copies` is False because the Iridium has no slot the app can write
-          # or read - there is no SysEx route to it at all (see CLAUDE.md) - so nothing asks it for a bank
-          # and nothing sends it a sound. `channel` is None for the same reason: the app selects nothing.
-          "iridium": {"label": "Iridium", "channel": None, "clip": "", "copies": False}}
+          # 1.49 made it a file library only (`copies` False). 1.67 gives it slots: the app writes patches to a
+          # transfer card and keeps a record of what is in each slot, so a song's sound has a slot to show.
+          # `channel` stays None: nothing selects a program on it (Nigel loads it by hand, 17 Dec 2026).
+          "iridium": {"label": "Iridium", "channel": None, "clip": "", "copies": True}}
 
 
 def synth_label(key: str) -> str:

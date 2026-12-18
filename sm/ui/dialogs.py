@@ -516,7 +516,12 @@ class SoundDialog(QDialog):
         sl = self.studio.slot_of({"synth": synth, "origin": origin})
         if not sl:
             self.note.setText("<span style='color:#9a3412'>Patches hasn't seen this patch in a slot on the "
-                              "synth. Save it there, then use Get from synth.</span>")
+                              + ("Iridium. Sync 7000s (Patches › Synths › Iridium) puts a song's copy there."
+                                 if synth == "iridium" else "synth. Save it there, then use Get from synth.")
+                              + "</span>")
+            return
+        if synth == "iridium":                       # 1.67: loaded by hand - no program to send
+            self.note.setText(f"In slot <b>{S.slot_text(synth, sl)}</b>. Load it on the Iridium by hand.")
             return
         self.note.setText(f"In slot <b>{S.slot_text(synth, sl)}</b>. Set the Deluge clip to send "
                           f"<b>{S.program_text(synth, sl)}</b>.")

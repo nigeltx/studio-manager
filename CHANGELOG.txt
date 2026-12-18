@@ -1,3 +1,30 @@
+Studio Manager 1.67.0
+
+The Iridium MK2 is a target: patches go to it, song patches stay in step, and the app keeps a record of its slots.
+
+- The Iridium has no way to receive a patch over USB, so patches travel on a transfer card - a microSD card or USB
+  stick. Synths > Iridium > Set up a transfer card... marks the one you use; the app writes only inside its
+  "Studio Manager" folder on it.
+- Send to the Iridium (right-click an Iridium patch, or the Synths menu) writes the files named by the slot each is
+  meant for, and says exactly what to press: Import, the start slot, and whether to tick overwrite. Factory slots
+  are locked: a send that would overwrite one is refused. Imported... then records where they went.
+- Sync 7000s keeps your song patches in slots 7000-7999 in step with the app. Export 7000-7999 to the card, and the
+  app compares it with its song copies and the last sync: a change made on the Iridium comes into the app (the old
+  copy goes to the library's trash, and the song's card follows the new one), a change made in the app goes to the
+  Iridium, and a change on both asks you. The whole set is written back packed from 7000, to import with
+  overwrite on.
+- Restore factory slots... puts Waldorf's own file for a slot you changed or deleted by accident on the card, named
+  for its slot, to import with overwrite on.
+- TARGETS > IRIDIUM lists what is in each slot: the 1,248 factory patches in their own slots (from the factory
+  files' names), and whatever was sent, synced, marked or read back. Right-click a patch: Mark on the Iridium...,
+  Not on the Iridium any more..., Restore its factory slot...
+- Get from the card... keeps patches from an export that the library hasn't got (a song's in its Songs folder, the
+  rest in Sources > User) and records the slots of files named by slot.
+- Make a song copy... works for the Iridium: the copy is renamed on its first layer, as the Load page shows it, and
+  put in bank Songs. A song's Iridium sound now shows its slot on the card and the song sheet.
+- Show the loaded patch (USB) asks the Iridium, by MIDI-CI, which patch is loaded and finds it. It needs MIDI USB
+  In and USB Out both On in [Global] > MIDI. Nothing is ever sent to the Iridium but that question.
+
 Studio Manager 1.66.1
 
 - Make song copy on a song's Effects line now picks up a copy that is already on Drive straight away. Before, the
