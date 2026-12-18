@@ -822,7 +822,7 @@ because there was no route; 1.67 made one (next section).
 Nigel, 17 Dec 2026: *the same treatment as the take 5 or sub37*. **There is still no SysEx route**, so patches go
 as FILES on a **transfer card** (microSD or a USB stick) and he presses Import or Export on the instrument. The
 module reads and writes the card and the library and never talks to the Iridium; `ui/iridium_ui.py` is the
-window side (a mixin on Patches' MainWindow, Synths ▾ › Iridium and the list's right-click). Proven on his
+window side (a mixin on Patches' MainWindow, the Iridium ▾ toolbar menu and the list's right-click). Proven on his
 instrument the same day (spec Appendix A, checks 45-50):
 
 - **Import** asks a start slot and offers *overwrite existing entries*; without it a taken slot pushes the patch
@@ -834,9 +834,24 @@ instrument the same day (spec Appendix A, checks 45-50):
 - The Load page shows the **first layer's** name; a song copy is renamed there and put in bank `Songs`
   (`rename`, which re-parses and compares every other byte, so a wrong offset can only refuse).
 
-**The card** carries `Studio Manager\studio-manager-card.json` (`claim`, only ever asked for); the app writes
-only under `Studio Manager\` (`To Iridium\` for sends and restores, `7000s\` for the sync set) and moves, never
-deletes, into the card's `SM_TRASH`. A drive without the marker is refused, as on the MPC.
+**Import ignores the slot numbers in the file names** (bench check 51, 18 Dec 2026): `08000-GAP TEST A` and
+`08010-GAP TEST B` imported at 8000 landed in 8000 and **8001**. Import fills slots one after another from its start
+slot, so a set with gaps needs one Import per run - which is why there is no whole-backup or all-factory restore
+(Nigel chose the Iridium's own factory reset for that).
+
+**The card's layout** (1.68.4, Nigel: *the structure of the iridium card is confusing*): you Import from
+**`1 To Iridium`** (`Song presets` = the sync set, `SYNC_DIR`; `Restore a factory preset` = `OUTGOING`), which only
+the app writes, and Export into **`2 From Iridium`** (`All presets` for Get from synth / Back up / Update the slot
+list, `Factory presets` for Mark factory presets, `Song presets` for Sync), which only the app reads; the numbers keep
+that order on the Iridium's own list, and every instruction names the folder (`show`). `Studio Manager\` holds only
+`studio-manager-card.json` (`claim`, only ever asked for, which lays the folders down) and `Trash\` - everything is
+moved there, never deleted. A read never walks `1 To Iridium` or `Studio Manager` (`_mine`), and each read's
+dialog starts on the newest export in its own folder. `tidy` moved a 1.67-1.68.3 card (his ALL / FACTORY / SONGS,
+the old `Studio Manager\7000s` and `To Iridium`, the root `SM_TRASH`) once, the first time `iridium_card` hands it
+out, and `follow_moves` keeps the record's `sync_export` on its folder. **Send to Iridium and Imported… went in
+1.68.4** (*covered with song sync*): a song preset reaches the Iridium by Sync song presets, a factory one by
+Restore factory presets, and `rec["sent"]` is no longer written. A drive without the marker is refused, as on
+the MPC.
 
 **The record** is `Patches\_Studio Manager\iridium.json`: `slots` holds only what differs from the factory
 layout (a hash, or `null` for a slot known EMPTY), `sync` the last synced set by name, `sent` what is waiting for

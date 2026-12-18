@@ -1,7 +1,9 @@
-Studio Manager 1.68.3
+Studio Manager 1.68.4
 
-- Sync song presets no longer needs a new export when nothing has changed on the Iridium since the last sync. A new
-  button, "Nothing has changed on the Iridium since the last sync", uses the set that sync wrote (still on the card)
-  as what the Iridium holds, so a renamed song preset - ZZ06 that became ER01 - goes straight into the new set. It
-  is offered only while that set on the card is exactly what the last sync wrote, and asks first, because anything
-  changed on the Iridium since would be lost.
+- The Iridium's transfer card has a clearer layout. You Import from "1 To Iridium" (Song presets, Restore a factory
+  preset) and Export into "2 From Iridium" (All presets, Factory presets, Song presets). "Studio Manager" holds only
+  the card's marker and the app's trash. Every step names the exact folder, and each read starts on the newest
+  export in its own folder.
+- A card set up before this is moved into the new layout the first time it is used. Nothing is deleted.
+- Send to the Iridium and Imported... are gone: song presets reach the Iridium through Sync song presets, and
+  factory presets through Restore factory presets.

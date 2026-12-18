@@ -41,16 +41,37 @@ from .formats import FormatError, sha
 SYNTH = "iridium"
 SONG_FIRST, SONG_LAST = 7000, 7999            # Nigel's song range (17 Dec 2026: "use 7000s for all of my song slots")
 LAST_SLOT = 9999                              # Export names slots with five digits; nothing above is ever written
-HOME = "Studio Manager"                       # everything the app writes on the card is under this folder
+# The card's layout (1.68.4, Nigel: *the structure of the iridium card is confusing*). Two folders say which way
+# things go - you IMPORT from 1 To Iridium, which only the app writes, and EXPORT into 2 From Iridium, which only the
+# app reads - and the numbers keep them in that order on the Iridium's own file list. Studio Manager holds only the
+# card's marker and the app's trash.
+HOME = "Studio Manager"                       # the marker and the trash
 MARKER = "studio-manager-card.json"
-OUTGOING = "To Iridium"
-SYNC_DIR = "7000s"
-TRASH = "SM_TRASH"
+TO = "1 To Iridium"
+FROM = "2 From Iridium"
+SYNC_DIR = os.path.join(TO, "Song presets")                   # the Sync song presets set
+OUTGOING = os.path.join(TO, "Restore a factory preset")       # Restore factory presets
+FROM_ALL = os.path.join(FROM, "All presets")                  # Get from synth, Back up, Update the slot list
+FROM_FACTORY = os.path.join(FROM, "Factory presets")          # Mark factory presets
+FROM_SONGS = os.path.join(FROM, "Song presets")               # Sync song presets
+FOLDERS = (SYNC_DIR, OUTGOING, FROM_ALL, FROM_FACTORY, FROM_SONGS)
+TRASH = os.path.join(HOME, "Trash")
+OLD_TRASH = "SM_TRASH"                        # 1.67-1.68.3 put the trash at the card's root
 RECORD = "iridium.json"
 SONG_BANK = "Songs"
 
 SLOT_NAME = re.compile(r"^(\d{5})-(.+)\.qpat$", re.I)
-SKIP_DIRS = {"$RECYCLE.BIN", "System Volume Information", TRASH}
+SKIP_DIRS = {"$RECYCLE.BIN", "System Volume Information", OLD_TRASH}
+
+
+def show(rel: str) -> str:
+    """A card folder as the Iridium's file list shows the way to it: '1 To Iridium › Song presets'."""
+    return rel.replace("\\", "/").replace("/", " › ")
+
+
+def _mine(root: str, dp: str, d: str) -> bool:
+    """A folder no read may walk into: the app's own (marker and trash) and everything it writes for import."""
+    return dp == root and d in (HOME, TO)
 
 
 # ---------------------------------------------------------------- the transfer card
@@ -80,7 +101,62 @@ def claim(root: str) -> str:
     with open(os.path.join(d, MARKER), "w", encoding="utf-8") as f:
         json.dump({"for": SYNTH, "made": time.strftime("%Y-%m-%d %H:%M"),
                    "note": "Studio Manager's transfer card for the Waldorf Iridium MK2"}, f, indent=2)
+    lay_out(root)
     return d
+
+
+def lay_out(root: str):
+    """Every folder of the layout, so the Iridium's file list shows where each export goes before the first one."""
+    for rel in FOLDERS:
+        os.makedirs(os.path.join(root, rel), exist_ok=True)
+
+
+# Where 1.67-1.68.3 put things, and where they go now. ALL / FACTORY / SONGS are the folders Nigel made on his card
+# on 17 Dec 2026 for his first exports (by name, his).
+OLD_PLACES = ((os.path.join(HOME, "7000s"), SYNC_DIR), (os.path.join(HOME, "To Iridium"), OUTGOING),
+              ("ALL", FROM_ALL), ("FACTORY", FROM_FACTORY), ("SONGS", FROM_SONGS), (OLD_TRASH, TRASH))
+
+
+def _free(path: str) -> str:
+    k, base = 2, path
+    while os.path.exists(path):
+        path = f"{base} ({k})"; k += 1
+    return path
+
+
+def tidy(root: str) -> dict:
+    """Move a card set up before 1.68.4 into the layout, once. Everything is MOVED, never deleted: what was in an old
+    folder goes inside its new one, and the emptied old folder only goes when nothing is left in it.
+    -> {old card-relative path: new} for every folder or file that moved (the record's sync_export follows it)."""
+    moved = {}
+    if not is_ours(root):
+        return moved
+    lay_out(root)
+    for old, new in OLD_PLACES:
+        src = os.path.join(root, old)
+        if not os.path.isdir(src):
+            continue
+        dst = os.path.join(root, new)
+        os.makedirs(dst, exist_ok=True)
+        for n in sorted(os.listdir(src)):
+            to = _free(os.path.join(dst, n))
+            shutil.move(os.path.join(src, n), to)
+            moved[os.path.join(old, n)] = os.path.relpath(to, root)
+        try:
+            os.rmdir(src)                            # empty by now; a folder still holding something stays
+        except OSError:
+            pass
+    return moved
+
+
+def follow_moves(rec: dict, moved: dict) -> bool:
+    """The record's last-sync export follows the folder it lived in. -> True when it changed."""
+    old = rec.get("sync_export") or ""
+    for a, b in moved.items():
+        if os.path.normcase(old) == os.path.normcase(a) or os.path.normcase(old).startswith(os.path.normcase(a) + os.sep):
+            rec["sync_export"] = b + old[len(a):]
+            return True
+    return False
 
 
 def _home(root: str) -> str:
@@ -100,7 +176,7 @@ def _write_atomic(path: str, data: bytes):
 
 
 def to_trash(root: str, path: str) -> str:
-    """Move a file or folder the app put on the card into the card's SM_TRASH. Nothing on the card is deleted."""
+    """Move a file or folder the app put on the card into the card's Studio Manager › Trash. Nothing on the card is deleted."""
     dest = os.path.join(root, TRASH, time.strftime("%Y-%m-%d %H%M%S"), os.path.relpath(path, root))
     os.makedirs(os.path.dirname(dest), exist_ok=True)
     shutil.move(path, dest)
@@ -236,22 +312,12 @@ def unmark(rec: dict, slot: int):
     rec["slots"].pop(str(slot), None)
 
 
-def free_slots(db, rec: dict, n: int, start: int = 1) -> list[int]:
-    """n free slots outside the song range, in order from `start` - free meaning nothing recorded there."""
-    taken = set(on_iridium(db, rec))
-    out, s = [], max(1, start)
-    while len(out) < n and s <= LAST_SLOT:
-        if not (SONG_FIRST <= s <= SONG_LAST) and s not in taken:
-            out.append(s)
-        s += 1
-    return out
-
-
-# ---------------------------------------------------------------- sending
+# ---------------------------------------------------------------- writing restores
 
 def send(root: str, items: list) -> list[str]:
-    """Write patches into the card's To Iridium folder. items: [(file name, bytes)]. -> the card paths."""
-    out_dir = os.path.join(_home(root), OUTGOING)
+    """Write presets into 1 To Iridium › Restore a factory preset. items: [(file name, bytes)]. -> the card paths."""
+    _home(root)
+    out_dir = os.path.join(root, OUTGOING)
     paths = []
     for fname, data in items:
         p = os.path.join(out_dir, fname)
@@ -261,8 +327,9 @@ def send(root: str, items: list) -> list[str]:
 
 
 def clear_outgoing(root: str) -> int:
-    """Move everything in To Iridium to SM_TRASH. -> how many files."""
-    d = os.path.join(_home(root), OUTGOING)
+    """Move everything in 1 To Iridium › Restore a factory preset to the card's trash. -> how many files."""
+    _home(root)
+    d = os.path.join(root, OUTGOING)
     n = 0
     if os.path.isdir(d):
         for f in sorted(os.listdir(d)):
@@ -293,9 +360,8 @@ def card_patches(root: str, skip_own: bool = True) -> list[dict]:
     -> [{"path", "rel", "slot", "data", "hash", "name", "problem"}]. A file that will not parse is listed with
     its problem, never dropped."""
     out = []
-    own = {os.path.normcase(os.path.join(root, HOME, OUTGOING)), os.path.normcase(os.path.join(root, HOME, SYNC_DIR))}
     for dp, dns, fns in os.walk(root):
-        dns[:] = [d for d in dns if d not in SKIP_DIRS and not (skip_own and os.path.normcase(os.path.join(dp, d)) in own)]
+        dns[:] = [d for d in dns if d not in SKIP_DIRS and not (skip_own and _mine(root, dp, d))]
         for fn in sorted(fns):
             if not fn.lower().endswith(".qpat"):
                 continue
@@ -317,7 +383,7 @@ def newest_export(root: str, first: int = SONG_FIRST, last: int = SONG_LAST) -> 
     -> '' when there is none."""
     best, when = "", -1.0
     for dp, dns, fns in os.walk(root):
-        dns[:] = [d for d in dns if d not in SKIP_DIRS and d != HOME]
+        dns[:] = [d for d in dns if d not in SKIP_DIRS and not _mine(root, dp, d)]
         hits = [f for f in fns if (slot_in_name(f) or 0) and first <= slot_in_name(f) <= last]
         if hits:
             t = max(os.path.getmtime(os.path.join(dp, f)) for f in hits)
@@ -434,8 +500,9 @@ def taken_in(plan: list) -> list:
 
 def write_set(root: str, keep: list) -> list[str]:
     """Write the whole set to the card's 7000s folder, packed from 7000 and named by slot, after moving the last
-    set to SM_TRASH. -> the card paths, in slot order."""
-    d = os.path.join(_home(root), SYNC_DIR)
+    set to the card's trash. -> the card paths, in slot order."""
+    _home(root)
+    d = os.path.join(root, SYNC_DIR)
     if os.path.isdir(d) and os.listdir(d):
         to_trash(root, d)
     os.makedirs(d, exist_ok=True)
@@ -464,7 +531,7 @@ def last_set(card: str, rec: dict) -> str:
     the Iridium since that sync (it is what the Iridium was given, so it is what it holds unless he edited there)."""
     if not rec.get("sync") or not is_ours(card):
         return ""
-    d = os.path.join(card, HOME, SYNC_DIR)
+    d = os.path.join(card, SYNC_DIR)
     if not os.path.isdir(d):
         return ""
     try:
@@ -484,33 +551,6 @@ def after_sync(rec: dict, keep: list, export_rel: str = ""):
     rec["synced_at"] = time.strftime("%Y-%m-%d %H:%M")
     rec["synced_ts"] = time.time()
     rec["sync_export"] = export_rel
-
-
-# ---------------------------------------------------------------- where an Import will put things
-
-def placement(db, rec: dict, start: int, n: int, overwrite: bool) -> list[int]:
-    """The slots n files will land in when Import starts at `start`. With overwrite the files go one after another
-    from `start`; without it a slot the record knows to be taken is passed over, which is what the Iridium does
-    (bench check 45: PG04 started at 8000, which held a patch, and went to 8001)."""
-    if overwrite:
-        out = list(range(start, start + n))
-    else:
-        taken = set(on_iridium(db, rec))
-        out, s = [], start
-        while len(out) < n and s <= LAST_SLOT:
-            if s not in taken:
-                out.append(s)
-            s += 1
-    if len(out) < n or out[-1] > LAST_SLOT:
-        raise ValueError(f"{n} presets do not fit after slot {start}")
-    return out
-
-
-def plan_send(db, rec: dict, items: list, start: int, overwrite: bool) -> list[dict]:
-    """items: [{"hash", "name", "data"}] in the order wanted. -> [{"slot", "file", "hash", "name", "data"}]: each
-    file named by the slot it is meant for, so Import's file-name order IS the slot order (bench check 50)."""
-    slots = placement(db, rec, start, len(items), overwrite)
-    return [dict(it, slot=s, file=slot_file(s, it["name"])) for it, s in zip(items, slots)]
 
 
 def in_song_range(slot: int) -> bool:
@@ -644,7 +684,7 @@ def exports(card: str) -> list[dict]:
     so the 7000s set or a restore waiting to be imported is never taken for a read."""
     out = []
     for dp, dns, fns in os.walk(card):
-        dns[:] = sorted(d for d in dns if d not in SKIP_DIRS and not (dp == card and d == HOME))
+        dns[:] = sorted(d for d in dns if d not in SKIP_DIRS and not _mine(card, dp, d))
         slots = [slot_in_name(f) for f in fns]
         slots = [x for x in slots if x]
         if slots:
@@ -749,5 +789,5 @@ def backup(root: str, folder: str, when: str | None = None, progress=None) -> tu
 
 
 def outgoing(root: str) -> list[str]:
-    d = os.path.join(root, HOME, OUTGOING)
+    d = os.path.join(root, OUTGOING)
     return sorted(os.listdir(d)) if os.path.isdir(d) else []

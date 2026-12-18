@@ -60,7 +60,7 @@ def test_a_drive_without_the_marker_is_not_a_card(tmp_path):
 def test_send_writes_whole_files_into_to_iridium(card):
     data = raw(GAL)
     [p] = I.send(card, [("PD0412 Distant Galaxies.qpat", data)])
-    assert p == os.path.join(card, I.HOME, I.OUTGOING, "PD0412 Distant Galaxies.qpat")
+    assert p == os.path.join(card, I.OUTGOING, "PD0412 Distant Galaxies.qpat")
     assert open(p, "rb").read() == data
     assert not [f for f in os.listdir(os.path.dirname(p)) if f.endswith(".~sm")]
     assert I.clear_outgoing(card) == 1
@@ -115,13 +115,6 @@ def test_the_record_goes_into_slot_state(lib):
     assert 184 not in rows                                       # known empty
     assert rows[7003]["name"] == "PG04" and rows[7003]["bank"] == 0
     assert [s["place"] for s in db.slots_of(sha(raw(SAB)))] == ["202", "7003"]
-
-
-def test_free_slots_skip_the_song_range_and_whatever_is_recorded(lib):
-    db, root = lib
-    rec = I.load(root)
-    assert I.free_slots(db, rec, 3, start=1) == [2, 3, 4]
-    assert I.free_slots(db, rec, 2, start=6999) == [6999, 8000]
 
 
 def test_restore_factory_names_the_file_by_its_own_slot(lib, card):
@@ -209,10 +202,10 @@ def test_the_set_is_packed_from_7000_in_name_order_and_replaces_the_last(card):
     keep = [("PG04", I.rename(raw(GAL), "PG04")), ("IM02A", I.rename(raw(SAB), "IM02A"))]
     keep.sort(key=lambda x: x[0])
     I.write_set(card, keep)
-    d = os.path.join(card, I.HOME, I.SYNC_DIR)
+    d = os.path.join(card, I.SYNC_DIR)
     assert sorted(os.listdir(d)) == ["07000-IM02A.qpat", "07001-PG04.qpat"]
     I.write_set(card, keep[:1])
-    assert sorted(os.listdir(d)) == ["07000-IM02A.qpat"]           # the old set went to SM_TRASH
+    assert sorted(os.listdir(d)) == ["07000-IM02A.qpat"]           # the old set went to the card's trash
     rec = {"slots": {"7005": {"hash": "x"}}, "sync": {}, "sent": []}
     I.after_sync(rec, keep)
     assert set(rec["slots"]) == {"7000", "7001"}

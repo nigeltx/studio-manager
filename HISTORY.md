@@ -2044,3 +2044,20 @@ changed on the Iridium since the last sync**: the set that sync wrote is still i
 and `iridium.last_set` takes it as what the Iridium holds - only when the folder holds exactly what the record says
 that sync wrote (name for name, hash for hash), and only after he confirms, because anything changed on the
 instrument since would be lost.
+
+## 1.68.4 — the Iridium's card says which way things go (18 Dec 2026)
+
+Nigel: *the structure of the iridium card is confusing*. It was: his own exports (ALL, FACTORY, SONGS) at the
+card's root, the app's files one level down under Studio Manager (7000s, To Iridium), and SM_TRASH at the root -
+two directions mixed together and the app's half hidden. Now **1 To Iridium** holds what he Imports (Song presets,
+Restore a factory preset) and **2 From Iridium** what he Exports into (All presets, Factory presets, Song presets),
+numbered so the Iridium lists them in that order; Studio Manager keeps only the marker and the trash. Every read
+starts on the newest export in its own folder and every instruction names it. His card is moved into the layout
+once, nothing deleted.
+
+**Whole restores were asked for and then dropped after a bench check.** He wanted 1 To Iridium to hold All presets
+and Factory presets as restores; Import's behaviour with gaps was not known, so bench check 51 put
+`08000-GAP TEST A` and `08010-GAP TEST B` on the card and imported both at 8000: B landed in **8001**. Import fills
+slots one after another, so his factory set (23 runs between 1 and 3099) would take 23 Imports. He chose the
+Iridium's own factory reset instead (back up, reset, Sync song presets), keeping Restore a factory preset for the
+odd one. **Send to Iridium and Imported… went too** (*I think this is covered with song sync*).
