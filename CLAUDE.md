@@ -859,7 +859,7 @@ line to the new sound.
 **Change genre renames a song's Iridium presets INSIDE the file** (1.68.1, `regenre._iridium_presets` /
 `_rename_iridium_presets`): the Load page and Sync song presets go by the name inside, so ZZ06 → ER01 there too.
 The card line takes the new hash with no origin, and `Studio.follow_ids` places a hash-only line once the library
-has read the file. **Restore factory presets** (`restore_factory`) writes Waldorf's untouched file named for its own slot, to import
+has read the file. **A preset already under an old ID catches up** (1.68.2, `follow_name` / `follow_export` / `behind` / `catch_up`, `IridiumMixin.iridium_catch_up`): history.txt's Change genre lines (`songmove.id_changes`) send a name whose ID has no card to the ID it became, if that has one - offered after Get from synth and before Sync song presets, the old copy to the trash through `sm/deletion.py`; Sync and Get read the export renamed, the slot record never. `app_songs` paths are the scanner's whole path, not relative. **Restore factory presets** (`restore_factory`) writes Waldorf's untouched file named for its own slot, to import
 with overwrite on, and drops any hand mark for it.
 
 **It is READ like the other synths since 1.68** — Get from synth, Mark factory presets, Back up, Update the slot

@@ -2009,3 +2009,26 @@ card's line takes the new hash and drops its origin, and `Studio.follow_ids` now
 no origin once the library has read the new file - rather than leaving it pointing at the old preset, which the
 library keeps after its file has gone.
 
+
+## 1.68.2 — presets under an old song ID catch up (17 Dec 2026)
+
+Nigel, after his first full read: *preset zz06 still has its old name*. ZZ06 had become ER01 that afternoon, under
+1.68.0, so 1.68.1's rename never ran for it - and Get from synth then found a preset called ZZ06 with no card of
+that name and filed it under `Iridium\Songs\ZZ06`, a song that no longer exists. The Deluge got the same catch-up
+in 1.65; this is the Iridium's. Studio's history.txt holds every Change genre, and `songmove.id_changes` follows
+them through, so `iridium.follow_name` sends a preset named by an ID with NO card to the ID it became - only if
+that one HAS a card, so nothing is guessed. Three places follow it:
+
+- **The library** (`behind` / `catch_up` / `leftovers`, `IridiumMixin.iridium_catch_up`): after Get from synth and
+  before Sync song presets, the app asks to rename such a copy inside and move it into its song's presets; the old
+  copy, or its folder when that held nothing else, goes to the library's trash through `sm/deletion.py`, and
+  `SongLinks.replaced` puts the card on the new one. It says nothing when nothing is behind.
+- **Sync song presets** reads the export through `follow_export`, so ZZ06 on the Iridium IS ER01 renamed - in step
+  with the app's copy, and the set written back carries the new name. Without it the empty last sync would have read
+  ZZ06 as "new on the Iridium" and brought it straight back into the library.
+- **Get from synth** keeps an unseen ZZ06A as ER01A, and skips one whose renamed copy the library already has. The
+  SLOT record is not followed: it says what the Iridium really holds until the next sync changes it.
+
+Found on the way: `iridium.app_songs` joined the scanner's path onto the library root, but the scanner stores the
+WHOLE path, so every song copy's path pointed nowhere - which also meant Sync's take-in (1.67) never moved the
+older copy it replaced to the trash. Fixed, and the new test reads a copy through that path.

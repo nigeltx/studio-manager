@@ -364,3 +364,57 @@ def test_change_genre_renames_the_iridium_preset_inside(win):
     st.patches = __import__("sm.patches.library.index", fromlist=["build"]).build(pw.db)
     st.follow_ids()
     assert st.patch(line["origin"])["name"] == p.new_id                    # the card finds the renamed preset
+
+
+def test_presets_under_an_old_song_id_catch_up(win):
+    """1.68.2 (Nigel, 17 Dec 2026: *preset zz06 still has its old name*): ZZ06 became ER01 before 1.68.1 renamed
+    presets with their song, and Get from synth then filed the Iridium's ZZ06 under Songs › ZZ06, a song with no
+    card. The history says where ZZ06 went, so the library copy, Get from synth and Sync song presets all follow."""
+    from sm.patches.ui import iridium_ui as U
+    w, card = win
+    st = w.studio
+    song = make_song(st, "PT01")                         # the song ZZ06 became (PT01 stands in for ER01)
+    st.journal("change genre", "ZZ06 -> PT01", song.path)
+    pw = w._patches_window()
+    root = os.path.join(w.settings["studio_root"], "Patches")
+    pw.db.set_setting("library_root", root)
+    gal = open(os.path.join(DATA, "00001-Distant Galaxies Wheel 3.qpat"), "rb").read()
+    zz = I.rename(gal, "ZZ06", "Songs")
+    old_dir = os.path.join(root, "Iridium", "Songs", "ZZ06")
+    os.makedirs(old_dir)
+    open(os.path.join(old_dir, "ZZ06.qpat"), "wb").write(zz)
+    _scan(pw)
+    ids, cards = pw.songs.id_moves()
+    assert ids["ZZ06"] == "PT01" and "PT01" in cards
+    assert I.follow_name("ZZ06A", ids, cards) == "PT01A" and I.follow_name("PT01", ids, cards) == ""
+    assert I.follow_name("My Lead", ids, cards) == ""
+    # the catch-up: renamed inside, moved into PT01's presets, the old folder to the trash, the card line on it
+    assert pw.iridium_catch_up() == 1
+    assert not os.path.exists(old_dir)
+    from sm.patches.library import songcopy
+    new = os.path.join(songcopy.folder_for(root, "iridium", "PT01"), "PT01.qpat")
+    data = open(new, "rb").read()
+    assert I.name_of(data) == "PT01" and I.qpat.layers(data)[0].bank == "Songs"
+    assert I.behind(I.app_songs(pw.db, root), ids, cards) == []
+    assert pw.iridium_catch_up() == 0                    # nothing behind: says nothing
+    assert any(x.get("hash") == I.sha(data) for x in song.sounds())
+    # Sync song presets: the Iridium still holds ZZ06 at 7000 - it is PT01's, renamed, and in step with the app
+    _export(card, "export-001", {"07000-ZZ06.qpat": zz})
+    dlg = U.SyncDialog(pw, pw.db, root, card, songs=pw.songs, moves=pw._id_moves())
+    assert [(c.name, c.what) for c in dlg.plan] == [("PT01", "in step")]
+    assert "ZZ06 on the Iridium becomes PT01" in dlg.t.item(0, 3).text()
+    shot(dlg, "sync-renamed")
+    assert I.result_set(dlg.plan) == [("PT01", data)]
+    # Get from synth from an Iridium holding a ZZ06A the library has never seen: kept as PT01A, in PT01's presets
+    other = I.rename(gal, "ZZ06A", "Songs")
+    _export(card, "export-002", {"07000-ZZ06.qpat": zz, "07001-ZZ06A.qpat": other})
+    rd = U.ReadDialog(pw, pw.db, root, card, "get", songs=pw.songs, moves=pw._id_moves())
+    rd.pick.setCurrentIndex(next(i for i in range(rd.pick.count()) if rd.pick.itemData(i)["rel"].endswith("002")))
+    rd._read()
+    from tests.conftest import pump_until
+    assert pump_until(QApplication.instance(), lambda: rd.export is not None, 10)
+    assert [(x["name"], x["was"]) for x in rd.items] == [("PT01A", "ZZ06A")]
+    assert "renamed from ZZ06A" in rd.t.item(0, 3).text()
+    rd._do()
+    assert os.path.isfile(os.path.join(os.path.dirname(new), "PT01A.qpat"))
+    assert I.load(root)["slots"]["7001"]["name"] == "ZZ06A"   # the slot list still says what the Iridium holds

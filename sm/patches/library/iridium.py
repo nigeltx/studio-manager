@@ -513,8 +513,95 @@ def app_songs(db, root: str) -> dict:
         name = (r["name"] or "").strip()
         if name and (r["mtime"] or 0) >= when.get(name, -1):
             when[name] = r["mtime"] or 0
-            out[name] = {"hash": r["hash"], "data": r["data"],
-                         "path": os.path.join(root, *(r["path"] or "").split("/"))}
+            path = r["path"] or ""                   # the scanner stores the whole path (1.68.2: this used to
+            if not os.path.isabs(path):             # join it onto root again, which found no file at all)
+                path = os.path.join(root, *path.split("/"))
+            out[name] = {"hash": r["hash"], "data": r["data"], "path": path}
+    return out
+
+
+# ---------------------------------------------------------------- song presets under an old song ID (1.68.2)
+# Nigel, 17 Dec 2026: ZZ06 became ER01 before 1.68.1 renamed presets with their song, so the Iridium and the library
+# still had a preset called ZZ06 - and Get from synth filed it under Songs › ZZ06, a song that no longer exists.
+# Studio's history.txt holds every Change genre (sm.patterns.songmove.id_changes, followed through), so a preset
+# named by an ID that has no card follows it to the ID that has one - the same catch-up the Deluge's song files got
+# in 1.65. `ids` is {old ID: ID now}; `cards` the IDs that have a song card.
+
+def follow_name(name: str, ids: dict, cards) -> str:
+    """'ZZ06' -> 'ER01' and 'ZZ06A' -> 'ER01A' when ZZ06 has no card and became ER01, which has one; else ''."""
+    from .songcopy import song_of
+    sid = song_of(name)
+    if not sid or sid in cards:
+        return ""
+    to = (ids or {}).get(sid, "")
+    if not to or to == sid or to not in cards:
+        return ""
+    return to + (name or "").strip()[len(sid):].upper()
+
+
+def follow_export(export: dict, ids: dict, cards) -> dict:
+    """The export with every preset under an old song ID renamed INSIDE to the ID it became (`was` says what it was
+    called). Used where the result is the song's preset - Sync song presets and what Get from synth keeps - never for
+    the slot record, which says what the Iridium really holds."""
+    out = {}
+    for s, e in export.items():
+        to = follow_name(e.get("name", ""), ids, cards)
+        if to:
+            data = rename(e["data"], to)
+            e = dict(e, name=to, data=data, hash=sha(data), was=e["name"])
+        out[s] = e
+    return out
+
+
+def behind(app: dict, ids: dict, cards) -> list[dict]:
+    """The library's Iridium song copies still under an old song ID: [{"name", "to", "path"}], sorted by name."""
+    out = []
+    for name, a in sorted(app.items(), key=lambda kv: kv[0].upper()):
+        to = follow_name(name, ids, cards)
+        if to and a.get("path"):
+            out.append({"name": name, "to": to, "path": a["path"]})
+    return out
+
+
+def catch_up(root: str, items: list, song_label=None) -> tuple[dict, list]:
+    """Write each one renamed inside into the song it now belongs to. Nothing is written over: a copy already there
+    with the same bytes is left as it is. -> ({old hash: new hash} for the song cards, [old paths to take out]).
+    The old files are NOT removed here - that is sm/deletion.py's job, so Undo can bring them back."""
+    from . import songcopy
+    pairs, old = {}, []
+    for it in items:
+        with open(it["path"], "rb") as f:
+            data = f.read()
+        new = rename(data, it["to"])
+        sid = songcopy.song_of(it["to"])
+        folder = songcopy.folder_for(root, SYNTH, sid, song_label(sid) if song_label else sid)
+        path = os.path.join(folder, songcopy.file_name(SYNTH, it["to"]))
+        stem, ext = os.path.splitext(path)
+        k = 2
+        while os.path.exists(path):
+            with open(path, "rb") as f:
+                if f.read() == new:
+                    break
+            path = f"{stem} ({k}){ext}"; k += 1
+        if not os.path.exists(path):
+            _write_atomic(path, new)
+        pairs[sha(data)] = sha(new)
+        old.append(it["path"])
+    return pairs, old
+
+
+def leftovers(paths: list) -> list:
+    """What to take out after a catch-up: an old song folder that held nothing else goes whole, so no empty ZZ06
+    folder is left in Songs; otherwise just the file."""
+    out, by = [], {}
+    for p in paths:
+        by.setdefault(os.path.dirname(p), []).append(p)
+    for d, ps in by.items():
+        try:
+            rest = [n for n in os.listdir(d) if os.path.join(d, n) not in ps]
+        except OSError:
+            rest = ["?"]
+        out += [d] if not rest else ps
     return out
 
 

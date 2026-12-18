@@ -275,7 +275,7 @@ class IridiumMixin:
         card = self.iridium_card()
         if not card:
             return
-        dlg = ReadDialog(self, self.db, root, card, mode, songs=self.songs)
+        dlg = ReadDialog(self, self.db, root, card, mode, songs=self.songs, moves=self._id_moves())
         dlg.exec()
         if dlg.kept:
             Scanner(self.db.path, [(root, "library")]).run()
@@ -284,9 +284,55 @@ class IridiumMixin:
                     self.songs.kept_song_sounds()
                 except Exception:                    # noqa: BLE001
                     pass
+        if mode == "get" and dlg.result() == QDialog.Accepted:
+            self.iridium_catch_up()
         self.iridium_apply(); self.fill_tree(); self.refresh()
         if dlg.said:
             self.status_lbl.setText(dlg.said)
+
+    def _id_moves(self):
+        try:
+            return self.songs.id_moves() if self.songs is not None else ({}, set())
+        except Exception:                            # noqa: BLE001 - no history is no catch-up, never a failed read
+            return {}, set()
+
+    def iridium_catch_up(self) -> int:
+        """1.68.2: song presets in the library still under an old song ID (ZZ06, which became ER01 before 1.68.1
+        renamed presets with their song) are offered for renaming into the song they belong to now. Runs after Get
+        from synth and before Sync song presets; says nothing when nothing is behind. -> how many were moved."""
+        root = self.iridium_root()
+        if not root:
+            return 0
+        ids, cards = self._id_moves()
+        items = I.behind(I.app_songs(self.db, root), ids, cards)
+        if not items:
+            return 0
+        lines = "".join(f"<li><b>{it['name']}</b> becomes <b>{it['to']}</b></li>" for it in items)
+        if QMessageBox.question(self, APP, "These Iridium song presets are still named after a song ID that has "
+                                "changed since (Change genre):<ul>" + lines + "</ul>Rename each one inside, move it "
+                                "into its song's presets and put it on the song card? The old copy goes to the "
+                                "library's trash (History › Deleted can undo it). The next Sync song presets puts the "
+                                "new name on the Iridium.") != QMessageBox.Yes:
+            return 0
+        from sm import deletion as D
+        label = (lambda sid: self.songs.label(sid)) if self.songs is not None else None
+        pairs, old = I.catch_up(root, items, label)
+        sroot = os.path.dirname(root)
+        plan = D.plan_files(sroot, "Patches", I.leftovers(old), what="a song preset under its old song ID")
+        rec = D.run(plan)
+        D.remember(sroot, rec)
+        for m in rec.moves:
+            self.db.forget_under(m["rel"].replace("\\", "/"))
+        Scanner(self.db.path, [(root, "library")]).run()
+        if self.songs is not None:
+            try:
+                self.songs.replaced(pairs)
+                self.songs.kept_song_sounds()
+            except Exception:                        # noqa: BLE001
+                pass
+        self.status_lbl.setText(f"Renamed {len(items)} Iridium song preset{'s' if len(items) != 1 else ''} to "
+                                "their song's ID.")
+        return len(items)
 
     # ---------------------------------------------------------------- sync
     def iridium_sync(self):
@@ -296,7 +342,8 @@ class IridiumMixin:
         card = self.iridium_card()
         if not card:
             return
-        dlg = SyncDialog(self, self.db, root, card, songs=self.songs)
+        self.iridium_catch_up()
+        dlg = SyncDialog(self, self.db, root, card, songs=self.songs, moves=self._id_moves())
         dlg.exec()
         if dlg.took_in:
             Scanner(self.db.path, [(root, "library")]).run()
@@ -509,9 +556,10 @@ READ_WHAT = {
 class ReadDialog(QDialog):
     """One dialog for the four reads: pick the export, read it (with progress), see what will happen, do it."""
 
-    def __init__(self, parent, db, root, card, mode, songs=None):
+    def __init__(self, parent, db, root, card, mode, songs=None, moves=({}, set())):
         super().__init__(parent)
         self.db, self.root, self.card, self.mode, self.songs = db, root, card, mode, songs
+        self.moves = moves                               # 1.68.2: a preset under an old song ID is kept as its song's
         self.kept, self.said, self.export, self.items = 0, "", None, []
         self.setWindowTitle(f"Iridium — {READ_LABEL[mode]}")
         self.resize(820, 560)
@@ -594,14 +642,16 @@ class ReadDialog(QDialog):
         rec = I.load(self.root)
         if self.mode in ("get", "init"):
             from ..library import songcopy
-            self.items = I.to_keep(self.db, export, factory=self.mode == "init")
+            self.items = I.to_keep(self.db, export if self.mode == "init" else I.follow_export(export, *self.moves),
+                                   factory=self.mode == "init")
             self.t.setRowCount(0); self.ticks = []
             for i, x in enumerate(self.items):
                 self.t.insertRow(i)
                 cb = QCheckBox(); cb.setChecked(True); self.t.setCellWidget(i, 0, cb); self.ticks.append(cb)
                 sid = "" if self.mode == "init" else songcopy.song_of(x["name"])
                 _cell(self.t, i, 1, x["slot"]); _cell(self.t, i, 2, x["name"])
-                _cell(self.t, i, 3, f"{sid}'s song presets" if sid else
+                _cell(self.t, i, 3, (f"{sid}'s song presets" + (f" (renamed from {x['was']})" if x.get("was") else ""))
+                      if sid else
                       ("Sources › Factory" if self.mode == "init" else "Sources › User"))
         before = I.on_iridium(self.db, rec)
         changed = sum(1 for s_ in set(before) | set(export)
@@ -661,9 +711,10 @@ class SyncDialog(QDialog):
     """Sync 7000s (spec 32.4): the Iridium's export of 7000-7999 against the library's song copies and the last sync,
     then the whole set written back packed from 7000."""
 
-    def __init__(self, parent, db, root, card, songs=None):
+    def __init__(self, parent, db, root, card, songs=None, moves=({}, set())):
         super().__init__(parent)
         self.db, self.root, self.card, self.songs = db, root, card, songs
+        self.moves = moves                               # 1.68.2: ZZ06 on the Iridium is ER01's once ZZ06 became ER01
         self.took_in = 0
         self.replaced = {}                               # {old hash: new hash} of song copies taken in
         self.setWindowTitle("Sync song presets")
@@ -688,7 +739,7 @@ class SyncDialog(QDialog):
         folder = I.newest_export(self.card)
         if folder and I.stale_export(self.rec, self.card, folder):
             folder = ""                                  # read at the last sync: it says nothing about now
-        export = I.read_export(folder) if folder else {}
+        export = I.follow_export(I.read_export(folder), *self.moves) if folder else {}
         if not folder and not self.empty_ok:
             self.head.setText("No new export of the 7000s is on the card. The sync deletes and rewrites the whole "
                               "range, so it has to see what is there first." + _steps([
@@ -702,7 +753,7 @@ class SyncDialog(QDialog):
         self.empty.setVisible(not folder)
         self.plan = I.plan_sync(export, I.app_songs(self.db, self.root), self.rec["sync"])
         when = time.strftime("%d %b %Y %H:%M", time.localtime(os.path.getmtime(folder))) if folder else ""
-        self.head.setText((f"Export read: <b>{os.path.relpath(folder, self.card)}</b> ({when}), {len(export)} patches. "
+        self.head.setText((f"Export read: <b>{os.path.relpath(folder, self.card)}</b> ({when}), {len(export)} preset{'' if len(export) == 1 else 's'}. "
                            if folder else "The 7000s are empty: the set is the app's song copies. ")
                           + (f"Last sync {self.rec.get('synced_at')}." if self.rec.get("synced_at") else ""))
         self.t.setRowCount(0)
@@ -723,7 +774,9 @@ class SyncDialog(QDialog):
                                                                            self._ready()))
                 self.t.setCellWidget(i, 3, box)
             else:
-                _cell(self.t, i, 3, WHAT[c.what])
+                was = (c.iridium or {}).get("was")
+                _cell(self.t, i, 3, (f"{was} on the Iridium becomes {c.name}"
+                                     + ("" if c.what == "in step" else f" - {WHAT[c.what]}")) if was else WHAT[c.what])
         self._ready()
 
     def _nothing(self):

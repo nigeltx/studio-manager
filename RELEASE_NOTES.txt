@@ -1,6 +1,9 @@
-Studio Manager 1.68.1
+Studio Manager 1.68.2
 
-- Change genre now renames a song's Iridium presets inside the file as well as on disk: when sketch ZZ06 becomes
-  ER01, its preset ZZ06 becomes ER01 (and ZZ06A becomes ER01A) - the name the Iridium's Load page shows. The
-  confirmation says which presets will be renamed, the song card follows them, and the next Sync song presets puts
-  the renamed presets on the Iridium.
+- Song presets still named after an old song ID now catch up. A song whose genre changed before 1.68.1 (ZZ06 that
+  became ER01) left its Iridium preset called ZZ06, and Get from synth filed it under a song that no longer exists.
+  After Get from synth, and before Sync song presets, the app now offers to rename such a preset inside (ZZ06 ->
+  ER01, ZZ06A -> ER01A), move it into its song's presets and put it on the song card; the old copy goes to the
+  library's trash, so History > Deleted can undo it.
+- Sync song presets reads ZZ06 on the Iridium as ER01, so the set it writes puts the new name on the instrument.
+- Fixed: Sync song presets now moves the older copy of a song preset it replaces to the trash, as it was meant to.

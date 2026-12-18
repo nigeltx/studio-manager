@@ -119,6 +119,15 @@ class SongLinks:
                     song.save()
         return n
 
+    def id_moves(self) -> tuple[dict, set]:
+        """1.68.2: ({old song ID: the ID it is now}, {every ID with a card}), from Studio's history.txt - what a
+        preset named by an old ID follows to its song."""
+        st = self.studio_fn()
+        if st is None:
+            return {}, set()
+        from sm.patterns.songmove import id_changes
+        return id_changes(st.history(limit=10 ** 6)), {s.sid.upper() for s in st.songs}
+
     def _songs(self):
         st = self.studio_fn()
         return st.songs if st else []
