@@ -22,7 +22,7 @@ _ALL: list[Instrument] = []
 
 def _load():
     if not _ALL:
-        # Imported by name in the source, not through importlib: the Windows build bundles only what it can SEE
+        # Imported by name in the source, never by a string: the Windows build bundles only what it can SEE
         # imported, and 1.69.0's installed app could not find a single instrument (spec 33).
         from . import deluge, iridium, mpc, sub37, take5
         here = {"take5": take5, "sub37": sub37, "deluge": deluge, "iridium": iridium, "mpc": mpc}
