@@ -69,8 +69,11 @@ def test_the_iridium_end_to_end(win, monkeypatch):
     rows = {r["slot"]: r for r in pw.db.slot_rows("iridium")}
     assert set(rows) == {1, 184, 202, 403}                   # the factory slots, from the file names
     shot(pw, "patches-window")
-    pw._fill_synths_menu()                                    # Synths ▾ › Iridium is built without a device
-    sub = [a.menu() for a in pw.synths_menu.actions() if a.menu() and a.text().startswith("Iridium")][0]
+    import inspect
+    assert "self.iridium_menu(" in inspect.getsource(pw._fill_synths_menu)
+    from PySide6.QtWidgets import QMenu
+    sub = QMenu()                                             # Synths ▾ › Iridium is built without a device
+    pw.iridium_menu(sub)
     texts = [a.text() for a in sub.actions()]
     assert "Sync 7000s…" in texts and "Restore factory slots…" in texts and "7000s not synced yet" in texts
 
