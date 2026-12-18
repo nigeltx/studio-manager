@@ -50,7 +50,7 @@ MARKER = "studio-manager-card.json"
 TO = "1 To Iridium"
 FROM = "2 From Iridium"
 SYNC_DIR = os.path.join(TO, "Song presets")                   # the Sync song presets set
-OUTGOING = os.path.join(TO, "Restore a factory preset")       # Restore factory presets
+OUTGOING = os.path.join(TO, "Factory presets")               # Restore factory presets
 FROM_ALL = os.path.join(FROM, "All presets")                  # Get from synth, Back up, Update the slot list
 FROM_FACTORY = os.path.join(FROM, "Factory presets")          # Mark factory presets
 FROM_SONGS = os.path.join(FROM, "Song presets")               # Sync song presets
@@ -114,7 +114,8 @@ def lay_out(root: str):
 # Where 1.67-1.68.3 put things, and where they go now. ALL / FACTORY / SONGS are the folders Nigel made on his card
 # on 17 Dec 2026 for his first exports (by name, his).
 OLD_PLACES = ((os.path.join(HOME, "7000s"), SYNC_DIR), (os.path.join(HOME, "To Iridium"), OUTGOING),
-              ("ALL", FROM_ALL), ("FACTORY", FROM_FACTORY), ("SONGS", FROM_SONGS), (OLD_TRASH, TRASH))
+              ("ALL", FROM_ALL), ("FACTORY", FROM_FACTORY), ("SONGS", FROM_SONGS), (OLD_TRASH, TRASH),
+              (os.path.join(TO, "Restore a factory preset"), OUTGOING))     # its 1.68.4 name
 
 
 def _free(path: str) -> str:
@@ -315,7 +316,7 @@ def unmark(rec: dict, slot: int):
 # ---------------------------------------------------------------- writing restores
 
 def send(root: str, items: list) -> list[str]:
-    """Write presets into 1 To Iridium › Restore a factory preset. items: [(file name, bytes)]. -> the card paths."""
+    """Write presets into 1 To Iridium › Factory presets. items: [(file name, bytes)]. -> the card paths."""
     _home(root)
     out_dir = os.path.join(root, OUTGOING)
     paths = []
@@ -327,7 +328,7 @@ def send(root: str, items: list) -> list[str]:
 
 
 def clear_outgoing(root: str) -> int:
-    """Move everything in 1 To Iridium › Restore a factory preset to the card's trash. -> how many files."""
+    """Move everything in 1 To Iridium › Factory presets to the card's trash. -> how many files."""
     _home(root)
     d = os.path.join(root, OUTGOING)
     n = 0

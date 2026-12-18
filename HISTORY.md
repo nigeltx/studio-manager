@@ -2061,3 +2061,9 @@ and Factory presets as restores; Import's behaviour with gaps was not known, so 
 slots one after another, so his factory set (23 runs between 1 and 3099) would take 23 Imports. He chose the
 Iridium's own factory reset instead (back up, reset, Sync song presets), keeping Restore a factory preset for the
 odd one. **Send to Iridium and Imported… went too** (*I think this is covered with song sync*).
+
+## 1.68.5 — 1 To Iridium › Factory presets (18 Dec 2026)
+
+Nigel: *Just call the Restore a factory preset folder to Factory presets*. The folder is named for what is in it,
+the same way as on the From side. A card already laid out by 1.68.4 has the old folder moved by `tidy`, like the
+rest of `OLD_PLACES`.

@@ -840,7 +840,8 @@ slot, so a set with gaps needs one Import per run - which is why there is no who
 (Nigel chose the Iridium's own factory reset for that).
 
 **The card's layout** (1.68.4, Nigel: *the structure of the iridium card is confusing*): you Import from
-**`1 To Iridium`** (`Song presets` = the sync set, `SYNC_DIR`; `Restore a factory preset` = `OUTGOING`), which only
+**`1 To Iridium`** (`Song presets` = the sync set, `SYNC_DIR`; `Factory presets` = Restore factory presets, `OUTGOING` - named
+`Restore a factory preset` in 1.68.4 only, and moved by `tidy`), which only
 the app writes, and Export into **`2 From Iridium`** (`All presets` for Get from synth / Back up / Update the slot
 list, `Factory presets` for Mark factory presets, `Song presets` for Sync), which only the app reads; the numbers keep
 that order on the Iridium's own list, and every instruction names the folder (`show`). `Studio Manager\` holds only

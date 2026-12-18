@@ -1,3 +1,8 @@
+Studio Manager 1.68.5
+
+- On the Iridium's transfer card, "1 To Iridium › Restore a factory preset" is now "1 To Iridium › Factory presets".
+  A card set up by 1.68.4 has the folder moved the first time it is used; nothing is deleted.
+
 Studio Manager 1.68.4
 
 - The Iridium's transfer card has a clearer layout. You Import from "1 To Iridium" (Song presets, Restore a factory

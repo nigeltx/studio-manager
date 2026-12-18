@@ -429,7 +429,8 @@ def test_the_card_layout_and_the_one_time_tidy(win, monkeypatch):
            "SONGS/export-001/07000-PT01.qpat": I.rename(gal, "PT01"),
            "Studio Manager/7000s/07000-PT01.qpat": I.rename(gal, "PT01"),
            "Studio Manager/To Iridium/00175-Arp Mech Bot.qpat": gal,
-           "SM_TRASH/2026-12-17 210000/x.qpat": gal}
+           "SM_TRASH/2026-12-17 210000/x.qpat": gal,
+           "1 To Iridium/Restore a factory preset/00202-BT Sabers of Sinai.qpat": gal}
     for rel, data in old.items():
         os.makedirs(os.path.join(card, os.path.dirname(rel)), exist_ok=True)
         open(os.path.join(card, rel), "wb").write(data)
@@ -439,7 +440,8 @@ def test_the_card_layout_and_the_one_time_tidy(win, monkeypatch):
     assert pw._tidied(card) == card and "clearer layout" in said[0]
     have = sorted(os.path.relpath(os.path.join(dp, f), card).replace(os.sep, "/")
                   for dp, _, fs in os.walk(card) for f in fs)
-    assert have == ["1 To Iridium/Restore a factory preset/00175-Arp Mech Bot.qpat",
+    assert have == ["1 To Iridium/Factory presets/00175-Arp Mech Bot.qpat",
+                    "1 To Iridium/Factory presets/00202-BT Sabers of Sinai.qpat",
                     "1 To Iridium/Song presets/07000-PT01.qpat",
                     "2 From Iridium/All presets/export-001/00001-Distant Galaxies Wheel 3.qpat",
                     "2 From Iridium/Factory presets/export-001/00001-Distant Galaxies Wheel 3.qpat",
@@ -447,6 +449,7 @@ def test_the_card_layout_and_the_one_time_tidy(win, monkeypatch):
                     "Studio Manager/Trash/2026-12-17 210000/x.qpat",
                     "Studio Manager/studio-manager-card.json"]
     assert not {"ALL", "FACTORY", "SONGS", "SM_TRASH"} & set(os.listdir(card))
+    assert sorted(os.listdir(os.path.join(card, I.TO))) == ["Factory presets", "Song presets"]   # 1.68.5's name
     assert I.load(root)["sync_export"] == os.path.join(I.FROM_ALL, "export-001")
     assert pw._tidied(card) == card and len(said) == 1          # once: a tidy card says nothing
     # the reads see only the exports, and each starts on the one in its own folder
