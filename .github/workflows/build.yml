@@ -106,7 +106,14 @@ jobs:
           if (-not (Test-Path $exe)) { throw "Not installed at $exe" }
           $dir = "$env:RUNNER_TEMP\selftest"
           $p = Start-Process $exe -ArgumentList "--selftest", "`"$dir`"" -PassThru
-          if (-not $p.WaitForExit(300000)) { Stop-Process $p -Force; throw "Self-test didn't finish in 5 minutes" }
+          if (-not $p.WaitForExit(300000)) {
+            Stop-Process $p -Force
+            # Say WHY: every text file the app left behind (its log, frozen.txt's stacks, a partial selftest.txt).
+            Get-ChildItem $dir -Recurse -ErrorAction SilentlyContinue | ForEach-Object { $_.FullName }
+            Get-ChildItem $dir -Recurse -Include *.txt,*.log -ErrorAction SilentlyContinue |
+              ForEach-Object { "===== $($_.FullName)"; Get-Content $_.FullName -Tail 200 }
+            throw "Self-test didn't finish in 5 minutes"
+          }
           Get-Content "$dir\selftest.txt"
           if ($p.ExitCode -ne 0) { throw "Self-test failed (exit $($p.ExitCode))" }
 
