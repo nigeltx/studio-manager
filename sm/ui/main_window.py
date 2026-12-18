@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QInputDialog, QLa
                                QTableWidget, QTableWidgetItem, QToolBar, QToolButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout, QWidget, QDialog, QDialogButtonBox)
 
+from sm import instruments as _instruments
 from sm import APP_NAME, REPO, SETUP_PREFIX, __version__, deluge, freshness, genres, migrations, mpcsong, search, sheet
 from sm import song as S
 from sm.logs import log_dir, open_folder
@@ -1311,7 +1312,7 @@ class MainWindow(QMainWindow):
                     ("Plays in", ", ".join(s.section_label(x) for x in line.get("plays_in", [])))]
             if genres.SYNTHS.get(synth, {}).get("copies"):
                 sl = st.slot_of(line)
-                rows += [("Slot", S.slot_text(synth, sl) if sl else ("not in a slot Presets has on record" if synth == "iridium" else "not in a user slot when Presets last read the synth")),
+                rows += [("Slot", S.slot_text(synth, sl) if sl else _instruments.get(synth).unplaced),
                          ("Program", S.program_text(synth, sl) if sl else "")]
             if p:
                 others = [x.sid for x in st.songs_using(p["id"]) if x.sid != s.sid]

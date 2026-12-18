@@ -29,8 +29,9 @@ class DevicesDialog(QDialog):
         self.setWindowTitle("Effects — devices")
         self.resize(1100, 680)
         self.root = L.effects_root(studio_root)
-        self.devices, problems = DV.load(self.root)
+        self.devices, problems = DV.load(self.root, with_retired=True)
         self.dev = None
+        self.retired_changed = False
         v = QVBoxLayout(self)
         if problems:
             v.addWidget(QLabel("⚠ " + "; ".join(problems)))
@@ -42,6 +43,9 @@ class DevicesDialog(QDialog):
         nb = QPushButton("New device…")
         nb.clicked.connect(self._new)
         left.addWidget(nb)
+        self.retire = QPushButton("Retire")          # 1.69 (spec 33.5): out of use, every setting kept
+        self.retire.clicked.connect(self._retire)
+        left.addWidget(self.retire)
         h.addLayout(left, 1)
         right = QVBoxLayout()
         form = QFormLayout()
@@ -86,7 +90,8 @@ class DevicesDialog(QDialog):
         self.list.clear()
         pick = 0
         for i, d in enumerate(self.devices):
-            it = QListWidgetItem(f"{d.name} ({d.code})" + ("" if d.builtin else " · yours"))
+            it = QListWidgetItem(f"{d.name} ({d.code})" + ("" if d.builtin else " · yours")
+                                 + (" · retired" if d.code in DV.retired(self.root) else ""))
             it.setData(Qt.UserRole, d.code)
             self.list.addItem(it)
             if d.code == code:
@@ -100,6 +105,7 @@ class DevicesDialog(QDialog):
         if i < 0 or i >= len(self.devices):
             return
         d = self.dev = self.devices[i]
+        self.retire.setText("Bring back" if d.code in DV.retired(self.root) else "Retire")
         self.name.setText(d.name)
         self.code.setText(d.code)
         self.code.setReadOnly(d.builtin)
@@ -207,5 +213,20 @@ class DevicesDialog(QDialog):
         except (OSError, ValueError) as e:
             QMessageBox.warning(self, "Effects — devices", f"Not saved: {e}")
             return
-        self.devices, _ = DV.load(self.root)
+        self.devices, _ = DV.load(self.root, with_retired=True)
         self._fill_list(dev.code)
+
+    def _retire(self):
+        d = self.dev
+        if d is None:
+            return
+        back = d.code in DV.retired(self.root)
+        if not back and QMessageBox.question(
+                self, "Effects — devices",
+                f"Retire the {d.name}? It leaves the song cards, the Effects list and the song sheet. Its studio "
+                "default, your settings and every song's copy stay on Drive, and Bring back puts them all back."
+        ) != QMessageBox.Yes:
+            return
+        DV.set_retired(self.root, d.code, not back)
+        self.retired_changed = True
+        self._fill_list(d.code)

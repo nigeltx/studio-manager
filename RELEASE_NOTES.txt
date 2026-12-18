@@ -1,4 +1,9 @@
-Studio Manager 1.68.5
+Studio Manager 1.69.0
 
-- On the Iridium's transfer card, "1 To Iridium › Restore a factory preset" is now "1 To Iridium › Factory presets".
-  A card set up by 1.68.4 has the folder moved the first time it is used; nothing is deleted.
+- Under the hood: every instrument (Take 5, Sub 37, Deluge, Iridium, MPC) now has one description the whole app
+  reads, the first step to each being a self-contained module that can be added or removed without touching the
+  rest of the app (spec section 33). Nothing you use changes.
+- Effects devices can be retired: Settings > Effects - devices... > Retire. A retired device leaves the song cards,
+  the Effects list and the song sheet; its studio default, your settings and every song's copy stay on Drive, and
+  Bring back puts them all back.
+- The Iridium can now be found by name in the Presets search, and the song card's Add sound dialog offers it.

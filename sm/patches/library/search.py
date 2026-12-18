@@ -7,8 +7,10 @@ import shlex
 from . import ptypes
 from .db import FACTORY_SQL
 
-SYNTH_ALIASES = {"take5": "take5", "take 5": "take5", "t5": "take5", "sub37": "sub37", "sub 37": "sub37",
-                 "s37": "sub37", "moog": "sub37", "deluge": "deluge"}
+from sm import instruments as _instruments     # noqa: E402
+# 1.69: every name each description gives itself (spec 33) - the Iridium can be searched for now too
+SYNTH_ALIASES = {w: i.key for i in _instruments.with_role("presets")
+                 for w in (i.key, i.label.lower(), *i.aliases)}
 STATES = {"unheard", "heard", "onsynth", "preview", "dupe", "unrated", "problem", "factory", "blank"}
 
 BASE = """

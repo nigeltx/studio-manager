@@ -8,14 +8,11 @@ import threading
 
 from PySide6.QtCore import QObject, QTimer, Signal
 
-from ..drivers.deluge import Deluge
-from ..drivers.sub37 import Sub37
-from ..drivers.take5 import Take5
+from sm import instruments
 from ..midi import hub as midihub
 from ..midi.phrases import PhrasePlayer, Transport, all_notes_off
 
-DRIVERS = {"take5": Take5, "sub37": Sub37, "deluge": Deluge}
-SYNTHS = ("take5", "sub37", "deluge")
+SYNTHS = tuple(i.key for i in instruments.all() if i.usb)        # 1.69: the registry says who has a driver
 THROUGH_TYPES = (0x80, 0x90, 0xA0, 0xB0, 0xD0, 0xE0)
 
 
@@ -71,8 +68,9 @@ class Session(QObject):
             self.devices_changed.emit(dict(self.state))
 
     def _start(self, key):
-        if key == "deluge":                        # its port pair is found by asking (Deluge.find)
-            drv = Deluge(None, hub=self.hub, log=self.log)
+        inst = instruments.get(key)
+        if inst.finds_own_ports:                   # the Deluge: its port pair is found by asking (Deluge.find)
+            drv = inst.driver(None, None, hub=self.hub, log=self.log)
             self.drivers[key] = drv
             self.state[key] = "checking"
             threading.Thread(target=self._preflight, args=(key, drv), daemon=True).start()
@@ -86,12 +84,9 @@ class Session(QObject):
             return
         if dev is None:
             return
-        ch = int(self.db.setting(f"channel_{key}", {"take5": "16", "sub37": "15"}[key]))
-        if key == "take5":
-            drv = Take5(dev)
-        elif key == "sub37":
-            drv = Sub37(dev, ch)
-        else:
+        ch = int(self.db.setting(f"channel_{key}", str(inst.driver_channel or 1)))
+        drv = inst.driver(dev, ch)
+        if drv is None:
             raise ValueError(f"no audition driver for '{key}'")
         self.drivers[key] = drv
         self.state[key] = "checking"

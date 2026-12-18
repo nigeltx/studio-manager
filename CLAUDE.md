@@ -22,6 +22,26 @@ claude.ai Music Studio project at `claude/studio-manager-spec/vX.Y/`.
 way they are. This file says how it works now. Read the history when a decision looks arbitrary; read the
 freeze story in it before adding any instrumentation.
 
+**Instruments are packages** (1.69, spec 33; Nigel, 18 Dec 2026: *make the app modular and flexible enough to add
+and remove synths and effects without gutting the app*, *it should include things like the deluge and mpc*, *one
+self-contained module per synth is really good*). `sm/instruments/` holds one package per instrument — `take5`,
+`sub37`, `deluge`, `iridium`, `mpc` — whose `__init__.py` is its **description** (`base.Instrument`: plain fields,
+each defaulting to "not this", and hooks such as `slot_text`, `program_for`, `place`, `rename`, `single_file`,
+`driver` that import the instrument's own code lazily). `sm/instruments/__init__.py` is the **registry** (`all`,
+`keys(role)`, `with_role`, `get`, `label`, `find`, `kit_codes`), in toolbar order; `RETIRED` keeps a removed
+instrument's label and ID codes for ever (the Syntakt rule). **Nothing outside `sm/instruments` may name an
+instrument's key in quotes more than it did on 18 Dec 2026**: `tests/test_instruments.py` holds that file by file
+in `ALLOWED`, which only goes down. 1.69 moved the TABLES (Presets' order, file types, labels, folders, aliases,
+factory banks, audition, reads, drivers, port words, tags-first, rebuilt, song copies and renaming, the card's
+channel/clip/slot text/program changes, Change genre's rename-inside, kit codes and folders) onto the
+descriptions; the code still lives in the sections and moves into each package in a 1.69.x step — the Iridium
+first, the Deluge last — each lowering `ALLOWED`. **A new instrument is a new package added to `PACKAGES`**; a
+table that still needs one entry per instrument is a bug the registry exists to prevent (1.49's `KeyError:
+'iridium'`). **Effects devices can be retired** (`effects.devices.retired` / `set_retired`,
+`Effects\_Studio Manager\retired-devices.json`, Settings › Effects — devices… › Retire / Bring back): a retired
+device leaves `Library.devices` (the card, the Effects list, the sheet) and stays in `Library.all_devices`, which
+`songcopies` uses so its song copies still move with a genre change; nothing on Drive is touched.
+
 ---
 
 ## The model

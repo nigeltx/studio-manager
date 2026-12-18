@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame
                                QLabel, QLineEdit, QMenu, QMessageBox, QPlainTextEdit, QPushButton, QScrollArea, QSlider,
                                QDoubleSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from sm import instruments as _instruments
 from sm import genres
 from sm import recordings as R
 from sm import song as S
@@ -629,7 +630,7 @@ class CardView(QWidget):
             warn = ""
             if copies and not sl:
                 state = "not seen on the synth"
-                warn = ("not in a slot Presets has on record" if synth == "iridium" else "not in a user slot when Presets last read the synth")
+                warn = _instruments.get(synth).unplaced
             elif copies:
                 state = "● on the synth"
             else:

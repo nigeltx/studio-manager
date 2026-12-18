@@ -26,7 +26,8 @@ from .layout import (IGNORED_FILES, LIB_TYPES, REBUILT, app_dir, find_child, pat
 # Iridium in the library and nothing added it here, so the first rebuild after it reached a real library
 # raised `KeyError: 'iridium'` on Nigel's PC. A table keyed by synth covers every synth, and
 # `tests/patches/test_rebuild.py` asserts that rather than trusting it.
-EXT = {"take5": ".syx", "sub37": ".syx", "deluge": ".XML", "iridium": ".qpat"}
+from sm import instruments as _instruments     # noqa: E402
+EXT = {i.key: i.preset_ext for i in _instruments.with_role("presets")}   # 1.69: each description says (spec 33)
 PRIORITY = {t: i for i, t in enumerate(LIB_TYPES)}           # factory, paid, free, user
 BAD_CHARS = '<>:"/\\|?*'
 HAND_FOLDER = "Added by hand"
@@ -42,13 +43,9 @@ def folder_name(ptype: str) -> str:
 
 
 def single_file(synth: str, data: bytes) -> bytes:
-    """The one-sound file written to Patches (spec Table 4.5)."""
-    if synth == "take5" and len(data) == 4693 and data[3] == 0x03:          # edit buffer → program dump, slot 1-1
-        return b"\xF0\x01\x35\x02\x00\x00" + data[4:-1] + b"\xF7"
-    if synth == "sub37" and len(data) == 756 and data[3] == 0x02:           # stored preset → Moog's library form
-        b = bytearray(data); b[3] = 0x04
-        return bytes(b)
-    return data
+    """The one-sound file written to Patches (spec Table 4.5): the instrument's description says (spec 33)."""
+    i = _instruments.get(synth)
+    return i.single_file(data) if i else data
 
 
 @dataclass

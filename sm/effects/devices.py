@@ -325,12 +325,43 @@ def check(dev: Device) -> str:
     return ""
 
 
-def load(effects_root: str) -> tuple[list[Device], list[str]]:
-    """Every device: the built-ins, with Nigel's own winning for a code they both hold, then his new ones."""
+RETIRED_FILE = "retired-devices.json"
+
+
+def retired(effects_root: str) -> set:
+    """1.69 (spec 33.5): the codes of devices he has retired. A retired device leaves the song card, the Effects
+    list and the sheet; every setting saved for it stays on Drive, and Bring back restores them all."""
+    try:
+        with open(os.path.join(effects_root, "_Studio Manager", RETIRED_FILE), encoding="utf-8") as f:
+            return set(json.load(f).get("retired", []))
+    except (OSError, ValueError):
+        return set()
+
+
+def set_retired(effects_root: str, code: str, on: bool) -> set:
+    codes = retired(effects_root)
+    (codes.add if on else codes.discard)(code)
+    d = os.path.join(effects_root, "_Studio Manager")
+    os.makedirs(d, exist_ok=True)
+    path = os.path.join(d, RETIRED_FILE)
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump({"retired": sorted(codes)}, f, indent=2)
+    os.replace(tmp, path)
+    return codes
+
+
+def load(effects_root: str, with_retired: bool = False) -> tuple[list[Device], list[str]]:
+    """Every device in use: the built-ins, with Nigel's own winning for a code they both hold, then his new ones.
+    A retired one is left out unless `with_retired` (the devices dialog, and anything that must still MOVE its
+    files, like a song's copies when its genre changes)."""
     mine, problems = read_user(effects_root)
     by_code = {d.code: d for d in mine}
     out = [by_code.pop(b.code, b) for b in builtin()]
     out += sorted(by_code.values(), key=lambda d: d.name.lower())
+    if not with_retired:
+        gone = retired(effects_root)
+        out = [d for d in out if d.code not in gone]
     return out, problems
 
 

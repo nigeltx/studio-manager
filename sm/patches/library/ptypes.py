@@ -22,7 +22,8 @@ ALL_TYPES = MUSIC + DRUMS
 UNKNOWN = "Unknown"
 
 # Synths whose patch files STATE the type rather than hinting at it in a name (1.49).
-TAGS_FIRST = {"iridium"}
+from sm import instruments as _instruments     # noqa: E402
+TAGS_FIRST = {i.key for i in _instruments.with_role("presets") if i.tags_first}   # 1.69: from the registry
 
 # (type, pattern). Patterns match whole words in the lower-case, space-separated text.
 # "pd" is left out on purpose: Moog's free Sub 37 presets are all named "PD …" (public domain), not pads.

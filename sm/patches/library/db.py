@@ -62,7 +62,8 @@ MIGRATIONS = {
 }
 
 # Banks that hold factory presets, as the synth's panel numbers them (spec 4.7, 5.5). Take 5: U = user, F = factory.
-FACTORY_BANKS_DEFAULT = {"take5": "F1-F16", "sub37": "1-9", "deluge": ""}
+from sm import instruments as _instruments     # noqa: E402
+FACTORY_BANKS_DEFAULT = {i.key: i.factory_banks for i in _instruments.with_role("presets")}   # 1.69: the registry
 
 # A patch is factory when Initialize marked it, or when it is in a Factory folder in Sources. A blank sound counts only
 # by the second route: the Take 5's Basic Program kept in Sources › Factory › Init program is a factory patch

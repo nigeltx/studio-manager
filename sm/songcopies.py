@@ -62,7 +62,7 @@ def copy_effect_copies(studio_root, old, new) -> list[str]:
         return []
     lib = EL.Library(studio_root)
     made = []
-    for dev in lib.devices:
+    for dev in lib.all_devices:                 # a retired device's copy is the song's too (1.69)
         c = lib.song_copy(dev.code, old.sid)
         if c is None:
             continue
@@ -89,7 +89,8 @@ COPY_DIRS = (("Patterns", os.path.join("Patterns", "Songs")),
 # song-copy folder under Patches\Syntakt\Songs keeps the ID it has when that song's genre changes, instead
 # of being renamed with the rest. That leaves an orphan, not an ambiguity: an ID is never freed anywhere in
 # the app, so PG04 can never come to mean a second song, and nothing reads Patches\Syntakt any more.
-SYNTHS = ("Take 5", "Sub 37", "Deluge", "Iridium", "MPC")   # 1.49: the Iridium; 1.63: the MPC, for built song kits
+from sm import instruments as _instruments     # noqa: E402 - 1.69: every installed instrument's folder (spec 33)
+SYNTHS = tuple(i.dir_name for i in _instruments.all())
 
 
 def names_song(name: str, sid: str) -> bool:

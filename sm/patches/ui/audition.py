@@ -8,7 +8,8 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QFrame, QHBoxL
 from ..library.formats import SYNTH_LABEL
 from ..midi.phrases import builtins, default_for, from_midi_file
 
-AUDITION_SYNTHS = ("take5", "sub37")
+from sm import instruments as _instruments     # noqa: E402
+AUDITION_SYNTHS = tuple(i.key for i in _instruments.all() if i.audition)   # 1.69: each description says
 
 
 class AuditionPanel(QFrame):
@@ -103,10 +104,7 @@ class AuditionPanel(QFrame):
         elif not can:
             # 1.49: the Iridium needed its own line. The fallback says "not a single sound", which is false
             # of an Iridium patch and would send him looking for a fault in the file.
-            why = {"deluge": "Deluge audition over USB arrives with milestone M4.",
-                   "iridium": "The Iridium has no SysEx route, so nothing can be sent to it: its Computer "
-                              "USB port carries MIDI only and Waldorf publishes no model ID. Load the preset "
-                              "on the instrument itself."}
+            why = {i.key: i.audition_note for i in _instruments.all() if i.audition_note}
             if row["kind"] == "sound" and syn in why:
                 self.safe.setText(why[syn])
             else:

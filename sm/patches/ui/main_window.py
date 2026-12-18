@@ -36,7 +36,7 @@ import logging
 from sm import __version__ as APP_VERSION
 from sm.ui import style
 VERSION = f"{APP_VERSION} (Sources, Patches, Backups · duplicates · Take 5 user slots)"   # 1.19: the app's version
-SYNTH_ORDER = ["take5", "sub37", "deluge", "iridium"]      # 1.49: the Iridium, a file library only
+SYNTH_ORDER = list(layout.SYNTH_ORDER)       # 1.69: the instrument registry's order (spec 33)
 # The synths TARGETS shows. 1.49 left the Iridium out, because there was no route to it; 1.67 made one - files on
 # a transfer card, Import on the instrument (spec 32) - so it is a target now. Its list is the record of what is in
 # each slot (sm/patches/library/iridium.py), shown as a plain list: BankView lays out 16x16 banks, and the Iridium

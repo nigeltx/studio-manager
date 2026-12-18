@@ -239,3 +239,30 @@ def test_devices_dialog_saves_his_own_definition(tmp_path):
     lib = L.Library(str(tmp_path))
     assert lib.device("BM") is not None and lib.device("BM").keys() == ["Sustain"]
     assert os.path.isfile(os.path.join(DV.devices_dir(lib.root), "BM.json"))
+
+
+def test_retire_a_device_and_bring_it_back(tmp_path, monkeypatch):
+    """1.69 (spec 33.5): a retired device leaves the card, the list and the sheet; every setting stays on Drive and
+    Bring back puts them all back. Its song copies still move with the song (songcopies reads all_devices)."""
+    app = QApplication.instance() or QApplication([])
+    from sm.effects.devices_ui import DevicesDialog
+    lib = L.Library(str(tmp_path))
+    c = lib.make_song_copy(lib.defaults["MR"], "PG04", "PG04 Ember Gate")
+    mine = lib.save_as(lib.defaults["MR"], "Wide")
+    d = DevicesDialog(None, str(tmp_path))
+    d.list.setCurrentRow([x.code for x in d.devices].index("MR"))
+    assert d.retire.text() == "Retire"
+    monkeypatch.setattr(QMessageBox, "question", staticmethod(lambda *a, **k: QMessageBox.Yes))
+    d._retire()
+    assert "retired" in d.list.currentItem().text() and d.retire.text() == "Bring back"
+    lib.scan()
+    assert [x.code for x in lib.devices] == ["JU", "SL", "CQ"]
+    assert "MR" in [x.code for x in lib.all_devices]
+    assert os.path.isfile(c.path) and os.path.isfile(mine.path) and os.path.isfile(lib.defaults["MR"].path)
+    assert lib.song_copy("MR", "PG04") is not None                  # still read, for a genre change to move
+    card = type("Card", (), {"d": {"effects": {"MR": "song"}}, "sid": "PG04"})()
+    assert [x["code"] for x in L.card_lines(lib, card)] == ["JU", "SL", "CQ"]     # off the song card
+    d._retire()                                                     # Bring back
+    lib.scan()
+    assert [x.code for x in lib.devices] == ["JU", "MR", "SL", "CQ"]
+    assert lib.song_copy("MR", "PG04").path == c.path

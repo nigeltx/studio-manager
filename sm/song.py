@@ -267,46 +267,25 @@ def tidy_bpm(bpm):
     return int(v) if v.is_integer() else round(v, 2)
 
 
+def _inst(synth: str):
+    from sm import instruments
+    from sm.instruments.base import Instrument
+    return instruments.get(synth) or Instrument()      # an unknown or retired one: the plain bank-slot shape
+
+
 def slot_text(synth: str, slot) -> str:
-    if not slot:
-        return ""
-    b, n = slot
-    if synth == "take5":
-        return f"U{b}-{n:02d}"
-    if synth == "iridium":                           # 1.67: one run of numbered slots, as the Load page shows them
-        return str(n)
-    return f"{b}-{n:02d}"
+    """How a slot is written on the card - the instrument's description says (spec 33)."""
+    return _inst(synth).slot_text(slot) if slot else ""
 
 
 def parse_slot(synth: str, text: str):
-    if synth == "iridium":                           # 1.67: Patches records an Iridium slot as its plain number
-        m = re.match(r"^\s*(\d{1,4})\s*$", text or "")
-        n = int(m.group(1)) if m else 0
-        return [0, n] if 1 <= n <= 9999 else None
-    m = re.match(r"^\s*U?(\d{1,2})\s*-\s*(\d{1,2})\s*$", (text or "").upper())
-    if not m:
-        return None
-    b, n = int(m.group(1)), int(m.group(2))
-    if not (1 <= b <= 16 and 1 <= n <= 16):
-        return None
-    return [b, n]
+    return _inst(synth).parse_slot(text)
 
 
 def program_for(synth: str, slot):
     """What the Deluge's MIDI clip must send to select a slot: (bank, sub-bank, program) as the Deluge's menu shows
-    them, None for NONE.
-    Take 5: user bank U1–U16 is Sub 0–15, program 0–15 (proven 27 Nov 2026).
-    Sub 37: the 256 presets count straight through in two halves of 128 — Sub 0 for 1-01 … 8-16, Sub 1 for 9-01 …
-    16-16, program 0–127 within the half (proven 28 Nov 2026: Sub 1 Pgm 127 = 16-16, Sub 12 Pgm 3 = 9-04)."""
-    if not slot:
-        return None
-    b, n = slot
-    if synth == "take5":
-        return (None, b - 1, n - 1)
-    if synth == "sub37":
-        i = (b - 1) * 16 + (n - 1)                     # 0–255
-        return (None, i // 128, i % 128)
-    return None
+    them, None for NONE. Each instrument's description says how (Take 5 and Sub 37, proven 27 and 28 Nov 2026)."""
+    return _inst(synth).program_for(slot) if slot else None
 
 
 def program_text(synth: str, slot) -> str:

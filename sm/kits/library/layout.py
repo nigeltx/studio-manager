@@ -38,7 +38,8 @@ ROOT = "Kits"
 # **stays for ever**, like `marker.OLD` and `ids.SYNTH_CODE["syntakt"]`: a Syntakt folder is still on his
 # Drive, and a path out of it has to resolve to a readable label rather than to nothing. Nothing scans or
 # writes one.
-SYNTHS = ("deluge", "mpc")
+from sm import instruments as _instruments     # noqa: E402 - 1.69: the registry (spec 33)
+SYNTHS = _instruments.keys("kits")
 # 1.38: the instruments the section covers (SYNTHS) and the ones whose Sources holds kit FOLDERS to walk
 # (SCANNED) are not the same list any more. An MPC kit is Akai's single program file, not a folder with a
 # kit.json in it, and what the library holds for it is the untouched original the app copied before its
@@ -46,8 +47,9 @@ SYNTHS = ("deluge", "mpc")
 # would stat 453 files on Drive every Rescan and find nothing, and `make_library` laying down an AI or a
 # Songs folder would promise features the MPC side has not got. See `mpcsources.py`.
 SCANNED = ("deluge",)
-SYNTH_DIR = {"syntakt": "Syntakt", "deluge": "Deluge", "mpc": "MPC"}
-SYNTH_LABEL = {"syntakt": "Syntakt", "deluge": "Deluge", "mpc": "MPC"}
+SYNTH_DIR = {k: v["label"] for k, v in _instruments.RETIRED.items()}
+SYNTH_DIR.update({i.key: i.dir_name for i in _instruments.with_role("kits")})
+SYNTH_LABEL = {k: _instruments.label(k) for k in SYNTH_DIR}
 
 SOURCES = "Sources"
 SONGS = "Songs"

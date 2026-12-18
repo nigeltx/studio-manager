@@ -133,8 +133,9 @@ def plan(studio, song, code: str) -> Plan:
         # becomes 'HT01 Ember Gate', and a bare 'EL01' becomes 'HT01'.
         base = os.path.dirname(d)
         p.copies.append((what, d, os.path.join(base, _renamed(os.path.basename(d), old, p.new_id))))
-        if what == "Patches (Iridium)":
-            p.presets = _iridium_presets(d, old, p.new_id)
+        inst = _renames_inside(what)
+        if inst:
+            p.presets = _iridium_presets(d, old, p.new_id, inst)
         theirs = songcopies.find_dir(base, p.new_id)
         if theirs is not None:
             p.problems.append(f"{what} already has a folder for {p.new_id} "
@@ -152,18 +153,29 @@ def _new_name(name: str, old: str, new: str) -> str:
     return new + name.strip()[len(old):].upper()
 
 
-def _iridium_presets(folder: str, old: str, new: str) -> list:
+def _renames_inside(what: str):
+    """The instrument whose song presets carry the song's ID inside the file, for a copy folder labelled
+    'Patches (<its folder>)' - its description says (spec 33). None for any other folder."""
+    from sm import instruments
+    for i in instruments.with_role("presets"):
+        if i.regenre_inside and what == f"Patches ({i.dir_name})":
+            return i
+    return None
+
+
+def _iridium_presets(folder: str, old: str, new: str, inst=None) -> list:
     """1.68.1 (Nigel, 17 Dec 2026, of sketch songs): an Iridium preset's NAME is inside its file - it is what the
     Load page lists and what Sync song presets matches by - so the song's presets are renamed inside as well as
     on disk, or a sketch that became ER01 would go on showing as ZZ06 on the instrument."""
-    from sm.patches.library import iridium as I
+    from sm import instruments
+    inst = inst or instruments.get("iridium")
     out = []
     for n in sorted(os.listdir(folder)):
-        if not n.lower().endswith(".qpat"):
+        if not n.lower().endswith(inst.preset_ext.lower()):
             continue
         try:
             with open(os.path.join(folder, n), "rb") as f:
-                name = I.name_of(f.read())
+                name = inst.name_of(f.read())
         except Exception:                                 # noqa: BLE001 - one bad file is listed by Presets, not here
             continue
         to = _new_name(name, old, new)
@@ -172,10 +184,11 @@ def _iridium_presets(folder: str, old: str, new: str) -> list:
     return out
 
 
-def _rename_iridium_presets(folder: str, p: Plan) -> dict:
+def _rename_iridium_presets(folder: str, p: Plan, inst=None) -> dict:
     """Rename them inside, in the folder that has just moved. -> {old hash: new hash} for the song card."""
-    from sm.patches.library import iridium as I
+    from sm import instruments
     from sm.patches.library.formats import sha
+    inst = inst or instruments.get("iridium")
     moved = {}
     for n, name, to in p.presets:
         path = os.path.join(folder, _renamed(n, p.old_id, p.new_id))
@@ -183,13 +196,13 @@ def _rename_iridium_presets(folder: str, p: Plan) -> dict:
             continue
         with open(path, "rb") as f:
             data = f.read()
-        new = I.rename(data, to)                          # reads back, and changes nothing but the name
+        new = inst.rename(data, to)                       # reads back, and changes nothing but the name
         tmp = path + ".tmp"
         with open(tmp, "wb") as f:
             f.write(new)
         os.replace(tmp, path)
         moved[sha(data)] = sha(new)
-        log.info("Iridium preset %s renamed %s inside", name, to)
+        log.info("%s preset %s renamed %s inside", inst.label, name, to)
     return moved
 
 
@@ -206,8 +219,9 @@ def run(studio, p: Plan) -> Plan:
             new_n = _renamed(n, p.old_id, p.new_id)
             if new_n != n:
                 os.replace(os.path.join(to, n), os.path.join(to, new_n))
-        if what == "Patches (Iridium)" and p.presets:
-            hashes = _rename_iridium_presets(to, p)
+        inst = _renames_inside(what)
+        if inst and p.presets:
+            hashes = _rename_iridium_presets(to, p, inst)
         log.info("%s: %s became %s", what, p.old_id, p.new_id)
     for line in song.sounds():                            # the card follows its renamed presets
         if line.get("hash") in hashes:

@@ -20,13 +20,12 @@ except Exception as e:                       # noqa: BLE001
     RTMIDI_ERROR = f"python-rtmidi is not available ({e})"
 
 # Port names Windows gives the studio's devices; matched case-insensitively as substrings.
-DEVICES = {
-    "take5": ("take 5",),
-    "sub37": ("moog sub 37", "subsequent 37", "sub 37"),
-    "deluge": ("deluge",),
-    "keylab": ("keylab 61 mk3 midi", "keylab 61 mk3", "keylab"),
-}
-NOT_IT = {"keylab": ("daw",), "deluge": ("midiin2", "midiin3", "midiout2", "midiout3")}
+# 1.69: each instrument's description says its port words (spec 33); the KeyLab is a controller, not an instrument.
+from sm import instruments as _instruments     # noqa: E402
+DEVICES = {i.key: i.ports for i in _instruments.all() if i.usb}
+DEVICES["keylab"] = ("keylab 61 mk3 midi", "keylab 61 mk3", "keylab")
+NOT_IT = {i.key: i.not_ports for i in _instruments.all() if i.not_ports}
+NOT_IT["keylab"] = ("daw",)
 
 
 def match(name: str, device: str) -> bool:

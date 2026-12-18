@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QDialog,
                                QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from sm import instruments as _instruments
 from sm import genres
 from sm import song as S
 from sm.deluge import find_cards
@@ -400,7 +401,7 @@ class SoundDialog(QDialog):
         v = QVBoxLayout(self)
         form = QFormLayout()
         self.synth = QComboBox()
-        for k in ("sub37", "take5", "deluge"):
+        for k in _instruments.keys("card"):         # 1.69: every instrument a card line can be on (spec 33)
             self.synth.addItem(genres.synth_label(k), k)
         self.synth.setCurrentIndex(max(0, self.synth.findData(self.line.get("synth"))))
         self.synth.currentIndexChanged.connect(self._fill)
@@ -515,13 +516,13 @@ class SoundDialog(QDialog):
             return
         sl = self.studio.slot_of({"synth": synth, "origin": origin})
         if not sl:
-            self.note.setText("<span style='color:#9a3412'>Presets hasn't seen this preset in a slot on the "
-                              + ("Iridium. Sync 7000s (Presets › Synths › Iridium) puts a song's copy there."
-                                 if synth == "iridium" else "synth. Save it there, then use Get from synth.")
-                              + "</span>")
+            inst = _instruments.get(synth)
+            self.note.setText(f"<span style='color:#9a3412'>Presets hasn't seen this preset in a slot on the "
+                              f"{inst.label}. {inst.unplaced_help}</span>")
             return
-        if synth == "iridium":                       # 1.67: loaded by hand - no program to send
-            self.note.setText(f"In slot <b>{S.slot_text(synth, sl)}</b>. Load it on the Iridium by hand.")
+        if S.program_for(synth, sl) is None:         # nothing selects it (the Iridium): loaded by hand
+            self.note.setText(f"In slot <b>{S.slot_text(synth, sl)}</b>. Load it on the "
+                              f"{_instruments.label(synth)} by hand.")
             return
         self.note.setText(f"In slot <b>{S.slot_text(synth, sl)}</b>. Set the Deluge clip to send "
                           f"<b>{S.program_text(synth, sl)}</b>.")

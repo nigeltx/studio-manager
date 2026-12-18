@@ -27,12 +27,13 @@ LIB_TYPES = tuple(t.lower() for t in SOURCE_TYPES)            # source types tha
 LOCKED_TYPES = LIB_TYPES                                      # fingerprinted
 ADDED_TO = ("user", "ai")                                     # …but these two the app adds to, so a new file in
                                                               # them is not "the library changed under us"
-SYNTH_ORDER = ("take5", "sub37", "deluge", "iridium")
+from sm import instruments as _instruments
+SYNTH_ORDER = _instruments.keys("presets")                    # 1.69: from the instrument registry (spec 33)
 # The synths `rebuild.py` builds a `Patches\<Type>` view for (1.50.1). **The Iridium is not one of them**: his
 # library is 1,248 `.qpat` files and 152 MB, so rebuilding it would write a second 152 MB onto Drive, and the
 # Patches section already lists it by type without copying a byte. (1.67 sends Iridium patches to a transfer card
 # straight from the library, so a by-type copy still buys nothing.)
-REBUILT = tuple(s for s in SYNTH_ORDER if s != "iridium")
+REBUILT = tuple(i.key for i in _instruments.with_role("presets") if i.rebuilt)
 IGNORED_FILES = {"desktop.ini", "thumbs.db", ".ds_store"}
 
 

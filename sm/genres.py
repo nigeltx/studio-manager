@@ -342,14 +342,16 @@ def genre_for(code: str) -> str:
 
 
 # The instruments a sound line can be on (spec Table 3.4). Channel = the MIDI channel the Deluge plays it on.
-SYNTHS = {"sub37": {"label": "Sub 37", "channel": 15, "clip": "SUB 37", "copies": True},
-          "take5": {"label": "Take 5", "channel": 16, "clip": "TAKE 5", "copies": True},
-          "deluge": {"label": "Deluge", "channel": None, "clip": "", "copies": False},
-          # 1.49 made it a file library only (`copies` False). 1.67 gives it slots: the app writes patches to a
-          # transfer card and keeps a record of what is in each slot, so a song's sound has a slot to show.
-          # `channel` stays None: nothing selects a program on it (Nigel loads it by hand, 17 Dec 2026).
-          "iridium": {"label": "Iridium", "channel": None, "clip": "", "copies": True}}
+# Since 1.69 this is read off the instrument registry (spec 33): each instrument's description says it.
+def _card_synths() -> dict:
+    from sm import instruments
+    return {i.key: {"label": i.label, "channel": i.channel, "clip": i.clip, "copies": i.copies}
+            for i in instruments.with_role("card")}
+
+
+SYNTHS = _card_synths()
 
 
 def synth_label(key: str) -> str:
-    return SYNTHS.get(key, {}).get("label", key)
+    from sm import instruments
+    return instruments.label(key)

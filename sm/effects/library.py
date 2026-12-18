@@ -95,7 +95,8 @@ class Library:
     def __init__(self, studio_root: str):
         self.studio_root = studio_root
         self.root = effects_root(studio_root)
-        self.devices: list[DV.Device] = []
+        self.devices: list[DV.Device] = []          # in use - what the card, the list and the sheet show
+        self.all_devices: list[DV.Device] = []      # retired ones too (1.69): their files still move with a song
         self.problems: list[str] = []
         self.defaults: dict[str, Setting] = {}
         self.user: dict[str, list[Setting]] = {}
@@ -104,7 +105,7 @@ class Library:
 
     # -------------------------------------------------------------------------------- reading
     def device(self, code) -> DV.Device | None:
-        return next((d for d in self.devices if d.code == code), None)
+        return next((d for d in self.all_devices if d.code == code), None)
 
     def dev_dir(self, dev, *more) -> str:
         return os.path.join(self.root, dev.folder, *more)
@@ -113,9 +114,11 @@ class Library:
         return self.dev_dir(dev, DEFAULT, f"{dev.code}000 {STUDIO}.json")
 
     def scan(self):
-        self.devices, self.problems = DV.load(self.root)
+        self.all_devices, self.problems = DV.load(self.root, with_retired=True)
+        gone = DV.retired(self.root)
+        self.devices = [d for d in self.all_devices if d.code not in gone]
         self.defaults, self.user, self.songs = {}, {}, {}
-        for dev in self.devices:
+        for dev in self.all_devices:
             self.defaults[dev.code] = self._default(dev)
             self.user[dev.code] = self._user(dev)
             self.songs[dev.code] = self._songs(dev)

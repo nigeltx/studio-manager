@@ -254,18 +254,18 @@ def read_deluge(data: bytes, path: str) -> list[Patch]:
 # ---------------------------------------------------------------- slots on a synth
 
 def place(synth: str, bank: int, slot: int, path: str | None = None) -> str:
-    """How the synth's own panel names a slot: Take 5 U3-07 or F12-01, Sub 37 10-5, Deluge a file."""
-    if synth == "take5":
-        return f"U{bank}-{slot:02d}" if bank <= 16 else f"F{bank - 16}-{slot:02d}"
-    if synth == "sub37":
-        return f"{bank}-{slot}"
-    return path or f"{bank}-{slot}"
+    """How the synth's own panel names a slot: Take 5 U3-07 or F12-01, Sub 37 10-5, Deluge a file. Its
+    description says (spec 33)."""
+    from sm import instruments
+    from sm.instruments.base import Instrument
+    return (instruments.get(synth) or Instrument()).place(bank, slot, path)
 
 
 # ---------------------------------------------------------------- dispatch
 
-SYNTH_FOLDERS = {"take 5": "take5", "sub 37": "sub37", "deluge": "deluge", "iridium": "iridium"}
-SYNTH_LABEL = {"take5": "Take 5", "sub37": "Sub 37", "deluge": "Deluge", "iridium": "Iridium"}
+from sm import instruments as _instruments     # noqa: E402 - 1.69: one description per instrument (spec 33)
+SYNTH_FOLDERS = {i.dir_name.lower(): i.key for i in _instruments.with_role("presets")}
+SYNTH_LABEL = {i.key: i.dir_name for i in _instruments.with_role("presets")}
 PATCH_EXT = {".syx", ".xml", ".qpat"}
 AUDIO_EXT = {".wav", ".mp3", ".aif", ".aiff", ".flac"}
 

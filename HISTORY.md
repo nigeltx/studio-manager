@@ -2067,3 +2067,22 @@ odd one. **Send to Iridium and Imported… went too** (*I think this is covered 
 Nigel: *Just call the Restore a factory preset folder to Factory presets*. The folder is named for what is in it,
 the same way as on the From side. A card already laid out by 1.68.4 has the old folder moved by `tidy`, like the
 rest of `OLD_PLACES`.
+
+## 1.69 — one module per instrument, and effects that can be retired (18 Dec 2026)
+
+Nigel: *make the app modular and flexible enough to add and remove synths and effects without gutting the app*;
+asked how far, *it should include things like the deluge and mpc*; asked whether he wanted to describe a synth
+himself in Settings, *I don't need the diy approach, one self-contained module per synth is really good*. Spec
+section 33 is the design. Counting the places that named each instrument by its key: Take 5 25 files, Sub 37 23,
+Iridium 17, Deluge 40, MPC 23 — which is why the Syntakt took two releases to remove and why the Iridium's first
+scan crashed on the one table (`rebuild.EXT`) it had not been added to.
+
+1.69 is the first step and changes nothing on screen except Retire. `sm/instruments` is a registry of five
+descriptions, and every table that listed instruments by hand now reads them off the descriptions: Presets'
+order, rebuilt set, file types, labels and folders, search words (the Iridium can be searched for by name now),
+factory banks, audition and its notes, which synths are read over USB and how, the session's drivers and channels,
+USB port words, tags-first typing, song copies and renaming; the song card's channels, clips, slot text and
+program changes (and the Sound dialog's synth list, which had left the Iridium out); Change genre's rename inside
+the file; Kits' codes and folders, with the Syntakt kept as RETIRED. `tests/test_instruments.py` freezes how many
+times each file outside the packages still names an instrument; each 1.69.x step moves one instrument's code
+into its package and lowers those numbers. Effects devices gained Retire / Bring back (spec 33.5).

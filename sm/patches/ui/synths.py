@@ -16,19 +16,12 @@ from ..library.scanner import Scanner
 from .theme import paint
 from .models import AMBER, PICKED
 
-READ_SYNTHS = ("take5", "sub37", "deluge")
+from sm import instruments as _instruments     # noqa: E402
+READ_SYNTHS = tuple(i.key for i in _instruments.all() if i.reads and i.usb)   # 1.69: read over USB (spec 33)
 MODES = {"get": "Get from synth", "init": "Mark factory presets", "backup": "Back up",   # 1.68: names Nigel chose
          "refresh": "Update the slot list"}
 
-HOW = {
-    "take5": "The app reads all 256 user and 256 factory programs, one by one. About 80 seconds; nothing is written "
-             "to the Take 5.",
-    "sub37": "The app reads all 256 presets, one by one, with nothing to do on the synth. About 4 minutes; nothing "
-             "is written to the Sub 37. On older firmware that can't be asked, it falls back to telling you to "
-             "press <b>SEND</b> on the SYSEX page's <b>ALL PRESETS</b>.",
-    "deluge": "The app reads every synth preset in the Deluge's SYNTHS folder over USB (about 30 s for 170 presets). "
-              "The Deluge's own USB cable must be on the PC. Nothing is written to the card.",
-}
+HOW = {i.key: i.read_how for i in _instruments.all() if i.read_how}
 
 
 class ReadWorker(QObject):

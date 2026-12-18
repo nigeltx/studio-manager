@@ -21,7 +21,8 @@ from .layout import synth_dir
 
 SONGS = "Songs"
 SONG_ID = re.compile(r"^([A-Z]{2}\d{2})([A-Z]?)$")
-RENAMEABLE = ("take5", "iridium")
+from sm import instruments as _instruments     # noqa: E402
+RENAMEABLE = tuple(i.key for i in _instruments.with_role("presets") if i.renames)   # 1.69: from the registry
 
 
 def songs_dir(root: str, synth: str) -> str:
@@ -59,27 +60,14 @@ def next_name(taken, sid: str) -> str:
 
 
 def rename(synth: str, data: bytes, name: str) -> bytes | None:
-    """The same sound under a new name, or None when the app can't rename this synth's sounds (Sub 37, Deluge)."""
-    if synth == "take5":
-        if data[3] == T5_PROGRAM:
-            head = data[:6]
-        else:
-            head = b"\xF0\x01\x35\x02\x00\x00"           # an edit buffer becomes a program dump, slot 1-1
-        un = bytearray(unpack_ms(t5_payload(data)))
-        raw = name.encode("latin-1", "replace")[:T5_NAME_LEN]
-        un[T5_NAME_AT:T5_NAME_AT + T5_NAME_LEN] = raw + bytes(T5_NAME_LEN - len(raw))
-        body = pack_ms(bytes(un))
-        old = len(t5_payload(data))
-        body = body[:old] + bytes(max(0, old - len(body)))
-        return head + body + b"\xF7"
-    if synth == "iridium":
-        from . import iridium
-        return iridium.rename(data, name, iridium.SONG_BANK)
-    return None
+    """The same sound under a new name, or None when the app can't rename this synth's sounds (Sub 37, Deluge).
+    The instrument's description does it (spec 33)."""
+    i = _instruments.get(synth)
+    return i.rename(data, name) if i and i.renames else None
 
 
 def file_name(synth: str, name: str) -> str:
-    ext = {"take5": ".syx", "sub37": ".syx", "deluge": ".XML", "iridium": ".qpat"}[synth]
+    ext = _instruments.get(synth).preset_ext
     return re.sub(r'[<>:"/\\|?*]', "_", name) + ext
 
 
