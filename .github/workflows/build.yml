@@ -114,7 +114,10 @@ jobs:
               ForEach-Object { "===== $($_.FullName)"; Get-Content $_.FullName -Tail 200 }
             throw "Self-test didn't finish in 5 minutes"
           }
-          Get-Content "$dir\selftest.txt"
+          if (Test-Path "$dir\selftest.txt") { Get-Content "$dir\selftest.txt" }
+          if ((Test-Path "$dir\hang.txt") -and (Get-Item "$dir\hang.txt").Length -gt 0) {
+            "===== hang.txt"; Get-Content "$dir\hang.txt"; throw "Self-test hung"
+          }
           if ($p.ExitCode -ne 0) { throw "Self-test failed (exit $($p.ExitCode))" }
 
   release:

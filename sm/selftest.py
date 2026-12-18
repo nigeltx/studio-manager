@@ -64,6 +64,12 @@ def run(where: str) -> int:
     where = os.path.abspath(where)
     os.makedirs(where, exist_ok=True)
     os.environ["LOCALAPPDATA"] = os.path.join(where, "appdata")
+    # 1.69.1: a self-test that HANGS says nothing (1.69.0 stopped on the clean PC with no selftest.txt). faulthandler's
+    # timer is a C thread, so it writes every thread's stack to hang.txt even when Python itself is stuck, and ends
+    # the process so the build's log can print it.
+    import faulthandler
+    hang = open(os.path.join(where, "hang.txt"), "w")
+    faulthandler.dump_traceback_later(150, exit=True, file=hang)
     lines: list[str] = []
     failed = False
 
@@ -204,6 +210,7 @@ def run(where: str) -> int:
             "the MPC's blank drum program is not the one bench check 37 used"
         return "Sub 37 Init Preset, a built preset, the MPC's blank drum program"
     step("open every data file the app ships", shipped_data)
+    faulthandler.cancel_dump_traceback_later()
     lines.append("PASS" if not failed else "FAIL")
     with open(os.path.join(where, "selftest.txt"), "w", encoding="utf-8") as f:
         f.write("\n".join(lines) + "\n")
