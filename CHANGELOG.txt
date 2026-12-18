@@ -1,3 +1,11 @@
+Studio Manager 1.68.3
+
+- Sync song presets no longer needs a new export when nothing has changed on the Iridium since the last sync. A new
+  button, "Nothing has changed on the Iridium since the last sync", uses the set that sync wrote (still on the card)
+  as what the Iridium holds, so a renamed song preset - ZZ06 that became ER01 - goes straight into the new set. It
+  is offered only while that set on the card is exactly what the last sync wrote, and asks first, because anything
+  changed on the Iridium since would be lost.
+
 Studio Manager 1.68.2
 
 - Song presets still named after an old song ID now catch up. A song whose genre changed before 1.68.1 (ZZ06 that

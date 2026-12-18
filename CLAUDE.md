@@ -853,7 +853,9 @@ copies (`app_songs`), and the last sync. A change on one side flows to the other
 choice, a name that is not a song's passes through untouched. The set is written whole, packed from 7000 in name
 order, for *delete 7000-7999, Import at 7000 with overwrite on*. **It refuses without a NEW export** (unless he
 says the range is empty): it deletes the range, and an old export read as "now" would undo every app-side change
-since. A copy taken in replaces the app's through `sm/deletion.py`, and `SongLinks.replaced` moves the card's
+since. **Nothing has changed on the Iridium since the last sync** (1.68.3, `last_set`) lets the set the last sync
+wrote - still in the card's 7000s folder, and only while it matches the record exactly - stand in for that export,
+after he confirms. A copy taken in replaces the app's through `sm/deletion.py`, and `SongLinks.replaced` moves the card's
 line to the new sound.
 
 **Change genre renames a song's Iridium presets INSIDE the file** (1.68.1, `regenre._iridium_presets` /
