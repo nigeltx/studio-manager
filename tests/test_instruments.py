@@ -154,4 +154,10 @@ def test_the_installer_bundles_every_instrument_package():
     the clean PC because none of them were in it. The build has to collect them itself."""
     import os
     spec = open(os.path.join(os.path.dirname(__file__), "..", "packaging", "sm.spec"), encoding="utf-8").read()
-    assert 'collect_submodules("sm.instruments")' in spec
+    assert 'collect_submodules("sm.instruments")' in spec and "sys.path.insert(0, ROOT)" in spec
+    import inspect
+    from sm import instruments
+    src = inspect.getsource(instruments._load)
+    assert "importlib" not in src
+    for name in instruments.PACKAGES:                # each package is imported where the build can see it
+        assert name in src.split("from . import", 1)[1].split("\n", 1)[0]

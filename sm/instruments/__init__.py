@@ -7,7 +7,6 @@ existing ID is never handed out again and a stray file is listed with a reason, 
 """
 from __future__ import annotations
 
-import importlib
 
 from .base import ROLES, Instrument
 
@@ -23,9 +22,12 @@ _ALL: list[Instrument] = []
 
 def _load():
     if not _ALL:
+        # Imported by name in the source, not through importlib: the Windows build bundles only what it can SEE
+        # imported, and 1.69.0's installed app could not find a single instrument (spec 33).
+        from . import deluge, iridium, mpc, sub37, take5
+        here = {"take5": take5, "sub37": sub37, "deluge": deluge, "iridium": iridium, "mpc": mpc}
         for name in PACKAGES:
-            mod = importlib.import_module(f"{__name__}.{name}")
-            _ALL.append(mod.INSTRUMENT)
+            _ALL.append(here[name].INSTRUMENT)
     return _ALL
 
 

@@ -4,6 +4,8 @@ import os
 from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, collect_submodules
 
 ROOT = os.path.abspath(os.path.join(SPECPATH, ".."))
+import sys
+sys.path.insert(0, ROOT)     # so collect_submodules("sm.instruments") can import the package
 datas = [(os.path.join(ROOT, "sm", "data", n), os.path.join("sm", "data"))
          for n in ("icon.png", "icon.ico", "PC01.pmset", "sub37_init.bin", "take5_init.bin",
                    "mpc-blank-drum.xpm", "deluge-midi-kit.XML")]

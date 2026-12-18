@@ -2095,5 +2095,9 @@ into its package and lowers those numbers. Effects devices gained Retire / Bring
 in `ALLOWED` went from 47 to 35 and four files left it. The song-copy message's stale "Sync 7000s" went with it.
 
 1.69.0 never shipped: its build and tests passed and the installed app hung on the clean PC, because the registry
-imports `sm.instruments.<name>` through `importlib` and PyInstaller only bundles what it can see imported. 1.69.1
-adds `collect_submodules("sm.instruments")` to the spec, and a test holds it there.
+imports `sm.instruments.<name>` through `importlib` and PyInstaller only bundles what it can see imported. The first
+fix, `collect_submodules("sm.instruments")` in the spec, found nothing either, because the build's Python could not
+import `sm` to look; a PyInstaller build in the container showed the real error in seconds - ModuleNotFoundError for
+`sm.instruments.take5` - which the windowed Windows build had turned into a dialog and a five-minute hang. 1.69.1
+imports the five packages with a plain `from . import` (and the spec puts the repo on `sys.path` for good measure),
+and the self-test now arms faulthandler so a hang writes every thread's stack to hang.txt and ends.
