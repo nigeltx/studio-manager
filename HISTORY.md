@@ -2093,3 +2093,7 @@ into its package and lowers those numbers. Effects devices gained Retire / Bring
 `row_menu`, `apply`, `presence`, `window_mixin`) and flags (`slots_as_list`, `onsynth_tip`, `copy_note`,
 `presence_tips`), and the window mixes in whatever `window_mixin` each instrument returns. `main_window.py`'s count
 in `ALLOWED` went from 47 to 35 and four files left it. The song-copy message's stale "Sync 7000s" went with it.
+
+1.69.0 never shipped: its build and tests passed and the installed app hung on the clean PC, because the registry
+imports `sm.instruments.<name>` through `importlib` and PyInstaller only bundles what it can see imported. 1.69.1
+adds `collect_submodules("sm.instruments")` to the spec, and a test holds it there.

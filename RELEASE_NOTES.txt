@@ -1,5 +1,7 @@
 Studio Manager 1.69.1
 
+- Includes 1.69.0 (which did not publish): Effects devices can be retired and brought back (Settings › Effects —
+  devices…), the Iridium can be searched for by name, and it is in the song card's Add sound list.
 - Under the hood: the Iridium is now one self-contained module - its preset file, transfer card, menu and dialogs
   all live in its own package, and the Presets window only asks it what to do (spec section 33.6, step one of
   five). Nothing you use changes.

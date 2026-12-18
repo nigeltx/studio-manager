@@ -147,3 +147,11 @@ def test_find_and_label():
     assert I.label("iridium") == "Iridium" and I.label("syntakt") == "Syntakt"
     with pytest.raises(ValueError):
         I.with_role("drums")
+
+
+def test_the_installer_bundles_every_instrument_package():
+    """The registry imports its packages by name, which PyInstaller cannot follow: 1.69.0's installed app hung on
+    the clean PC because none of them were in it. The build has to collect them itself."""
+    import os
+    spec = open(os.path.join(os.path.dirname(__file__), "..", "packaging", "sm.spec"), encoding="utf-8").read()
+    assert 'collect_submodules("sm.instruments")' in spec

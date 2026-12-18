@@ -37,7 +37,8 @@ channel/clip/slot text/program changes, Change genre's rename-inside, kit codes 
 descriptions; the code still lives in the sections and moves into each package in a 1.69.x step — the Iridium
 first (done in 1.69.1: `sm/instruments/iridium/` holds `qpat.py`, `card.py`, `window.py`, `midici.py`, and Presets'
 window reaches it only through description hooks — `menu`, `read`, `row_menu`, `apply`, `presence`, `window_mixin`,
-`slots_as_list`, `onsynth_tip`, `copy_note`, `presence_tips`), the Deluge last — each lowering `ALLOWED`. **A new instrument is a new package added to `PACKAGES`**; a
+`slots_as_list`, `onsynth_tip`, `copy_note`, `presence_tips`), the Deluge last — each lowering `ALLOWED`. **The registry imports its packages by name, so `packaging/sm.spec` collects `sm.instruments` itself** — 1.69.0
+never shipped because the installed app hung on the clean PC without them. **A new instrument is a new package added to `PACKAGES`**; a
 table that still needs one entry per instrument is a bug the registry exists to prevent (1.49's `KeyError:
 'iridium'`). **Effects devices can be retired** (`effects.devices.retired` / `set_retired`,
 `Effects\_Studio Manager\retired-devices.json`, Settings › Effects — devices… › Retire / Bring back): a retired
