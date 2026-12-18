@@ -27,7 +27,7 @@ from .iridium_ui import IridiumMixin
 from .synths import MODES, READ_SYNTHS, ReadDialog, ReadWorker
 from .type_dialog import TypeDialog
 from .library_dialogs import AlertsDialog, DuplicatesDialog, RebuildDialog, ReorganizeDialog
-from .models import C_ID, TYPE_LABEL, PatchModel, SortProxy
+from .models import C_ID, C_SLOT, TYPE_LABEL, PatchModel, SortProxy
 
 APP = "Studio Manager"                   # 1.0.1: message titles say Studio Manager
 import logging
@@ -161,9 +161,10 @@ class MainWindow(IridiumMixin, QMainWindow):
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         style.table(self.table)
         hh = self.table.horizontalHeader()
-        for c, w in enumerate([26, 24, 220, 80, 56, 140, 70, 100, 56, 44, 58]):
+        for c, w in enumerate([26, 24, 220, 80, 56, 140, 70, 100, 56, 44, 58, 70]):
             self.table.setColumnWidth(c, w)
         hh.moveSection(C_ID, 2)                      # the patch ID shows just before the name
+        hh.moveSection(C_SLOT, 2)                    # 1.67.1: and the slot before that (Nigel: must show the slot)
         style.remember_columns(self.table, "patches.list")     # 1.2: your widths, order and sort are kept
         self.table.selectionModel().selectionChanged.connect(self._selected)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -652,6 +653,8 @@ class MainWindow(IridiumMixin, QMainWindow):
             return
         self.center.setCurrentIndex(0)
         self.refresh()
+        if d.get("onsynth") and d["synth"] == "iridium":     # 1.67.1: the list in slot order
+            self.table.sortByColumn(C_SLOT, Qt.AscendingOrder)
         if d.get("onsynth") and d["synth"] != "iridium":     # 1.67: the Iridium's slots are a list, not banks
             self.bankview.show_synth(d["synth"], SYNTH_LABEL[d["synth"]], {r["hash"] for r in self.model.rows})
             self.center.setCurrentIndex(2)

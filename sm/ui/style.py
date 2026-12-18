@@ -47,9 +47,15 @@ def no_blue(app):
     from PySide6.QtGui import QColor
     pal = app.palette()
     dark = pal.color(QPalette.Window).lightness() < 128
+    stripe = QColor(grey("stripe", dark))
+    if dark:
+        # 1.67.1 (Nigel: the alternating rows have too much contrast in dark mode, match the system): the stripe is
+        # the system's own row colour a small step lighter, rather than a fixed grey that may not suit it
+        v = min(255, pal.color(QPalette.Base).lightness() + 10)
+        stripe = QColor(v, v, v)
     rows = {QPalette.Highlight: QColor(grey("select", dark)),
             QPalette.HighlightedText: QColor(grey("on_select", dark)),
-            QPalette.AlternateBase: QColor(grey("stripe", dark)),
+            QPalette.AlternateBase: stripe,
             QPalette.Link: QColor(grey("ink", dark)),
             QPalette.LinkVisited: QColor(grey("ink_soft", dark))}
     for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
@@ -57,6 +63,15 @@ def no_blue(app):
             pal.setColor(group, role, colour)
     pal.setColor(QPalette.Inactive, QPalette.Highlight, QColor(grey("select_q", dark)))
     app.setPalette(pal)
+    if not getattr(app, "_sm_follow_scheme", False):
+        # Windows switching light/dark while the app runs gives Qt a fresh palette, which would bring back Fusion's
+        # stripes and blue: apply the greys again once it has landed
+        app._sm_follow_scheme = True
+        try:
+            from PySide6.QtCore import QTimer
+            app.styleHints().colorSchemeChanged.connect(lambda *_: QTimer.singleShot(0, lambda: no_blue(app)))
+        except (AttributeError, RuntimeError):
+            pass
 
 
 def rail_selected(button, on: bool):

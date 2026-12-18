@@ -7,11 +7,18 @@ from PySide6.QtGui import QColor, QFont
 from ..library import ptypes
 from ..library.formats import SYNTH_LABEL
 
-COLUMNS = ["", "F", "Name", "Type", "Synth", "Pack", "Source", "Tags", "Rating", "Copies", "ID"]
-C_TYPE, C_TAGS, C_RATING, C_COPIES, C_ID = 3, 7, 8, 9, 10
+COLUMNS = ["", "F", "Name", "Type", "Synth", "Pack", "Source", "Tags", "Rating", "Copies", "ID", "Slot"]
+C_TYPE, C_TAGS, C_RATING, C_COPIES, C_ID, C_SLOT = 3, 7, 8, 9, 10, 11
 from .theme import INK, tone  # noqa: E402
 
 PICKED, AMBER, AMBER_TEXT = "#e7e7e7", "#fde7c7", "#7c2d12"
+
+
+def picked_bg() -> QColor:
+    """The "on a synth now" shade. 1.67.1 (Nigel: *too much contrast in dark mode. use dark grey (match the system)
+    instead of white*): in dark mode it is a dark grey a step off the system's own rows, with the system's text."""
+    from .theme import picked
+    return QColor(picked())
 TYPE_LABEL = {"ai": "AI", "free": "Free", "factory": "Factory", "paid": "Paid", "user": "User", "songs": "Songs", "unsorted": "Unsorted", "backup": "Backup",
               "card": "SD Card"}
 STAR = "★"
@@ -84,6 +91,8 @@ class PatchModel(QAbstractTableModel):
                 return str(r["n_origins"]) if r["n_origins"] and r["n_origins"] > 1 else ""
             if c == C_ID:
                 return r.get("pid") or ""
+            if c == C_SLOT:                         # 1.67.1: where it is on its own synth, as Patches knows it
+                return r.get("slots") or ""
         if role == Qt.UserRole:                     # sort key
             if c == C_RATING:
                 return r["rating"] or 0
@@ -91,18 +100,22 @@ class PatchModel(QAbstractTableModel):
                 return r["n_origins"] or 0
             if c == C_ID and r.get("pid"):
                 return f"{r['pid'][:2]}{int(r['pid'][2:]):06d}"
+            if c == C_SLOT:                         # by number, so 202 comes before 1300; no slot sorts last
+                return r.get("first_slot") if r.get("first_slot") is not None else 10 ** 9
             return (self.data(index, Qt.DisplayRole) or "").lower()
         if role == Qt.BackgroundRole:
             if c == 1 and r.get("is_factory"):
                 return QColor(AMBER)
             if c == 1 and is_ai(r):
-                return QColor(PICKED)
+                return picked_bg()
             if r.get("on_synth"):
-                return QColor(PICKED)
+                return picked_bg()
         if role == Qt.TextAlignmentRole and c == 1:
             return int(Qt.AlignCenter)
         if role == Qt.ForegroundRole:
-            lit = (c == 1 and (r.get("is_factory") or is_ai(r))) or r.get("on_synth")   # light highlight: dark text
+            from .theme import is_dark
+            shade = not is_dark()                   # the "on a synth" shade is light only in light mode
+            lit = (c == 1 and (r.get("is_factory") or (is_ai(r) and shade))) or (r.get("on_synth") and shade)
             if c == C_TYPE and r["kind"] == "sound" and not r.get("ptype_user"):
                 return QColor("#545454") if lit else tone("#545454", "#a2a2a2")
             if c == C_RATING:

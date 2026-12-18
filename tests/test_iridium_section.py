@@ -149,6 +149,32 @@ def test_the_iridium_end_to_end(win, monkeypatch):
     assert not any(cb.isChecked() for cb in get.ticks)
 
 
+def test_targets_iridium_shows_the_slot_and_sorts_by_it(win):
+    """1.67.1, Nigel: the patches shown under target for the iridium must show the slot number."""
+    from sm.patches.library import iridium as I2
+    from sm.patches.ui.models import C_SLOT, COLUMNS
+    w, card = win
+    pw = w._patches_window()
+    pw.db.set_setting("library_root", os.path.join(w.settings["studio_root"], "Patches"))
+    _scan(pw)
+    rec = I2.load(pw.db.setting("library_root"))
+    h = pw.db.one("SELECT hash FROM patch WHERE name='Roslin Pad'")
+    I2.mark(rec, 1301, h, "Roslin Pad")
+    I2.save(pw.db.setting("library_root"), rec)
+    pw.iridium_apply(); pw.fill_tree()
+    it = next(pw.tree.topLevelItem(i) for i in range(pw.tree.topLevelItemCount())
+              if pw.tree.topLevelItem(i).text(0).startswith("TARGETS"))
+    node = next(it.child(i) for i in range(it.childCount()) if it.child(i).text(0).startswith("IRIDIUM"))
+    pw.tree.setCurrentItem(node)
+    QApplication.instance().processEvents()
+    assert COLUMNS[C_SLOT] == "Slot"
+    shown = [(pw.proxy.index(r, C_SLOT).data(), pw.proxy.index(r, 2).data()) for r in range(pw.proxy.rowCount())]
+    assert shown == [("1", "Distant Galaxies Wheel 3"), ("184, 1301", "Roslin Pad"), ("202", "BT Sabers of Sinai"),
+                     ("403", "PPG And Some WMF")]
+    assert pw.table.horizontalHeader().visualIndex(C_SLOT) == 2           # beside the name, not off the edge
+    shot(pw, "targets-iridium")
+
+
 def test_slot_text_helpers():
     from sm.patches.ui.iridium_ui import parse_slots, runs_of
     assert parse_slots("202, 1100-1102;7") == [7, 202, 1100, 1101, 1102]
@@ -170,3 +196,43 @@ def test_factory_slots_are_locked_against_overwrite(win):
     assert not dlg.go.isEnabled() and "factory" in dlg.warn.text()
     dlg.over.setChecked(False)                       # without overwrite the Iridium passes over a taken slot
     assert dlg.go.isEnabled() and dlg.plan[0]["slot"] == 203
+
+
+def test_dark_mode_rows_are_dark_greys(win):
+    """1.67.1, Nigel: the alternating rows have too much contrast in dark mode - dark grey, matching the system,
+    not white. Both the stripe and the "on the synth" shade (every row under TARGETS › IRIDIUM) were light."""
+    from PySide6.QtGui import QColor, QPalette
+    from sm.patches.ui import theme
+    from sm.patches.ui.models import picked_bg
+    from sm.ui.style import no_blue
+    app = QApplication.instance()
+    keep = QPalette(app.palette())
+    try:
+        pal = QPalette(app.palette())
+        for role, c in ((QPalette.Window, "#202020"), (QPalette.Base, "#1c1c1c"), (QPalette.Text, "#ffffff"),
+                        (QPalette.WindowText, "#ffffff")):
+            pal.setColor(role, QColor(c))
+        app.setPalette(pal)
+        no_blue(app)
+        stripe = app.palette().color(QPalette.AlternateBase)
+        on = picked_bg()
+        for c in (stripe, on):
+            assert c.red() == c.green() == c.blue() and c.lightness() < 70, c.name()
+        assert stripe.lightness() > 0x1c and on.lightness() > stripe.lightness()
+        w, card = win
+        pw = w._patches_window()
+        pw.db.set_setting("library_root", os.path.join(w.settings["studio_root"], "Patches"))
+        _scan(pw)
+        it = next(pw.tree.topLevelItem(i) for i in range(pw.tree.topLevelItemCount())
+                  if pw.tree.topLevelItem(i).text(0).startswith("TARGETS"))
+        pw.tree.setCurrentItem(next(it.child(i) for i in range(it.childCount())
+                                    if it.child(i).text(0).startswith("IRIDIUM")))
+        QApplication.instance().processEvents()
+        from PySide6.QtCore import Qt
+        bg = pw.proxy.index(0, 2).data(Qt.BackgroundRole)
+        assert bg.lightness() < 70
+        assert pw.proxy.index(0, 2).data(Qt.ForegroundRole) is None       # the system's own light text
+        shot(pw, "targets-iridium-dark")
+        assert theme.picked() == on.name()
+    finally:
+        app.setPalette(keep)

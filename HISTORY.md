@@ -1950,3 +1950,19 @@ Three things the build had to get right that the plan did not spell out:
   factory layout: the factory slots are read from the factory files' names every time, so 1,248 entries are never
   written down twice and a re-scan of the factory set is the whole of "reset".
 
+## 1.67.1 — the Iridium's slot in the list (17 Dec 2026)
+
+Nigel, the first evening with 1.67: *the patches shown under target for the iridium must show the slot number.*
+The list knew only whether a patch was on a synth (shaded) and its places in a tooltip. A **Slot** column now
+shows the slots on the patch's OWN synth (`search` `slots`, ordered by bank and slot) and sorts on the first one
+as a number (`first_slot`), so 202 comes before 1300. It sits beside the ID, and TARGETS › IRIDIUM opens sorted
+by it. The Take 5 and Sub 37 get the column too; their target is the bank grid, so it shows in the other lists.
+
+The same evening: *the rows are also alternating have too much contrast in dark mode. use dark grey (match the
+system) instead of white.* Patches painted "on a synth now" rows `#e7e7e7` with dark text in both themes - the
+1.0 rule that the app's highlights are light and carry their own ink - and under TARGETS every row is on the
+synth, so in dark mode the list was white bars. `theme.picked()` is now the system's Base a step lighter in dark
+mode (a true grey) with the system's own text, used by the model and by `paint`; and `style.no_blue` takes the
+dark stripe from Base the same way instead of a fixed `#2b2b2b`, and re-applies itself when Windows switches
+scheme, since Qt hands over a fresh palette then.
+
