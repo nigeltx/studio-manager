@@ -17,8 +17,8 @@ from .theme import paint
 from .models import AMBER, PICKED
 
 READ_SYNTHS = ("take5", "sub37", "deluge")
-MODES = {"get": "Get from synth", "init": "Initialize factory presets", "backup": "Back up",
-         "refresh": "Refresh what is on it"}
+MODES = {"get": "Get from synth", "init": "Mark factory presets", "backup": "Back up",   # 1.68: names Nigel chose
+         "refresh": "Update the slot list"}
 
 HOW = {
     "take5": "The app reads all 256 user and 256 factory programs, one by one. About 80 seconds; nothing is written "

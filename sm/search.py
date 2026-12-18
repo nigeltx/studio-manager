@@ -8,7 +8,7 @@ import re
 from sm import genres
 
 BUILT_IN = {"Not on a synth yet": "notonsynth", "Shelved": "status:shelved"}
-HELP = ("Text matches ID, name, notes and tags. Filters: genre:psygoa  status:playable  uses:BS014 (a patch, sample or "
+HELP = ("Text matches ID, name, notes and tags. Filters: genre:psygoa  status:playable  uses:BS014 (a preset, sample or "
         "pattern)  synth:take5  key:F#  bpm:140-148  rating:>=4  notonsynth")
 
 

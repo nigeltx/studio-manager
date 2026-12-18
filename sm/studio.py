@@ -236,7 +236,7 @@ class Studio:
             try:
                 self.patches = patch_index.build(self.patch_db)
             except Exception as e:  # noqa: BLE001
-                self.problems.append(("Patches", f"Can't read the patch library: {e}"))
+                self.problems.append(("Patches", f"Can't read the preset library: {e}"))
                 self.patches = []
         self.follow_ids()
         self.samples = []

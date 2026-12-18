@@ -83,7 +83,7 @@ class MainWindow(QMainWindow):
                 ("Read MPC", self.read_mpc, "Read the MPC's projects and fill in each song's kit, "
                                             "instruments and samples", ""),
                 ("Song sheet", self.song_sheet, "The selected card as a PDF for the music stand", ""),
-                ("Rescan", self.rescan, "Read Studio › Songs and the libraries again (F5)", "F5")):
+                ("Reload library", self.rescan, "Read Studio › Songs and the libraries again (F5)", "F5")):
             a = QAction(text, self)
             a.setToolTip(tip)
             a.triggered.connect(fn)
@@ -148,7 +148,7 @@ class MainWindow(QMainWindow):
         self.back_btn.clicked.connect(self.go_back)
         rv.addWidget(self.back_btn)
         QShortcut(QKeySequence("Alt+Left"), self, activated=self.go_back)
-        for key, text in (("songs", "SONGS"), ("patterns", "PATTERNS"), ("patches", "PATCHES"),
+        for key, text in (("songs", "SONGS"), ("patterns", "PATTERNS"), ("patches", "PRESETS"),
                           ("kits", "KITS"), ("samples", "SAMPLES"), ("effects", "EFFECTS")):
             b = QToolButton()
             b.setText(text)
@@ -160,7 +160,7 @@ class MainWindow(QMainWindow):
             b.setToolTip({"songs": "Song cards",
                           "kits": "The kit library: the Deluge's and the MPC's kits, and a song's own",
                           "samples": "The sample library, the Deluge's card and the MPC's samples",
-                          "patches": "The patch library, audition, Get from synth and the synths' slots",
+                          "patches": "The preset library, audition, Get from synth and the synths' slots",
                           "patterns": "The pattern library, Request patterns, Read and Send to the Deluge",
                           "effects": "Every pedal's and the mixer's settings: a studio default, and a song's own "
                                      "copy when it needs one"}[key])
@@ -268,7 +268,7 @@ class MainWindow(QMainWindow):
         self.insp.setTextFormat(Qt.RichText)
         self.insp.setAlignment(Qt.AlignTop)
         iv.addWidget(self.insp)
-        self.insp_open = QPushButton("Open in Patches")
+        self.insp_open = QPushButton("Open in Presets")
         self.insp_open.clicked.connect(self._insp_open_app)
         iv.addWidget(self.insp_open)
         self.insp_using = QPushButton("Find songs using it")
@@ -308,7 +308,7 @@ class MainWindow(QMainWindow):
         """1.0 (spec 13.2): on a new PC, open Patches, Patterns and Samples once so each builds its library from
         Drive (the old apps' data, if this PC has it, is copied first), then come back to Songs."""
         from PySide6.QtCore import QTimer
-        QMessageBox.information(self, APP_NAME, "Studio Manager will now read the patch, pattern and sample libraries "
+        QMessageBox.information(self, APP_NAME, "Studio Manager will now read the preset, pattern and sample libraries "
                                 "on Drive, once. The samples take longest. You can carry on while it works.")
         for key in ("patches", "patterns", "samples"):
             self.show_section(key)
@@ -657,7 +657,7 @@ class MainWindow(QMainWindow):
             card.sounds().insert(sum(1 for x in card.sounds() if (st.patch(x.get("origin", "")) or {}).get("song_copy")),
                                  line)
             card.save()
-            st.journal("patch copy added", sid, p["id"])
+            st.journal("preset copy added", sid, p["id"])
             added.append((sid, p["id"]))
         if added and self.current and self.current[0] == "song":
             self._show_current()
@@ -1008,7 +1008,7 @@ class MainWindow(QMainWindow):
         code, _ = S.split_id(s.sid)
         nid = self.studio.next_id(code)
         name, ok = QInputDialog.getText(self, "Make a song copy",
-                                        f"{s.sid} becomes {nid}, “from {s.sid}”. Its own patterns, patches and samples "
+                                        f"{s.sid} becomes {nid}, “from {s.sid}”. Its own patterns, presets and samples "
                                         f"are copied as {nid}'s; everything else still points at the same items.\n\n"
                                         "Name:", text=s.name)
         if not ok:
@@ -1032,7 +1032,7 @@ class MainWindow(QMainWindow):
             from sm import songcopies
             made = songcopies.copy_patch_copies(self, old, new)
             if made:
-                out.append(f"{len(made)} patch cop{'ies' if len(made) != 1 else 'y'}")
+                out.append(f"{len(made)} preset cop{'ies' if len(made) != 1 else 'y'}")
             made = songcopies.copy_sample_copies(self, old, new)
             if made:
                 out.append(f"{len(made)} sample cop{'ies' if len(made) != 1 else 'y'}")
@@ -1040,8 +1040,8 @@ class MainWindow(QMainWindow):
             if made:
                 out.append(f"{len(made)} effects cop{'ies' if len(made) != 1 else 'y'}")
         except Exception as e:  # noqa: BLE001
-            log.exception("copying the song's patch and sample copies")
-            QMessageBox.warning(self, APP_NAME, f"The song was copied, but not all its patch and sample copies: {e}")
+            log.exception("copying the song's preset and sample copies")
+            QMessageBox.warning(self, APP_NAME, f"The song was copied, but not all its preset and sample copies: {e}")
         return out
 
     def song_sheet(self):
@@ -1306,20 +1306,20 @@ class MainWindow(QMainWindow):
             p = st.patch(line.get("origin", "")) if line.get("origin") else None
             name = st.name_of(line)
             self.insp_title.setText(f"{genres.synth_label(synth)} · {name}")
-            rows = [("Patch", f"{p['id']} {p.get('name', '')}" if p else ("the song's own" if synth == "deluge" else "—")),
+            rows = [("Preset", f"{p['id']} {p.get('name', '')}" if p else ("the song's own" if synth == "deluge" else "—")),
                     ("Type", p.get("type", "") if p else ""), ("Role", line.get("role", "")),
                     ("Plays in", ", ".join(s.section_label(x) for x in line.get("plays_in", [])))]
             if genres.SYNTHS.get(synth, {}).get("copies"):
                 sl = st.slot_of(line)
-                rows += [("Slot", S.slot_text(synth, sl) if sl else ("not in a slot Patches has on record" if synth == "iridium" else "not in a user slot when Patches last read the synth")),
+                rows += [("Slot", S.slot_text(synth, sl) if sl else ("not in a slot Presets has on record" if synth == "iridium" else "not in a user slot when Presets last read the synth")),
                          ("Program", S.program_text(synth, sl) if sl else "")]
             if p:
                 others = [x.sid for x in st.songs_using(p["id"]) if x.sid != s.sid]
                 rows.append(("Also in", ", ".join(others) or "no other song"))
                 where = ", ".join(x.get("place", "") for x in p.get("slots") or [])
                 if where:
-                    rows.append(("Seen in", where + " (when Patches last read the synth)"))
-                self.insp_open.setText("Open in Patches")
+                    rows.append(("Seen in", where + " (when Presets last read the synth)"))
+                self.insp_open.setText("Open in Presets")
                 self.insp_open.show(); self.insp_using.show()
             self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))
         else:
@@ -1362,16 +1362,16 @@ class MainWindow(QMainWindow):
         from sm.patches.library.db import DB
         if patchlinks.needs_copy():
             while patchlinks.patch_manager_running():
-                if QMessageBox.question(self, APP_NAME, "Patches is now part of Studio Manager. Close the Patch "
-                                        "Manager, then press Retry to copy its library.\n\nCancel opens Patches "
+                if QMessageBox.question(self, APP_NAME, "Presets is now part of Studio Manager. Close the Preset "
+                                        "Manager, then press Retry to copy its library.\n\nCancel opens Presets "
                                         "later, without the copy.", QMessageBox.Retry | QMessageBox.Cancel) \
                         != QMessageBox.Retry:
                     return None
             try:
                 n = patchlinks.copy_db()
                 self._copied = n
-                self.studio_note = (f"Patches: the Patch Manager's library was copied in ({n:,} patches). From now on "
-                                    "use Patches here; the Patch Manager is kept only as a fallback.")
+                self.studio_note = (f"Presets: the Patch Manager's library was copied in ({n:,} presets). From now on "
+                                    "use Presets here; the Patch Manager is kept only as a fallback.")
             except Exception as e:  # noqa: BLE001
                 log.exception("copying the Patch Manager's database")
                 QMessageBox.warning(self, APP_NAME, f"Couldn't copy the Patch Manager's library: {e}")
@@ -1379,8 +1379,8 @@ class MainWindow(QMainWindow):
         try:
             self.patch_db = DB()
         except Exception as e:  # noqa: BLE001
-            log.exception("opening the Patches database")
-            QMessageBox.warning(self, APP_NAME, f"Couldn't open the patch library: {e}")
+            log.exception("opening the Presets database")
+            QMessageBox.warning(self, APP_NAME, f"Couldn't open the preset library: {e}")
             self.patch_db = None
         if self.patch_db is not None and not self.patch_db.setting("library_root") and self.settings.get("studio_root"):
             lib = os.path.join(self.settings["studio_root"], "Patches")
@@ -1627,7 +1627,7 @@ class MainWindow(QMainWindow):
         """Add sound…'s Play and Get from synth buttons (spec 10.4), both through the Patches section."""
         def audition(h):
             w = self._patches_window()
-            return w.audition_hash(h) if w else "Patches couldn't be opened."
+            return w.audition_hash(h) if w else "Presets couldn't be opened."
 
         def get(synth):
             w = self._patches_window()
@@ -2136,7 +2136,7 @@ class MainWindow(QMainWindow):
                                 f"Studio_Manager_Spec_v{'.'.join(__version__.split('.')[:2])}.pdf")
 
     def _about(self):
-        QMessageBox.about(self, APP_NAME, f"<b>{APP_NAME} {__version__}</b><br>Songs, Patterns, Patches and Samples."
+        QMessageBox.about(self, APP_NAME, f"<b>{APP_NAME} {__version__}</b><br>Songs, Patterns, Presets and Samples."
                           "<br><br>"
                           f"Studio folder: {self.settings.get('studio_root')}<br>Logs: {log_dir()}<br>"
                           "Design: Studio → Software → Studio Manager → Studio_Manager_Spec_v"

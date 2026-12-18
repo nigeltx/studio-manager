@@ -112,7 +112,7 @@ def test_patches_section_in_the_window(win):
     assert os.path.exists(os.path.join(os.environ["LOCALAPPDATA"], "StudioManager", "patches.db"))
     assert {p["id"] for p in w.studio.patches} == {"UN1559", "BS218", "PD003"}
     app.processEvents()
-    assert any("copied in (3 patches)" in t for t in w.shown)
+    assert any("copied in (3 presets)" in t for t in w.shown)
     s = make_song(w.studio, "PT01")
     s.sounds().append({"synth": "take5", "origin": "UN1559", "hash": "h1", "role": "pad", "plays_in": []})
     s.save()

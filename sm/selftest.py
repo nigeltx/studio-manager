@@ -151,7 +151,7 @@ def run(where: str) -> int:
         assert w.samples is not None and w.sections.currentWidget() is w.samples
         w.grab().save(os.path.join(where, "samples.png"))
         w.close()
-        return "drawn, with Patches, Patterns and Samples"
+        return "drawn, with Presets, Patterns and Samples"
     step("open the window", window)
 
     def delete_and_undo():
@@ -182,7 +182,7 @@ def run(where: str) -> int:
             import sounddevice  # noqa: F401
             return "soundfile, sounddevice, mido"
         return "soundfile, mido"
-    step("load the Patches section's sound and MIDI libraries", sound_libs)
+    step("load the Presets section's sound and MIDI libraries", sound_libs)
 
     def shipped_data():
         """1.11: every data file the app needs at run time, opened on the machine it was installed on.

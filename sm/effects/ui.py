@@ -204,7 +204,7 @@ class EffectsWindow(QWidget):
         self.b_compare = QPushButton("Compare…")
         self.b_compare.setToolTip("Every control beside the studio default, with Use the default's value")
         self.b_delete = QPushButton("Delete…")
-        self.b_rescan = QPushButton("Rescan")
+        self.b_rescan = QPushButton("Reload library")
         for b, fn in ((self.b_new, self.new_from_default), (self.b_copy, self.make_song_copy),
                       (self.b_saveas, self.save_as), (self.b_compare, self.compare), (self.b_delete, self.delete),
                       (self.b_rescan, self.scan)):

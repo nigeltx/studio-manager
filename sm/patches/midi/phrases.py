@@ -63,7 +63,7 @@ def builtins(bpm=145):
             ("rolling", "Rolling bass", lambda: _rolling(bpm), False, "Psytrance bass"),
             ("pad", "Pad chord", _pad, False, "Pads (four notes leaves one Take 5 voice spare)"),
             ("stab", "Two-note stab", _stab, False, "Sub 37 in DUO MODE"),
-            ("arp", "Hold for arp", _arp, True, "Arpeggiator and sequencer patches; sends MIDI clock")):
+            ("arp", "Hold for arp", _arp, True, "Arpeggiator and sequencer presets; sends MIDI clock")):
         ev, length = fn()
         out.append(Phrase(key, label, ev, length, clock, bpm if (clock or key == "rolling") else None, for_))
     return out

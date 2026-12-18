@@ -122,7 +122,7 @@ class Take5Page(QWidget):
 
     def show_values(self, r: T.Recipe):
         self.recipe = r
-        self.title.setText(r.label or "Take 5 patch")
+        self.title.setText(r.label or "Take 5 preset")
         self.sub.setText(f"Take 5 · {r.type or 'type not set'} · revision {r.revision} · "
                          f"{style.plural(len(r.values), 'parameter')} set"
                          + (f" · made {r.made}" if r.made else ""))

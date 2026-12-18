@@ -69,13 +69,22 @@ def test_the_iridium_end_to_end(win, monkeypatch):
     rows = {r["slot"]: r for r in pw.db.slot_rows("iridium")}
     assert set(rows) == {1, 184, 202, 403}                   # the factory slots, from the file names
     shot(pw, "patches-window")
-    import inspect
-    assert "self.iridium_menu(" in inspect.getsource(pw._fill_synths_menu)
     from PySide6.QtWidgets import QMenu
-    sub = QMenu()                                             # Synths ▾ › Iridium is built without a device
-    pw.iridium_menu(sub)
-    texts = [a.text() for a in sub.actions()]
-    assert "Sync 7000s…" in texts and "Restore factory slots…" in texts and "7000s not synced yet" in texts
+    menus = {}
+    for key in ("take5", "sub37", "deluge", "iridium"):   # 1.68: one menu per synth, built without a device
+        menus[key] = QMenu()
+        pw._fill_synth_menu(key, menus[key])
+    texts = {k: [a.text() for a in m.actions() if a.text()] for k, m in menus.items()}
+    for k in texts:                                       # the same reads, in the same place, on every synth
+        assert texts[k][:3] == ["Get from synth…", "Mark factory presets…", "Back up…"], k
+    assert texts["iridium"][3] == "Update the slot list" and texts["take5"][3] == "Update the slot list"
+    for t in ("Sync song presets…", "Restore factory presets…", "Song presets not synced yet",
+              "Factory presets not marked yet", "Show the loaded preset (USB)"):
+        assert t in texts["iridium"], t
+    assert "Request a preset…" in texts["sub37"] and "Randomize…" in texts["take5"]
+    assert "Check the connection…" in texts["deluge"]
+    assert [b.text() for b in pw.pills.values()] == ["○ Take 5 ▾", "○ Sub 37 ▾", "○ Deluge ▾", "● Iridium ▾"] or \
+        [b.text()[2:] for b in pw.pills.values()] == ["Take 5 ▾", "Sub 37 ▾", "Deluge ▾", "Iridium ▾"]
 
     # a song copy, renamed on its first layer and put in bank Songs
     from sm.patches.library import ids as pids
@@ -90,7 +99,7 @@ def test_the_iridium_end_to_end(win, monkeypatch):
     dlg = U.SyncDialog(pw, pw.db, pw.db.setting("library_root"), card, songs=pw.songs)
     shot(dlg, "sync-no-export")
     assert not dlg.go.isEnabled()
-    dlg._nothing()
+    dlg._nothing()   # There are no song presets yet
     assert [c.what for c in dlg.plan] == ["from app"] and dlg.go.isEnabled()
     shot(dlg, "sync-first")
     dlg._write()
@@ -143,10 +152,6 @@ def test_the_iridium_end_to_end(win, monkeypatch):
     pw.iridium_restore()
     assert "00202-BT Sabers of Sinai.qpat" in os.listdir(os.path.join(card, I.HOME, I.OUTGOING))
 
-    # Get from the card: the export's file is in the library already, and its slot is recorded
-    get = U.GetDialog(pw, pw.db, pw.db.setting("library_root"), card)
-    shot(get, "get-from-card")
-    assert not any(cb.isChecked() for cb in get.ticks)
 
 
 def test_targets_iridium_shows_the_slot_and_sorts_by_it(win):
@@ -236,3 +241,92 @@ def test_dark_mode_rows_are_dark_greys(win):
         assert theme.picked() == on.name()
     finally:
         app.setPalette(keep)
+
+
+def _export(card, name, files):
+    d = os.path.join(card, "EXPORT", name); os.makedirs(d)
+    for f, data in files.items():
+        open(os.path.join(d, f), "wb").write(data)
+    os.utime(d, (time.time() + 10, time.time() + 10))
+    return d
+
+
+def _run_read(pw, card, mode, pick_rel=None):
+    from tests.conftest import pump_until
+    from sm.patches.ui import iridium_ui as U
+    dlg = U.ReadDialog(pw, pw.db, pw.db.setting("library_root"), card, mode, songs=pw.songs)
+    if pick_rel:
+        dlg.pick.setCurrentIndex(next(i for i in range(dlg.pick.count()) if dlg.pick.itemData(i)["rel"] == pick_rel))
+    if mode != "backup":
+        dlg._read()
+        assert pump_until(QApplication.instance(), lambda: dlg.export is not None, 10)
+    shot(dlg, f"read-{mode}")
+    dlg._do()
+    if mode == "backup":
+        assert pump_until(QApplication.instance(), lambda: bool(dlg.said), 10)
+    return dlg
+
+
+def test_reading_the_whole_iridium(win):
+    """1.68 (Nigel: the app showed 1,245 and the Iridium holds 3,099): Get from synth, Update the slot list, Back up
+    and Mark factory presets, all from an Export of every slot on the card."""
+    w, card = win
+    pw = w._patches_window()
+    root = os.path.join(w.settings["studio_root"], "Patches")
+    pw.db.set_setting("library_root", root)
+    _scan(pw)
+    raw = {f: open(os.path.join(DATA, f), "rb").read() for f in os.listdir(DATA)}
+    gal, sab, ppg = (raw["00001-Distant Galaxies Wheel 3.qpat"], raw["00202-BT Sabers of Sinai.qpat"],
+                     raw["00403-PPG And Some WMF.qpat"])
+    mine, song = I.rename(ppg, "My Lead"), I.rename(gal, "PT01", "Songs")
+    # the Iridium now: 184 deleted, a preset of his own at 1300 and a song preset at 7000
+    _export(card, "export-001", {"00001-Distant Galaxies Wheel 3.qpat": gal, "00202-BT Sabers of Sinai.qpat": sab,
+                                 "00403-PPG And Some WMF.qpat": ppg, "01300-My Lead.qpat": mine, "07000-PT01.qpat": song})
+    dlg = _run_read(pw, card, "get")
+    assert [x["name"] for x in dlg.items] == ["My Lead", "PT01"]
+    assert dlg.kept == 2
+    pw.iridium_apply()
+    assert {r["slot"] for r in pw.db.slot_rows("iridium")} == {1, 202, 403, 1300, 7000}   # exactly the Iridium
+    user = os.path.join(root, "Iridium", "Sources", "User")
+    assert any("01300-My Lead.qpat" in fs for _, _, fs in os.walk(user))
+    assert any(f == "PT01.qpat" for _, _, fs in os.walk(os.path.join(root, "Iridium", "Songs")) for f in fs)
+    # Update the slot list keeps nothing and changes nothing more
+    dlg = _run_read(pw, card, "refresh")
+    assert dlg.kept == 0 and "5 presets" in dlg.said
+    # Back up copies the export whole into Backups, which is never scanned
+    dlg = _run_read(pw, card, "backup")
+    back = [d for d in os.listdir(os.path.join(root, "Iridium", "Backups"))]
+    assert len(back) == 1 and len(os.listdir(os.path.join(root, "Iridium", "Backups", back[0]))) == 5
+    # Mark factory presets, from a factory-reset Iridium that holds one factory preset the library hasn't got
+    newfac = I.rename(sab, "New Factory Pad")
+    _export(card, "export-002", {"00001-Distant Galaxies Wheel 3.qpat": gal, "00184-Roslin Pad.qpat":
+                                 raw["00184-Roslin Pad.qpat"], "00202-BT Sabers of Sinai.qpat": sab,
+                                 "00403-PPG And Some WMF.qpat": ppg, "00404-New Factory Pad.qpat": newfac})
+    rec = I.load(root); rec["sync"] = {"PT01": "x"}; rec["synced_at"] = "then"; I.save(root, rec)
+    dlg = _run_read(pw, card, "init", "EXPORT/export-002" if os.sep == "/" else "EXPORT\\export-002")
+    assert [x["name"] for x in dlg.items] == ["New Factory Pad"]
+    _scan(pw)
+    rec = I.load(root)
+    assert sorted(int(k) for k in rec["factory"]) == [1, 184, 202, 403, 404] and rec["slots"] == {}
+    assert rec["sync"] == {}                              # a reset clears the 7000s: the next sync puts them back
+    assert {r["slot"] for r in pw.db.slot_rows("iridium")} == {1, 184, 202, 403, 404}
+    assert pw.db.one("SELECT COUNT(*) FROM patch p WHERE p.name='New Factory Pad' AND " + __import__(
+        "sm.patches.library.db", fromlist=["FACTORY_SQL"]).FACTORY_SQL) == 1
+
+
+def test_imported_clears_the_card_and_send_offers_to(win, monkeypatch):
+    from sm.patches.ui import iridium_ui as U
+    w, card = win
+    pw = w._patches_window()
+    root = os.path.join(w.settings["studio_root"], "Patches")
+    pw.db.set_setting("library_root", root)
+    _scan(pw)
+    r = dict(pw.db.q("SELECT hash, name, data FROM patch WHERE name='Roslin Pad'")[0])
+    U.SendDialog(pw, pw.db, root, card, [r])._write()
+    assert I.outgoing(card)
+    U.ImportedDialog.exec = lambda self: (self._record(), 1)[1]
+    try:
+        pw.iridium_imported()
+    finally:
+        del U.ImportedDialog.exec
+    assert I.outgoing(card) == []                         # imported, so the card's copy has gone to SM_TRASH

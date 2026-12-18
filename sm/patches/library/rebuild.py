@@ -183,7 +183,7 @@ def plan(db, root: str, synths=REBUILT) -> Plan:
             if rel in used_src:
                 continue
             if h is None:
-                pl.removes.append((p, "not a single patch for this synth"))
+                pl.removes.append((p, "not a single preset for this synth"))
             elif h in wanted_hashes:
                 pl.removes.append((p, "a second copy of a sound already in Patches"))
             elif db.one("SELECT blank FROM patch WHERE hash=?", (h,)):

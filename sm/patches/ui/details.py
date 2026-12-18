@@ -51,7 +51,7 @@ class Details(QScrollArea):
         body = QWidget(); self.setWidget(body)
         v = QVBoxLayout(body); v.setAlignment(Qt.AlignTop)
 
-        self.title = style.title(QLabel("Select a patch"))
+        self.title = style.title(QLabel("Select a preset"))
         self.sub = style.muted(QLabel("")); self.sub.setWordWrap(True)
         v.addWidget(self.title); v.addWidget(self.sub)
 
@@ -117,7 +117,7 @@ class Details(QScrollArea):
         for b in self.star_btns:
             b.setEnabled(on)
         if not on:
-            self.title.setText("Select a patch"); self.sub.setText(""); self.tags.clear(); self.starter.clear()
+            self.title.setText("Select a preset"); self.sub.setText(""); self.tags.clear(); self.starter.clear()
             self.notes.setText(""); self.prev_list.clear(); self.where.setText(""); self.heard.setText("")
             self.onsynth.setText(""); self.usedin.setText("")
             self._fill_crates(); return
@@ -147,10 +147,10 @@ class Details(QScrollArea):
             lines.append(f"<b>{TYPE_LABEL.get(o['type'], o['type'])}</b> {o['rel'].replace('::', ' › ')}{pos}")
         pf = self.db.q("SELECT path, folder FROM patch_file WHERE hash=?", (row["hash"],))
         if pf:
-            lines.insert(0, f"<b>In Patches</b> {pf[0]['folder']} › {os.path.basename(pf[0]['path'])}")
+            lines.insert(0, f"<b>In the Patches folder</b> {pf[0]['folder']} › {os.path.basename(pf[0]['path'])}")
         self.onsynth.setText(self._onsynth_text(row))
         self.usedin.setText(self._usedin_text(row))
-        self.where.setText("<br>".join(lines) or "<i>Its file is gone, but the patch and what you added are kept.</i>")
+        self.where.setText("<br>".join(lines) or "<i>Its file is gone, but the preset and what you added are kept.</i>")
         if m and m["last_heard"]:
             self.heard.setText(f"Last heard {time.strftime('%d %b %Y %H:%M', time.localtime(m['last_heard']))} · "
                                f"{m['times_heard']} times")
@@ -231,7 +231,7 @@ class Details(QScrollArea):
                 w.setParent(None); w.deleteLater()
         manual = [c for c in self.db.crates() if not c["query"]]
         if not manual:
-            l = QLabel("No crates yet — right-click patches → Add to crate → New crate…")
+            l = QLabel("No crates yet — right-click presets → Add to crate → New crate…")
             l.setStyleSheet("color:#909090;"); l.setWordWrap(True); self.crate_box.addWidget(l); return
         mine = set(self.db.crates_of(self.row["hash"])) if self.row else set()
         for c in manual:

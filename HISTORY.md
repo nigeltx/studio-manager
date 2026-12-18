@@ -1966,3 +1966,34 @@ mode (a true grey) with the system's own text, used by the model and by `paint`;
 dark stripe from Base the same way instead of a fixed `#2b2b2b`, and re-applies itself when Windows switches
 scheme, since Qt hands over a fresh palette then.
 
+## 1.68 — one menu per synth, "preset", and reading the whole Iridium (17 Dec 2026)
+
+It began with a count: *the iridium shows only 1245 patches in the app, but on the device it shows 3099.* The app
+knew only what its factory files and its own sends said, so Nigel asked for the Iridium to be read the way the
+others are (*we need to keep the workflow in line with other synths*), and from there for the toolbar itself:
+*i want each synth to have it's own item in the menu bar at the top, then include every action that can be taken
+from it under that*, shown to him as a mockup before anything was built. Then the words: *Call Read from Iridium...
+Get from synth... like the others*; a Back up for the Iridium *now that we have decided to dump all the patches*;
+Mark factory presets for it too (*we will be pulling the factory synths from the Iridium just like the others*);
+*Change Sync 7000s to Sync song patches*; and *change the word patch to preset universally because it is
+confusing*. "Initialize factory presets" was going to become "Restore factory presets" until it was pointed out
+that on the other synths it writes nothing - it reads and marks - so it is **Mark factory presets**, and Restore
+is the Iridium's own (Waldorf's files back on the card). "Refresh what is on it" and "Rescan" were *unclear*:
+**Update the slot list** and **Reload library**.
+
+Three decisions worth keeping:
+
+- **An Iridium read is an Export of every slot** (`iridium.exports`, `read_folder`, `set_whole`). Export writes
+  every file by slot and byte for byte, so the folder IS the instrument. A read sets the record to exactly the
+  export - a slot not in it is EMPTY - which is what makes the count match. The dialog lists every export folder
+  on the card and warns when the one picked does not start at slot 1, because a partial export read as the whole
+  instrument would empty everything it left out.
+- **Mark factory presets makes the record's `factory` map the factory layout** (`factory_slots(db, rec)` reads it
+  before the file names), copies any preset with no Sources › Factory copy into Sources › Factory (that copy is what
+  FACTORY_SQL marks F), and **forgets the last sync**: a factory reset clears 7000-7999, so a remembered sync would
+  read every song preset as "gone on the Iridium" and drop it. Forgotten, the next sync puts them all back.
+- **"Preset" is the word on screen, not on Drive.** Every string the app shows was converted by a script that skips
+  docstrings, SQL and one-word keys, and keeps the phrases that name the Drive folder (Studio › Patches, the Patches
+  folder, Patches › Iridium › Backups) or the old Patch Manager. The folder, the section's internal key `patches`,
+  the database and the code keep their names: renaming the folder would move his whole library for a word.
+

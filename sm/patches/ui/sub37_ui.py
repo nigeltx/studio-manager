@@ -35,7 +35,7 @@ class RequestPatchDialog(QDialog):
     def __init__(self, parent, next_id=None, songs=(), ptype="Bass", revise="", patches=()):
         super().__init__(parent)
         self.next_id = next_id                 # type -> the next free patch ID, from the registry
-        self.setWindowTitle("Request a patch")
+        self.setWindowTitle("Request a preset")
         self.setMinimumWidth(620)
         v = QVBoxLayout(self)
         intro = QLabel("Fill in what matters; leave the rest and Claude chooses. <b>Copy</b> puts the request on "
@@ -44,7 +44,7 @@ class RequestPatchDialog(QDialog):
         v.addWidget(intro)
         form = QFormLayout()
         self.kind = QComboBox()
-        self.kind.addItem("A new patch", "")
+        self.kind.addItem("A new preset", "")
         for p in patches:
             self.kind.addItem(f"Revise {p}", p)
         form.addRow("Request", self.kind)
@@ -67,7 +67,7 @@ class RequestPatchDialog(QDialog):
         self.playing.setPlaceholderText("mono, held notes, mod wheel opens the filter")
         form.addRow("Playing", self.playing)
         self.song = QComboBox()
-        self.song.addItem("Not for one song — a library patch", "")
+        self.song.addItem("Not for one song — a library preset", "")
         for sid, label in songs:
             self.song.addItem(label, sid)
         form.addRow("For a song", self.song)
@@ -125,7 +125,7 @@ class RequestPatchDialog(QDialog):
         f = self.fields()
         is_sub = f["synth"] == "sub37"
         self.slot.setEnabled(is_sub)
-        self.slot.setToolTip("" if is_sub else "The Take 5 is written to a slot you pick on the patch's page, so "
+        self.slot.setToolTip("" if is_sub else "The Take 5 is written to a slot you pick on the preset's page, so "
                                                "nothing has to be selected on the synth.")
         self.id_lbl.setText(f["pid"] or ("kept — a revision keeps its ID" if f["revise"] else "—"))
         self.revise.setEnabled(bool(f["revise"]))      # only a revision has anything to change
@@ -359,10 +359,10 @@ class RandomDialog(QDialog):
         self.next_id = next_id
         self.db = db
         self.recipe: S.Recipe | None = None
-        self.setWindowTitle("Randomize a Sub 37 patch")
+        self.setWindowTitle("Randomize a Sub 37 preset")
         self.setMinimumWidth(560)
         v = QVBoxLayout(self)
-        intro = QLabel("A patch made on the spot, straight into the Sub 37's edit buffer. Nothing is stored, so "
+        intro = QLabel("A preset made on the spot, straight into the Sub 37's edit buffer. Nothing is stored, so "
                        "press it as often as you like — <b>Keep this one</b> is what saves a good roll.")
         intro.setWordWrap(True)
         v.addWidget(intro)

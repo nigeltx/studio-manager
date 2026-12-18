@@ -61,7 +61,7 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         self.setWindowTitle(APP)
 
         tb = QToolBar(); tb.setMovable(False); self.addToolBar(tb)
-        rescan = QAction("Rescan", self)
+        rescan = QAction("Reload library", self)
         rescan.setShortcuts(["F5", "Ctrl+R"])
         rescan.setToolTip("Read the Kits folder again (F5)")
         rescan.triggered.connect(lambda: self.scan())

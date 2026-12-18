@@ -1,9 +1,26 @@
-Studio Manager 1.67.1
+Studio Manager 1.68.0
 
-- TARGETS > IRIDIUM now shows each patch's slot number, in a Slot column beside the patch ID, and lists the
-  patches in slot order. A patch in two slots shows both (184, 1301). The column is there in every list, so a
-  Take 5 or Sub 37 patch shows its slot too. Your saved column widths reset once, because the list gained a column.
-- In dark mode, the shaded rows (a patch that is on a synth, which is every row under TARGETS) are now a dark
-  grey a step off Windows' own row colour, with normal light text, instead of near-white bars. The alternating
-  stripes in every list are matched to Windows' dark rows the same way, and follow Windows if you switch between
-  light and dark while the app is open.
+Each synth has its own menu, the app says "preset" instead of "patch", and the Iridium is read like the others.
+
+- The Presets toolbar has one button per synth: Take 5, Sub 37, Deluge and Iridium. The dot on each says whether it
+  is connected (for the Iridium, whether the transfer card is in the PC), and its menu holds every action for that
+  synth, in the same order on each: Get from synth, Mark factory presets, Back up, Update the slot list, then what
+  only that synth has, then Request a preset, Randomize and Kits, then Check the connection. The Get from synth and
+  Synths menus, and the separate Request a patch and Randomize buttons, are gone.
+- New names: Initialize factory presets is now Mark factory presets; Refresh what is on it is Update the slot list;
+  Rescan is Reload library in every section; Sync 7000s is Sync song presets; Restore factory slots is Restore
+  factory presets.
+- "Patch" is now "preset" everywhere you see it, including the section on the rail (PRESETS). The folder on Google
+  Drive is still Studio > Patches, and the app still calls it that where it means the folder.
+- Iridium > Get from synth reads an export of every slot from the transfer card: it keeps the presets the library
+  hasn't got (song presets with their song, the rest in Sources > User) and sets the slot list to exactly what the
+  Iridium holds, so the count matches the instrument. It replaces Get from the card.
+- Iridium > Mark factory presets reads the export of a factory-reset Iridium: every preset in it becomes the factory
+  preset for its slot, any the library hasn't got as factory is kept in Sources > Factory with the F mark, and the
+  next Sync song presets puts your song presets back.
+- Iridium > Back up copies a whole export into Patches > Iridium > Backups under the date. Iridium > Update the slot
+  list sets the slot list from an export without keeping anything.
+- The card tidies itself: once you confirm Imported..., the files in To Iridium go to the card's trash, and Send asks
+  first if old ones are still there. Clear To Iridium on the card is gone; Check the transfer card... says whether
+  it is in.
+- Every long read shows a progress bar.

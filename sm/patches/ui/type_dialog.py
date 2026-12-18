@@ -27,7 +27,7 @@ class TypeDialog(QDialog):
             lay.addWidget(g)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         back = QPushButton("Go back to the app's guess")
-        back.setToolTip("Forget your choice for these patches and use the guess from the name, tags and folders")
+        back.setToolTip("Forget your choice for these presets and use the guess from the name, tags and folders")
         bb.addButton(back, QDialogButtonBox.ResetRole)
         back.clicked.connect(self._back)
         bb.accepted.connect(self._ok)

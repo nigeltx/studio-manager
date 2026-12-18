@@ -1,8 +1,14 @@
 # Studio Manager
 
 Windows GUI app (Python 3.12 + PySide6): one app for the studio's songs, patterns, patches, kits and samples.
-Six sections on a rail — SONGS, PATTERNS, PATCHES, KITS, SAMPLES, EFFECTS (1.62) — with ⚙ Settings, History and
+Six sections on a rail — SONGS, PATTERNS, PRESETS, KITS, SAMPLES, EFFECTS (1.62) — with ⚙ Settings, History and
 ? Help (the updater) at its foot.
+
+**The word on screen is "preset", never "patch"** (1.68, Nigel: *change the word patch to preset universally because
+it is confusing*). It is a word for what he SEES: the section's internal key is still `patches`, the package is
+`sm/patches`, the database `patches.db`, and the Drive folder is still `Studio\Patches` — where a message means
+that folder it says Patches (Studio › Patches, the Patches folder, Patches › Iridium › Backups). Any new on-screen
+text says preset. `Patch Manager` stays, as the old app's name.
 
 **Nigel owns this app and does not code or debug.** He says what he wants; Claude builds, tests, releases and
 copies to Drive. So: plain modules, a test for every core behaviour, no clever metaprogramming, and when
@@ -840,7 +846,8 @@ TARGETS › IRIDIUM all work unchanged. Run after every scan and every record ch
 `song.slot_text`/`parse_slot` know the Iridium's plain numbers; `program_for` stays None (loaded by hand).
 **Factory slots are locked**: Send refuses an overwrite that would land on one.
 
-**Sync 7000s** (`plan_sync`, `result_set`, `write_set`, `after_sync`): song patches live in 7000-7999. Three
+**Sync song presets** (named Sync 7000s in 1.67; `plan_sync`, `result_set`, `write_set`, `after_sync`): song presets
+live in 7000-7999. Three
 views, compared BY NAME and decided BY HASH, never by date: the Iridium's export, the library's Iridium song
 copies (`app_songs`), and the last sync. A change on one side flows to the other, a change on both waits for his
 choice, a name that is not a song's passes through untouched. The set is written whole, packed from 7000 in name
@@ -849,8 +856,19 @@ says the range is empty): it deletes the range, and an old export read as "now" 
 since. A copy taken in replaces the app's through `sm/deletion.py`, and `SongLinks.replaced` moves the card's
 line to the new sound.
 
-**Restore factory slots** (`restore_factory`) writes Waldorf's untouched file named for its own slot, to import
+**Restore factory presets** (`restore_factory`) writes Waldorf's untouched file named for its own slot, to import
 with overwrite on, and drops any hand mark for it.
+
+**It is READ like the other synths since 1.68** — Get from synth, Mark factory presets, Back up, Update the slot
+list, all from an **Export of every slot** on the card (`exports`, `read_folder`; `ui/iridium_ui.ReadDialog`, on
+`sm/ui/jobs.py` with a progress bar). A read sets the record to EXACTLY the export (`set_whole`): a slot missing
+from it is empty, which is what makes the app's count the instrument's. **Mark factory presets** (`set_factory`)
+makes `rec["factory"]` the factory layout — `factory_slots(db, rec)` reads it before the file-name prefixes —
+copies every preset with no Sources › Factory copy into Sources › Factory (that copy is what FACTORY_SQL marks F),
+and **forgets the last sync**, because a factory reset empties 7000-7999 and a remembered sync would drop every
+song preset as "gone on the Iridium". **Back up** copies the export folder into `Iridium\Backups\Iridium <date>`,
+which the scanner never reads. The card tidies itself: Imported… clears To Iridium, and Send asks when old files
+are still there.
 
 **USB** (`sm/patches/midi/midici.py`): MIDI-CI Discovery, PE Capabilities, then Get ChannelList, and its
 `programTitle` is the loaded patch's name. **Only universal SysEx (F0 7E 7F 0D …) is built there**, never
@@ -923,7 +941,15 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   Deluge/Sheets/Recordings; an old folder like TR01 gets its card in place), the patterns' `.pmpat` files
   (`read_patterns`, `misfits`), the patch and sample lists from the two databases (`read_libraries`), the ID
   registry, New song, Make a song copy, history.txt.
-- **`sm/patches/`** — the Patch Manager 0.13.1's package, moved in. Its rules are that repo's. Additions only:
+- **`sm/patches/`** — the PRESETS section: the Patch Manager 0.13.1's package, moved in. Its rules are that repo's.
+  **Its toolbar has one button per synth since 1.68** (Nigel: *each synth to have it's own item in the menu bar at
+  the top, then include every action that can be taken from it under that*): `MainWindow.pills[key]` is that
+  button, its dot the connection (`_set_pill`; the Iridium's is whether a transfer card is in, polled every 3 s),
+  and `_fill_synth_menu(key, menu)` its menu in ONE order for every synth — Get from synth, Mark factory presets,
+  Back up, Update the slot list (`synths.MODES`), the synth's own actions, Request a preset / Randomize (opened on
+  that synth), Kits, Check the connection, then when factory presets were marked. A new action for a synth goes in
+  ITS menu, in that order; there is no cross-synth menu any more. **Reload library** is what every section's
+  Rescan is called. Additions only:
   `songs` (a `sm.patchlinks.SongLinks`) and `read_on_connect`; `shutdown()`, `show_patch()`,
   `audition_hash()`; `Session.pause/resume`; SMART LISTS › In a song / In no song / Song sounds; Details' Used
   in; `recipe_for` / `show_recipe`. Database `%LOCALAPPDATA%\StudioManager\patches.db`. The window is built the

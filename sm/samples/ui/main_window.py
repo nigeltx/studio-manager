@@ -159,7 +159,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         self.record_act.setVisible(False)
         self.record_act.triggered.connect(self._record_dialog)
         tb.addAction(self.record_act)
-        sc = QAction("Rescan", self)
+        sc = QAction("Reload library", self)
         sc.setShortcuts(["F5", "Ctrl+R"])
         sc.setToolTip("Read the library folder again (F5)")
         sc.triggered.connect(lambda: self._scan_library())

@@ -144,7 +144,7 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
                      "would leave out. Printable.")
         a.triggered.connect(self._mappings)
         tb.addAction(a)
-        a = QAction("Rescan", self); a.setShortcuts(["F5", "Ctrl+R"])
+        a = QAction("Reload library", self); a.setShortcuts(["F5", "Ctrl+R"])
         a.setToolTip("Read the library folder again (F5)")
         a.triggered.connect(lambda: self.scan())
         tb.addAction(a); self.addAction(a)

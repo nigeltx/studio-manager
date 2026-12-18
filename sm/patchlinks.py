@@ -375,7 +375,7 @@ class SampleHooks:
         self.win.give_device(dev, "samples")
 
     def holder(self, dev):
-        return {"songs": "Songs", "patterns": "Patterns", "patches": "Patches"}.get(self.win.holders.get(dev), "another "
+        return {"songs": "Songs", "patterns": "Patterns", "patches": "Presets"}.get(self.win.holders.get(dev), "another "
                                                                                                              "section")
 
     def open_song(self, sid):

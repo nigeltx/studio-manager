@@ -23,6 +23,7 @@ from ..library.scanner import Scanner, find_deluge_cards, find_library_root
 from .audition import AuditionPanel
 from .details import Details
 from .session import Session
+from ..library import iridium as I
 from .iridium_ui import IridiumMixin
 from .synths import MODES, READ_SYNTHS, ReadDialog, ReadWorker
 from .type_dialog import TypeDialog
@@ -50,7 +51,7 @@ HELP = """<b>Search</b> — type words to match names, packs and notes, and add 
 <code>type:bass</code> &nbsp; <code>type:pad</code> &nbsp; <code>type:drums</code> &nbsp; <code>-type:fx</code><br>
 Put <code>-</code> in front of anything to exclude it: <code>-tag:drum</code>. Use quotes for spaces: <code>pack:"lost clouds"</code>.<br><br>
 <b>Keys</b> — ↑ ↓ move (and load, if that box is ticked) · Space (or Enter) loads and plays the test phrase on the synth · P
-plays it again · Esc stops · T starts or stops the transport · 1–5 rate the selected patches, 0 clears · double-click
+plays it again · Esc stops · T starts or stops the transport · 1–5 rate the selected presets, 0 clears · double-click
 plays or stops the preview recording (Space too, when the synth isn't connected) · Ctrl+F search · F5 rescan · Delete removes from the crate you are viewing."""
 
 
@@ -96,7 +97,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         tb = QToolBar("Main"); tb.setMovable(False); self.addToolBar(tb)
         self.lib_btn = QToolButton(); self.lib_btn.setText("Library ▾"); self.lib_btn.setPopupMode(QToolButton.InstantPopup)
         lm = QMenu(self)
-        lm.addAction("Rebuild Patches…", self.open_rebuild)
+        lm.addAction("Rebuild the Patches folder…", self.open_rebuild)
         lm.addAction("Reorganize library…", self.open_reorganize)
         lm.addAction("Sources changed or missing…", self.open_alerts)
         lm.addAction("Find duplicates in Sources…", self.open_duplicates)
@@ -104,27 +105,23 @@ class MainWindow(IridiumMixin, QMainWindow):
         lm.addAction("Add a folder…", self.add_folder)
         lm.addAction("Library folder…", self.choose_root)
         self.lib_btn.setMenu(lm); tb.addWidget(self.lib_btn)
-        self.request_act = QAction("Request a patch…", self)      # 1.10 (spec 20.4)
-        self.request_act.setToolTip("Write the request to paste into the Music Studio chat, with the next free ID")
-        self.request_act.triggered.connect(lambda: self.request_patch()); tb.addAction(self.request_act)
-        self.random_act = QAction("Randomize…", self)                 # 1.11 (Nigel, 1 Dec 2026)
-        self.random_act.setToolTip("A Sub 37 patch made on the spot, straight into the edit buffer — "
-                                   "nothing is stored")
-        self.random_act.triggered.connect(lambda: self.randomize()); tb.addAction(self.random_act)
         self.rebuild_act = QAction("Rebuild", self)
         self.rebuild_act.triggered.connect(lambda: self.open_rebuild())
-        self.rebuild_act.setToolTip("Bring Patches up to date with Sources: one file per sound, by type")
-        self.get_btn = QToolButton(); self.get_btn.setText("Get from synth ▾"); self.get_btn.setPopupMode(QToolButton.InstantPopup)
-        self.get_menu = QMenu(self); self.get_menu.aboutToShow.connect(self._fill_get_menu); self.get_btn.setMenu(self.get_menu)
-        self.get_btn.setToolTip("Read a synth and keep the sounds that are in no source in Sources › User")
-        tb.addWidget(self.get_btn)
-        self.synths_btn = QToolButton(); self.synths_btn.setText("Synths ▾")
-        self.synths_btn.setPopupMode(QToolButton.InstantPopup)
-        self.synths_menu = QMenu(self); self.synths_menu.aboutToShow.connect(self._fill_synths_menu)
-        self.synths_btn.setMenu(self.synths_menu)
-        self.synths_btn.setToolTip("Initialize factory presets, back up a synth, or refresh what is on it")
-        tb.addWidget(self.synths_btn)
-        a = QAction("Rescan", self); a.setShortcuts(["F5", "Ctrl+R"]); a.setToolTip("Read the library folder again (F5)")
+        self.rebuild_act.setToolTip("Bring the Patches folder up to date with Sources: one file per sound, by type")
+        # 1.68 (Nigel, 17 Dec 2026: *i want each synth to have it's own item in the menu bar at the top, then include
+        # every action that can be taken from it under that*). One button per synth, its dot saying whether it is
+        # connected - which is what the three markers at the right-hand end used to say - and its menu holding
+        # every action for it, in the same order on every synth.
+        self.pills = {}
+        for key in SYNTH_ORDER:
+            b = QToolButton(); b.setPopupMode(QToolButton.InstantPopup)
+            menu = QMenu(self); menu.aboutToShow.connect(lambda k=key, m=menu: self._fill_synth_menu(k, m))
+            b.setMenu(menu); tb.addWidget(b); self.pills[key] = b
+            self._set_pill(key, "absent")
+        self._card_timer = QTimer(self); self._card_timer.setInterval(3000)
+        self._card_timer.timeout.connect(self._iridium_card_state); self._card_timer.start()
+        a = QAction("Reload library", self); a.setShortcuts(["F5", "Ctrl+R"])
+        a.setToolTip("Read your Studio › Patches folder on Drive again, for files added outside the app (F5)")
         a.triggered.connect(self.scan); tb.addAction(a); self.addAction(a)
         tb.addSeparator()
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — e.g.  glass choir   tag:pad   rating:>=4   unheard")
@@ -136,11 +133,6 @@ class MainWindow(IridiumMixin, QMainWindow):
         sv = QPushButton("Save as smart list…"); sv.setToolTip("Keep this search under SMART LISTS")
         sv.clicked.connect(self.save_smart); tb.addWidget(sv)
         tb.addWidget(style.spacer())
-        self.pills = {}
-        for key, label in (("take5", "Take 5"), ("sub37", "Sub 37"), ("deluge", "Deluge")):
-            b = QPushButton(f"○ {label}"); b.setFlat(True); b.setToolTip("Not connected to the PC")
-            b.clicked.connect(lambda _=False, k=key: self.show_preflight(k))
-            tb.addWidget(b); self.pills[key] = b
         self.put_back_act = QAction("Put back", self); self.put_back_act.setEnabled(False)
         self.put_back_act.setVisible(False)          # shown only while there is something to put back
         self.put_back_act.setToolTip("Send the Take 5 the sound it had when the session started")
@@ -174,7 +166,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         # ---------------- problems view
         pw = QWidget(); pv = QVBoxLayout(pw)
         self.prob_lbl = QLabel(""); pv.addWidget(self.prob_lbl)
-        self.show_skipped = QCheckBox("Also show files that were skipped because they are not patches (PDFs, MIDI files…)")
+        self.show_skipped = QCheckBox("Also show files that were skipped because they are not presets (PDFs, MIDI files…)")
         self.show_skipped.toggled.connect(self._fill_problems); pv.addWidget(self.show_skipped)
         self.prob_table = QTableWidget(0, 2); self.prob_table.setHorizontalHeaderLabels(["File", "Why"])
         self.prob_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.Stretch)
@@ -187,7 +179,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         bl = QHBoxLayout(self.banner); bl.setContentsMargins(10, 6, 10, 6)
         self.banner_lbl = QLabel(""); self.banner_lbl.setWordWrap(True); self.banner_lbl.setStyleSheet("border:none; color:#181818;")
         bl.addWidget(self.banner_lbl, 1)
-        self.banner_go = QPushButton("Initialize…"); bl.addWidget(self.banner_go)
+        self.banner_go = QPushButton("Mark factory presets…"); bl.addWidget(self.banner_go)
         later = QPushButton("Later"); later.clicked.connect(self._banner_later); bl.addWidget(later)
         self.banner_go.clicked.connect(lambda: self.open_read("init", self.banner_synth))
         self.banner.hide(); self.banner_synth = None; self.banner_skip = set()
@@ -313,7 +305,7 @@ class MainWindow(IridiumMixin, QMainWindow):
             self.scan()
 
     def add_folder(self):
-        d = QFileDialog.getExistingDirectory(self, "Add a folder of patches (read where it is, never changed)")
+        d = QFileDialog.getExistingDirectory(self, "Add a folder of presets (read where it is, never changed)")
         if d:
             extra = json.loads(self.db.setting("extra_folders", "[]"))
             if os.path.normpath(d) not in extra:
@@ -352,7 +344,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         self.iridium_apply()                         # factory slots come from the factory files' names
         self.fill_tree(); self.refresh()
         total = self.db.one("SELECT COUNT(*) FROM patch")
-        self.status_lbl.setText(f"Scanned {p.done:,} files · {total:,} patches in the library · {p.added:,} new"
+        self.status_lbl.setText(f"Scanned {p.done:,} files · {total:,} presets in the library · {p.added:,} new"
                                 + (f" · {p.problems} files with problems (see Problems)" if p.problems else ""))
         root = self.db.setting("library_root")
         if p.changed or p.missing:
@@ -441,7 +433,7 @@ class MainWindow(IridiumMixin, QMainWindow):
 
         # ---- LIBRARY
         lib = head("LIBRARY", "library")
-        allit = QTreeWidgetItem([f"All patches  ({total:,})"]); allit.setData(0, Qt.UserRole, {})
+        allit = QTreeWidgetItem([f"All presets  ({total:,})"]); allit.setData(0, Qt.UserRole, {})
         lib.addChild(allit)
         for syn in SYNTH_ORDER:
             it = QTreeWidgetItem([f"{SYNTH_LABEL[syn]}  ({counts.get(syn, 0):,})"])
@@ -492,15 +484,15 @@ class MainWindow(IridiumMixin, QMainWindow):
                 ci = QTreeWidgetItem([f"{c['name']}  ({c['n']})"]); ci.setData(0, Qt.UserRole, {"crate_id": c["id"], "crate": c["name"]})
                 ch.addChild(ci)
         if not ch.childCount():
-            ei = QTreeWidgetItem(["Right-click patches › Add to crate"]); ei.setFlags(Qt.NoItemFlags); ch.addChild(ei)
+            ei = QTreeWidgetItem(["Right-click presets › Add to crate"]); ei.setFlags(Qt.NoItemFlags); ch.addChild(ei)
 
         # ---- SMART LISTS
         sh = head("SMART LISTS", "smart")
         if self.songs:                             # Studio Manager 0.4 (spec 10.4); 1.0.1 here, with counts
             n = self.songs.counts(self.db)
-            for label, key, tip in (("In a song", "in", "Patches a song card uses"),
+            for label, key, tip in (("In a song", "in", "Presets a song card uses"),
                                     ("In no song", "none", "Sounds no song card uses"),
-                                    ("Song sounds", "sounds", "Patches named with a song ID, like PT01 or PT01A"),
+                                    ("Song sounds", "sounds", "Presets named with a song ID, like PT01 or PT01A"),
                                     ("Song copies", "copies", "Song copies, kept in <Synth> › Songs (1.1)")):
                 it = QTreeWidgetItem([f"{label}  ({n[key]:,})"]); it.setToolTip(0, tip)
                 it.setData(0, Qt.UserRole, {"songs": key}); sh.addChild(it)
@@ -545,9 +537,9 @@ class MainWindow(IridiumMixin, QMainWindow):
             n = self.db.one("SELECT COUNT(DISTINCT p.id) FROM patch p WHERE p.synth=? AND p.hash IN "
                             "(SELECT hash FROM slot_state WHERE synth=?)", (syn, syn)) or 0
             pr = QTreeWidgetItem([f"{name}  ({n:,})"]); pr.setData(0, Qt.UserRole, {"synth": syn, "onsynth": True})
-            pr.setToolTip(0, "What the record says is in each slot: the factory patches in their own slots, and "
+            pr.setToolTip(0, "What the record says is in each slot: the factory presets in their own slots, and "
                              "what you sent, synced or marked" if syn == "iridium" else
-                             f"Only the patches that are on the {SYNTH_LABEL[syn]} now, as of its last read, laid out "
+                             f"Only the presets that are on the {SYNTH_LABEL[syn]} now, as of its last read, laid out "
                              "as its banks")
             parent.addChild(pr)
 
@@ -559,7 +551,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         label = SYNTH_LABEL[syn]
         total = sum(n for n, _ in counts.values()); on = sum(o for _, o in counts.values())
         parent.setText(0, f"{label}  ({total:,}" + (f" · {on} on" if on else "") + ")")
-        parent.setToolTip(0, f"Every patch there is for the {label}, once each, by type (the Patches folder)")
+        parent.setToolTip(0, f"Every preset there is for the {label}, once each, by type (the Patches folder)")
         parent.setData(0, Qt.UserRole, {"synth": syn, "patches": True})
         order = [rebuild.folder_name(t) for t in ptypes.ALL_TYPES + [ptypes.UNKNOWN]]
         for folder in sorted(counts, key=lambda x: (order.index(x) if x in order else 99, x)):
@@ -572,7 +564,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         """By type, as in Samples: the app's guess from names, tags and folders, or your own choice."""
         counts = self.db.type_counts()
         hdr = QTreeWidgetItem(["By type"]); hdr.setData(0, Qt.UserRole, {"header": "types"})
-        hdr.setToolTip(0, "Guessed from the patch name, its tags and its folders. Right-click a patch → Set type… to "
+        hdr.setToolTip(0, "Guessed from the preset name, its tags and its folders. Right-click a preset → Set type… to "
                           "correct it.")
         parent.addChild(hdr)
         for t in ptypes.MUSIC:
@@ -659,7 +651,7 @@ class MainWindow(IridiumMixin, QMainWindow):
             self.bankview.show_synth(d["synth"], SYNTH_LABEL[d["synth"]], {r["hash"] for r in self.model.rows})
             self.center.setCurrentIndex(2)
 
-    def request_patch(self, ptype="Bass", revise=""):
+    def request_patch(self, ptype="Bass", revise="", synth=""):
         # Never connect this to QAction.triggered directly: it hands a bool to the first argument.
         """1.10 (spec 20.4): ask Claude for a sound. The app writes the request and sends nothing anywhere."""
         from ..library import ids as pids
@@ -669,14 +661,17 @@ class MainWindow(IridiumMixin, QMainWindow):
             songs = [(sid, label) for sid, label in (self.songs.songs() if self.songs else [])]
         except Exception:  # noqa: BLE001 — Songs may not be there (the Patch Manager's own window)
             songs = []
-        RequestPatchDialog(self, next_id=lambda t: pids.next_free(self.db, t), songs=songs,
-                           ptype=ptype, revise=revise).exec()
+        dlg = RequestPatchDialog(self, next_id=lambda t: pids.next_free(self.db, t), songs=songs,
+                                 ptype=ptype, revise=revise)
+        if synth and dlg.synth.findData(synth) >= 0:          # 1.68: asked from that synth's own menu
+            dlg.synth.setCurrentIndex(dlg.synth.findData(synth))
+        dlg.exec()
 
-    def randomize(self):
+    def randomize(self, synth=""):
         """1.11: a patch made on the spot, into the Sub 37's edit buffer. It stores nothing, so pressing it
         again costs nothing and the preset you have selected is never touched."""
         from ..library import ids as pids
-        synth = self._which_synth("Randomize", "Which synth should it make a sound for?")
+        synth = synth or self._which_synth("Randomize", "Which synth should it make a preset for?")
         if not synth:
             return
         root, nid = self.db.setting("library_root") or "", lambda t: pids.next_free(self.db, t)
@@ -892,7 +887,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         """Studio Manager 0.4: a song card's picker plays a patch (spec 10.4). -> '' or why it can't."""
         rows = self.db.q(*search.one(h))
         if not rows:
-            return "That patch isn't in the library."
+            return "That preset isn't in the library."
         r = dict(rows[0])
         if r["kind"] != "sound" or r["synth"] not in ("take5", "sub37"):
             return "Only Take 5 and Sub 37 sounds play from here."
@@ -936,7 +931,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         if same:
             self.status_lbl.setText(f"{SYNTH_LABEL[synth]} confirmed: its edit buffer now holds '{got}'")
         else:
-            self.status_lbl.setText(f"⚠ The {SYNTH_LABEL[synth]} did not take the patch — it reports '{got}'. "
+            self.status_lbl.setText(f"⚠ The {SYNTH_LABEL[synth]} did not take the preset — it reports '{got}'. "
                                     "Details are in session log.txt")
             self.status_lbl.setStyleSheet("color:#dc2626;")
             QTimer.singleShot(8000, lambda: self.status_lbl.setStyleSheet(""))
@@ -946,15 +941,32 @@ class MainWindow(IridiumMixin, QMainWindow):
             self.edit_lbl.setText("")
             self.status_lbl.setText("The Take 5 has its original sound back")
 
+    def _set_pill(self, key, st):
+        """A synth's toolbar button: its name, and a dot for whether it is there (1.68)."""
+        from .theme import tone
+        b = self.pills[key]
+        mark, light, dark, tip = {
+            "absent": ("○", "#727272", "#a2a2a2", "Not connected"),
+            "checking": ("◌", "#b7791f", "#f6c453", "Checking…"),
+            "ready": ("●", "#282828", "#e7e7e7", "Connected and checked"),
+            "problem": ("●", "#b91c1c", "#f87171", "Connected, but the check failed — Check the connection…")}[st]
+        if key == "iridium":
+            tip = {"absent": "No transfer card in the PC", "ready": "The transfer card is in the PC"}.get(st, tip)
+        b.setText(f"{mark} {SYNTH_LABEL[key]} ▾")
+        b.setStyleSheet(f"QToolButton {{ color:{tone(light, dark).name()}; font-weight:600; }}"
+                        "QToolButton::menu-indicator { image: none; }")
+        b.setToolTip(f"{SYNTH_LABEL[key]}: {tip}. Every action for it is in this menu.")
+
+    def _iridium_card_state(self):
+        try:
+            self._set_pill("iridium", "ready" if I.find_cards() else "absent")
+        except Exception:                            # noqa: BLE001 - a drive that vanished mid-look
+            pass
+
     def _devices(self, state):
-        for key, b in self.pills.items():
-            st = state.get(key, "absent")
-            label = SYNTH_LABEL[key]
-            mark, colour, tip = {"absent": ("○", "#727272", "Not connected to the PC"),
-                                 "checking": ("◌", "#b7791f", "Checking…"),
-                                 "ready": ("●", "#282828", "Connected and checked — click for details"),
-                                 "problem": ("●", "#b91c1c", "Connected, but the check failed — click for details")}[st]
-            b.setText(f"{mark} {label}"); b.setStyleSheet(f"color:{colour}; font-weight:600;"); b.setToolTip(tip)
+        for key in self.pills:
+            if key != "iridium":
+                self._set_pill(key, state.get(key, "absent"))
         if not any(state.get(k) in ("ready", "checking") for k in ("take5", "sub37")):
             self.edit_lbl.setText("")
         if state.get("take5") == "absent":
@@ -980,7 +992,7 @@ class MainWindow(IridiumMixin, QMainWindow):
             st = self.session.state.get("keylab")
             QMessageBox.information(self, APP, "The KeyLab is on the PC. Tick 'Play it from the KeyLab' to play the synth "
                                                "being auditioned." if st != "absent" else
-                                    "The KeyLab is not on the PC. In a patch session its USB goes to the PC with the synths.")
+                                    "The KeyLab is not on the PC. In a preset session its USB goes to the PC with the synths.")
             return
         p = self.preflights.get(key)
         label = SYNTH_LABEL[key]
@@ -1009,45 +1021,48 @@ class MainWindow(IridiumMixin, QMainWindow):
                 self.status_lbl.setText(f"{label} test phrases now go out on channel {ch}")
 
     # ================================================================ reading the synths (M3)
-    def _fill_synths_menu(self):
-        m = self.synths_menu; m.clear()
-        for key in READ_SYNTHS:
-            label = SYNTH_LABEL[key]
-            ok = self.session.ready(key)
-            init = self.db.last_init(key)
-            sub = m.addMenu(f"{label}" + ("" if ok else "  (not connected)"))
-            for mode in ("get", "init", "backup", "refresh"):
-                a = sub.addAction(MODES[mode] + ("…" if mode != "refresh" else ""),
-                                  lambda k=key, md=mode: self.open_read(md, k))
-                a.setEnabled(ok and (mode != "refresh" or key != "sub37"))
-            if key == "take5":
-                sub.addSeparator()
-                t5 = [r for r in self.selected_rows() if r["synth"] == "take5" and r["kind"] == "sound"]
-                a = sub.addAction(f"Send {len(t5)} selected to a slot…" if t5 else "Send to a slot… (select Take 5 patches)",
-                                  lambda: self.open_send_slot())
-                a.setEnabled(ok and bool(t5))
-                sub.addAction("Sync…", lambda: self.open_user_slots("SyncDialog")).setEnabled(ok)
-                sub.addAction("Initialize slots to Basic Program…", lambda: self.open_user_slots("InitDialog")).setEnabled(ok)
-                sub.addSeparator()
-                for text, cls in (("Clear user slots…", "ClearDialog"), ("Fill user slots…", "FillDialog"),
-                                  ("Undo the last write…", "UndoDialog")):
-                    a = sub.addAction(text, lambda c=cls: self.open_user_slots(c))
-                    a.setEnabled(ok or cls == "FillDialog")
-            sub.addSeparator()
-            a = sub.addAction("Kits…", lambda: self.open_kits and self.open_kits())
-            a.setEnabled(self.open_kits is not None)           # 1.14: kits are their own section
-            sub.addSeparator()
-            when = time.strftime('%d %b %Y', time.localtime(init["run_at"])) if init else None
-            info = sub.addAction(f"Initialized {when}: {init['marked_factory']} factory presets" if init
-                                 else "Not initialized yet")
-            info.setEnabled(False)
-        self.iridium_menu(m.addMenu(SYNTH_LABEL["iridium"] + "  (transfer card)"))     # 1.67 (spec 32)
+    def _fill_synth_menu(self, key, m):
+        """1.68: one synth's whole menu, in the same order on each: the reads, what only this synth has, asking
+        Claude for a preset, its kits, its connection, and when its factory presets were marked."""
+        m.clear()
+        if key == "iridium":
+            self.iridium_menu(m)
+            return
+        ok = self.session.ready(key)
+        for mode in ("get", "init", "backup", "refresh"):
+            if mode == "refresh" and key == "sub37":
+                continue                                    # the Sub 37's read is the whole bank already
+            a = m.addAction(MODES[mode] + ("…" if mode != "refresh" else ""), lambda md=mode: self.open_read(md, key))
+            a.setEnabled(ok)
+        if key == "take5":
+            m.addSeparator()
+            t5 = [r for r in self.selected_rows() if r["synth"] == "take5" and r["kind"] == "sound"]
+            a = m.addAction(f"Send {len(t5)} selected to a slot…" if t5 else "Send to a slot… (select Take 5 presets)",
+                            lambda: self.open_send_slot())
+            a.setEnabled(ok and bool(t5))
+            m.addAction("Sync…", lambda: self.open_user_slots("SyncDialog")).setEnabled(ok)
+            m.addAction("Initialize slots to Basic Program…", lambda: self.open_user_slots("InitDialog")).setEnabled(ok)
+            for text, cls in (("Clear user slots…", "ClearDialog"), ("Fill user slots…", "FillDialog"),
+                              ("Undo the last write…", "UndoDialog")):
+                m.addAction(text, lambda c=cls: self.open_user_slots(c)).setEnabled(ok or cls == "FillDialog")
+        m.addSeparator()
+        if key in ("take5", "sub37"):
+            m.addAction("Request a preset…", lambda: self.request_patch(synth=key))
+            m.addAction("Randomize…", lambda: self.randomize(key))
+        a = m.addAction("Kits…", lambda: self.open_kits and self.open_kits())
+        a.setEnabled(self.open_kits is not None)
+        m.addSeparator()
+        m.addAction("Check the connection…", lambda: self.show_preflight(key))
+        init = self.db.last_init(key)
+        when = time.strftime('%d %b %Y', time.localtime(init["run_at"])) if init else None
+        m.addAction(f"Factory presets marked {when}: {init['marked_factory']}" if init
+                    else "Factory presets not marked yet").setEnabled(False)
 
     def open_send_slot(self, rows=None):
         """Send to slot (spec 5.2, 7.1) for the selected Take 5 patches."""
         rows = [r for r in (rows or self.selected_rows()) if r["synth"] == "take5" and r["kind"] == "sound"]
         if not rows:
-            QMessageBox.information(self, APP, "Select one or more Take 5 patches in the list first.")
+            QMessageBox.information(self, APP, "Select one or more Take 5 presets in the list first.")
             return
         patches = [{"hash": r["hash"], "name": r["name"],
                     "data": self.db.one("SELECT data FROM patch WHERE hash=?", (r["hash"],))} for r in rows]
@@ -1072,16 +1087,11 @@ class MainWindow(IridiumMixin, QMainWindow):
             self.open_rebuild([synth], quiet=True)
         self.fill_tree(); self.refresh()
 
-    def _fill_get_menu(self):
-        m = self.get_menu; m.clear()
-        for key in READ_SYNTHS:
-            ok = self.session.ready(key)
-            a = m.addAction(SYNTH_LABEL[key] + ("…" if ok else "  (not connected)"), lambda k=key: self.open_read("get", k))
-            a.setEnabled(ok)
-
     def open_read(self, mode, key):
         if key is None:
             return
+        if key == "iridium":                      # 1.68: read from an export on the transfer card
+            return self.iridium_read(mode)
         root = self.db.setting("library_root")
         if mode in ("get", "init") and root and not layout.is_new_layout(root, key):
             if QMessageBox.question(self, APP, f"{MODES[mode]} keeps sounds in Sources, which comes with the new "
@@ -1119,8 +1129,8 @@ class MainWindow(IridiumMixin, QMainWindow):
             return
         self.banner_synth = key
         label = SYNTH_LABEL[key]
-        self.banner_lbl.setText(f"<b>The {label} has not been initialized.</b> Initialize factory presets reads it once: "
-                                f"factory presets get an <b>F</b>, and every sound on the {label} shows green.")
+        self.banner_lbl.setText(f"<b>The {label}'s factory presets aren't marked yet.</b> Mark factory presets reads it "
+                                f"once: factory presets get an <b>F</b>, and every preset on the {label} is shaded.")
         self.banner.show()
 
     def _banner_later(self):
@@ -1190,7 +1200,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         if p:
             self.play(p)
         else:
-            self.status_lbl.setText("No preview recording for this patch")
+            self.status_lbl.setText("No preview recording for this preset")
 
     # ================================================================ crates
     def new_crate(self, add_selected=False):
@@ -1233,7 +1243,7 @@ class MainWindow(IridiumMixin, QMainWindow):
             self.db.rename_crate(cid, name); self.fill_tree()
 
     def _delete_crate(self, cid, name):
-        if QMessageBox.question(self, APP, f"Delete the crate '{name}'? The patches stay in the library.") == QMessageBox.Yes:
+        if QMessageBox.question(self, APP, f"Delete the crate '{name}'? The presets stay in the library.") == QMessageBox.Yes:
             self.db.delete_crate(cid); self.scope = {}; self.fill_tree(); self.refresh(); self.details.show_row(None)
 
     def remove_from_crate(self):
@@ -1370,7 +1380,7 @@ class MainWindow(IridiumMixin, QMainWindow):
                          + " ORDER BY sf.status, sf.rel")
         np_ = sum(1 for r in rows if r["status"] == "problem")
         self.prob_lbl.setText(f"{np_} file{'s' if np_ != 1 else ''} could not be read. Each is listed whole with the reason; "
-                              "nothing in them was half-read." if np_ else "Every patch file was read.")
+                              "nothing in them was half-read." if np_ else "Every preset file was read.")
         self.prob_table.setRowCount(len(rows))
         for i, r in enumerate(rows):
             a = QTableWidgetItem(r["rel"]); b = QTableWidgetItem(r["problem"] or "")

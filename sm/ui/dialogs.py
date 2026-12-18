@@ -24,7 +24,7 @@ class SettingsDialog(QDialog):
         v = QVBoxLayout(self)
         if first_run:
             intro = QLabel("<b>Three things to set once.</b> You can change them later in Settings.<br><br>"
-                           "The Studio folder is the one on Google Drive that holds Songs, Patterns, Patches and "
+                           "The Studio folder is the one on Google Drive that holds Songs, Patterns, Presets and "
                            "Samples. Studio Manager keeps its song cards in <i>Songs</i> and reads the other three; "
                            "it moves and renames nothing that is already there.")
             intro.setWordWrap(True)
@@ -56,7 +56,7 @@ class SettingsDialog(QDialog):
         self.upd.setCurrentIndex(max(0, list(MODES).index(mode) if mode in MODES else 0))
         form.addRow("Check for updates", self.upd)
         self.read_on = QCheckBox("Read the Take 5 when it connects")
-        self.read_on.setToolTip("Patches: a quiet read (about 80 seconds for the Take 5) that keeps the green rows "
+        self.read_on.setToolTip("Presets: a quiet read (about 80 seconds for the Take 5) that keeps the green rows "
                                 "current. Off: they show the last Get from synth, Back up or Read again.")
         self.read_on.setChecked(bool(settings.get("read_synths_on_connect")))
         form.addRow("Synths", self.read_on)
@@ -77,7 +77,7 @@ class SettingsDialog(QDialog):
                 er.addWidget(b)
             er.addStretch(1)
             v.addLayout(er)
-        note = QLabel("Songs <b>reads</b> the Deluge and writes only to Studio › Songs. Patches writes the patch "
+        note = QLabel("Songs <b>reads</b> the Deluge and writes only to Studio › Songs. Presets writes the preset "
                       "library and the synths, always after showing its plan.")
         note.setWordWrap(True)
         v.addWidget(note)
@@ -406,7 +406,7 @@ class SoundDialog(QDialog):
         self.synth.currentIndexChanged.connect(self._fill)
         form.addRow("Synth", self.synth)
         v.addLayout(form)
-        v.addWidget(QLabel("Library patch (from Patches):"))
+        v.addWidget(QLabel("Library preset (from Presets):"))
         self.find = QLineEdit()
         self.find.setPlaceholderText("Search ID, name or type — e.g. bs014, pad, choir")
         self.find.textChanged.connect(self._fill)
@@ -416,7 +416,7 @@ class SoundDialog(QDialog):
         v.addWidget(self.list, 1)
         row = QHBoxLayout()
         self.play_btn = QPushButton("▶ Play")
-        self.play_btn.setToolTip("Play the highlighted patch on its synth before you pick it")
+        self.play_btn.setToolTip("Play the highlighted preset on its synth before you pick it")
         self.play_btn.clicked.connect(self._play)
         self.get_btn = QPushButton("Get from synth…")
         self.get_btn.setToolTip("Read the synth and keep the sounds you saved on it, then list them here")
@@ -460,7 +460,7 @@ class SoundDialog(QDialog):
         q = self.find.text().strip().lower()
         self.list.clear()
         sid = (self.card.sid or "").lower()
-        none = QListWidgetItem("— none (the song's own sound)" if synth == "deluge" else "— choose a patch")
+        none = QListWidgetItem("— none (the song's own sound)" if synth == "deluge" else "— choose a preset")
         none.setData(Qt.UserRole, "")
         self.list.addItem(none)
         pick = none
@@ -480,7 +480,7 @@ class SoundDialog(QDialog):
         self.name.setEnabled(not copies)
         self.play_btn.setEnabled(copies); self.get_btn.setEnabled(copies)
         if not self.studio.patches:
-            self.note.setText("No patches yet: open PATCHES and let it scan the library.")
+            self.note.setText("No presets yet: open PRESETS and let it scan the library.")
         self._slot_note()
 
     def _current_patch(self):
@@ -511,12 +511,12 @@ class SoundDialog(QDialog):
         origin = it.data(Qt.UserRole) if it else ""
         if not origin:
             self.note.setText("Save the song's sound on the synth under the song's name (e.g. "
-                              f"{self.card.sid}A), use Get from synth in Patches (or the button below), then pick it here.")
+                              f"{self.card.sid}A), use Get from synth in Presets (or the button below), then pick it here.")
             return
         sl = self.studio.slot_of({"synth": synth, "origin": origin})
         if not sl:
-            self.note.setText("<span style='color:#9a3412'>Patches hasn't seen this patch in a slot on the "
-                              + ("Iridium. Sync 7000s (Patches › Synths › Iridium) puts a song's copy there."
+            self.note.setText("<span style='color:#9a3412'>Presets hasn't seen this preset in a slot on the "
+                              + ("Iridium. Sync 7000s (Presets › Synths › Iridium) puts a song's copy there."
                                  if synth == "iridium" else "synth. Save it there, then use Get from synth.")
                               + "</span>")
             return
@@ -531,7 +531,7 @@ class SoundDialog(QDialog):
         it = self.list.currentItem()
         origin = it.data(Qt.UserRole) if it else ""
         if genres.SYNTHS[synth]["copies"] and not origin:
-            QMessageBox.warning(self, "Sound", "Choose the library patch this sound is a copy of.")
+            QMessageBox.warning(self, "Sound", "Choose the library preset this sound is a copy of.")
             return
         self.line.update({"synth": synth, "origin": origin, "role": self.role.currentText().strip(),
                           "plays_in": [k for k, cb in self.secs.items() if cb.isChecked()]})

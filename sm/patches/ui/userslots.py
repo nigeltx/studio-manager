@@ -286,7 +286,7 @@ class FillDialog(SlotsDialog):
     def __init__(self, parent, session, db, root):
         super().__init__(parent, session, db, root, "Fill the Take 5's user slots", "Type")
         self.intro.setText(
-            "Sends your own Take 5 patches — the ones whose only source is <b>Sources › User</b> — into the user slots, "
+            "Sends your own Take 5 presets — the ones whose only source is <b>Sources › User</b> — into the user slots, "
             "packed from the first slot holding the init program, in Patches order (Bass, Lead, Pad … then by name). "
             "Only init slots are used, so nothing of yours is written over. Each slot is read first and checked after.")
         self.go.show()
@@ -299,10 +299,10 @@ class FillDialog(SlotsDialog):
         free = db.one("SELECT COUNT(*) FROM slot_state WHERE synth='take5' AND bank BETWEEN 1 AND 16 AND hash=?", (init[1],))
         mine = len(userslots.your_patches(db))
         self.summary.setText(
-            f"<b>{len(steps)} of your {mine} patches to send</b> into {free} init slots."
+            f"<b>{len(steps)} of your {mine} presets to send</b> into {free} init slots."
             + (f" {len(left)} will not fit: " + ", ".join(r["name"] for r in left[:8]) + ("…" if len(left) > 8 else "")
                if left else "")
-            + ("" if steps else " Nothing to send — your patches are already on the Take 5, or no init slots are free."))
+            + ("" if steps else " Nothing to send — your presets are already on the Take 5, or no init slots are free."))
         if not steps:
             self.go.setEnabled(False)
 
@@ -375,7 +375,7 @@ class SendDialog(SlotsDialog):
         if first:
             self.grid.setCurrentCell(first[0] - 1, first[1] - 1)
             self.plan(first)
-        self.status.setText("Click a slot to choose where the first patch goes. Nothing has been written yet.")
+        self.status.setText("Click a slot to choose where the first preset goes. Nothing has been written yet.")
 
     def paint_grid(self):
         fill_grid(self.grid, self.db)
@@ -442,7 +442,7 @@ class SyncDialog(SlotsDialog):
         self.intro.setText(
             f"Brings the Take 5 and your <b>{userslots.FOR_CRATE}</b> crate together. <b>1 · Get:</b> every user slot is "
             "read; any sound in no source is kept in Sources › User, so everything on the Take 5 is in your library. "
-            f"<b>2 · Send:</b> the patches in <i>{userslots.FOR_CRATE}</i> that are not on the Take 5 yet go into free "
+            f"<b>2 · Send:</b> the presets in <i>{userslots.FOR_CRATE}</i> that are not on the Take 5 yet go into free "
             "slots (the init program). Nothing is written over a sound, and nothing is removed from the Take 5.")
         row = QHBoxLayout()
         self.read_btn = QPushButton("1 · Read U1–U16 (about 40 s)"); self.read_btn.clicked.connect(self.read_user)
@@ -450,9 +450,9 @@ class SyncDialog(SlotsDialog):
         self.top.addLayout(row)
         self.go.show(); self.go.setEnabled(False)
         n = len(userslots.crate_patches(db, userslots.for_crate(db)))
-        self.summary.setText(f"<i>{userslots.FOR_CRATE}</i> holds {n} Take 5 patch{'es' if n != 1 else ''}. "
-                             "Add patches to it from the list (right-click › Add to crate)." if not n else
-                             f"<i>{userslots.FOR_CRATE}</i> holds {n} Take 5 patch{'es' if n != 1 else ''}. Read the "
+        self.summary.setText(f"<i>{userslots.FOR_CRATE}</i> holds {n} Take 5 preset{'es' if n != 1 else ''}. "
+                             "Add presets to it from the list (right-click › Add to crate)." if not n else
+                             f"<i>{userslots.FOR_CRATE}</i> holds {n} Take 5 preset{'es' if n != 1 else ''}. Read the "
                              "Take 5 to see which still need sending.")
 
     def read_user(self):

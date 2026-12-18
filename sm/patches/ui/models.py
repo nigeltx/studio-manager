@@ -140,7 +140,7 @@ class PatchModel(QAbstractTableModel):
             if c == C_TYPE and r["kind"] == "sound":
                 return ptypes.how(r).capitalize() + " · right-click → Set type… to change it"
             if c == C_ID and r.get("pid"):
-                return ("The patch's own ID: type code + number. It stays with the sound; a new type gives a new ID. "
+                return ("The preset's own ID: type code + number. It stays with the sound; a new type gives a new ID. "
                         "Type the ID in the search box to find it.")
             if c == C_TAGS:
                 sugg = [t[:-1] for t in (r["tags"] or "").split() if t.endswith("?")]

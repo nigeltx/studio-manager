@@ -101,7 +101,7 @@ def test_every_section_has_the_same_frame(win):
         assert heads[0] == "LIBRARY" and heads[-1] == "SMART LISTS" and "TARGETS" in heads and "SOURCES" in heads, heads
         from PySide6.QtWidgets import QToolBar
         acts = [a.text() for tb in sec.findChildren(QToolBar) for a in tb.actions()]
-        assert "Rescan" in acts and "History" not in acts and not any("Help" in a for a in acts), acts
+        assert "Reload library" in acts and "History" not in acts and not any("Help" in a for a in acts), acts
         assert sec.search.placeholderText().startswith("Search")
     w.show_section("songs")
     assert w.rail_songs.mapTo(w, w.rail_songs.rect().topLeft()).y() == rail_y

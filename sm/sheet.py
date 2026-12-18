@@ -52,7 +52,7 @@ def build_html(card, studio, effects=None, cq_new_page: bool = False) -> str:
             except (TypeError, ValueError):
                 pass
         h.append("</table>")
-    h.append("<h2>Sounds</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Synth</th><th>Name</th><th>Patch</th><th>Role</th><th>Slot</th><th>Program</th></tr>")
+    h.append("<h2>Sounds</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Synth</th><th>Name</th><th>Preset</th><th>Role</th><th>Slot</th><th>Program</th></tr>")
     for s in card.sounds():
         sl = studio.slot_of(s) if genres.SYNTHS.get(s.get("synth"), {}).get("copies") else None
         origin = studio.label_for(s.get("origin", "")) if s.get("origin") else ("the song's own" if s.get("synth") == "deluge" else "")

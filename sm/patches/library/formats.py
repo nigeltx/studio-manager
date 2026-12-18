@@ -285,4 +285,4 @@ def read_file(data: bytes, path: str, synth_hint: str | None) -> list[Patch]:
     if ext == ".qpat":
         from .qpat import read_qpat          # deferred: qpat imports Patch from here
         return read_qpat(data, path)
-    raise FormatError("not a patch file")
+    raise FormatError("not a preset file")

@@ -137,7 +137,7 @@ def loaded_name(timeout: float = 3.0) -> tuple[str, str]:
         except ValueError:
             return "", "The Iridium's channel list didn't read."
         name = program_title(data)
-        return (name, "") if name else ("", "The Iridium didn't say which patch is loaded.")
+        return (name, "") if name else ("", "The Iridium didn't say which preset is loaded.")
     except Exception as e:                       # noqa: BLE001 - a USB question must never take the window down
         log.exception("asking the Iridium")
         return "", f"Couldn't ask the Iridium: {e}"

@@ -60,12 +60,12 @@ class AuditionPanel(QFrame):
         r4 = QHBoxLayout()
         self.transport_btn = QPushButton("▶ Start transport")
         self.transport_btn.setCheckable(True)
-        self.transport_btn.setToolTip("Sends MIDI Start and clock at the tempo shown, so the patch's own sequencer or "
+        self.transport_btn.setToolTip("Sends MIDI Start and clock at the tempo shown, so the preset's own sequencer or "
                                       "arpeggiator runs (the Take 5 must be set to follow MIDI clock). Click again to stop.")
         self.transport_btn.toggled.connect(self._transport)
         r4.addWidget(self.transport_btn)
-        self.restart = QCheckBox("Restart it on each patch")
-        self.restart.setToolTip("Every new patch starts its sequence from the top")
+        self.restart = QCheckBox("Restart it on each preset")
+        self.restart.setToolTip("Every new preset starts its sequence from the top")
         self.restart.setChecked(db.setting("restart_transport", "1") == "1")
         self.restart.toggled.connect(self._restart)
         r4.addWidget(self.restart); r4.addStretch(1)
@@ -105,7 +105,7 @@ class AuditionPanel(QFrame):
             # of an Iridium patch and would send him looking for a fault in the file.
             why = {"deluge": "Deluge audition over USB arrives with milestone M4.",
                    "iridium": "The Iridium has no SysEx route, so nothing can be sent to it: its Computer "
-                              "USB port carries MIDI only and Waldorf publishes no model ID. Load the patch "
+                              "USB port carries MIDI only and Waldorf publishes no model ID. Load the preset "
                               "on the instrument itself."}
             if row["kind"] == "sound" and syn in why:
                 self.safe.setText(why[syn])
@@ -157,7 +157,7 @@ class AuditionPanel(QFrame):
             if not syn or not self.session.start_transport(syn, self.bpm.value()):
                 self.transport_btn.blockSignals(True); self.transport_btn.setChecked(False)
                 self.transport_btn.blockSignals(False)
-                self.safe.setText("Select a patch on a connected synth first, then start the transport.")
+                self.safe.setText("Select a preset on a connected synth first, then start the transport.")
                 return
         else:
             self.session.stop_transport()

@@ -223,7 +223,7 @@ class Scanner:
                     seen.update(self._members_of(path))
                 continue
             if ext not in PATCH_EXT and ext != ".zip":
-                self._file(sid, path, rel, st.st_size, st.st_mtime, "skipped", f"not a patch file ({ext or 'no extension'})")
+                self._file(sid, path, rel, st.st_size, st.st_mtime, "skipped", f"not a preset file ({ext or 'no extension'})")
                 continue
             try:
                 h = sha1_file(path)

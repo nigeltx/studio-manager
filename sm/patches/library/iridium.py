@@ -187,8 +187,12 @@ def save(root: str, rec: dict):
     os.replace(tmp, p)
 
 
-def factory_slots(db) -> dict:
-    """{slot: (hash, name)} for every factory patch whose file name carries its slot (00001- ... 01248-)."""
+def factory_slots(db, rec: dict | None = None) -> dict:
+    """{slot: (hash, name)}: the Iridium's factory layout. Once Mark factory presets has read a factory-reset
+    Iridium (1.68) that read IS the layout (`rec["factory"]`); before it, every factory file whose name carries its
+    slot (00001- ... 01248-) stands in for it."""
+    if rec and rec.get("factory"):
+        return {int(k): (v["hash"], v.get("name", "")) for k, v in rec["factory"].items()}
     out = {}
     for r in db.q("SELECT p.hash, p.name, sf.rel FROM patch p JOIN live_origin po ON po.patch_id=p.id "
                   "JOIN source_file sf ON sf.id=po.file_id JOIN source s ON s.id=sf.source_id "
@@ -202,7 +206,7 @@ def factory_slots(db) -> dict:
 def on_iridium(db, rec: dict) -> dict:
     """{slot: {"hash", "name", "how"}} - the whole picture: factory slots, then the record over them. An entry
     whose hash is None is a slot known to be EMPTY (deleted on the instrument) and is left out."""
-    out = {n: {"hash": h, "name": nm, "how": "factory"} for n, (h, nm) in factory_slots(db).items()}
+    out = {n: {"hash": h, "name": nm, "how": "factory"} for n, (h, nm) in factory_slots(db, rec).items()}
     for k, v in rec["slots"].items():
         n = int(k)
         if v.get("hash"):
@@ -269,7 +273,7 @@ def clear_outgoing(root: str) -> int:
 def restore_factory(root: str, db, slots: list[int]) -> list[tuple]:
     """Put factory patches back on the card, each named by its own factory slot, for Import with overwrite on.
     -> [(slot, name, card path)]. Raises for a slot the factory library has no patch for."""
-    fac = factory_slots(db)
+    fac = factory_slots(db, load_for(db))
     items, got = [], []
     for s in sorted(set(slots)):
         if s not in fac:
@@ -323,13 +327,14 @@ def newest_export(root: str, first: int = SONG_FIRST, last: int = SONG_LAST) -> 
     return best
 
 
-def read_export(folder: str, first: int = SONG_FIRST, last: int = SONG_LAST) -> dict:
+def read_export(folder: str, first: int = SONG_FIRST, last: int = SONG_LAST, progress=None) -> dict:
     """{slot: {"name", "hash", "data", "file"}} for the slot-named patches in one export folder, in range."""
     out = {}
-    for fn in sorted(os.listdir(folder)):
+    names = [fn for fn in sorted(os.listdir(folder)) if (slot_in_name(fn) or 0) and first <= slot_in_name(fn) <= last]
+    for i, fn in enumerate(names):
         s = slot_in_name(fn)
-        if s is None or not first <= s <= last:
-            continue
+        if progress:
+            progress(i, len(names), fn)
         with open(os.path.join(folder, fn), "rb") as f:
             data = f.read()
         out[s] = {"name": name_of(data), "hash": sha(data), "data": data, "file": fn}
@@ -417,7 +422,7 @@ def result_set(plan: list) -> list:
             keep.append((c.name, src["data"]))
     keep.sort(key=lambda x: x[0].upper())
     if len(keep) > SONG_LAST - SONG_FIRST + 1:
-        raise ValueError(f"{len(keep)} song patches do not fit in {SONG_FIRST}-{SONG_LAST}")
+        raise ValueError(f"{len(keep)} song presets do not fit in {SONG_FIRST}-{SONG_LAST}")
     return keep
 
 
@@ -481,7 +486,7 @@ def placement(db, rec: dict, start: int, n: int, overwrite: bool) -> list[int]:
                 out.append(s)
             s += 1
     if len(out) < n or out[-1] > LAST_SLOT:
-        raise ValueError(f"{n} patches do not fit after slot {start}")
+        raise ValueError(f"{n} presets do not fit after slot {start}")
     return out
 
 
@@ -516,3 +521,130 @@ def app_songs(db, root: str) -> dict:
 def user_pack_dir(root: str, pack: str) -> str:
     from .layout import sources_dir
     return os.path.join(sources_dir(root, SYNTH, "User"), safe(pack))
+
+
+
+# ---------------------------------------------------------------- reading the whole Iridium (1.68)
+# Nigel, 17 Dec 2026: the app showed 1,245 presets on the Iridium and the instrument holds 3,099, and he chose to
+# read it the way the other synths are read - Get from synth, Mark factory presets, Back up, Update the slot list -
+# from an Export of every slot on the card. Export writes every file as <slot>-<name>.qpat (bench check 46) and
+# byte for byte (check 48), so an export IS a read of the instrument.
+
+def load_for(db) -> dict:
+    root = db.setting("library_root") if hasattr(db, "setting") else ""
+    return load(root) if root else {"slots": {}, "sync": {}, "sent": []}
+
+
+def exports(card: str) -> list[dict]:
+    """Every folder on the card holding presets named by slot, newest first:
+    [{"folder", "rel", "count", "first", "last", "when"}]. The app's own folders and the card's trash are left out,
+    so the 7000s set or a restore waiting to be imported is never taken for a read."""
+    out = []
+    for dp, dns, fns in os.walk(card):
+        dns[:] = sorted(d for d in dns if d not in SKIP_DIRS and not (dp == card and d == HOME))
+        slots = [slot_in_name(f) for f in fns]
+        slots = [x for x in slots if x]
+        if slots:
+            out.append({"folder": dp, "rel": os.path.relpath(dp, card), "count": len(slots), "first": min(slots),
+                        "last": max(slots), "when": os.path.getmtime(dp)})
+    out.sort(key=lambda e: -e["when"])
+    return out
+
+
+def read_folder(folder: str, progress=None) -> dict:
+    """{slot: {"name", "hash", "data", "file"}} for every preset in one export folder."""
+    return read_export(folder, 1, LAST_SLOT, progress)
+
+
+def set_whole(db, rec: dict, export: dict):
+    """The record becomes exactly what the export holds: a slot in it holds that preset, a slot not in it is empty.
+    Only what differs from the factory layout is written down, as always."""
+    fac = factory_slots(db, rec)
+    rec["slots"] = {}
+    for s, e in export.items():
+        if fac.get(s, (None,))[0] != e["hash"]:
+            mark(rec, s, e["hash"], e["name"], "read")
+    for s in fac:
+        if s not in export:
+            mark(rec, s, None, "", "read")
+    rec["read_at"] = time.strftime("%Y-%m-%d %H:%M")
+
+
+def set_factory(rec: dict, export: dict):
+    """Mark factory presets: the export of a factory-reset Iridium is its factory layout. Every slot then holds its
+    factory preset, so nothing else is recorded - and the last sync no longer describes the Iridium (a reset
+    clears the 7000s too), so it is forgotten, and the next Sync song presets puts every song preset back."""
+    rec["factory"] = {str(s): {"hash": e["hash"], "name": e["name"]} for s, e in sorted(export.items())}
+    rec["slots"] = {}
+    rec["sync"] = {}
+    rec.pop("sync_export", None)
+    rec["factory_at"] = time.strftime("%Y-%m-%d %H:%M")
+
+
+def kinds_of(db) -> dict:
+    """{hash: set of source types} for every Iridium preset in the library."""
+    out = {}
+    for r in db.q("SELECT p.hash, s.type FROM patch p JOIN live_origin po ON po.patch_id=p.id JOIN source_file sf "
+                  "ON sf.id=po.file_id JOIN source s ON s.id=sf.source_id WHERE p.synth=?", (SYNTH,)):
+        out.setdefault(r["hash"], set()).add(r["type"])
+    return out
+
+
+def to_keep(db, export: dict, factory: bool) -> list[dict]:
+    """What a read should add to the library: for Get from synth, presets the library has not got; for Mark
+    factory presets, every preset that has no copy in Sources › Factory yet (that copy is what marks it F)."""
+    have = kinds_of(db)
+    out = []
+    for s, e in sorted(export.items()):
+        k = have.get(e["hash"])
+        if (factory and "factory" not in (k or ())) or (not factory and not k):
+            out.append(dict(e, slot=s))
+    return out
+
+
+def keep(root: str, items: list, pack: str, factory: bool, song_label=None) -> list[str]:
+    """Write kept presets into the library. A preset named by a song ID becomes that song's copy (not for a
+    factory read); the rest go to Sources › Factory or Sources › User › <pack>, under the export's own file name,
+    so a factory file still says its slot. Nothing is written over. -> the paths written."""
+    from . import songcopy
+    from .layout import sources_dir
+    out = []
+    base = os.path.join(sources_dir(root, SYNTH, "Factory" if factory else "User"), safe(pack))
+    for e in items:
+        sid = "" if factory else songcopy.song_of(e["name"])
+        if sid:
+            folder = songcopy.folder_for(root, SYNTH, sid, song_label(sid) if song_label else sid)
+            name = songcopy.file_name(SYNTH, e["name"])
+        else:
+            folder, name = base, e.get("file") or slot_file(e["slot"], e["name"])
+        path = os.path.join(folder, name)
+        stem, ext = os.path.splitext(path)
+        k = 2
+        while os.path.exists(path):
+            path = f"{stem} ({k}){ext}"; k += 1
+        _write_atomic(path, e["data"])
+        out.append(path)
+    return out
+
+
+def backup(root: str, folder: str, when: str | None = None, progress=None) -> tuple[str, int]:
+    """Back up: the export, copied whole into Patches › Iridium › Backups › <date>. Backups is never scanned, so a
+    backup never comes back as presets; to put one back, copy its folder to the card and Import it. -> (folder, n)."""
+    from .layout import backups_dir
+    when = when or time.strftime("%Y-%m-%d %H%M")
+    dest = os.path.join(backups_dir(root, SYNTH), f"Iridium {when}")
+    k = 2
+    while os.path.exists(dest):
+        dest = os.path.join(backups_dir(root, SYNTH), f"Iridium {when} ({k})"); k += 1
+    os.makedirs(dest)
+    files = [f for f in sorted(os.listdir(folder)) if f.lower().endswith(".qpat")]
+    for n, f in enumerate(files):
+        if progress:
+            progress(n, len(files), f)
+        shutil.copy2(os.path.join(folder, f), os.path.join(dest, f))
+    return dest, len(files)
+
+
+def outgoing(root: str) -> list[str]:
+    d = os.path.join(root, HOME, OUTGOING)
+    return sorted(os.listdir(d)) if os.path.isdir(d) else []

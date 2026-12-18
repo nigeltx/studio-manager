@@ -82,7 +82,7 @@ class Layer:
             raise FormatError(f"a layer at offset {start} is shorter than its own header")
         magic, self.version = struct.unpack_from("<II", data, start)
         if magic != MAGIC:
-            raise FormatError(f"not an Iridium patch: magic at {start} is 0x{magic:08X}, expected 0x{MAGIC:08X}")
+            raise FormatError(f"not an Iridium preset: magic at {start} is 0x{magic:08X}, expected 0x{MAGIC:08X}")
         self.start = start
         self.name = _text(data, start + NAME_AT)
         self.author = _text(data, start + AUTHOR_AT)
