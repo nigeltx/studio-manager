@@ -47,7 +47,7 @@ from __future__ import annotations
 import os
 import struct
 
-from .formats import FormatError, Patch, sha
+from sm.patches.library.formats import FormatError, Patch, sha
 
 MAGIC = 0x0033ECB4
 HEADER = 512

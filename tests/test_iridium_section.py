@@ -9,7 +9,7 @@ import time
 import pytest
 from PySide6.QtWidgets import QApplication
 
-from sm.patches.library import iridium as I
+from sm.instruments.iridium import card as I
 from tests.conftest import make_song, make_studio
 
 DATA = os.path.join(os.path.dirname(__file__), "patches", "data", "iridium")
@@ -57,7 +57,7 @@ def _scan(pw):
 
 
 def test_the_iridium_end_to_end(win, monkeypatch):
-    from sm.patches.ui import iridium_ui as U
+    from sm.instruments.iridium import window as U
     w, card = win
     st = w.studio
     song = make_song(st, "PT01")
@@ -144,7 +144,7 @@ def test_the_iridium_end_to_end(win, monkeypatch):
 
 def test_targets_iridium_shows_the_slot_and_sorts_by_it(win):
     """1.67.1, Nigel: the patches shown under target for the iridium must show the slot number."""
-    from sm.patches.library import iridium as I2
+    from sm.instruments.iridium import card as I2
     from sm.patches.ui.models import C_SLOT, COLUMNS
     w, card = win
     pw = w._patches_window()
@@ -169,7 +169,7 @@ def test_targets_iridium_shows_the_slot_and_sorts_by_it(win):
 
 
 def test_slot_text_helpers():
-    from sm.patches.ui.iridium_ui import parse_slots, runs_of
+    from sm.instruments.iridium.window import parse_slots, runs_of
     assert parse_slots("202, 1100-1102;7") == [7, 202, 1100, 1101, 1102]
     assert runs_of([202, 203, 204, 900]) == [(202, 204), (900, 900)]
     with pytest.raises(ValueError):
@@ -226,7 +226,7 @@ def _export(card, name, files):
 
 def _run_read(pw, card, mode, pick_rel=None):
     from tests.conftest import pump_until
-    from sm.patches.ui import iridium_ui as U
+    from sm.instruments.iridium import window as U
     dlg = U.ReadDialog(pw, pw.db, pw.db.setting("library_root"), card, mode, songs=pw.songs)
     if pick_rel:
         dlg.pick.setCurrentIndex(next(i for i in range(dlg.pick.count()) if dlg.pick.itemData(i)["rel"] == pick_rel))
@@ -325,7 +325,7 @@ def test_presets_under_an_old_song_id_catch_up(win):
     """1.68.2 (Nigel, 17 Dec 2026: *preset zz06 still has its old name*): ZZ06 became ER01 before 1.68.1 renamed
     presets with their song, and Get from synth then filed the Iridium's ZZ06 under Songs › ZZ06, a song with no
     card. The history says where ZZ06 went, so the library copy, Get from synth and Sync song presets all follow."""
-    from sm.patches.ui import iridium_ui as U
+    from sm.instruments.iridium import window as U
     w, card = win
     st = w.studio
     song = make_song(st, "PT01")                         # the song ZZ06 became (PT01 stands in for ER01)
@@ -379,7 +379,7 @@ def test_sync_without_an_export_when_nothing_changed_on_the_iridium(win):
     """1.68.3 (Nigel: *it identified a song being renamed, but then it doesn't try to send it*): the ALL export was
     spent by the 21:06 sync, so the dialog wanted a new one. When nothing has changed on the Iridium since, the set
     the last sync wrote - still in the card's 7000s folder - stands in for it, and the rename goes out."""
-    from sm.patches.ui import iridium_ui as U
+    from sm.instruments.iridium import window as U
     w, card = win
     st = w.studio
     song = make_song(st, "PT01")
@@ -417,7 +417,7 @@ def test_the_card_layout_and_the_one_time_tidy(win, monkeypatch):
     2 From Iridium. A card laid out by 1.67-1.68.3 - his own ALL / FACTORY / SONGS exports at the root, the app's
     7000s and To Iridium under Studio Manager, SM_TRASH at the root - is moved into it once; nothing is deleted, and
     the record's last-sync export follows its folder. A read is never offered the app's own files."""
-    from sm.patches.ui import iridium_ui as U
+    from sm.instruments.iridium import window as U
     w, card = win
     pw = w._patches_window()
     root = os.path.join(w.settings["studio_root"], "Patches")

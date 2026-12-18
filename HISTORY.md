@@ -2086,3 +2086,10 @@ program changes (and the Sound dialog's synth list, which had left the Iridium o
 the file; Kits' codes and folders, with the Syntakt kept as RETIRED. `tests/test_instruments.py` freezes how many
 times each file outside the packages still names an instrument; each 1.69.x step moves one instrument's code
 into its package and lowers those numbers. Effects devices gained Retire / Bring back (spec 33.5).
+
+**1.69.1 — the Iridium moved into its package (18 Dec 2026).** `sm/patches/library/iridium.py` became
+`sm/instruments/iridium/card.py`, `qpat.py` and `midi/midici.py` moved beside it, and `ui/iridium_ui.py` became
+`window.py`. Presets' window lost every `if key == "iridium"`: the description gained hooks (`menu`, `read`,
+`row_menu`, `apply`, `presence`, `window_mixin`) and flags (`slots_as_list`, `onsynth_tip`, `copy_note`,
+`presence_tips`), and the window mixes in whatever `window_mixin` each instrument returns. `main_window.py`'s count
+in `ALLOWED` went from 47 to 35 and four files left it. The song-copy message's stale "Sync 7000s" went with it.

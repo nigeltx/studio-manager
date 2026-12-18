@@ -1,6 +1,6 @@
 """1.67: the Iridium as a target, on a transfer card (spec section 32).
 
-Everything here rests on five bench results from 17 Dec 2026 (sm/patches/library/iridium.py says which), and
+Everything here rests on five bench results from 17 Dec 2026 (sm/instruments/iridium/card.py says which), and
 the tests use Nigel's own factory files from tests/patches/data/iridium - including the two-layer
 BT Sabers of Sinai, which is the file bench check 47 renamed to PG04 on the instrument.
 """
@@ -9,8 +9,8 @@ import shutil
 
 import pytest
 
-from sm.patches.library import iridium as I
-from sm.patches.library import qpat
+from sm.instruments.iridium import card as I
+from sm.instruments.iridium import qpat
 from sm.patches.library.db import DB
 from sm.patches.library.formats import sha
 from sm.patches.library.scanner import Scanner

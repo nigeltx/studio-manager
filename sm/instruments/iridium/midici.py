@@ -97,7 +97,7 @@ def program_title(channel_list) -> str:
 # ---------------------------------------------------------------- asking the instrument
 def ports():
     """(input name, output name) of the Iridium's USB port, or (None, None)."""
-    from .hub import list_ports
+    from sm.patches.midi.hub import list_ports
     ins, outs = list_ports()
     pick = lambda names: next((n for n in names if PORT_WORD in n.lower()), None)      # noqa: E731
     return pick(ins), pick(outs)
@@ -106,7 +106,7 @@ def ports():
 def loaded_name(timeout: float = 3.0) -> tuple[str, str]:
     """-> (the loaded patch's name, '') or ('', why not). Opens the port through hub.Device, which holds the one
     MIDI-stack lock (sm/usb/driver.py) for every open, send and close."""
-    from .hub import Device, rtmidi, RTMIDI_ERROR
+    from sm.patches.midi.hub import Device, rtmidi, RTMIDI_ERROR
     if rtmidi is None:
         return "", RTMIDI_ERROR
     i, o = ports()

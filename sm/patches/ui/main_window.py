@@ -23,8 +23,7 @@ from ..library.scanner import Scanner, find_deluge_cards, find_library_root
 from .audition import AuditionPanel
 from .details import Details
 from .session import Session
-from ..library import iridium as I
-from .iridium_ui import IridiumMixin
+from sm import instruments
 from .synths import MODES, READ_SYNTHS, ReadDialog, ReadWorker
 from .type_dialog import TypeDialog
 from .library_dialogs import AlertsDialog, DuplicatesDialog, RebuildDialog, ReorganizeDialog
@@ -39,7 +38,7 @@ VERSION = f"{APP_VERSION} (Sources, Patches, Backups · duplicates · Take 5 use
 SYNTH_ORDER = list(layout.SYNTH_ORDER)       # 1.69: the instrument registry's order (spec 33)
 # The synths TARGETS shows. 1.49 left the Iridium out, because there was no route to it; 1.67 made one - files on
 # a transfer card, Import on the instrument (spec 32) - so it is a target now. Its list is the record of what is in
-# each slot (sm/patches/library/iridium.py), shown as a plain list: BankView lays out 16x16 banks, and the Iridium
+# each slot (sm/instruments/iridium/card.py), shown as a plain list: BankView lays out 16x16 banks, and the Iridium
 # is one run of numbered slots.
 TARGET_SYNTHS = list(SYNTH_ORDER)
 HELP = """<b>Search</b> — type words to match names, packs and notes, and add filters:<br>
@@ -76,7 +75,11 @@ class ScanWorker(QObject):
 
 log = logging.getLogger("sm.patches.ui")
 
-class MainWindow(IridiumMixin, QMainWindow):
+# 1.69 (spec 33): an instrument with dialogs of its own mixes them into this window from its own package.
+_MIXINS = tuple(m for m in (i.window_mixin() for i in instruments.all()) if m)
+
+
+class MainWindow(*_MIXINS, QMainWindow):
     def __init__(self, db: DB, songs=None, read_on_connect=None, open_kits=None):
         super().__init__()
         self.db = db
@@ -119,7 +122,7 @@ class MainWindow(IridiumMixin, QMainWindow):
             b.setMenu(menu); tb.addWidget(b); self.pills[key] = b
             self._set_pill(key, "absent")
         self._card_timer = QTimer(self); self._card_timer.setInterval(3000)
-        self._card_timer.timeout.connect(self._iridium_card_state); self._card_timer.start()
+        self._card_timer.timeout.connect(self._presence); self._card_timer.start()
         a = QAction("Reload library", self); a.setShortcuts(["F5", "Ctrl+R"])
         a.setToolTip("Read your Studio › Patches folder on Drive again, for files added outside the app (F5)")
         a.triggered.connect(self.scan); tb.addAction(a); self.addAction(a)
@@ -246,7 +249,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         self.session.verified.connect(self._verified)
         self.session.message.connect(self.status_lbl.setText)
 
-        self.iridium_apply()                         # 1.67: the record of the Iridium's slots, into slot_state
+        self._apply_records()                        # 1.67: e.g. the Iridium's record of its slots, into slot_state
         self.fill_tree()
         self.refresh()
         QTimer.singleShot(300, self._first_run)
@@ -341,7 +344,7 @@ class MainWindow(IridiumMixin, QMainWindow):
 
     def _scan_done(self, p):
         self._end_thread()
-        self.iridium_apply()                         # factory slots come from the factory files' names
+        self._apply_records()                        # e.g. the Iridium's factory slots come from its files' names
         self.fill_tree(); self.refresh()
         total = self.db.one("SELECT COUNT(*) FROM patch")
         self.status_lbl.setText(f"Scanned {p.done:,} files · {total:,} presets in the library · {p.added:,} new"
@@ -537,8 +540,7 @@ class MainWindow(IridiumMixin, QMainWindow):
             n = self.db.one("SELECT COUNT(DISTINCT p.id) FROM patch p WHERE p.synth=? AND p.hash IN "
                             "(SELECT hash FROM slot_state WHERE synth=?)", (syn, syn)) or 0
             pr = QTreeWidgetItem([f"{name}  ({n:,})"]); pr.setData(0, Qt.UserRole, {"synth": syn, "onsynth": True})
-            pr.setToolTip(0, "What the record says is in each slot: the factory presets in their own slots, and "
-                             "what you sent, synced or marked" if syn == "iridium" else
+            pr.setToolTip(0, instruments.get(syn).onsynth_tip or
                              f"Only the presets that are on the {SYNTH_LABEL[syn]} now, as of its last read, laid out "
                              "as its banks")
             parent.addChild(pr)
@@ -645,9 +647,10 @@ class MainWindow(IridiumMixin, QMainWindow):
             return
         self.center.setCurrentIndex(0)
         self.refresh()
-        if d.get("onsynth") and d["synth"] == "iridium":     # 1.67.1: the list in slot order
+        as_list = d.get("onsynth") and instruments.get(d["synth"]).slots_as_list
+        if as_list:                                           # 1.67.1: the Iridium's slots, a list in slot order
             self.table.sortByColumn(C_SLOT, Qt.AscendingOrder)
-        if d.get("onsynth") and d["synth"] != "iridium":     # 1.67: the Iridium's slots are a list, not banks
+        if d.get("onsynth") and not as_list:
             self.bankview.show_synth(d["synth"], SYNTH_LABEL[d["synth"]], {r["hash"] for r in self.model.rows})
             self.center.setCurrentIndex(2)
 
@@ -871,8 +874,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         self.fill_tree(); self.refresh()
         self.status_lbl.setText(f"Made {name} for {self.songs.label(song)}, from {r['pid']}: "
                                 f"{os.path.relpath(path, root)}. "
-                                + ("Sync 7000s puts it on the Iridium." if synth == "iridium"
-                                   else "Send to slot puts it on the synth."))
+                                + instruments.get(synth).copy_note)
         return name
 
     def _space(self):
@@ -950,22 +952,29 @@ class MainWindow(IridiumMixin, QMainWindow):
             "checking": ("◌", "#b7791f", "#f6c453", "Checking…"),
             "ready": ("●", "#282828", "#e7e7e7", "Connected and checked"),
             "problem": ("●", "#b91c1c", "#f87171", "Connected, but the check failed — Check the connection…")}[st]
-        if key == "iridium":
-            tip = {"absent": "No transfer card in the PC", "ready": "The transfer card is in the PC"}.get(st, tip)
+        tip = instruments.get(key).presence_tips.get(st, tip)
         b.setText(f"{mark} {SYNTH_LABEL[key]} ▾")
         b.setStyleSheet(f"QToolButton {{ color:{tone(light, dark).name()}; font-weight:600; }}"
                         "QToolButton::menu-indicator { image: none; }")
         b.setToolTip(f"{SYNTH_LABEL[key]}: {tip}. Every action for it is in this menu.")
 
-    def _iridium_card_state(self):
-        try:
-            self._set_pill("iridium", "ready" if I.find_cards() else "absent")
-        except Exception:                            # noqa: BLE001 - a drive that vanished mid-look
-            pass
+    def _presence(self):
+        """Instruments the app can see without USB - the Iridium's transfer card - every 3 s."""
+        for i in instruments.with_role("presets"):
+            try:
+                st = i.presence()
+            except Exception:                        # noqa: BLE001 - a drive that vanished mid-look
+                continue
+            if st:
+                self._set_pill(i.key, st)
+
+    def _apply_records(self):
+        for i in instruments.with_role("presets"):
+            i.apply(self)
 
     def _devices(self, state):
         for key in self.pills:
-            if key != "iridium":
+            if instruments.get(key).usb:
                 self._set_pill(key, state.get(key, "absent"))
         if not any(state.get(k) in ("ready", "checking") for k in ("take5", "sub37")):
             self.edit_lbl.setText("")
@@ -1025,8 +1034,7 @@ class MainWindow(IridiumMixin, QMainWindow):
         """1.68: one synth's whole menu, in the same order on each: the reads, what only this synth has, asking
         Claude for a preset, its kits, its connection, and when its factory presets were marked."""
         m.clear()
-        if key == "iridium":
-            self.iridium_menu(m)
+        if instruments.get(key).menu(self, m):       # an instrument with a menu of its own (the Iridium)
             return
         ok = self.session.ready(key)
         for mode in ("get", "init", "backup", "refresh"):
@@ -1090,8 +1098,8 @@ class MainWindow(IridiumMixin, QMainWindow):
     def open_read(self, mode, key):
         if key is None:
             return
-        if key == "iridium":                      # 1.68: read from an export on the transfer card
-            return self.iridium_read(mode)
+        if instruments.get(key).read(self, mode):   # 1.68: the Iridium reads an export on its transfer card
+            return
         root = self.db.setting("library_root")
         if mode in ("get", "init") and root and not layout.is_new_layout(root, key):
             if QMessageBox.question(self, APP, f"{MODES[mode]} keeps sounds in Sources, which comes with the new "
@@ -1283,8 +1291,9 @@ class MainWindow(IridiumMixin, QMainWindow):
             m.addAction(f"Add to '{uslots.FOR_CRATE}' (Sync sends it)",
                         lambda: (self.db.crate_add(uslots.for_crate(self.db), [r["hash"] for r in t5]),
                                  self.fill_tree_counts_only()))
-        self.iridium_row_menu(m, sounds)                      # 1.67
-        if len(sounds) == 1 and self.songs is not None and sounds[0]["synth"] in ("take5", "sub37", "iridium"):
+        for i in instruments.with_role("presets"):           # 1.67: e.g. the Iridium's slot actions
+            i.row_menu(self, m, sounds)
+        if len(sounds) == 1 and self.songs is not None and instruments.get(sounds[0]["synth"]).copies:
             m.addSeparator()
             m.addAction("Make a song copy…", lambda: self.make_song_copy(sounds[0]))
         rm = m.addMenu("Rate")

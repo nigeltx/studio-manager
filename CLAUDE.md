@@ -35,7 +35,9 @@ in `ALLOWED`, which only goes down. 1.69 moved the TABLES (Presets' order, file 
 factory banks, audition, reads, drivers, port words, tags-first, rebuilt, song copies and renaming, the card's
 channel/clip/slot text/program changes, Change genre's rename-inside, kit codes and folders) onto the
 descriptions; the code still lives in the sections and moves into each package in a 1.69.x step — the Iridium
-first, the Deluge last — each lowering `ALLOWED`. **A new instrument is a new package added to `PACKAGES`**; a
+first (done in 1.69.1: `sm/instruments/iridium/` holds `qpat.py`, `card.py`, `window.py`, `midici.py`, and Presets'
+window reaches it only through description hooks — `menu`, `read`, `row_menu`, `apply`, `presence`, `window_mixin`,
+`slots_as_list`, `onsynth_tip`, `copy_note`, `presence_tips`), the Deluge last — each lowering `ALLOWED`. **A new instrument is a new package added to `PACKAGES`**; a
 table that still needs one entry per instrument is a bug the registry exists to prevent (1.49's `KeyError:
 'iridium'`). **Effects devices can be retired** (`effects.devices.retired` / `set_retired`,
 `Effects\_Studio Manager\retired-devices.json`, Settings › Effects — devices… › Retire / Bring back): a retired
@@ -782,7 +784,7 @@ against a protocol that does not exist:
 - The file format is **`.qpat`**, and it is now proven on his own library rather than taken from the
   third-party spec - see the next section.
 
-### The Iridium's patch file — `sm/patches/library/qpat.py` (1.49)
+### The Iridium's patch file — `sm/instruments/iridium/qpat.py` (1.49)
 
 He put his library in `Patches\Iridium\Sources\Factory` on 12 Dec 2026: **1,248 `.qpat` patches**, plus
 `.qpre` component presets, `.wtrs` wavetables and `.map` sample maps, which are **deliberately not read** -
@@ -837,11 +839,11 @@ held one. `tests/patches/test_qpat.py` asserts the coverage. The audition panel 
 fallback says "not a single sound", which is false of an Iridium patch. **1.49-1.66 kept it out of TARGETS too**,
 because there was no route; 1.67 made one (next section).
 
-### The Iridium as a target — `sm/patches/library/iridium.py` (1.67, spec 32)
+### The Iridium as a target — `sm/instruments/iridium/card.py` (1.67, spec 32)
 
 Nigel, 17 Dec 2026: *the same treatment as the take 5 or sub37*. **There is still no SysEx route**, so patches go
 as FILES on a **transfer card** (microSD or a USB stick) and he presses Import or Export on the instrument. The
-module reads and writes the card and the library and never talks to the Iridium; `ui/iridium_ui.py` is the
+module reads and writes the card and the library and never talks to the Iridium; `window.py` beside it is the
 window side (a mixin on Patches' MainWindow, the Iridium ▾ toolbar menu and the list's right-click). Proven on his
 instrument the same day (spec Appendix A, checks 45-50):
 
@@ -901,7 +903,7 @@ has read the file. **A preset already under an old ID catches up** (1.68.2, `fol
 with overwrite on, and drops any hand mark for it.
 
 **It is READ like the other synths since 1.68** — Get from synth, Mark factory presets, Back up, Update the slot
-list, all from an **Export of every slot** on the card (`exports`, `read_folder`; `ui/iridium_ui.ReadDialog`, on
+list, all from an **Export of every slot** on the card (`exports`, `read_folder`; `window.ReadDialog`, on
 `sm/ui/jobs.py` with a progress bar). A read sets the record to EXACTLY the export (`set_whole`): a slot missing
 from it is empty, which is what makes the app's count the instrument's. **Mark factory presets** (`set_factory`)
 makes `rec["factory"]` the factory layout — `factory_slots(db, rec)` reads it before the file-name prefixes —
@@ -911,7 +913,7 @@ song preset as "gone on the Iridium". **Back up** copies the export folder into 
 which the scanner never reads. The card tidies itself: Imported… clears To Iridium, and Send asks when old files
 are still there.
 
-**USB** (`sm/patches/midi/midici.py`): MIDI-CI Discovery, PE Capabilities, then Get ChannelList, and its
+**USB** (`sm/instruments/iridium/midici.py`): MIDI-CI Discovery, PE Capabilities, then Get ChannelList, and its
 `programTitle` is the loaded patch's name. **Only universal SysEx (F0 7E 7F 0D …) is built there**, never
 Waldorf's 3E; `tests/patches/test_qpat.py` reads the source for it, and that no driver module exists. Its port goes
 through `hub.Device`, so behind `driver.PORTS`. Needs [Global] › MIDI USB In AND Out On; answered in MIDI 2.0 mode.

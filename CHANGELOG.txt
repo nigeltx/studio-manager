@@ -1,3 +1,11 @@
+Studio Manager 1.69.1
+
+- Under the hood: the Iridium is now one self-contained module - its preset file, transfer card, menu and dialogs
+  all live in its own package, and the Presets window only asks it what to do (spec section 33.6, step one of
+  five). Nothing you use changes.
+- The message after making an Iridium song copy now says "Sync song presets puts it on the Iridium" (it still
+  said Sync 7000s).
+
 Studio Manager 1.69.0
 
 - Under the hood: every instrument (Take 5, Sub 37, Deluge, Iridium, MPC) now has one description the whole app

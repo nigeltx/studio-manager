@@ -1,5 +1,5 @@
 """The Iridium in the Patches window (1.67, spec section 32): Synths ▾ › Iridium, the right-click lines, and the
-dialogs. The window side only - every rule is in sm/patches/library/iridium.py.
+dialogs. The window side only - every rule is in sm/instruments/iridium/card.py.
 
 The flow, which is the instrument's and not the app's: the app writes files to the transfer card, Nigel takes the
 card to the Iridium and presses Import (or Export), and comes back and says so. So every dialog that writes ends
@@ -17,9 +17,10 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
 
 from sm.ui import style
 
-from ..library import iridium as I
-from ..library.formats import sha
-from ..library.scanner import Scanner
+from sm.patches.library.formats import sha
+from sm.patches.library.scanner import Scanner
+
+from . import card as I
 
 APP = "Presets"
 WHAT = {"in step": "in step", "from iridium": "changed on the Iridium - comes into the app",
@@ -338,7 +339,7 @@ class IridiumMixin:
 
     # ---------------------------------------------------------------- USB
     def iridium_loaded(self):
-        from ..midi import midici
+        from . import midici
         name, why = midici.loaded_name()
         if not name:
             QMessageBox.information(self, APP, why)
@@ -484,7 +485,7 @@ class ReadDialog(QDialog):
         self.export = export
         rec = I.load(self.root)
         if self.mode in ("get", "init"):
-            from ..library import songcopy
+            from sm.patches.library import songcopy
             self.items = I.to_keep(self.db, export if self.mode == "init" else I.follow_export(export, *self.moves),
                                    factory=self.mode == "init")
             self.t.setRowCount(0); self.ticks = []
@@ -672,7 +673,7 @@ class SyncDialog(QDialog):
         """Each Iridium copy that wins becomes the song's copy in the library. An older copy of the same name goes
         to the library's trash through sm/deletion.py, so Undo can bring it back."""
         from sm import deletion as D
-        from ..library import songcopy
+        from sm.patches.library import songcopy
         have = I.app_songs(self.db, self.root)
         old_paths = [have[c.name]["path"] for c in I.taken_in(self.plan) if c.name in have]
         if old_paths:

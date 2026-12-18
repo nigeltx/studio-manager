@@ -35,8 +35,9 @@ import time
 
 from sm import marker
 
+from sm.patches.library.formats import FormatError, sha
+
 from . import qpat
-from .formats import FormatError, sha
 
 SYNTH = "iridium"
 SONG_FIRST, SONG_LAST = 7000, 7999            # Nigel's song range (17 Dec 2026: "use 7000s for all of my song slots")
@@ -439,7 +440,7 @@ def plan_sync(export: dict, app: dict, base: dict) -> list:
         on.setdefault(e["name"], e)                  # two slots with one name: the lower slot is the song's
     names = sorted(set(on) | set(app) | set(base), key=str.upper)
     out = []
-    from .songcopy import song_of
+    from sm.patches.library.songcopy import song_of
     for n in names:
         i, a, b = on.get(n), app.get(n), base.get(n)
         ih, ah = (i or {}).get("hash"), (a or {}).get("hash")
@@ -586,7 +587,7 @@ def app_songs(db, root: str) -> dict:
 
 def follow_name(name: str, ids: dict, cards) -> str:
     """'ZZ06' -> 'ER01' and 'ZZ06A' -> 'ER01A' when ZZ06 has no card and became ER01, which has one; else ''."""
-    from .songcopy import song_of
+    from sm.patches.library.songcopy import song_of
     sid = song_of(name)
     if not sid or sid in cards:
         return ""
@@ -624,7 +625,7 @@ def catch_up(root: str, items: list, song_label=None) -> tuple[dict, list]:
     """Write each one renamed inside into the song it now belongs to. Nothing is written over: a copy already there
     with the same bytes is left as it is. -> ({old hash: new hash} for the song cards, [old paths to take out]).
     The old files are NOT removed here - that is sm/deletion.py's job, so Undo can bring them back."""
-    from . import songcopy
+    from sm.patches.library import songcopy
     pairs, old = {}, []
     for it in items:
         with open(it["path"], "rb") as f:
@@ -663,7 +664,7 @@ def leftovers(paths: list) -> list:
 
 
 def user_pack_dir(root: str, pack: str) -> str:
-    from .layout import sources_dir
+    from sm.patches.library.layout import sources_dir
     return os.path.join(sources_dir(root, SYNTH, "User"), safe(pack))
 
 
@@ -750,8 +751,8 @@ def keep(root: str, items: list, pack: str, factory: bool, song_label=None) -> l
     """Write kept presets into the library. A preset named by a song ID becomes that song's copy (not for a
     factory read); the rest go to Sources › Factory or Sources › User › <pack>, under the export's own file name,
     so a factory file still says its slot. Nothing is written over. -> the paths written."""
-    from . import songcopy
-    from .layout import sources_dir
+    from sm.patches.library import songcopy
+    from sm.patches.library.layout import sources_dir
     out = []
     base = os.path.join(sources_dir(root, SYNTH, "Factory" if factory else "User"), safe(pack))
     for e in items:
@@ -774,7 +775,7 @@ def keep(root: str, items: list, pack: str, factory: bool, song_label=None) -> l
 def backup(root: str, folder: str, when: str | None = None, progress=None) -> tuple[str, int]:
     """Back up: the export, copied whole into Patches › Iridium › Backups › <date>. Backups is never scanned, so a
     backup never comes back as presets; to put one back, copy its folder to the card and Import it. -> (folder, n)."""
-    from .layout import backups_dir
+    from sm.patches.library.layout import backups_dir
     when = when or time.strftime("%Y-%m-%d %H%M")
     dest = os.path.join(backups_dir(root, SYNTH), f"Iridium {when}")
     k = 2

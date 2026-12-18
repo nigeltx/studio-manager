@@ -10,7 +10,7 @@ something:
     00403-PPG And Some WMF           the smallest file in his library (78,372 bytes) and the only v6
 
 The format was established by measurement rather than from the third-party specification, which describes a
-later version than any of his: see `sm/patches/library/qpat.py`. The check that matters is that the parser
+later version than any of his: see `sm/instruments/iridium/qpat.py`. The check that matters is that the parser
 accounts for **every byte** - that is what makes the header offsets more than a plausible story.
 """
 import os
@@ -21,7 +21,7 @@ from PySide6.QtWidgets import QApplication
 
 from sm.patches.library import formats as F
 from sm.patches.library import ptypes
-from sm.patches.library.qpat import MAGIC, FormatError, describe, layers, read_qpat
+from sm.instruments.iridium.qpat import MAGIC, FormatError, describe, layers, read_qpat
 
 DATA = os.path.join(os.path.dirname(__file__), "data", "iridium")
 FILES = {"galaxies": "00001-Distant Galaxies Wheel 3.qpat",
@@ -214,12 +214,12 @@ def test_the_iridium_has_slots_but_no_channel():
 def test_there_is_still_no_waldorf_sysex():
     """A guard, not a formality. The Iridium has no SysEx patch dump and Waldorf publish no model ID, so nothing may
     build a message carrying Waldorf's 3E - the Sub 37 lost its firmware to an opcode sweep (7 Dec 2026). The one
-    thing the app asks it over USB is the loaded patch's name, by universal MIDI-CI (sm/patches/midi/midici.py)."""
+    thing the app asks it over USB is the loaded patch's name, by universal MIDI-CI (sm/instruments/iridium/midici.py)."""
     import sm.patches.drivers as drivers
     names = [n.lower() for n in os.listdir(os.path.dirname(drivers.__file__))]
     assert not any("iridium" in n or "waldorf" in n for n in names)
     import inspect
-    from sm.patches.midi import midici
+    from sm.instruments.iridium import midici
     src = inspect.getsource(midici)
     assert "0x3E" not in src and "0x3e" not in src
     for msg in (midici.discovery(5), midici.pe_caps(5, 9), midici.pe_get(5, 9, 1, "ChannelList")):
@@ -243,7 +243,10 @@ def test_the_iridium_is_a_target_shown_as_a_list():
     import inspect
     from sm.patches.ui import main_window as mw
     assert "iridium" in mw.SYNTH_ORDER and "iridium" in mw.TARGET_SYNTHS
-    assert 'd["synth"] != "iridium"' in inspect.getsource(mw.MainWindow._scope_changed)
+    from sm import instruments
+    assert instruments.get("iridium").slots_as_list            # 1.69: its description says so (spec 33)
+    src = inspect.getsource(mw.MainWindow._scope_changed)
+    assert "slots_as_list" in src and "not as_list" in src
 
 
 def test_the_audition_panel_says_why_rather_than_something_false(qapp):

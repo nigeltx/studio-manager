@@ -96,3 +96,31 @@ class Instrument:
     def driver(self, device, channel, **kw):
         """The driver that talks to it over USB, or None."""
         return None
+
+    # ---- Presets' window (spec 33): what an instrument adds to it beyond the shared shape
+    slots_as_list = False       # TARGETS shows its slots as a list in slot order, not as banks
+    onsynth_tip = ""            # the tooltip on TARGETS › <it> when it differs from "on it now, as of its last read"
+    copy_note = "Send to slot puts it on the synth."   # said after a song copy is made
+    presence_tips: dict = {}    # its toolbar dot's words when presence() decides it
+
+    def window_mixin(self):
+        """A class mixed into Presets' window for this instrument's own dialogs, or None."""
+        return None
+
+    def menu(self, window, m) -> bool:
+        """Fill its toolbar menu itself. -> False to get the shared one (the reads over USB, and the rest)."""
+        return False
+
+    def read(self, window, mode) -> bool:
+        """Do a read (get, init, backup, refresh) itself. -> False to use the shared USB read."""
+        return False
+
+    def row_menu(self, window, m, sounds):
+        """Add to the preset list's right-click."""
+
+    def apply(self, window):
+        """After a scan or a change: put what it records about its slots into slot_state."""
+
+    def presence(self):
+        """'ready' or 'absent' when the app can tell without USB (a transfer card), else None."""
+        return None

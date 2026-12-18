@@ -283,6 +283,6 @@ def read_file(data: bytes, path: str, synth_hint: str | None) -> list[Patch]:
     if ext == ".xml":
         return read_deluge(data, path)
     if ext == ".qpat":
-        from .qpat import read_qpat          # deferred: qpat imports Patch from here
+        from sm.instruments.iridium.qpat import read_qpat   # deferred: qpat imports Patch from here
         return read_qpat(data, path)
     raise FormatError("not a preset file")
