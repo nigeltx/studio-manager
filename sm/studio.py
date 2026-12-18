@@ -271,6 +271,11 @@ class Studio:
             for line in song.sounds():
                 pid = line.get("origin")
                 if not pid:
+                    # 1.68.1: a line whose preset was rewritten (an Iridium preset renamed inside by Change genre)
+                    # keeps only the new sound's hash until the library has read it - then it is placed by hash
+                    q = self.patch_by_hash(line["hash"]) if line.get("hash") else None
+                    if q:
+                        line["origin"] = q["id"]; dirty = True
                     continue
                 p = self.patch(pid)
                 if p and line.get("hash") != p.get("hash"):

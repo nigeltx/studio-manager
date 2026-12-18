@@ -1997,3 +1997,15 @@ Three decisions worth keeping:
   folder, Patches › Iridium › Backups) or the old Patch Manager. The folder, the section's internal key `patches`,
   the database and the code keep their names: renaming the folder would move his whole library for a word.
 
+## 1.68.1 — a sketch's Iridium presets take its new ID (17 Dec 2026)
+
+Nigel, setting up the first full read: *what about sketch songs with zz*. They were fine as song presets - ZZ is a
+genre like any other - but Change genre moved the song's preset FOLDER and renamed its FILES, and an Iridium
+preset's name is inside the file: it is what the Load page lists and what Sync song presets matches by. So a
+sketch that became ER01 would have gone on showing as ZZ06 on the instrument. `regenre.plan` now lists the
+Iridium presets named by the song (`Plan.presets`, in the confirmation) and `run` renames them inside with
+`iridium.rename`, which re-reads the file and changes nothing else. The rewrite changes the file's hash, so the
+card's line takes the new hash and drops its origin, and `Studio.follow_ids` now places a line that has a hash and
+no origin once the library has read the new file - rather than leaving it pointing at the old preset, which the
+library keeps after its file has gone.
+

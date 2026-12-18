@@ -856,7 +856,10 @@ says the range is empty): it deletes the range, and an old export read as "now" 
 since. A copy taken in replaces the app's through `sm/deletion.py`, and `SongLinks.replaced` moves the card's
 line to the new sound.
 
-**Restore factory presets** (`restore_factory`) writes Waldorf's untouched file named for its own slot, to import
+**Change genre renames a song's Iridium presets INSIDE the file** (1.68.1, `regenre._iridium_presets` /
+`_rename_iridium_presets`): the Load page and Sync song presets go by the name inside, so ZZ06 → ER01 there too.
+The card line takes the new hash with no origin, and `Studio.follow_ids` places a hash-only line once the library
+has read the file. **Restore factory presets** (`restore_factory`) writes Waldorf's untouched file named for its own slot, to import
 with overwrite on, and drops any hand mark for it.
 
 **It is READ like the other synths since 1.68** — Get from synth, Mark factory presets, Back up, Update the slot

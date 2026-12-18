@@ -50,6 +50,7 @@ class Plan:
     files: list = field(default_factory=list)      # [(from, to)] inside the song's folder, relative
     copies: list = field(default_factory=list)     # [(what, from, to)] a library's song-copy folder
     card_fields: list = field(default_factory=list)  # the card fields that change, for the summary
+    presets: list = field(default_factory=list)    # [(file name, old name, new name)] Iridium presets renamed inside
     problems: list = field(default_factory=list)
 
     @property
@@ -64,6 +65,10 @@ class Plan:
             bits.append(f"{len(self.files)} file{'s' if len(self.files) != 1 else ''} named after it are renamed")
         if self.copies:
             bits.append(f"{len(self.copies)} song-copy folder{'s' if len(self.copies) != 1 else ''} move")
+        if self.presets:
+            bits.append(f"{len(self.presets)} Iridium preset{'s' if len(self.presets) != 1 else ''} "
+                        f"renamed inside ({', '.join(f'{a} → {b}' for _, a, b in self.presets)}); Sync song presets "
+                        "puts them on the Iridium")
         return "; ".join(bits) + "."
 
 
@@ -128,6 +133,8 @@ def plan(studio, song, code: str) -> Plan:
         # becomes 'HT01 Ember Gate', and a bare 'EL01' becomes 'HT01'.
         base = os.path.dirname(d)
         p.copies.append((what, d, os.path.join(base, _renamed(os.path.basename(d), old, p.new_id))))
+        if what == "Patches (Iridium)":
+            p.presets = _iridium_presets(d, old, p.new_id)
         theirs = songcopies.find_dir(base, p.new_id)
         if theirs is not None:
             p.problems.append(f"{what} already has a folder for {p.new_id} "
@@ -137,19 +144,75 @@ def plan(studio, song, code: str) -> Plan:
     return p
 
 
+def _new_name(name: str, old: str, new: str) -> str:
+    """'ZZ06A' -> 'ER01A' when the preset's name is the song's ID (and its letter); anything else -> ''."""
+    from sm.patches.library import songcopy
+    if songcopy.song_of(name) != old.upper():
+        return ""
+    return new + name.strip()[len(old):].upper()
+
+
+def _iridium_presets(folder: str, old: str, new: str) -> list:
+    """1.68.1 (Nigel, 17 Dec 2026, of sketch songs): an Iridium preset's NAME is inside its file - it is what the
+    Load page lists and what Sync song presets matches by - so the song's presets are renamed inside as well as
+    on disk, or a sketch that became ER01 would go on showing as ZZ06 on the instrument."""
+    from sm.patches.library import iridium as I
+    out = []
+    for n in sorted(os.listdir(folder)):
+        if not n.lower().endswith(".qpat"):
+            continue
+        try:
+            with open(os.path.join(folder, n), "rb") as f:
+                name = I.name_of(f.read())
+        except Exception:                                 # noqa: BLE001 - one bad file is listed by Presets, not here
+            continue
+        to = _new_name(name, old, new)
+        if to:
+            out.append((n, name, to))
+    return out
+
+
+def _rename_iridium_presets(folder: str, p: Plan) -> dict:
+    """Rename them inside, in the folder that has just moved. -> {old hash: new hash} for the song card."""
+    from sm.patches.library import iridium as I
+    from sm.patches.library.formats import sha
+    moved = {}
+    for n, name, to in p.presets:
+        path = os.path.join(folder, _renamed(n, p.old_id, p.new_id))
+        if not os.path.isfile(path):
+            continue
+        with open(path, "rb") as f:
+            data = f.read()
+        new = I.rename(data, to)                          # reads back, and changes nothing but the name
+        tmp = path + ".tmp"
+        with open(tmp, "wb") as f:
+            f.write(new)
+        os.replace(tmp, path)
+        moved[sha(data)] = sha(new)
+        log.info("Iridium preset %s renamed %s inside", name, to)
+    return moved
+
+
 def run(studio, p: Plan) -> Plan:
     """Carry the plan out. The song's own folder is renamed last, so a failure leaves it where it was."""
     if not p.ok:
         raise S.SongError("; ".join(p.problems))
     song = p.song
 
+    hashes = {}
     for what, frm, to in p.copies:                        # the other libraries' copies of this song
         shutil.move(frm, to)
         for n in sorted(os.listdir(to)):
             new_n = _renamed(n, p.old_id, p.new_id)
             if new_n != n:
                 os.replace(os.path.join(to, n), os.path.join(to, new_n))
+        if what == "Patches (Iridium)" and p.presets:
+            hashes = _rename_iridium_presets(to, p)
         log.info("%s: %s became %s", what, p.old_id, p.new_id)
+    for line in song.sounds():                            # the card follows its renamed presets
+        if line.get("hash") in hashes:
+            line["hash"] = hashes[line["hash"]]
+            line.pop("origin", None)                      # follow_ids gives it the new preset's ID
 
     for frm, to in p.files:                               # files in the song's folder named after it
         os.replace(os.path.join(p.folder_from, frm), os.path.join(p.folder_from, to))

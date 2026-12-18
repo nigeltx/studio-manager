@@ -1,3 +1,10 @@
+Studio Manager 1.68.1
+
+- Change genre now renames a song's Iridium presets inside the file as well as on disk: when sketch ZZ06 becomes
+  ER01, its preset ZZ06 becomes ER01 (and ZZ06A becomes ER01A) - the name the Iridium's Load page shows. The
+  confirmation says which presets will be renamed, the song card follows them, and the next Sync song presets puts
+  the renamed presets on the Iridium.
+
 Studio Manager 1.68.0
 
 Each synth has its own menu, the app says "preset" instead of "patch", and the Iridium is read like the others.

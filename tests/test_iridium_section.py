@@ -330,3 +330,37 @@ def test_imported_clears_the_card_and_send_offers_to(win, monkeypatch):
     finally:
         del U.ImportedDialog.exec
     assert I.outgoing(card) == []                         # imported, so the card's copy has gone to SM_TRASH
+
+
+def test_change_genre_renames_the_iridium_preset_inside(win):
+    """1.68.1 (Nigel, of sketch songs: a ZZ that gets its genre): the name the Iridium shows is inside the file, so
+    Change genre renames it there too, and the card follows the renamed preset."""
+    from sm import regenre
+    w, card = win
+    st = w.studio
+    song = make_song(st, "PT01")
+    pw = w._patches_window()
+    pw.db.set_setting("library_root", os.path.join(w.settings["studio_root"], "Patches"))
+    _scan(pw)
+    from sm.patches.library import ids as pids
+    row = dict(pw.db.q("SELECT hash, synth, name, kind FROM patch WHERE name='BT Sabers of Sinai'")[0])
+    pr = pw.db.q("SELECT code, num FROM pid WHERE hash=?", (row["hash"],))[0]
+    row["pid"] = pids.fmt(pr["code"], pr["num"])
+    assert pw.make_song_copy(row, "PT01") == "PT01"
+    line = next(x for x in song.sounds() if x["synth"] == "iridium")
+    p = regenre.plan(st, song, "PC")
+    assert p.ok and p.presets and p.presets[0][1:] == ("PT01", p.new_id)
+    assert "Iridium preset renamed inside" in p.summary()
+    old_hash = line["hash"]
+    regenre.run(st, p)
+    folder = next(d for what, d in __import__("sm.songcopies", fromlist=["x"]).copy_dirs(
+        w.settings["studio_root"], p.new_id) if what == "Patches (Iridium)")
+    [f] = os.listdir(folder)
+    data = open(os.path.join(folder, f), "rb").read()
+    assert f == f"{p.new_id}.qpat" and I.name_of(data) == p.new_id
+    assert I.qpat.layers(data)[1].name == "BT Sabers of Sinai"          # the second layer is left alone
+    assert line["hash"] == I.sha(data) != old_hash and "origin" not in line
+    _scan(pw)
+    st.patches = __import__("sm.patches.library.index", fromlist=["build"]).build(pw.db)
+    st.follow_ids()
+    assert st.patch(line["origin"])["name"] == p.new_id                    # the card finds the renamed preset
