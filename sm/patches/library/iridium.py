@@ -458,6 +458,22 @@ def stale_export(rec: dict, card: str, folder: str) -> bool:
     return os.path.getmtime(folder) <= rec["synced_ts"]
 
 
+def last_set(card: str, rec: dict) -> str:
+    """1.68.3: the set the last sync wrote, still on the card - or '' when there is none, or it no longer holds exactly
+    what the record says that sync wrote. Read in place of a new export only when Nigel says nothing has changed on
+    the Iridium since that sync (it is what the Iridium was given, so it is what it holds unless he edited there)."""
+    if not rec.get("sync") or not is_ours(card):
+        return ""
+    d = os.path.join(card, HOME, SYNC_DIR)
+    if not os.path.isdir(d):
+        return ""
+    try:
+        have = {e["name"]: e["hash"] for e in read_export(d).values()}
+    except (OSError, FormatError):
+        return ""
+    return d if have == rec["sync"] else ""
+
+
 def after_sync(rec: dict, keep: list, export_rel: str = ""):
     """When the set is written: the 7000s ARE the set, slot for slot, and the set is the new base."""
     for k in [k for k in rec["slots"] if SONG_FIRST <= int(k) <= SONG_LAST]:

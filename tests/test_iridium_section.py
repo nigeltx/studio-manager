@@ -418,3 +418,40 @@ def test_presets_under_an_old_song_id_catch_up(win):
     rd._do()
     assert os.path.isfile(os.path.join(os.path.dirname(new), "PT01A.qpat"))
     assert I.load(root)["slots"]["7001"]["name"] == "ZZ06A"   # the slot list still says what the Iridium holds
+
+
+def test_sync_without_an_export_when_nothing_changed_on_the_iridium(win):
+    """1.68.3 (Nigel: *it identified a song being renamed, but then it doesn't try to send it*): the ALL export was
+    spent by the 21:06 sync, so the dialog wanted a new one. When nothing has changed on the Iridium since, the set
+    the last sync wrote - still in the card's 7000s folder - stands in for it, and the rename goes out."""
+    from sm.patches.ui import iridium_ui as U
+    w, card = win
+    st = w.studio
+    song = make_song(st, "PT01")
+    st.journal("change genre", "ZZ06 -> PT01", song.path)
+    pw = w._patches_window()
+    root = os.path.join(w.settings["studio_root"], "Patches")
+    pw.db.set_setting("library_root", root)
+    gal = open(os.path.join(DATA, "00001-Distant Galaxies Wheel 3.qpat"), "rb").read()
+    zz = I.rename(gal, "ZZ06", "Songs")
+    os.makedirs(os.path.join(root, "Iridium", "Songs", "ZZ06"))
+    open(os.path.join(root, "Iridium", "Songs", "ZZ06", "ZZ06.qpat"), "wb").write(zz)
+    _scan(pw)
+    # the 21:06 sync: its set on the card, and the record saying so
+    rec = I.load(root)
+    I.write_set(card, [("ZZ06", zz)])
+    I.after_sync(rec, [("ZZ06", zz)], os.path.join("ALL", "export-001"))
+    I.save(root, rec)
+    assert pw.iridium_catch_up() == 1
+    dlg = U.SyncDialog(pw, pw.db, root, card, songs=pw.songs, moves=pw._id_moves())
+    assert dlg.plan == [] and not dlg.same.isHidden() and "Nothing has changed" in dlg.head.text()
+    shot(dlg, "sync-no-export")
+    dlg._unchanged()
+    assert dlg.same.isHidden() and "last sync gave it" in dlg.head.text()
+    assert [(c.name, c.what) for c in dlg.plan] == [("PT01", "in step")]
+    dlg._write()
+    assert [os.path.basename(p) for p in os.listdir(os.path.join(card, I.HOME, I.SYNC_DIR))] == ["07000-PT01.qpat"]
+    assert I.load(root)["sync"] == {"PT01": I.sha(I.rename(zz, "PT01"))}
+    # a set on the card that no longer matches the record is never taken for the Iridium
+    open(os.path.join(card, I.HOME, I.SYNC_DIR, "07001-PT01A.qpat"), "wb").write(I.rename(gal, "PT01A"))
+    assert I.last_set(card, I.load(root)) == ""

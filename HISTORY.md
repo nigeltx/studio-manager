@@ -2032,3 +2032,15 @@ that one HAS a card, so nothing is guessed. Three places follow it:
 Found on the way: `iridium.app_songs` joined the scanner's path onto the library root, but the scanner stores the
 WHOLE path, so every song copy's path pointed nowhere - which also meant Sync's take-in (1.67) never moved the
 older copy it replaced to the trash. Fixed, and the new test reads a copy through that path.
+
+## 1.68.3 — Sync song presets without a new export, when nothing changed on the Iridium (17 Dec 2026)
+
+Nigel, the same evening: *it identified a song being renamed, but then it doesn't try to send it to the iridium with
+the new name*. 1.68.2's catch-up ran when he opened Sync song presets and renamed ZZ06 to ER01 in the library, and
+then the sync refused: his ALL export had been spent by a sync at 21:06, and the sync will not plan without seeing
+the 7000s as they are now. That rule is right - it is what stops an old export undoing changes made on the
+instrument - but it cost a trip to the Iridium when nothing had changed there. So the dialog now offers **Nothing has
+changed on the Iridium since the last sync**: the set that sync wrote is still in the card's `Studio Manager\7000s`,
+and `iridium.last_set` takes it as what the Iridium holds - only when the folder holds exactly what the record says
+that sync wrote (name for name, hash for hash), and only after he confirms, because anything changed on the
+instrument since would be lost.

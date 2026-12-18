@@ -730,6 +730,9 @@ class SyncDialog(QDialog):
         self.empty = bb.addButton("There are no song presets yet", QDialogButtonBox.ActionRole)
         self.empty.clicked.connect(self._nothing)
         self.empty_ok = False
+        self.same = bb.addButton("Nothing has changed on the Iridium since the last sync", QDialogButtonBox.ActionRole)
+        self.same.clicked.connect(self._unchanged)
+        self.same_ok = False                             # 1.68.3: the last set stands in for a new export
         self.again.clicked.connect(self._look); bb.accepted.connect(self._write); bb.rejected.connect(self.reject)
         v.addWidget(bb)
         self._look()
@@ -739,6 +742,10 @@ class SyncDialog(QDialog):
         folder = I.newest_export(self.card)
         if folder and I.stale_export(self.rec, self.card, folder):
             folder = ""                                  # read at the last sync: it says nothing about now
+        last = I.last_set(self.card, self.rec) if not folder else ""
+        self.same.setVisible(bool(last) and not self.same_ok)
+        if not folder and self.same_ok and last:
+            folder = last
         export = I.follow_export(I.read_export(folder), *self.moves) if folder else {}
         if not folder and not self.empty_ok:
             self.head.setText("No new export of the 7000s is on the card. The sync deletes and rewrites the whole "
@@ -746,14 +753,18 @@ class SyncDialog(QDialog):
                 f"On the Iridium: Load › Actions › Export, slots <b>{I.SONG_FIRST}</b> to <b>{I.SONG_LAST}</b>, "
                 "presets only, into any folder on this card.",
                 "Bring the card back and press Look again.",
-                "(If 7000-7999 are empty on the Iridium, press There are no song presets yet.)"]))
+                "(If 7000-7999 are empty on the Iridium, press There are no song presets yet.)"]
+                + ([f"(If you haven't changed a song preset on the Iridium since the last sync, {self.rec.get('synced_at')}, "
+                    "press Nothing has changed on the Iridium since the last sync - no export needed.)"] if last else [])))
             self.plan = []; self.t.setRowCount(0); self.go.setEnabled(False)
             return
         self.folder = folder
         self.empty.setVisible(not folder)
         self.plan = I.plan_sync(export, I.app_songs(self.db, self.root), self.rec["sync"])
         when = time.strftime("%d %b %Y %H:%M", time.localtime(os.path.getmtime(folder))) if folder else ""
-        self.head.setText((f"Export read: <b>{os.path.relpath(folder, self.card)}</b> ({when}), {len(export)} preset{'' if len(export) == 1 else 's'}. "
+        self.head.setText(("The Iridium is taken to hold what the last sync gave it "
+                           f"({self.rec.get('synced_at')}): nothing has changed there since. " if folder and folder == last else
+                           f"Export read: <b>{os.path.relpath(folder, self.card)}</b> ({when}), {len(export)} preset{'' if len(export) == 1 else 's'}. "
                            if folder else "The 7000s are empty: the set is the app's song copies. ")
                           + (f"Last sync {self.rec.get('synced_at')}." if self.rec.get("synced_at") else ""))
         self.t.setRowCount(0)
@@ -783,6 +794,14 @@ class SyncDialog(QDialog):
         if QMessageBox.question(self, "Sync song presets", f"Slots {I.SONG_FIRST}-{I.SONG_LAST} on the Iridium are empty? "
                                 "The set will then be the app's song copies alone.") == QMessageBox.Yes:
             self.empty_ok = True
+            self._look()
+
+    def _unchanged(self):
+        if QMessageBox.question(self, "Sync song presets", "No song preset in 7000-7999 has been changed, added or "
+                                f"deleted on the Iridium since the last sync ({self.rec.get('synced_at')})? The sync "
+                                "then takes the Iridium to hold the set that sync wrote, and anything changed there "
+                                "since would be lost.") == QMessageBox.Yes:
+            self.same_ok = True
             self._look()
 
     def _ready(self):
