@@ -99,6 +99,12 @@ class CardView(QWidget):
         top.addWidget(self.title, 1)
         self.synced = style.muted(QLabel())
         top.addWidget(self.synced)
+        self.b_undo = QPushButton("Undo")                   # 1.71: only after a Sync that wrote to the Deluge
+        self.b_undo.setToolTip("Undo last Sync: put the song on the Deluge back as it was before names were "
+                               "written into it")
+        self.b_undo.clicked.connect(lambda: self.action.emit("undosync"))
+        self.b_undo.hide()
+        top.addWidget(self.b_undo)
         self.sync = QPushButton("⟳  Sync")
         f = self.sync.font()
         f.setBold(True)
@@ -110,7 +116,8 @@ class CardView(QWidget):
                                 "border-radius:6px; padding:4px 16px; }"
                                 f"QPushButton:hover {{ background:{style.grey('ink_soft')}; }}"
                                 f"QPushButton:disabled {{ background:{style.grey('select_q')}; }}")
-        self.sync.setToolTip("Bring this card up to date with the song on the Deluge. The Deluge always wins.\n"
+        self.sync.setToolTip("Bring this card up to date with the song on the Deluge, then write the names you gave here into it.\n"
+                             "If a name has changed on the Deluge, the Deluge wins.\n"
                              "Save the song on the Deluge first: the app sees only what is saved.")
         self.sync.clicked.connect(lambda: self.action.emit("sync"))
         top.addWidget(self.sync)
@@ -410,6 +417,7 @@ class CardView(QWidget):
         if when[:10] == time.strftime("%Y-%m-%d"):
             when = when[11:]                        # today: the time is enough
         self.synced.setText(f"synced {when}" if when else "not synced yet")
+        self.b_undo.setVisible(bool((d.get("grid") or {}).get("wrote")))
         self.rating.set(d.get("rating") or 0)
         self.tags.setText(", ".join(d.get("tags") or []))
         mix = d.get("mix") or {}

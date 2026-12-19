@@ -807,6 +807,8 @@ class MainWindow(QMainWindow):
             self.copy_song()
         elif act == "folder":
             open_folder(s.folder)
+        elif act == "undosync":                           # 1.71
+            self.undo_sync(s.sid)
         elif act == "sync":                               # 1.70
             self.sync_song(s.sid)
 
@@ -1111,52 +1113,85 @@ class MainWindow(QMainWindow):
             return
         run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
 
-    def sync_song(self, sid: str):
-        """The card's Sync button (1.70, spec 34.6): this one song, read off the Deluge there and then.
+    def sync_song(self, sid: str, again: bool = False):
+        """The card's Sync button (spec 34.6): this one song, read off the Deluge there and then, and from 1.71
+        the names it hasn't got written back.
 
         **The Deluge always wins** (Nigel, 19 Dec 2026: *what is on the deluge is the truth and should always
-        win*), so there is never a question to answer. 1.70 only reads; from 1.71 the same button also writes
-        names back, and only where the Deluge has not changed since the last Sync."""
+        win*), so it is read first, every time, and there is never a question to answer. Only then are names
+        written, and only where the Deluge had nothing new to say."""
         s = self.studio.song(sid) if self.studio else None
         if s is None:
             return
         if not self.take_deluge("songs"):
             QMessageBox.information(self, "Sync", "Another section is using the Deluge. Try again in a moment.")
             return
-        prog = QProgressDialog(f"Reading {s.label} from the Deluge…", None, 0, 0, self)
-        prog.setWindowTitle("Sync")
-        prog.setMinimumDuration(300)
-        prog.setWindowModality(Qt.WindowModal)
-        self.card.sync.setEnabled(False)
+        src = self._deluge_source()
+        prog = self._sync_progress(f"Reading {s.label} from the Deluge…")
 
         def over():
             prog.close()
             self.give_deluge("songs")
             self.card.sync.setEnabled(True)
 
-        def done(res):
-            over()
-            self._synced(sid, *res)
-
-        def failed(msg):
+        def read_failed(msg):
             over()
             QMessageBox.warning(self, "Sync", f"Couldn't read the Deluge, so the card is as it was.\n\n{msg}")
-        run_job(Job(deluge.read_song, self._deluge_source(), sid), done, failed)
 
-    def _synced(self, sid: str, files, how):
-        """What a Sync read. Apart from `sync_song` so it can be tested without a thread."""
+        def read_done(res):
+            got = None
+            try:
+                got = self._synced(sid, *res, last=False)
+                new, did = self._names_for(sid, got[0]) if got else (b"", {})
+            except Exception:
+                over()
+                raise
+            if not got or not new:
+                over()
+                if got:
+                    self._sync_over(sid, got[1])
+                return
+            prog.setLabelText(f"Writing names into {s.label} on the Deluge…")
+
+            def write_failed(msg):
+                over()
+                if "SongMoved" in msg and not again:
+                    self.sync_song(sid, again=True)             # saved in the meantime: start from the new one
+                    return
+                QMessageBox.warning(self, "Sync", "The card is up to date, but its names weren't written to the "
+                                                  f"Deluge. The song there is as it was.\n\n{msg.split(': ', 1)[-1]}")
+                self._sync_over(sid, got[1])
+
+            def write_done(plan):
+                over()
+                self._names_written(sid, got, new, did, plan)
+            run_job(Job(deluge.write_song, src, got[0], new, f"song {got[0].base}"), write_done, write_failed)
+        run_job(Job(deluge.read_song, src, sid), read_done, read_failed)
+
+    def _sync_progress(self, text):
+        prog = QProgressDialog(text, None, 0, 0, self)
+        prog.setWindowTitle("Sync")
+        prog.setMinimumDuration(300)
+        prog.setWindowModality(Qt.WindowModal)
+        self.card.sync.setEnabled(False)
+        return prog
+
+    def _synced(self, sid: str, files, how, last: bool = True):
+        """What a Sync read, put on the card. -> (the song file, what changed in words), or None when there was
+        nothing to read. Apart from `sync_song` so it can be tested without a thread."""
         s = self.studio.song(sid)
         mine = deluge.songs_for(files, sid)
         if s is None:
-            return
+            return None
         if not mine:
             QMessageBox.information(self, "Sync", f"{s.sid} isn't on the Deluge yet.\n\nSave the song there as "
                                     f"“{s.label}”, then press Sync again.")
-            return
+            return None
         f = mine[0]
         if f.problem:
             QMessageBox.warning(self, "Sync", f"{f.base} can't be read, so the card is as it was.\n\n{f.problem}")
-            return
+            return None
+        self._notice_undo(s)
         said = deluge.apply(s, f, self.studio)
         s.save()
         # the list under TARGETS holds what the last whole read found: bring this song's line up to date in it
@@ -1165,14 +1200,124 @@ class MainWindow(QMainWindow):
             self.dl_files = [x for x in self.dl_files if x.path not in paths] + files
             self.dl_cache.update({(x.path, x.size, x.mtime): x.data for x in files if x.data})
         self.studio.journal("sync", sid, how)
+        if len(mine) > 1:
+            said = said + [f"also on the Deluge: {', '.join(x.base for x in mine[1:])}"]
+        if last:
+            self._sync_over(sid, said)
+        return f, said
+
+    def _sync_over(self, sid, said, wrote: str = ""):
+        """The end of a Sync: the card, the line at the foot of the window, and any pattern changes to take in."""
+        s = self.studio.song(sid)
         if self.current == ("song", sid):
             self.card.show_card(s, self.studio)
-        more = f" · also on the Deluge: {', '.join(x.base for x in mine[1:])}" if len(mine) > 1 else ""
         self.statusBar().showMessage(f"{s.label} is in step with the Deluge · "
-                                     + (" · ".join(said) if said else "nothing had changed") + more)
+                                     + (" · ".join(([wrote] if wrote else []) + said) or "nothing had changed"))
         w = self._patterns_window()
         if w is not None and w.lib is not None:
             w.offer_takeback(song=sid)
+
+    def _names_for(self, sid, f):
+        """-> (the song file with the card's names in it, what changed), or (b"", {}) when there is nothing to
+        write."""
+        from sm import grid
+        from sm.instruments.deluge import names
+        s = self.studio.song(sid)
+        clips, tracks = grid.to_write(s)
+        try:
+            new, did = names.build(f.data, clips, tracks)
+        except names.NamesError as e:
+            log.warning("Names not written to %s: %s", f.base, e)
+            QMessageBox.warning(self, "Sync", "The card is up to date, but its names weren't written to the Deluge: "
+                                              f"{e}.\n\nNothing on the Deluge was changed.")
+            return b"", {}
+        return (new, did) if new != f.data else (b"", {})
+
+    def _names_written(self, sid, got, new, did, plan):
+        """After the write: keep the record, bring the card up to date from what was written, and say what to do
+        next - the Deluge is still playing the song it had loaded."""
+        from sm import grid
+        from sm.patterns import send
+        f, said = got
+        s = self.studio.song(sid)
+        rec = send.record(plan)
+        rec["sync"] = sid
+        w = self._patterns_window()
+        if w is not None:
+            w._save_history(rec)
+        ln = plan.lines[0]
+        if ln.result != "done":
+            QMessageBox.warning(self, "Sync", "The card is up to date, but its names weren't written to the Deluge."
+                                              f"\n\n{ln.result.split(': ', 1)[-1]}\n\nPatterns › History has the record.")
+            self._sync_over(sid, said)
+            return
+        after = deluge.parse(new, f.path, len(new), time.time())
+        grid.written(s, did, after.hash, rec["when"])
+        deluge.apply(s, after, self.studio)
+        s.save()
+        if self.dl_files:
+            self.dl_files = [x for x in self.dl_files if x.path != f.path] + [after]
+        n = len(did["clips"]) + len(did["tracks"])
+        what = f"{n} name{'' if n == 1 else 's'} written"
+        self.studio.journal("names to the Deluge", sid, what)
+        self._sync_over(sid, said, what)
+        stay = grid.only_here(s)
+        QMessageBox.information(
+            self, "Sync", f"{what} to {f.base}.\n\nNow load {f.base} on the Deluge to see "
+            f"{'it' if n == 1 else 'them'}. It is still playing the copy it had loaded, so any change you haven't "
+            "saved there is lost when you load."
+            + (f"\n\nOn the card only: {', '.join(stay)}. Its clips play in an earlier section too, and a clip "
+               "holds one name." if stay else ""))
+
+    def _last_write(self, s) -> dict | None:
+        """The record of the last Sync that wrote to this song, while it can still be undone."""
+        when = ((s.d.get("grid") or {}).get("wrote") or {}).get("when") if s else None
+        w = self._patterns_window() if when else None
+        return next((r for r in w._history() if r.get("when") == when), None) if w is not None else None
+
+    def _notice_undo(self, s):
+        """A Sync's write may have been undone from Patterns › History rather than from the card."""
+        from sm import grid
+        rec = self._last_write(s)
+        if rec and rec.get("undone"):
+            grid.undone(s)
+
+    def undo_sync(self, sid: str):
+        """Undo last Sync (spec 34.6): the song file as it was before its names were written."""
+        s = self.studio.song(sid) if self.studio else None
+        rec = self._last_write(s)
+        if rec is None or rec.get("undone"):
+            QMessageBox.information(self, "Undo last Sync", "The last Sync has already been undone.")
+            return
+        if QMessageBox.question(self, "Undo last Sync", f"Put {s.label} on the Deluge back as it was before the last "
+                                "Sync wrote names into it?\n\nIf you have saved the song there since, it is left "
+                                "alone.") != QMessageBox.Yes:
+            return
+        if not self.take_deluge("songs"):
+            QMessageBox.information(self, "Undo last Sync", "Another section is using the Deluge. Try again in a moment.")
+            return
+        prog = self._sync_progress(f"Putting {s.label} back…")
+
+        def over():
+            prog.close()
+            self.give_deluge("songs")
+            self.card.sync.setEnabled(True)
+
+        def done(steps):
+            over()
+            bad = [x["result"] for x in steps if x.get("result") != "done"]
+            if bad or not steps:
+                QMessageBox.information(self, "Undo last Sync", "The song on the Deluge was left as it is: "
+                                        + (bad[0].split(": ", 1)[-1] if bad else "there was nothing to undo") + ".")
+                return
+            self._patterns_window()._mark_undone(rec["when"])
+            self.studio.journal("sync undone", sid, "")
+            self.sync_song(sid)                                 # and the card follows the song that came back
+
+        def failed(msg):
+            over()
+            QMessageBox.warning(self, "Undo last Sync", f"The Deluge couldn't be reached.\n\n{msg}")
+        run_job(Job(deluge.undo_song, self._deluge_source(), rec), done, failed)
 
     def _offer_song_file_fixes(self, files):
         """1.65: song files on the Deluge still named under an ID or a name the app has since changed.

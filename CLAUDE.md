@@ -564,8 +564,8 @@ are useless when the interpreter itself is stuck**, which is the case that took 
 ### The Deluge's song files — `sm/deluge.py`
 
 `<instrumentClip midiChannel="15">` counts from 0, so 15 is channel 16. `midiBank` / `midiSub` / `midiPGM` are
-left out or set to 128 when NONE. Checked against Nigel's PT01 (`tests/data/real_pt01.XML`). Nothing is ever
-written to the Deluge from Songs.
+left out or set to 128 when NONE. Checked against Nigel's PT01 (`tests/data/real_pt01.XML`). Songs writes one
+thing there: names, by Sync (1.71).
 
 ### Pattern files
 
@@ -639,7 +639,21 @@ drag. `test_the_grid_has_no_way_to_change_the_song` reads the source for it.
   `SongClip.transition` keeps them out of the card's Patterns list and out of the take-back.
 - **Sync** (`MainWindow.sync_song` / `_synced`) reads one song with `deluge.read_song`, never from the cache: over USB
   the Deluge gives no date, so a song saved again at the same size would look unchanged. The toolbar's Read Deluge
-  stays, for every song at once. **1.70 writes nothing to the Deluge**; writing names is 1.71 and transitions 1.72.
+  stays, for every song at once. Transitions are 1.72.
+- **Sync writes names** (1.71, `sm/instruments/deluge/names.py`): `clipName` on clips, `presetName` on MIDI tracks, the
+  start tag patched in place. `check` parses both versions and refuses unless names are the ONLY difference. The
+  firmware writes names with **no escaping**, so `clean` keeps to plain ASCII without `< > " &`. **A kit or synth
+  track is never renamed** (the Deluge finds it by name); two clips of one track never share a name.
+  Order: read -> `grid.apply` (the Deluge wins) -> `grid.to_write` -> `names.build` -> `deluge.write_song`, which goes
+  through Patterns' `send.apply` and refuses (`SongMoved`, read again once) unless the file is still the one read.
+- **Only an empty clip name, or the section's old name, is written over** (`seen`); "Acid" is his. Clips that play in an
+  earlier section too carry that one's name, so such a section's name stays on the card (`only_here`).
+- **A stale save is not a rename** (`grid._not_an_old_save`): `grid["wrote"]` keeps every name before and after each
+  write until a read shows the song was loaded since. ALL the written names back at once = the copy in the Deluge's
+  memory was saved; the card keeps its names and writes them again. With only one name written the two can't be told
+  apart, and it is taken for a stale save.
+- **Undo** (beside Sync, or Patterns › History) puts the file back; `grid["held"]` stops the same names being written
+  straight back until he changes them.
 - **The card's Patterns list is `sm/cliplist.py`** (1.70.1), and the sheet prints the same rows: a line per clip, under
   its grid name, found through `clip["play"]` (track/clip, written by `_apply_patterns`). A clip no pattern matches is
   **"Made on the Deluge"**, never "not in the library", and **stays only in the song** (his choice: no Save to library).
@@ -1748,7 +1762,8 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
 ## Rules
 
 - **Songs writes only to `Studio\Songs`** — except a song copy of a song, which also writes the new song's
-  copies into each library's Songs folder. Songs never writes the Deluge or the synths.
+  copies into each library's Songs folder. Songs never writes the synths, and the Deluge only through Sync,
+  which changes names in a song file and nothing else (`deluge.write_song`).
 - **Never rename or move anything in `Studio\Songs` that the app didn't make.**
 - **Nothing is ever deleted except by `deletion.empty()`, and only when Nigel asks.** Every other removal from a
   library goes through `sm/deletion.py` — plan, confirm, move to that library's own trash, record, Undo. No

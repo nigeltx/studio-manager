@@ -248,6 +248,42 @@ def read_song(source: str, sid: str, progress=None):
     return read(source, progress, only=lambda n: S.id_in(os.path.splitext(n)[0]) == sid)
 
 
+class SongMoved(RuntimeError):
+    """The song on the Deluge is not the one that was just read: it was saved again in between."""
+
+
+def write_song(source: str, ds: DelugeSong, data: bytes, label: str, progress=None, target=None):
+    """Put a song file back on the Deluge in place of the one just read (1.71, spec 34.6). -> the send's Plan.
+
+    Through Patterns' own `send.apply`: written under another name, read back, and only an exact copy takes the
+    song's name; the old one goes to SM_TRASH. Refuses (`SongMoved`) unless the file there is still byte for byte
+    the one that was read."""
+    from sm.patterns import send
+    t = target or send.open_target(source)
+    try:
+        if not t.exists(ds.path) or t.read(ds.path) != ds.data:
+            raise SongMoved(f"{ds.base} was saved again on the Deluge")
+        plan = send.Plan(how=t.how)
+        plan.lines.append(send.Line("replace", "", label, ds.path, old=ds.path, data=data,
+                                    hash=send.file_hash(data), note="names from the song card"))
+        return send.apply(plan, t, progress)
+    finally:
+        if target is None:
+            t.close()
+
+
+def undo_song(source: str, rec: dict, target=None) -> list[dict]:
+    """Take a Sync's write back, unless the song has been saved on the Deluge since. -> the steps, with results."""
+    from sm.patterns import send
+    t = target or send.open_target(source)
+    try:
+        steps = send.undo_plan(rec)
+        return send.apply_undo(steps, t, send.song_entries(t, [s["src"] for s in steps]))
+    finally:
+        if target is None:
+            t.close()
+
+
 # ---------------------------------------------------------------- matching and filling cards
 def songs_for(files: list[DelugeSong], sid: str) -> list[DelugeSong]:
     """The Deluge songs that belong to a card: named with its ID (PG04, PG04A, PG04 anything); newest first."""
@@ -469,6 +505,11 @@ def keep_copy(card, ds: DelugeSong) -> str:
     when = ds.mtime if ds.mtime and ds.mtime > 631152000 else time.time()   # over USB the Deluge gives no date
     stamp = time.strftime("%Y-%m-%d %H%M", time.localtime(when))
     path = os.path.join(d, f"{ds.base} {stamp}.XML")
+    if os.path.exists(path):                    # 1.71: a Sync keeps the song before and after it writes, in one minute
+        n = 0
+        while os.path.exists(path):             # digits sort after the "." so `newest_kept` still finds the newest
+            n += 1
+            path = os.path.join(d, f"{ds.base} {stamp}{n:02d}.XML")
     with open(path, "wb") as f:
         f.write(ds.data)
     return path

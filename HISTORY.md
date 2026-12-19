@@ -2128,3 +2128,12 @@ defined patterns for requested sections. No all clips/sections have requested pa
 "Clip 3 (not in the library)", which was true and useless: the grid above already knew their tracks and sections.
 He confirmed it was the card's list he meant, and that a clip made on the Deluge should *stay only in the song*, so
 there is no Save to library.
+
+## 1.71 — Sync writes names (19 Dec 2026)
+
+Nigel, when asked whether to build it: *Yes, the names should sync as well, correct?* Both ways, with his rule from
+that morning on top: the Deluge is read first and wins. It is the first time the app changes what is INSIDE a song of
+his, so the write is the smallest there is: a start tag's attribute, in place, and a refusal unless the two files are
+the same in everything but names. The case that needed thought was not a conflict but a stale save: Sync changes the
+file and not the Deluge's memory, so playing on and saving would have put every old name back and, by "the Deluge
+wins", wiped them off the card. All the names going back together is that; one going back among several is him.

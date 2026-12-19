@@ -118,6 +118,22 @@ def run(where: str) -> int:
         return f"{len(files)} song, {len(s.samples())} sample, read"
     step("read the card's songs", read)
 
+    def names():                                        # 1.71: a name from the card written into the song
+        from sm import grid as G
+        from sm.instruments.deluge import names as N
+        s, f = st.song("PC01"), deluge.read_card(card)[0]
+        i = next(i for i, x in enumerate(G.of(s)["sections"]) if x["kind"] == "section")
+        assert G.name_section(s, i, "Selftest") and G.name_track(s, "midi16", "Selftest")
+        new, did = N.build(f.data, *G.to_write(s))
+        assert did["tracks"], "the track's name was not written"
+        plan = deluge.write_song(card, f, new, "song")
+        assert plan.lines[0].result == "done", plan.lines[0].result
+        from sm.patterns import send
+        assert deluge.undo_song(card, send.record(plan))[0]["result"] == "done"
+        assert deluge.read_card(card)[0].data == f.data, "Undo did not put the song back"
+        return "written, checked and undone"
+    step("write names into a song and undo it", names)
+
     from PySide6.QtWidgets import QApplication
     app = QApplication.instance() or QApplication([])
 

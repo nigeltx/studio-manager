@@ -383,7 +383,14 @@ def _apply_line(ln: Line, t, stamp: str, i: int):
     if ln.kind == "replace":
         ln.trash = free_name(t, trash_path(ln.old, stamp))
         t.move(ln.old, ln.trash)
-    t.move(tmp, ln.path)
+    try:
+        t.move(tmp, ln.path)
+    except Exception:
+        # 1.71: between the two moves the Deluge has neither file under its name. Put the old one back.
+        if ln.kind == "replace" and not t.exists(ln.old):
+            t.move(ln.trash, ln.old)
+            ln.trash = ""
+        raise
     ln.result = "done"
 
 

@@ -93,6 +93,21 @@ def _blocks(hexes: str, clips: list, only: list, bar: int) -> dict:
     return {b: c for b, (_s, c) in best.items()}
 
 
+def all_names(song) -> dict:
+    """Every name in the song that Sync can write: {track/clip: name, MIDI track: name}, empty ones too."""
+    out = {}
+    for el in song.iter():
+        if el.tag in ("instrumentClip", "audioClip"):
+            c = _clip(el)
+            out.setdefault(f"{c['owner']}/{c['id']}", c["name"])
+    inst = song.find("instruments")
+    for el in inst if inst is not None else []:
+        if KINDS.get(el.tag) == "midi":
+            t = _track(el, 0)
+            out[t["key"]] = t["deluge_name"]
+    return out
+
+
 def read(data: bytes) -> dict | None:
     """-> {"view": "arranger" | "song" | "none", "bars", "tracks", "clips"}, or None when it can't be read.
 
@@ -140,6 +155,7 @@ def read(data: bytes) -> dict | None:
             put(t, col)
         end = len(order) if any(t["blocks"] for t in tracks) else 0
         view = "song" if end else "none"
-    return {"view": view, "bars": end, "tracks": [t for t in reversed(tracks) if t["blocks"]], "clips": names,
+    return {"hash": hashlib.sha1(data).hexdigest(), "view": view, "bars": end, "tracks": [t for t in reversed(tracks) if t["blocks"]], "clips": names,
+            "names": all_names(song),
             # by the same count as `patterns.model.clips_in_song`, so a matched pattern finds its clip here
             "at": [f"{o}/{i}" for o, i in ((_owner(c), _clip(c)["id"]) for c in song.iter("instrumentClip"))]}

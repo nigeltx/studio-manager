@@ -9,7 +9,9 @@ Nothing here moves a clip. *I want the arranging to remain on the deluge, otherw
 
 `card.d["grid"]` holds the whole of it, so the song sheet and the card need no song file:
   view, bars, tracks [{key, kind, channel, name, seen, deluge_name, blocks [[from, to, clip]]}], clips {track/clip: name},
-  sections [{id, name, seen, kind, from, to, print}], ticks [{bar, sig}], splits [sig], joins [sig]
+  sections [{id, name, seen, kind, from, to, print}], ticks [{bar, sig}], splits [sig], joins [sig],
+  wrote {hash, when, before [{key: name}], after {key: name}}: every name around Sync's last writes (1.71),
+  held {key: name}: names an Undo took back, not written again until you change them
 `card.d["arrangement"]` and `section_names` are kept in step for the sounds' "plays in"."""
 from __future__ import annotations
 
@@ -128,30 +130,39 @@ def _words() -> dict:
     return {s.lower(): s for s in SECTIONS}
 
 
-def _said_by_clips(g: dict, cols: list) -> list:
+def base(name: str) -> str:
+    """'Verse' of 'Verse 2': the number only keeps two clips on one track apart."""
+    return _NUMBERED.sub("", name or "").strip()
+
+
+def _said_by_clips(g: dict, cols: list, known=frozenset()) -> list:
     """The name the Deluge gives each section, or "". A clip used in two sections carries the first one's name
     (spec 34.4), so only the clips that play for the FIRST time in a column speak for it. And only a section word,
-    or a name two clips agree on: one clip called "Acid" is the name of a sound."""
+    or a name two clips agree on: one clip called "Acid" is the name of a sound. A clip in `known` carried its
+    section's name at the last read, so whatever it says now is the section's, word or not."""
     words, used, out = _words(), set(), []
     for c in cols:
         fresh = [p for p in c["print"] if p not in used]
         used |= set(c["print"])
-        votes = Counter()
+        votes, sure = Counter(), set()
         for p in fresh:
-            n = _NUMBERED.sub("", g["clips"].get(p, "")).strip()
+            n = base(g["clips"].get(p, ""))
             if n and not is_transition(n):
-                votes[words.get(n.lower(), n)] += 1
+                n = words.get(n.lower(), n)
+                votes[n] += 1
+                if p in known:
+                    sure.add(n)
         top = votes.most_common(1)
-        out.append(top[0][0] if c["kind"] == "section" and top and (top[0][1] > 1 or top[0][0].lower() in words)
-                   else "")
+        out.append(top[0][0] if c["kind"] == "section" and top and (top[0][1] > 1 or top[0][0].lower() in words
+                                                                   or top[0][0] in sure) else "")
     return out
 
 
-def _build(g: dict, old: list, hints=None, typed=None) -> dict:
+def _build(g: dict, old: list, hints=None, typed=None, known=frozenset()) -> dict:
     """Work the sections out again and carry the names over."""
     cols, g["ticks"] = _columns(g)
     secs = [c for c in cols if c["kind"] == "section"]
-    said = _said_by_clips(g, secs)
+    said = _said_by_clips(g, secs, known)
     was = _follow([o for o in old if o["kind"] == "section"], secs)
     ids = {o["id"] for o in was.values()}
 
@@ -168,7 +179,10 @@ def _build(g: dict, old: list, hints=None, typed=None) -> dict:
         if o:
             c.update(id=o["id"], name=o["name"], seen=o.get("seen", ""))
             if said[i] and said[i] != c["seen"]:            # changed on the Deluge since the last read: it wins
-                c["name"], c["seen"] = said[i], said[i]
+                full = {g["clips"].get(p, "").lower() for p in c["print"]}
+                c["seen"] = said[i]
+                if not (_NUMBERED.search(c["name"]) and c["name"].lower() in full):     # "Drop 2" is all its name
+                    c["name"] = said[i]
             continue
         c["seen"] = said[i]
         t = (typed or {}).get(c["from"])
@@ -221,20 +235,122 @@ def apply(card, raw: dict | None, studio=None) -> list[str]:
     if not raw:
         return []
     old = card.d.get("grid") or {}
+    raw = _not_an_old_save(old, raw)
     g = {"view": raw["view"], "bars": raw["bars"], "tracks": [dict(t) for t in raw["tracks"]],
          "clips": dict(raw["clips"]), "splits": list(old.get("splits") or []), "joins": list(old.get("joins") or [])}
+    for k in ("wrote", "held"):
+        if old.get(k):
+            g[k] = old[k]
     before = {t["key"]: t for t in old.get("tracks") or []}
     for t in g["tracks"]:
         o, there = before.get(t["key"]), t.get("deluge_name", "")
         t["seen"] = there
         t["name"] = there if not o or (there and there != o.get("seen", "")) else o.get("name", "")
-    _build(g, old.get("sections") or [], _hints(card, raw, studio), None if old else _typed(card))
+    _build(g, old.get("sections") or [], _hints(card, raw, studio), None if old else _typed(card),
+           _known(old))
     card.d["grid"] = g
     _in_step(card)
     if not g["bars"]:
         return []
     now = summary(card)
     return [now] if _shape(old) != _shape(g) else []
+
+
+def _known(old: dict) -> set:
+    """The clips that carried their section's name at the last read, or were given it since."""
+    out, wrote = set(), (old.get("wrote") or {}).get("after") or {}
+    for s in old.get("sections") or []:
+        for p in s["print"] if s["kind"] == "section" else []:
+            n = base(wrote.get(p) or old["clips"].get(p, "")).lower()
+            if n and n in (base(s["name"]).lower(), base(s.get("seen", "")).lower()):
+                out.add(p)
+    return out
+
+
+def _not_an_old_save(old: dict, raw: dict) -> dict:
+    """The names in `raw`, put right when the song was saved from a copy loaded BEFORE Sync wrote to it.
+
+    Sync changes the file, not what is in the Deluge's memory. Play on without loading it again, save, and every
+    name Sync wrote goes back to what it was at once. That is not him renaming anything, so the card keeps its
+    names and Sync writes them again. One name changed among several that held IS him, and the Deluge wins."""
+    wrote = old.get("wrote")
+    if not wrote or raw.get("hash") == wrote.get("hash"):
+        return raw
+    now, after = raw["names"], wrote["after"]
+    for was in wrote["before"]:
+        moved = [k for k in was if k in now and k in after and was[k] != after[k]]
+        if not moved or any(now[k] != was[k] for k in moved):
+            continue
+        clips = {**raw["clips"], **{k: after[k] for k in moved if "/" in k}}
+        # a clip he edited since is a new clip to us, still carrying the old name
+        old_name = {(k.rsplit("/", 1)[0], was[k]): after[k] for k in was
+                    if "/" in k and was[k] and k in after and was[k] != after[k]}
+        for k, n in raw["clips"].items():
+            if k not in after and (k.rsplit("/", 1)[0], n) in old_name:
+                clips[k] = old_name[(k.rsplit("/", 1)[0], n)]
+        return {**raw, "clips": clips, "tracks": [{**t, "deluge_name": after[t["key"]]} if t["key"] in moved else t
+                                                  for t in raw["tracks"]]}
+    old.pop("wrote", None)                                  # loaded since, so from here on it is an ordinary read
+    return raw
+
+
+# ---------------------------------------------------------------- what Sync writes back (1.71)
+def to_write(card) -> tuple[dict, dict]:
+    """-> ({track/clip: name}, {MIDI track: name}) the Deluge hasn't got. Run straight after `apply`, so whatever
+    the Deluge had to say has already won.
+
+    A section's name goes on the clips that play for the first time in it. A clip's own name is left alone unless
+    it is empty or is the section's old name: "Acid" is his, and the Deluge always wins."""
+    g = of(card)
+    if not g:
+        return {}, {}
+    from sm.instruments.deluge.names import is_named
+    held = g.get("held") or {}
+    clips, used = {}, set()
+    for s in g["sections"]:
+        fresh = [p for p in s["print"] if p not in used and not p.endswith("/silent")]
+        used |= set(s["print"])
+        for p in fresh if s["name"] else []:
+            have = g["clips"].get(p, "")
+            if s["kind"] == "transition":
+                ours = is_transition(have)                  # renumbered in playing order
+            else:
+                ours = not have or base(have).lower() in {s["seen"].lower(), base(s["seen"]).lower()}
+            if ours and not is_named(held.get(p, ""), s["name"]):
+                clips[p] = s["name"]
+    tracks = {t["key"]: t["name"] for t in g["tracks"]
+              if t["kind"] == "midi" and t["name"] and held.get(t["key"]) != t["name"]}
+    return clips, tracks
+
+
+def written(card, did: dict, digest: str, when: float) -> None:
+    """Remember what a Sync wrote, and every name as it was before. Earlier ones stay until he loads the song:
+    the copy in the Deluge's memory may be from before any of them."""
+    g = card.d["grid"]
+    before = [b for b in (g.get("wrote") or {}).get("before") or [] if b != did["before"]][-9:]
+    g["wrote"] = {"hash": digest, "when": when, "before": before + [did["before"]], "after": did["after"]}
+    g["held"] = {k: v for k, v in (g.get("held") or {}).items() if did["before"].get(k) == did["after"].get(k)}
+
+
+def undone(card) -> None:
+    """The last Sync's names were taken back: the Deluge has its own again, and these wait until you change them."""
+    g = card.d.get("grid") or {}
+    wrote = g.pop("wrote", None)
+    if wrote:
+        was = wrote["before"][-1]
+        g["held"] = {**(g.get("held") or {}), **{k: v for k, v in wrote["after"].items() if was.get(k) != v}}
+
+
+def only_here(card) -> list:
+    """Section names the Deluge has no clip to carry: every clip in them is an earlier section's too."""
+    g, out, used = of(card), [], set()
+    for s in g["sections"] if g else []:
+        fresh = set(s["print"]) - used
+        used |= set(s["print"])
+        if s["kind"] == "section" and s["name"] and not fresh and \
+                s["name"].lower() not in {base(g["clips"].get(p, "")).lower() for p in s["print"]}:
+            out.append(s["name"])
+    return list(dict.fromkeys(out))
 
 
 def _shape(g: dict):
@@ -327,11 +443,16 @@ def summary(card) -> str:
 
 
 # ---------------------------------------------------------------- what you can do to it
+def _plain(name: str) -> str:
+    from sm.instruments.deluge.names import clean
+    return clean(name)                                      # only what the Deluge's file can hold
+
+
 def name_section(card, i: int, name: str) -> bool:
     g = of(card)
     if not g or g["sections"][i]["kind"] != "section":
         return False
-    name = (name or "").strip()
+    name = _plain(name)
     if is_transition(name):
         return False                                        # that word is how a filled gap is told from a section
     g["sections"][i]["name"] = name
@@ -344,7 +465,7 @@ def name_track(card, key: str, name: str) -> bool:
     t = next((t for t in g["tracks"] if t["key"] == key), None) if g else None
     if t is None:
         return False
-    t["name"] = (name or "").strip() or t.get("deluge_name", "")
+    t["name"] = _plain(name) or t.get("deluge_name", "")
     return True
 
 
