@@ -615,6 +615,34 @@ replacing 0.7.1's `_migrate_identity`; it is safe because that database is deriv
 Drive. **The journal is not touched** (a record is not edited because an instrument left) and neither is
 `pid_last`, so a Syntakt patch ID can never come to mean a Take 5 sound.
 
+### The arrangement and Sync (1.70, spec 34)
+
+**What is on the Deluge is the truth and always wins** (Nigel, 19 Dec 2026), so nothing here asks which side to keep.
+**Arranging stays on the Deluge**: no code may move, add or delete one of his clips or blocks, and the grid has no
+drag. `test_the_grid_has_no_way_to_change_the_song` reads the source for it.
+
+- **`sm/instruments/deluge/arranger.py`** `read(data)`: `clipInstances` is 24 hex digits a block - start tick, length,
+  clip number from 0 in `<sessionClips>`, bit 31 for `<arrangementOnlyTracks>`. A bar is `96 << inputTickMagnitude`.
+  **The file lists tracks from the bottom row up**, so they are reversed to match the Deluge's screen. A clip's
+  identity is a hash of its notes and length, never its number, which moves whenever the song is saved. `at` gives
+  the same clips by `clips_in_song`'s index, so a matched pattern can name its section.
+- **`sm/grid.py`** owns `card.d["grid"]`; `arrangement` and `section_names` are written from it (`_in_step`) for the
+  sounds' "plays in". A column is cut at a gap (no track plays: a transition to fill), at a clip named
+  `Transition …`, and where two or more tracks change together. One track changing alone is a tick he can Split at.
+  **Splits and joins are stored as WHAT changes, not at which bar** (`_sig`), so they survive the song moving.
+- **Names follow a section by its clips and order** (`_follow`, best whole alignment, not first fit - two Verses play
+  the same clips). **Three-way, with the Deluge winning**: `seen` is the name the Deluge gave at the last read; only
+  when the Deluge's name has CHANGED since then does it replace the card's. A clip used twice carries its first
+  section's name, so only clips new to a column speak for it, and only a word in `model.SECTIONS` or a name two
+  clips share: one clip called "Acid" is the name of a sound.
+- **Transitions are numbered in playing order** whatever their clips are called, and their clips are not patterns:
+  `SongClip.transition` keeps them out of the card's Patterns list and out of the take-back.
+- **Sync** (`MainWindow.sync_song` / `_synced`) reads one song with `deluge.read_song`, never from the cache: over USB
+  the Deluge gives no date, so a song saved again at the same size would look unchanged. The toolbar's Read Deluge
+  stays, for every song at once. **1.70 writes nothing to the Deluge**; writing names is 1.71 and transitions 1.72.
+- Transitions are **gold**, in the app and on the sheet: there is no blue in the app.
+- `tests/data/er01` holds his real song three ways: without gaps, with them, and with the transitions filled.
+
 ### What Read Deluge takes from the song file (1.47, and the key in 1.48)
 
 Three things the card used to be told by hand now come off the instrument, all asked for on 12 Dec 2026.

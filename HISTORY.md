@@ -2101,3 +2101,22 @@ import `sm` to look; a PyInstaller build in the container showed the real error 
 `sm.instruments.take5` - which the windowed Windows build had turned into a dialog and a five-minute hang. 1.69.1
 imports the five packages with a plain `from . import` (and the spec puts the repo on `sys.path` for good measure),
 and the self-test now arms faulthandler so a hang writes every thread's stack to hang.txt and ends.
+
+## 1.70 — the arrangement, off the Deluge (19 Dec 2026)
+
+Nigel began the day with transitions (*I'm struggling with transitions between song sections*) and ended up naming
+what hurt most: *the song visualization, naming the tracks and clips, and help with the transitions*. The limit he
+set is the design: *I want the arranging to remain on the deluge, otherwise we are rewriting ableton and my dawless
+goal is diminished*. Six transitions were written into ER01 by hand first and sent over USB; they loaded, the names
+showed, and *it sounds good*. Spec section 34 came after that, not before.
+
+His three answers to the spec's open choices changed it. **One Sync, not a read and a send** (*I'm wondering if a
+simple sync would be better than get and send*), and *a prominent button on the song card*. **Transitions are
+renumbered in playing order.** **The typed Arrangement line goes.** And then the rule that settles every conflict:
+*what is on the deluge is the truth and should always win* - so Sync never asks which side to keep.
+
+1.70 is the half that reads. `sm/instruments/deluge/arranger.py` reads clipInstances, `sm/grid.py` finds the
+sections and carries the names, `sm/ui/grid_view.py` draws it. The section rule was tried on ER01 before it was
+written down: with his two-bar gaps it finds all seven sections and six transitions; on the version without gaps it
+missed two of his sections, where only one track changed, which is why Split and Join exist. The spec drew the
+transitions in blue; the app has no blue, so they are gold.

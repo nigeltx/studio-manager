@@ -806,8 +806,8 @@ class MainWindow(QMainWindow):
             self.copy_song()
         elif act == "folder":
             open_folder(s.folder)
-        elif act == "read":
-            self.read_deluge()
+        elif act == "sync":                               # 1.70
+            self.sync_song(s.sid)
 
     def _after_sounds(self, s, plan=True):
         s.save()
@@ -1061,10 +1061,14 @@ class MainWindow(QMainWindow):
         open_folder(path)
 
     # ------------------------------------------------------------------ the Deluge
+    def _deluge_source(self) -> str:
+        """'usb', or the card's drive when Settings points at one."""
+        return self.settings.get("deluge", "usb")
+
     def read_deluge(self):
         if not self.studio:
             return
-        src = self.settings.get("deluge", "usb")
+        src = self._deluge_source()
         prog = QProgressDialog("Reading the Deluge's songs…", None, 0, 0, self)
         prog.setWindowTitle("Read Deluge")
         prog.setMinimumDuration(300)
@@ -1099,6 +1103,69 @@ class MainWindow(QMainWindow):
             prog.close()
             return
         run_job(Job(deluge.read, src, cache=dict(self.dl_cache), wants_progress=True), done, failed, progress)
+
+    def sync_song(self, sid: str):
+        """The card's Sync button (1.70, spec 34.6): this one song, read off the Deluge there and then.
+
+        **The Deluge always wins** (Nigel, 19 Dec 2026: *what is on the deluge is the truth and should always
+        win*), so there is never a question to answer. 1.70 only reads; from 1.71 the same button also writes
+        names back, and only where the Deluge has not changed since the last Sync."""
+        s = self.studio.song(sid) if self.studio else None
+        if s is None:
+            return
+        if not self.take_deluge("songs"):
+            QMessageBox.information(self, "Sync", "Another section is using the Deluge. Try again in a moment.")
+            return
+        prog = QProgressDialog(f"Reading {s.label} from the Deluge…", None, 0, 0, self)
+        prog.setWindowTitle("Sync")
+        prog.setMinimumDuration(300)
+        prog.setWindowModality(Qt.WindowModal)
+        self.card.sync.setEnabled(False)
+
+        def over():
+            prog.close()
+            self.give_deluge("songs")
+            self.card.sync.setEnabled(True)
+
+        def done(res):
+            over()
+            self._synced(sid, *res)
+
+        def failed(msg):
+            over()
+            QMessageBox.warning(self, "Sync", f"Couldn't read the Deluge, so the card is as it was.\n\n{msg}")
+        run_job(Job(deluge.read_song, self._deluge_source(), sid), done, failed)
+
+    def _synced(self, sid: str, files, how):
+        """What a Sync read. Apart from `sync_song` so it can be tested without a thread."""
+        s = self.studio.song(sid)
+        mine = deluge.songs_for(files, sid)
+        if s is None:
+            return
+        if not mine:
+            QMessageBox.information(self, "Sync", f"{s.sid} isn't on the Deluge yet.\n\nSave the song there as "
+                                    f"“{s.label}”, then press Sync again.")
+            return
+        f = mine[0]
+        if f.problem:
+            QMessageBox.warning(self, "Sync", f"{f.base} can't be read, so the card is as it was.\n\n{f.problem}")
+            return
+        said = deluge.apply(s, f, self.studio)
+        s.save()
+        # the list under TARGETS holds what the last whole read found: bring this song's line up to date in it
+        if self.dl_files:
+            paths = {x.path for x in files}
+            self.dl_files = [x for x in self.dl_files if x.path not in paths] + files
+            self.dl_cache.update({(x.path, x.size, x.mtime): x.data for x in files if x.data})
+        self.studio.journal("sync", sid, how)
+        if self.current == ("song", sid):
+            self.card.show_card(s, self.studio)
+        more = f" · also on the Deluge: {', '.join(x.base for x in mine[1:])}" if len(mine) > 1 else ""
+        self.statusBar().showMessage(f"{s.label} is in step with the Deluge · "
+                                     + (" · ".join(said) if said else "nothing had changed") + more)
+        w = self._patterns_window()
+        if w is not None and w.lib is not None:
+            w.offer_takeback(song=sid)
 
     def _offer_song_file_fixes(self, files):
         """1.65: song files on the Deluge still named under an ID or a name the app has since changed.

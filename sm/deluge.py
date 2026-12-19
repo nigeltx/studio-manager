@@ -17,7 +17,9 @@ import time
 import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 
+from sm import grid as G
 from sm import song as S
+from sm.instruments.deluge import arranger
 from sm.patterns import model as PM
 
 log = logging.getLogger("sm.deluge")
@@ -186,11 +188,11 @@ def find_cards() -> list[str]:
     return roots
 
 
-def read_card(root: str, progress=None, cache=None) -> list[DelugeSong]:
+def read_card(root: str, progress=None, cache=None, only=None) -> list[DelugeSong]:
     base = os.path.join(root, TOP)
     if not os.path.isdir(base):
         raise FileNotFoundError(f"No SONGS folder on {root}")
-    names = sorted(n for n in os.listdir(base) if n.lower().endswith(".xml"))
+    names = sorted(n for n in os.listdir(base) if n.lower().endswith(".xml") and (only is None or only(n)))
     out = []
     for i, n in enumerate(names):
         if progress:
@@ -206,7 +208,7 @@ def read_card(root: str, progress=None, cache=None) -> list[DelugeSong]:
     return out
 
 
-def read_usb(progress=None, cache=None, link=None) -> list[DelugeSong]:
+def read_usb(progress=None, cache=None, link=None, only=None) -> list[DelugeSong]:
     from sm.usb.link import connect, fat_time
     own = link is None
     link = link or connect()
@@ -215,6 +217,8 @@ def read_usb(progress=None, cache=None, link=None) -> list[DelugeSong]:
         for it in link.listdir("/" + TOP):
             name = it.get("name", "")
             if name in (".", "..") or it.get("attr", 0) & 0x10 or not name.lower().endswith(".xml"):
+                continue
+            if only is not None and not only(name):
                 continue
             found.append((f"{TOP}/{name}", int(it.get("size", 0)), fat_time(it.get("date", 0), it.get("time", 0))))
         out = []
@@ -231,11 +235,17 @@ def read_usb(progress=None, cache=None, link=None) -> list[DelugeSong]:
             link.close_link()
 
 
-def read(source: str, progress=None, cache=None):
-    """→ (songs, how). source: 'usb' or a card's drive / folder."""
+def read(source: str, progress=None, cache=None, only=None):
+    """→ (songs, how). source: 'usb' or a card's drive / folder. `only(file name)` reads just some of them."""
     if source == "usb":
-        return read_usb(progress, cache), "USB"
-    return read_card(source, progress, cache), f"card {source}"
+        return read_usb(progress, cache, only=only), "USB"
+    return read_card(source, progress, cache, only), f"card {source}"
+
+
+def read_song(source: str, sid: str, progress=None):
+    """One song's files, for Sync (1.70): never from the cache, because over USB the Deluge gives no date and a
+    song saved again at the same size would look unchanged - and the Deluge is the truth."""
+    return read(source, progress, only=lambda n: S.id_in(os.path.splitext(n)[0]) == sid)
 
 
 # ---------------------------------------------------------------- matching and filling cards
@@ -300,6 +310,7 @@ def apply(card, ds: DelugeSong, studio) -> list[str]:
         card.d["bpm"] = now
     said += _apply_key(card, ds)
     said += _apply_patterns(card, ds, studio)
+    said += G.apply(card, arranger.read(ds.data), studio)            # 1.70: after the patterns, which name sections
     card.d["deluge"] = {"file": ds.path, "read": time.strftime("%Y-%m-%dT%H:%M"), "size": ds.size,
                         "hash": ds.hash, "midi": ds.midi, "kits": ds.kits}
     keep_copy(card, ds)
@@ -356,7 +367,9 @@ def _apply_patterns(card, ds: DelugeSong, studio) -> list[str]:
     # Numbered 1..n among the clips that HAVE notes, not by their raw position in the file: PT01's two are
     # the 5th and 6th instrumentClips, and a card that said "Clip 4" and "Clip 5" with no 1-3 anywhere would
     # be pointing at something Nigel cannot see. `SongClip.index` keeps the real position for a log.
-    for n, c in enumerate(ds.clips, 1):
+    # 1.70: a transition's clips are the grid's, not patterns: ER01 has 21 of them, and every one would have been
+    # listed as "not in the library".
+    for n, c in enumerate([c for c in ds.clips if not c.transition], 1):
         pid, how, score = match_clip(c.pattern, want, near_to)
         line = {"id": pid if how in ("hash", "notes") else "", "from": "deluge",
                 "clip": {"n": n, "at": c.index, "section": c.section, "bars": c.pattern.bars,

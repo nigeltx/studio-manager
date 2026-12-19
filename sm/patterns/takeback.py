@@ -85,7 +85,8 @@ def clips_of(path: str) -> list:
         return []
     try:
         with open(path, "rb") as f:
-            return m.clips_in_song(f.read())
+            # 1.70: a transition is made from the parts around it, so it would look like a changed version of one
+            return [c for c in m.clips_in_song(f.read()) if not c.transition]
     except (OSError, ValueError, m.PatternFileError, m.SetError):
         return []
 

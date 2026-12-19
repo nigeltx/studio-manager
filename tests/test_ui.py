@@ -52,10 +52,6 @@ def test_window_make_song_sound_and_read(win, tmp_path):
     assert w.list.rowCount() == 1
     w.current = ("song", "PT01")
     w._show_current()
-    # 1.1: the arrangement is typed on the card
-    w.card.arr.setText("Intro 16, Groove A 32, Drop 32")
-    w.card._save_fields()
-    assert w.studio.song("PT01").arrangement() == [["intro", 16], ["groove-a", 32], ["drop", 32]]
     w.grab().save(str(tmp_path / "card.png"))
 
 

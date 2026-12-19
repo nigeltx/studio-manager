@@ -1,9 +1,12 @@
-Studio Manager 1.69.1
+Studio Manager 1.70.0
 
-- Includes 1.69.0 (which did not publish): Effects devices can be retired and brought back (Settings › Effects —
-  devices…), the Iridium can be searched for by name, and it is in the song card's Add sound list.
-- Under the hood: the Iridium is now one self-contained module - its preset file, transfer card, menu and dialogs
-  all live in its own package, and the Presets window only asks it what to do (spec section 33.6, step one of
-  five). Nothing you use changes.
-- The message after making an Iridium song copy now says "Sync song presets puts it on the Iridium" (it still
-  said Sync 7000s).
+- Every song card has a big Sync button at the top. It reads that one song off the Deluge and brings the card up to
+  date. What is on the Deluge always wins. Save the song on the Deluge first: the app sees only what is saved.
+- The card shows the song's arrangement as a grid: sections across, tracks down, every block the same size. A gap
+  you leave on every track is shown as a transition, numbered in the order the song plays.
+- Click a section's name or a track's name to change it. The names stay put when the song moves along. They are kept
+  on the card for now; from 1.71 Sync writes them to the Deluge too.
+- Split a section where a track changes, or join it with the next one, when the app has the breaks wrong.
+- The song sheet prints the same grid.
+- The typed Arrangement line is gone. Names from it were carried over where the bars match.
+- Nothing is written to the Deluge in this version, and the grid can't move a clip: arranging stays on the Deluge.

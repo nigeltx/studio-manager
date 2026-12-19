@@ -1017,6 +1017,11 @@ class SongClip:
     pattern: "Pattern"
     kit_name: str = ""           # instrumentPresetName, e.g. the kit a drum clip plays
     midi_channel: int = 0        # 1-16 for a MIDI clip, 0 otherwise
+    name: str = ""               # 1.70: clipName, which is how a transition's clips are known
+
+    @property
+    def transition(self) -> bool:
+        return self.name.lower().startswith("transition")
 
 
 def clips_in_song(data: bytes) -> list:
@@ -1058,7 +1063,7 @@ def clips_in_song(data: bytes) -> list:
                     notes=notes, root=0 if kit else bottom, source="deluge", width=width)
         out.append(SongClip(index=i, section=section, pattern=p,
                             kit_name=c.get("instrumentPresetName") or "",
-                            midi_channel=ch + 1 if ch >= 0 else 0))
+                            midi_channel=ch + 1 if ch >= 0 else 0, name=(c.get("clipName") or "").strip()))
     return out
 
 

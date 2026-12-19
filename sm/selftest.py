@@ -12,7 +12,7 @@ import time
 import traceback
 
 SONG = b"""<?xml version="1.0" encoding="UTF-8"?>
-<song firmwareVersion="c1.3.0"><instruments><midi channel="15" suffix="-1" />
+<song firmwareVersion="c1.3.0"><instruments><midi channel="15" suffix="-1" clipInstances="0x000000000000018000000000" />
 <kit presetName="DRUMS"><soundSources><sound name="HAT"><osc1 type="sample" fileName="SAMPLES/DRUMS/OPEN HAT/HO0046_FUN_HAT.WAV" /></sound></soundSources></kit>
 </instruments><sessionClips><instrumentClip midiChannel="15" midiSub="15" midiPGM="14" /></sessionClips></song>
 """
@@ -113,6 +113,8 @@ def run(where: str) -> int:
         deluge.apply(s, files[0], st)
         s.save()
         assert [x["id"] for x in s.samples()] == ["HO0046"]
+        from sm import grid as G                        # 1.70: one bar is in its arranger
+        assert G.of(st.song("PC01")), "the song's arrangement was not read"
         return f"{len(files)} song, {len(s.samples())} sample, read"
     step("read the card's songs", read)
 

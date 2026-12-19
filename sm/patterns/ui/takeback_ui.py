@@ -73,7 +73,7 @@ class TakeBackDialog(QDialog):
 
 
 class TakeBackMixin:
-    def find_drift(self) -> list:
+    def find_drift(self, song: str = "") -> list:
         """Every song pattern the Deluge is playing a changed version of. Reads the song files the last
         Read Deluge kept, so it needs no device and can be asked at any time."""
         if not self.lib:
@@ -81,6 +81,8 @@ class TakeBackMixin:
         cards = self.hooks.song_cards() if self.hooks and hasattr(self.hooks, "song_cards") else []
         out = []
         for card in cards:
+            if song and card.sid != song:
+                continue
             mine = self.lib.copies_of(card.sid)
             if not mine:
                 continue
@@ -89,10 +91,10 @@ class TakeBackMixin:
                 out += T.drift(clips, mine)
         return out
 
-    def offer_takeback(self, quiet: bool = True):
+    def offer_takeback(self, quiet: bool = True, song: str = ""):
         """Ask whether to take the Deluge's changes in. `quiet` says nothing when there is nothing to take,
         which is what makes this safe to run after every read."""
-        items = self.find_drift()
+        items = self.find_drift(song) if song else self.find_drift()
         if not items:
             if not quiet:
                 QMessageBox.information(self, APP_NAME,

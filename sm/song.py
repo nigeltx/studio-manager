@@ -314,6 +314,8 @@ def remove_section(card: "Song", section: str, pids=()) -> bool:
         keep.append(x)
     if changed:
         card.d["patterns"] = keep
+    if (card.d.get("grid") or {}).get("bars"):
+        return changed                              # 1.70: the arrangement is the Deluge's, and its clips stay there
     names = card.section_names()
     def is_it(sec_id):
         name = (names.get(sec_id) or sec_id or "").strip().lower()

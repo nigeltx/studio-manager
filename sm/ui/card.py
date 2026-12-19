@@ -18,6 +18,7 @@ from sm import recordings as R
 from sm import song as S
 from sm.patterns.model import SCALES as _SCALES
 from sm.ui import style
+from sm.ui.grid_view import GridView
 
 ROOTS = ["", "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"]
 # 1.47: the scales the pattern checker knows (sm.patterns.model.SCALES), in its own order.
@@ -58,24 +59,6 @@ def _heading(text):
     return style.heading(text)
 
 
-def parse_arrangement(text: str, names: dict) -> tuple[list, dict]:
-    """'Intro 16, Groove A 32' -> ([['intro', 16], ['groove-a', 32]], {'intro': 'Intro', 'groove-a': 'Groove A'}).
-    A section keeps the ID it already had under the same name, so sounds' 'plays in' still match."""
-    import re
-    by_name = {v.lower(): k for k, v in (names or {}).items()}
-    arr, out = [], {}
-    for part in [x.strip() for x in (text or "").split(",") if x.strip()]:
-        m = re.match(r"^(.*?)\s*(\d+)\s*(?:bars?)?$", part, re.I)
-        name, bars = (m.group(1).strip(), int(m.group(2))) if m and m.group(1).strip() else (part, 0)
-        sid = by_name.get(name.lower()) or re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-") or "section"
-        base, k = sid, 2
-        while sid in out and out[sid] != name:
-            sid = f"{base}{k}"; k += 1
-        out[sid] = name
-        arr.append([sid, bars])
-    return arr, out
-
-
 class _Bpm(QDoubleSpinBox):
     """A tempo box that writes 143 rather than 143.00 (1.47).
 
@@ -89,7 +72,7 @@ class _Bpm(QDoubleSpinBox):
 class CardView(QWidget):
     changed = Signal()                  # the card was saved
     selected = Signal(object)           # ("sound", line) | ("sample", line) | None
-    action = Signal(str)                # "sheet", "copy", "folder", "read", "add", "edit", "remove", "addpattern",
+    action = Signal(str)                # "sync", "sheet", "copy", "folder", "add", "edit", "remove", "addpattern",
                                         # "copypattern", "removepattern"
     open_pattern = Signal(str)          # 1.1: a pattern ID — a line of the card's Patterns list was double-clicked
     open_sample = Signal(str, str)      # 0.6: a sample's ID and card path — double-clicked in the card's Samples list
@@ -107,8 +90,29 @@ class CardView(QWidget):
         head = QWidget()
         hv = QVBoxLayout(head)
         hv.setContentsMargins(12, 8, 12, 6)
+        # 1.70 (Nigel, 19 Dec 2026: *the sync should be a prominent button on the song card*): the one big button
+        # in the header, which never scrolls away
+        top = QHBoxLayout()
         self.title = style.title(QLabel(), big=True)
-        hv.addWidget(self.title)
+        top.addWidget(self.title, 1)
+        self.synced = style.muted(QLabel())
+        top.addWidget(self.synced)
+        self.sync = QPushButton("⟳  Sync")
+        f = self.sync.font()
+        f.setBold(True)
+        f.setPointSizeF(f.pointSizeF() + 2)
+        self.sync.setFont(f)
+        self.sync.setMinimumSize(124, 40)
+        ink, paper = style.grey("on_select"), style.grey("select")
+        self.sync.setStyleSheet(f"QPushButton {{ background:{paper}; color:{ink}; border:1px solid {paper}; "
+                                "border-radius:6px; padding:4px 16px; }"
+                                f"QPushButton:hover {{ background:{style.grey('ink_soft')}; }}"
+                                f"QPushButton:disabled {{ background:{style.grey('select_q')}; }}")
+        self.sync.setToolTip("Bring this card up to date with the song on the Deluge. The Deluge always wins.\n"
+                             "Save the song on the Deluge first: the app sees only what is saved.")
+        self.sync.clicked.connect(lambda: self.action.emit("sync"))
+        top.addWidget(self.sync)
+        hv.addLayout(top)
         self.facts = style.muted(QLabel())
         self.facts.setWordWrap(True)
         hv.addWidget(self.facts)
@@ -202,14 +206,15 @@ class CardView(QWidget):
                                         ("Rating", self.rating), ("Tags", self.tags)]):
             grid.addWidget(QLabel(lab), i // 2, (i % 2) * 2)
             grid.addWidget(wid, i // 2, (i % 2) * 2 + 1)
-        self.arr = QLineEdit()                     # 1.1 (spec 3.3): the arrangement is the card's own
-        self.arr.setPlaceholderText("Intro 16, Groove 32, Break 8, Drop 32, Outro 16")
-        self.arr.setToolTip("The sections in running order, each with its bars")
-        self.arr.editingFinished.connect(self._save_fields)
-        grid.addWidget(QLabel("Arrangement"), 4, 0)
-        grid.addWidget(self.arr, 4, 1, 1, 3)
         grid.setColumnStretch(1, 1); grid.setColumnStretch(3, 1)
         v.addLayout(grid)
+
+        # 1.70 (spec 34): the arrangement as the Deluge has it. The line it was typed on is gone (*Remove the
+        # arrangement line*): what is on the Deluge is the truth, and a second version of it could only be wrong.
+        v.addWidget(_heading("Arrangement"))
+        self.arrangement = GridView()
+        self.arrangement.edited.connect(self._arrangement_edited)
+        v.addWidget(self.arrangement)
 
         v.addWidget(_heading("Sounds"))
         self.sounds = _table(["Synth", "Name", "Preset", "Role", "Plays in", "Slot", "Program the Deluge sends", "State"])
@@ -335,8 +340,7 @@ class CardView(QWidget):
         self._rec_timer.timeout.connect(self._rec_tick)
 
         row = QHBoxLayout()
-        for text, act in (("Song sheet", "sheet"), ("Make a song copy…", "copy"), ("Open the song's folder", "folder"),
-                          ("Read Deluge", "read")):
+        for text, act in (("Song sheet", "sheet"), ("Make a song copy…", "copy"), ("Open the song's folder", "folder")):
             b = QPushButton(text)
             b.clicked.connect(lambda _=False, a=act: self.action.emit(a))
             row.addWidget(b)
@@ -393,7 +397,11 @@ class CardView(QWidget):
         self.root.setCurrentText(k.get("root", ""))
         self._set_scale(k.get("scale", ""))
         self._show_kit(card)
-        self.arr.setText(", ".join(f"{card.section_label(sec)} {bars}" for sec, bars in card.arrangement()))
+        self.arrangement.show_card(card)
+        when = (dl.get("read") or "").replace("T", " ")
+        if when[:10] == time.strftime("%Y-%m-%d"):
+            when = when[11:]                        # today: the time is enough
+        self.synced.setText(f"synced {when}" if when else "not synced yet")
         self.rating.set(d.get("rating") or 0)
         self.tags.setText(", ".join(d.get("tags") or []))
         mix = d.get("mix") or {}
@@ -737,9 +745,7 @@ class CardView(QWidget):
         d["status"] = self.status.currentData()
         d["bpm"] = S.tidy_bpm(self.bpm.value())
         d["key"] = {"root": self.root.currentText(), "scale": self.scale.currentText().strip()} if self.root.currentText() else {}
-        arr, names = parse_arrangement(self.arr.text(), self.card.section_names())
-        if arr or not self.arr.text().strip():
-            d["arrangement"], d["section_names"] = arr, names
+        # 1.70: the arrangement is the Deluge's and is written by sm/grid.py, never from this form
         # 1.48: the kit comes off the MPC project and is written by `mpcsong.apply`, so the card view never
         # writes it. Touching it here would blank it whenever a card is opened with the MPC unplugged.
         d["rating"] = self.rating.value
@@ -752,6 +758,13 @@ class CardView(QWidget):
         self.setup.setText("<b>To play:</b> " + self.card.setup_line())
         self._fill_patterns()
         self.changed.emit()
+
+    def _arrangement_edited(self):
+        """A section or track was named, or a section split or joined."""
+        if self.card:
+            self.card.save()
+            self._fill_sounds()                     # "plays in" says the section's name
+            self.changed.emit()
 
     # ---------------------------------------------------------------- effects (1.62)
     def fill_effects(self):

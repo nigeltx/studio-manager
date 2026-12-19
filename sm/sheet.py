@@ -8,6 +8,7 @@ import os
 import time
 
 from sm import genres
+from sm import grid as G
 from sm import song as S
 
 PAGE_IN = (7.4, 9.87)
@@ -27,6 +28,38 @@ def _kit_text(card) -> str:
     return kit.get("name") or kit.get("id") or card.kit or ""
 
 
+COLUMNS = 7                          # as many sections as fit the page side by side and can still be read
+
+
+def arrangement_html(card) -> list[str]:
+    """The song card's grid, printed (1.70, spec 34.2): equal columns, in bands when the song has many sections."""
+    g = G.of(card)
+    if not g:
+        return []
+    lets, secs = G.letters(g), g["sections"]
+    out = [f"<h2>Arrangement</h2><p class='small'>{_e(G.summary(card))}</p>"]
+    for at in range(0, len(secs), COLUMNS):
+        band = secs[at:at + COLUMNS]
+        wide = 84 // COLUMNS
+        if at:
+            out.append("<p class='small'></p>")
+        out.append("<table width='100%' cellpadding='2' cellspacing='2'><tr><td class='g' width='16%'></td>" + "".join(
+            f"<td class='g' align='center' width='{wide}%'><b>{_e(G.label(g, s).replace('Transition ', 'T'))}</b>"
+            + (f"<br/>{s['from']}–{s['to']}" if g["view"] != "song" else "") + "</td>" for s in band)
+            + f"<td class='g' width='{wide * (COLUMNS - len(band))}%'></td>" * (len(band) < COLUMNS) + "</tr>")
+        for t in g["tracks"]:
+            row = [f"<tr><td class='g'><b>{_e(G.track_label(t))}</b></td>"]
+            for s in band:
+                what = G.cell(g, s, t, lets)
+                colour = ("#f6e7c1" if s["kind"] == "transition" and (what or not s["filled"]) else
+                          "#e4e5e8" if what else "")
+                row.append(f"<td class='g' align='center'{f' bgcolor={chr(34)}{colour}{chr(34)}' if colour else ''}>"
+                           f"{_e(what)}</td>")
+            out.append("".join(row) + "<td class='g'></td>" * (len(band) < COLUMNS) + "</tr>")
+        out.append("</table>")
+    return out
+
+
 def build_html(card, studio, effects=None, cq_new_page: bool = False) -> str:
     d = card.d
     key = card.key_text()
@@ -39,7 +72,8 @@ def build_html(card, studio, effects=None, cq_new_page: bool = False) -> str:
          f"<p class='setup'><b>To play:</b> {_e(card.setup_line())}</p>"]
     if d.get("master"):                                    # 1.1.5: the finished recording
         h.append(f"<p class='setup'><b>Master:</b> {_e(d['master'])} (in the song's Recordings folder)</p>")
-    arr = card.arrangement()
+    h += arrangement_html(card)
+    arr = [] if G.of(card) else card.arrangement()         # typed before 1.70, for a song with no grid yet
     if arr:
         h.append("<h2>Arrangement</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Section</th><th>Bars</th><th>From bar</th><th>Plays</th></tr>")
         bar = 1
@@ -127,7 +161,7 @@ def build_html(card, studio, effects=None, cq_new_page: bool = False) -> str:
            ".facts{color:#4f535b} .setup{background:#d8f0e4;padding:4pt}"
            "th{background:#e4e5e8;text-align:left;font-size:10.5pt}"
            "td{font-size:10.5pt;border-bottom:1px solid #c9cbd0} th,td{padding:2pt 4pt}"
-           ".warn{color:#9a3412} .small{font-size:10pt} .foot{color:#6b6f77;font-size:9pt;margin-top:12pt}"
+           ".g{font-size:8.5pt;border:none;padding:2pt} .warn{color:#9a3412} .small{font-size:10pt} .foot{color:#6b6f77;font-size:9pt;margin-top:12pt}"
            ".fx td{font-size:9.5pt;border-bottom:none;padding:0pt 3pt} .fx th{font-size:9.5pt}"
            ".dev{font-size:10.5pt;font-weight:bold} .src{color:#4f535b;font-size:9.5pt}"
            ".grp{color:#6b6f77;font-size:9.5pt;font-weight:bold} .was{color:#6b6f77}"
