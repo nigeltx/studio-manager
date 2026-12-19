@@ -322,12 +322,17 @@ def test_every_column_is_the_same_size_and_the_keys_and_clicks_find_them(win):
 
 def test_the_track_names_stay_in_sight_when_the_grid_scrolls(win):
     win._synced("ER01", *deluge.read_song(str(win.sd), "ER01"))
-    win.resize(900, 900)
-    QApplication.instance().processEvents()
     v = win.card.arrangement
+    v.scroll.setFixedWidth(500)           # not the window's width: how narrow it can go depends on the PC's fonts
+    for _ in range(3):
+        QApplication.instance().processEvents()
+    bar, view = v.scroll.horizontalScrollBar(), v.scroll.viewport().width()
+    assert bar.maximum() > 0, f"nothing to scroll: grid {v.canvas.width()} in {view}"
     for _ in range(12):
         QTest.keyClick(v.canvas, Qt.Key_Right)
+    last = v.canvas.col_rect(12)
     assert v.canvas.sel == 12 and v.canvas.left() > 0, "the arrow keys bring the last section into view"
+    assert last.right() <= v.canvas.left() + view and last.left() >= v.canvas.left()
     assert v.canvas.at(QPoint(v.canvas.left() + 10, 60)) == ("track", 0)
     if os.environ.get("SM_SHOTS"):
         win.grab().save(os.path.join(os.environ["SM_SHOTS"], "scrolled.png"))
