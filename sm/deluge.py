@@ -364,6 +364,7 @@ def _apply_patterns(card, ds: DelugeSong, studio) -> list[str]:
     want = studio.pattern_hashes() if ds.clips else {}
     near_to = studio.pattern_notes() if ds.clips else {}
     lines, matched = [], set()
+    at = (arranger.read(ds.data) or {}).get("at") or [] if ds.clips and ds.data else []
     # Numbered 1..n among the clips that HAVE notes, not by their raw position in the file: PT01's two are
     # the 5th and 6th instrumentClips, and a card that said "Clip 4" and "Clip 5" with no 1-3 anywhere would
     # be pointing at something Nigel cannot see. `SongClip.index` keeps the real position for a log.
@@ -374,6 +375,8 @@ def _apply_patterns(card, ds: DelugeSong, studio) -> list[str]:
         line = {"id": pid if how in ("hash", "notes") else "", "from": "deluge",
                 "clip": {"n": n, "at": c.index, "section": c.section, "bars": c.pattern.bars,
                          "notes": len(c.pattern.notes), "kit": c.kit_name, "kind": c.pattern.kind}}
+        if c.index < len(at):                     # 1.70.1: which of the grid's clips this is
+            line["clip"]["play"] = at[c.index]
         if how == "notes":
             # The same hits, played with the instrument's own velocities. Said on the card, because "the
             # same pattern" and "the same pattern exactly" are different things to know.
@@ -393,7 +396,7 @@ def _apply_patterns(card, ds: DelugeSong, studio) -> list[str]:
     said = []
     if ds.clips:
         n_matched = sum(1 for x in lines if x.get("id"))
-        said.append(f"{len(lines)} clip{'' if len(lines) == 1 else 's'} ({n_matched} in the library)")
+        said.append(f"{len(lines)} clip{'' if len(lines) == 1 else 's'}" + (f", {n_matched} from patterns" if n_matched else ""))
     if kept:
         said.append(f"{len(kept)} pattern{'' if len(kept) == 1 else 's'} on the card the song doesn't use")
     return said

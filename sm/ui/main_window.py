@@ -237,6 +237,7 @@ class MainWindow(QMainWindow):
         self.card.selected.connect(self._inspect)
         self.card.action.connect(self._card_action)
         self.card.open_pattern.connect(self.open_pattern)
+        self.card.request_pattern.connect(self.request_pattern_for)
         self.card.open_sample.connect(self.open_sample)
         self.card.effects_fn = self.effects_lib            # 1.62: the card's Effects lines
         self.stack.addWidget(self.card)
@@ -813,6 +814,12 @@ class MainWindow(QMainWindow):
         s.save()
         self.card.show_card(s, self.studio)
         self._card_changed()
+
+    def request_pattern_for(self, want: dict):
+        """1.70.1: Request a pattern for a clip on the card, without leaving Songs."""
+        w = self._patterns_window()
+        if w is not None:
+            w.request_for(want, over=self)
 
     def _pattern_action(self, act, s):
         """The card's Patterns list (spec 4.3): Add pattern…, Make a song copy, Remove."""

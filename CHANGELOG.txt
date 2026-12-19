@@ -1,3 +1,15 @@
+Studio Manager 1.70.1
+
+- The song card's Patterns list has one line for each clip on the Deluge, named the way the grid names it (Bass A,
+  Melody), with the sections it plays in and the pattern it came from.
+- A clip you made on the Deluge says "Made on the Deluge". It stays only in the song.
+- A pattern you have changed on the Deluge is named and says so.
+- Request a pattern... (the button, or right-click a line) asks for that clip's track and section, with the song, part,
+  section and length filled in.
+- The song sheet prints the same list.
+- Press Sync once on each song to fill in the new names.
+- Fixed: a song copied with Make a song copy kept pointing at the old song's section patterns.
+
 Studio Manager 1.70.0
 
 - Every song card has a big Sync button at the top. It reads that one song off the Deluge and brings the card up to

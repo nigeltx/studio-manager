@@ -97,7 +97,7 @@ def test_card_patterns_list(win, monkeypatch):
     w.current = ("song", "PC01")
     w._show_current()
     t = w.card.patterns
-    assert t.rowCount() == 1 and t.item(0, 0).text() == "PCBS001 Velvet Roll" and t.item(0, 6).text() == "yes"
+    assert t.rowCount() == 1 and t.item(0, 3).text() == "PCBS001 Velvet Roll" and t.item(0, 4).text() == "yes"
     got = []
     w.card.open_pattern.disconnect()
     w.card.open_pattern.connect(got.append)

@@ -640,6 +640,11 @@ drag. `test_the_grid_has_no_way_to_change_the_song` reads the source for it.
 - **Sync** (`MainWindow.sync_song` / `_synced`) reads one song with `deluge.read_song`, never from the cache: over USB
   the Deluge gives no date, so a song saved again at the same size would look unchanged. The toolbar's Read Deluge
   stays, for every song at once. **1.70 writes nothing to the Deluge**; writing names is 1.71 and transitions 1.72.
+- **The card's Patterns list is `sm/cliplist.py`** (1.70.1), and the sheet prints the same rows: a line per clip, under
+  its grid name, found through `clip["play"]` (track/clip, written by `_apply_patterns`). A clip no pattern matches is
+  **"Made on the Deluge"**, never "not in the library", and **stays only in the song** (his choice: no Save to library).
+  Below `SURE` a library pattern it resembles is only a tooltip; one of the song's own is "changed on the Deluge".
+  `request_for` must wait for Patterns' background scan: with `lib` None the dialog mints a LIBRARY ID.
 - Transitions are **gold**, in the app and on the sheet: there is no blue in the app.
 - `tests/data/er01` holds his real song three ways: without gaps, with them, and with the transitions filled.
 

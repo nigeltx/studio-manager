@@ -140,6 +140,21 @@ class RequestDialog(QDialog):
         self._song_picked(refill=False)
         self._picked()
 
+    def fill(self, want: dict):
+        """What a song card knows about the clip this is for (1.70.1): the section, the length and the track."""
+        sec, n = want.get("section") or "", want.get("bars") or 0
+        if sec and self.sec.findData(sec) < 0:          # a section of his own
+            self.sec.addItem(sec, sec)
+        self.sec.setCurrentIndex(max(0, self.sec.findData(sec)))
+        if n:
+            b = f"{n} bar{'s' if n != 1 else ''}"
+            if self.bars.findText(b) < 0:
+                self.bars.addItem(b)
+            self.bars.setCurrentText(b)
+        self._track = (want.get("song") or "", want.get("track") or "")
+        self.extra.setPlainText(want.get("extra") or "")
+        self._update()
+
     # ------------------------------------------------------------------ state
     def mode(self) -> str:
         return self.kind.currentData() or NEW
@@ -222,7 +237,8 @@ class RequestDialog(QDialog):
         sid = self.song.currentData()
         facts = self.song_facts(sid) if sid else {}
         own = bool(sid)
-        base = {"song": facts, "feedback": self.song_feedback(sid) if sid else {},
+        mine = getattr(self, "_track", ("", ""))          # 1.70.1: the song's own track, when asked from a clip
+        base = {"track": mine[1] if sid and mine[0] == sid else "", "song": facts, "feedback": self.song_feedback(sid) if sid else {},
                 "genre": facts.get("genre") or self.genre.currentText(), "part": self.part.currentText(),
                 "key": "" if own else (self.key.currentData() if self.key.currentIndex() == 0
                                        else self.key.currentText()),

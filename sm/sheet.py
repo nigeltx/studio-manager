@@ -7,6 +7,7 @@ import html
 import os
 import time
 
+from sm import cliplist
 from sm import genres
 from sm import grid as G
 from sm import song as S
@@ -95,33 +96,11 @@ def build_html(card, studio, effects=None, cq_new_page: bool = False) -> str:
                  f"<td>{_e(S.slot_text(s.get('synth'), sl) if sl else '')}</td>"
                  f"<td>{_e(S.program_text(s.get('synth'), sl) if sl else '')}</td></tr>")
     h.append("</table>")
-    if card.patterns():                                   # 1.1: the patterns the song uses, song copies first
-        h.append("<h2>Patterns</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Pattern</th><th>Part</th>"
-                 "<th>Bars</th><th>On the Deluge</th></tr>")
-        for x in card.patterns():
-            pid = x.get("id", "")
-            p = studio.pattern(pid)
-            clip = x.get("clip") or {}
-            # 1.47: the sheet says the same three things the card does — a clip matched to the library, a clip
-            # that matches nothing, and a pattern on the card the song does not play.
-            if not pid and clip:
-                name, part, bars = f"Clip {clip.get('n', '?')}", (clip.get("kind") or "").title(), clip.get("bars", "")
-                near = x.get("near") or {}
-                np = studio.pattern(near.get("id", "")) if near else None
-                what = (f"closest to {np.label} ({near['score']:.0%})" if np else "not in the library")
-                where = f"in the song, section {clip.get('section', 0)} — {what}"
-            else:
-                folder = card.label if S.is_copy_id(pid) else (p.genre.title() if p else "")
-                name, part, bars = (p.label if p else pid), (p.part.title() if p else ""), (p.bars if p else "")
-                where = ("PATTERNS … / " + folder) if folder else ""
-                if clip:
-                    where = f"in the song, section {clip.get('section', 0)}" + (f" · {where}" if where else "")
-                if clip.get("how") == "same notes":
-                    where = f"{where} · same notes" if where else "same notes"
-            if x.get("not_in_song"):
-                where = (where + " · not in the song") if where else "not in the song"
-            h.append(f"<tr><td>{_e(name)}</td><td>{_e(part)}</td>"
-                     f"<td>{_e(bars)}</td><td>{_e(where)}</td></tr>")
+    if card.patterns():                                   # 1.70.1: the card's own list, clip by clip
+        h.append("<h2>Patterns</h2><table width='100%' cellpadding='3' cellspacing='0'><tr><th>Clip</th>"
+                 "<th>Plays in</th><th>Bars</th><th>Pattern</th></tr>")
+        h += [f"<tr><td>{_e(r.clip)}</td><td>{_e(r.plays)}</td><td>{_e(r.bars)}</td><td>{_e(r.pattern)}</td></tr>"
+              for r in cliplist.rows(card, studio)]
         h.append("</table>")
     # 1.48: what the song's MPC project loads. The part name is his own, so it leads the row; `edited` is
     # printed because a preset name on a sheet is wrong, not approximate, once the sound has moved off it.

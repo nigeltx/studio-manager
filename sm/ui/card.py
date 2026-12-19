@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QFormLayout, QFrame
                                QDoubleSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from sm import instruments as _instruments
+from sm import cliplist
 from sm import genres
 from sm import recordings as R
 from sm import song as S
@@ -74,6 +75,7 @@ class CardView(QWidget):
     selected = Signal(object)           # ("sound", line) | ("sample", line) | None
     action = Signal(str)                # "sync", "sheet", "copy", "folder", "add", "edit", "remove", "addpattern",
                                         # "copypattern", "removepattern"
+    request_pattern = Signal(dict)      # 1.70.1: ask Claude for a pattern for a clip (`cliplist.request`)
     open_pattern = Signal(str)          # 1.1: a pattern ID — a line of the card's Patterns list was double-clicked
     open_sample = Signal(str, str)      # 0.6: a sample's ID and card path — double-clicked in the card's Samples list
 
@@ -233,17 +235,24 @@ class CardView(QWidget):
         self.pat_label = QLabel()
         self.pat_label.setWordWrap(True)
         v.addWidget(self.pat_label)
-        self.patterns = _table(["Pattern", "Part", "Bars", "Key", "BPM", "From", "Fits the song"])
-        self.patterns.setToolTip("Double-click a pattern to open it in Patterns")
+        self.patterns = _table(["Clip", "Plays in", "Bars", "Pattern", "Fits the song"])
+        self._clips, self.pat_buttons = [], {}
+        self.patterns.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.patterns.customContextMenuRequested.connect(self._pattern_menu)
+        self.patterns.itemSelectionChanged.connect(self._pattern_picked)
         self.patterns.cellDoubleClicked.connect(self._pattern_clicked)
         v.addWidget(self.patterns)
         row = QHBoxLayout()
-        for text, act, tip in (("Add pattern…", "addpattern", "Pick a pattern from the library"),
+        for text, act, tip in (("Request a pattern…", "requestpattern", "Ask Claude for a pattern for the "
+                                "selected clip's track and section"),
+                               ("Add pattern…", "addpattern", "Pick a pattern from the library"),
                                ("Make a song copy", "copypattern", "Turn the selected library pattern into the song's "
                                                                    "own copy (PG04 DR)"),
-                               ("Remove", "removepattern", "Take the selected pattern off the card")):
+                               ("Remove", "removepattern", "Take a pattern the song doesn't play off the card")):
             b = QPushButton(text); b.setToolTip(tip)
-            b.clicked.connect(lambda _=False, a=act: self.action.emit(a))
+            self.pat_buttons[act] = b
+            b.clicked.connect(self._request_clicked if act == "requestpattern" else
+                              lambda _=False, a=act: self.action.emit(a))
             row.addWidget(b)
         row.addStretch(1)
         v.addLayout(row)
@@ -379,8 +388,7 @@ class CardView(QWidget):
         whole = genres.label(code) if code in genres.GENRES else ""
         self.genre.setText(whole or f"No genre yet  ({S.split_id(card.sid)[0]} isn't one of your genres)")
         bits = [whole]
-        n = len(card.patterns())
-        bits.append(f"{n} pattern{'s' if n != 1 else ''}")
+        bits.append(cliplist.count(card))
         if d.get("from"):
             bits.append(f"from {d['from']}")
         dl = d.get("deluge") or {}
@@ -649,69 +657,73 @@ class CardView(QWidget):
         _fit(t)
 
     def _fill_patterns(self):
-        """1.1 (spec 4.3): a list — song copies first, then library patterns — with any key or tempo misfit."""
+        """1.70.1 (`sm/cliplist.py`): one line for each clip on the Deluge, named by the grid, then the patterns on
+        the card that the song doesn't play."""
         t, c = self.patterns, self.card
-        lines = c.patterns()
+        self._clips = cliplist.rows(c, self.studio)
         t.setRowCount(0)
-        self.pat_label.setText("" if lines else "None yet — Read Deluge fills these in from the song's own clips; "
-                                                "Add pattern… picks from the library.")
-        for i, x in enumerate(lines):
-            pid = x.get("id", "")
-            p = self.studio.pattern(pid)
-            mis = self.studio.misfits(c, pid)
-            fits = "" if p is None else ("⚠ " + " and ".join(mis) + " differ" if mis else "yes")
-            origin = x.get("from") or (p.origin if p else "")
-            # 1.47: three states, and all three can be true at once on one card — a clip in the song that is
-            # in the library, a clip that is not (edited on the Deluge, or never from it), and a pattern on
-            # the card the song does not use. Each says which it is rather than looking like the others.
-            clip = x.get("clip") or {}
-            if not pid and clip:
-                # 1.48.1: a clip that matched nothing says what it is CLOSEST to when that is worth saying.
-                # "Not in the library" is true of a pattern he edited and of one written from scratch, and
-                # those are very different things to read at a music stand.
-                near = x.get("near") or {}
-                np = self.studio.pattern(near.get("id", "")) if near else None
-                name = (f"Clip {clip.get('n', '?')}  (closest to {np.label}, {near['score']:.0%})" if np
-                        else f"Clip {clip.get('n', '?')}  (not in the library)")
-                part = (clip.get("kind") or "").title()
-                bars, key, bpm = str(clip.get("bars") or ""), "", ""
-                origin = f"the Deluge — {clip.get('kit')}" if clip.get("kit") else "the Deluge"
-                fits = ""
-            else:
-                name = p.label if p else f"{pid}  (not in the library)"
-                part = p.part.title() if p else ""
-                bars = str(p.bars) if p and p.bars else ""
-                key = p.key_text if p else ""
-                bpm = "–".join(f"{b:g}" for b in sorted(set(p.bpm))) if p and p.bpm else ""
-                origin = f"song copy, from {origin}" if S.is_copy_id(pid) else origin
-            if clip.get("how") == "same notes":
-                # Matched on where the hits are, not on every field: the Deluge hands back its own
-                # velocities, so this is the ordinary state for a pattern that has been played.
-                origin = f"{origin} · same notes" if origin else "same notes"
-            if x.get("not_in_song"):
-                origin = f"{origin} · not in the song" if origin else "not in the song"
-            vals = [name, part, bars, key, bpm, origin, fits]
+        self.pat_label.setText("" if self._clips else "None yet — Sync fills these in from the song's own clips; "
+                                                      "Add pattern… picks from the library.")
+        self.pat_label.setVisible(not self._clips)
+        for i, r in enumerate(self._clips):
+            mis = self.studio.misfits(c, c.patterns()[r.at].get("id", ""))
+            fits = "⚠ " + " and ".join(mis) + " differ" if mis else "yes" if c.patterns()[r.at].get("id") else ""
             t.insertRow(i)
-            for j, v in enumerate(vals):
-                t.setItem(i, j, _item(v, i if j == 0 else None, "The pattern's key or tempo isn't the song's"
-                                      if mis and j == 6 else None))
+            for j, v in enumerate((r.clip, r.plays, r.bars, r.pattern, fits)):
+                t.setItem(i, j, _item(v, None, "The pattern's key or tempo isn't the song's" if mis and j == 4 else
+                                      r.tip or None))
         _fit(t, 0)
-        t.setVisible(bool(lines))
+        t.setVisible(bool(self._clips))
+        self._pattern_picked()
+
+    def current_clip(self):
+        """The selected line of the Patterns list, or None."""
+        rows = self.patterns.selectionModel().selectedRows() if self.patterns.selectionModel() else []
+        return self._clips[rows[0].row()] if rows and self.card and rows[0].row() < len(self._clips) else None
 
     def current_pattern(self):
-        rows = self.patterns.selectionModel().selectedRows() if self.patterns.selectionModel() else []
-        if not rows or not self.card:
-            return None
-        it = self.patterns.item(rows[0].row(), 0)
-        i = it.data(Qt.UserRole) if it else None
-        return self.card.patterns()[i] if i is not None and i < len(self.card.patterns()) else None
+        r = self.current_clip()
+        return self.card.patterns()[r.at] if r else None
+
+    def _pattern_picked(self):
+        """Request… needs a clip; Make a song copy and Remove need a pattern, and a clip is the Deluge's."""
+        r, x = self.current_clip(), self.current_pattern() or {}
+        self.pat_buttons["requestpattern"].setEnabled(bool(r and r.track and r.sections))
+        self.pat_buttons["copypattern"].setEnabled(bool(x.get("id")))
+        self.pat_buttons["removepattern"].setEnabled(bool(x.get("id")) and (not x.get("clip") or bool(x.get("not_in_song"))))
+
+    def request_menu(self, r) -> QMenu:
+        """One entry for each section the clip plays in."""
+        m = QMenu(self)
+        for sec in r.sections if r and r.track else []:
+            m.addAction(f"Request a pattern for {sec}…",
+                        lambda s=sec: self.request_pattern.emit(cliplist.request(self.card, r, s)))
+        return m
+
+    def _request_clicked(self):
+        r = self.current_clip()
+        m = self.request_menu(r) if r else None
+        if m and len(m.actions()) == 1:
+            m.actions()[0].trigger()
+        elif m and m.actions():
+            b = self.pat_buttons["requestpattern"]
+            m.exec(b.mapToGlobal(b.rect().bottomLeft()))
+
+    def _pattern_menu(self, pos):
+        i = self.patterns.rowAt(pos.y())
+        if not 0 <= i < len(self._clips):
+            return
+        self.patterns.selectRow(i)
+        r = self._clips[i]
+        m = self.request_menu(r)
+        if r.pid:
+            m.addAction("Open in Patterns", lambda: self.open_pattern.emit(r.pid))
+        if m.actions():
+            m.exec(self.patterns.viewport().mapToGlobal(pos))
 
     def _pattern_clicked(self, r, c):
-        it = self.patterns.item(r, 0)
-        i = it.data(Qt.UserRole) if it else None
-        lines = self.card.patterns() if self.card else []
-        if i is not None and i < len(lines):
-            self.open_pattern.emit(lines[i].get("id", ""))
+        if r < len(self._clips) and self._clips[r].pid:
+            self.open_pattern.emit(self._clips[r].pid)
 
     def _fill_samples(self):
         t = self.samples
@@ -764,6 +776,7 @@ class CardView(QWidget):
         if self.card:
             self.card.save()
             self._fill_sounds()                     # "plays in" says the section's name
+            self._fill_patterns()
             self.changed.emit()
 
     # ---------------------------------------------------------------- effects (1.62)

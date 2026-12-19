@@ -1282,16 +1282,26 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         sel = self._selected_list_patterns()
         MappingCard(self, root, sel[0] if sel else None, self.lib.patterns() if self.lib else []).exec()
 
-    def _request(self, revise=None, genre="", part=""):
+    def request_for(self, want: dict, over=None):
+        """Request a pattern for a clip on a song card (1.70.1): the dialog, with what the card knows filled in."""
+        if self.lib is None:                    # the first use since the app started: the read is a background job, and
+            if not self.scanning:               # without it the request would be for the library, not the song
+                self.scan(quiet=True)
+            QTimer.singleShot(100, lambda: self.request_for(want, over) if self.lib or self.scanning else None)
+            return
+        self._request(part=PART_NAMES.get(want["part"], ""), want=want, over=over)
+
+    def _request(self, revise=None, genre="", part="", want=None, over=None):
         pats = sorted([p for p in (self.lib.claude + self.lib.copies if self.lib else [])], key=lambda p: p.pid)
         cur = self.current
-        if not genre and cur is not None and cur.genre:
+        if not genre and not want and cur is not None and cur.genre:
             genre, part = cur.genre_title, PART_NAMES.get(cur.part, "")
         h, root = self.hooks, (os.path.dirname(self.lib.root) if getattr(self.lib, "root", "") else "")
         songs = h.songs() if h and hasattr(h, "songs") else []
         facts = h.song_facts if h and hasattr(h, "song_facts") else None
         here = h.current_song() if h and hasattr(h, "current_song") else ""
-        d = RequestDialog(self, pats, next_ids=self.db.next_ids, genre=genre or "Psychill", part=part or "Drums",
+        here = (want or {}).get("song") or here
+        d = RequestDialog(over or self, pats, next_ids=self.db.next_ids, genre=genre or "Psychill", part=part or "Drums",
                           revise=revise or "", songs=songs, song_facts=facts, song=here,
                           song_ids=(lambda sid, label, code, n, sec="":
                                     L.next_song_ids(self.lib.root, sid, label, code, n, sec))
@@ -1300,6 +1310,8 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
                           exists=(lambda sid, label, pid: L.section_exists(self.lib.root, sid, label, pid))
                           if self.lib else None,
                           deluge_edits=self._deluge_edits)
+        if want:
+            d.fill(want)
         d.exec()
 
     def _deluge_edits(self, pid: str) -> str:

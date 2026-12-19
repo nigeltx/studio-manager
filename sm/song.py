@@ -234,8 +234,8 @@ def new(sid: str, name: str, genre: str) -> Song:
 
 
 def is_copy_id(pid: str) -> bool:
-    """'PG04 DR', 'PG04 DR2' — a song copy of a pattern (1.1)."""
-    return bool(re.match(r"^[A-Z]{2}\d{2} [A-Z]{2}\d*$", pid or ""))
+    """'PG04 DR', 'PG04 DR2' — a song copy of a pattern (1.1) — and 'PG04 DR Intro', a section's own (1.61)."""
+    return bool(re.match(r"^[A-Z]{2}\d{2} [A-Z]{2}\d*( \S.*)?$", pid or ""))
 
 
 def from_set(pset: dict, sid: str | None = None) -> Song:

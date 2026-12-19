@@ -2120,3 +2120,11 @@ sections and carries the names, `sm/ui/grid_view.py` draws it. The section rule 
 written down: with his two-bar gaps it finds all seven sections and six transitions; on the version without gaps it
 missed two of his sections, where only one track changed, which is why Split and Join exist. The spec drew the
 transitions in blue; the app has no blue, so they are gold.
+
+## 1.70.1 — the Patterns list, clip by clip (19 Dec 2026)
+
+Nigel had synced ER01 within minutes of 1.70 and said: *The patterns section needs be updated since we now have
+defined patterns for requested sections. No all clips/sections have requested patterns.* All seven of his clips read
+"Clip 3 (not in the library)", which was true and useless: the grid above already knew their tracks and sections.
+He confirmed it was the card's list he meant, and that a clip made on the Deluge should *stay only in the song*, so
+there is no Save to library.

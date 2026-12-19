@@ -120,7 +120,7 @@ def build(f: dict) -> str:
     lines.append(f"Tempo: {bpm} BPM{own}." if bpm else "Tempo: a range that suits the genre.")
     if f.get("style"):
         lines.append(f"Style: {f['style'].strip()}.")
-    lines.append(f"Plays on {PLAYS_ON.get(part, part)}.")
+    lines.append(f"Plays on {f.get('track') or PLAYS_ON.get(part, part)}.")
     if part in ("Drums", "Perc"):
         # 1.26: drums played a genre kit on another machine, and the request asked for one to be
         # designed with the pattern. That machine is gone; kits are MPC programs now, and the Deluge
