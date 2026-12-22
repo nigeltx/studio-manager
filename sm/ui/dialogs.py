@@ -263,6 +263,7 @@ class NewSongDialog(QDialog):
         self.setMinimumWidth(440)
         v = QVBoxLayout(self)
         form = QFormLayout()
+        self.idl = QLabel()         # 1.71.1: made first — filling the sub-genres below already writes the ID on it
         # 1.12: a genre and then a sub-genre, because that is what a code now is (Nigel, 1 Dec 2026)
         self.family = QComboBox()
         for letter, fam in genres.families_in_use():
@@ -278,7 +279,6 @@ class NewSongDialog(QDialog):
         self.name = QLineEdit(name)
         self.name.setPlaceholderText("Ember Gate")
         form.addRow("Name", self.name)
-        self.idl = QLabel()
         form.addRow("Song ID", self.idl)
         v.addLayout(form)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)

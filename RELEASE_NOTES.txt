@@ -1,12 +1,4 @@
-Studio Manager 1.71.0
+Studio Manager 1.71.1
 
-- Sync now goes both ways. It reads the song first, and the Deluge always wins; then it writes the section and track
-  names you gave on the card into the song.
-- A section's name goes on its clips, and a MIDI track's on the track. A clip you named yourself on the Deluge is left
-  alone, and so are kit names, because the Deluge finds a kit by its name.
-- Nothing but names is changed. The new song is checked before it is sent, read back after, and the old one goes to
-  SM_TRASH on the Deluge's card.
-- After writing, load the song on the Deluge to see the names. If you save the copy that was already loaded instead,
-  the next Sync notices and writes the names again.
-- Undo, beside Sync, puts the song back as it was before the last write.
-- Transitions are renumbered in playing order on the Deluge too.
+- New song opens again. It stopped with "'NewSongDialog' object has no attribute 'idl'" before the window appeared.
+- Make card, for a song folder with no song ID, uses the same window and is fixed too.
