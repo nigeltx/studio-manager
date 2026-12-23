@@ -8,8 +8,8 @@ Meris publishes no preset format, so the rules that keep this honest are:
   command is ever guessed: the Sub 37 lost its firmware to an opcode sweep (7 Dec 2026).
 - **A scale nobody has proven is left empty**, never estimated. An empty value reads "not noted".
 
-The messages. The header is F0 00 02 10 00 02 01 - NOT the 00 20 10 older Meris pedals document, which cost a bench
-run. Request = header + 25 F7. Reply = header + 26 <preset> <221 bytes> F7, 231 in all. The last 16 of the 221 are
+The messages. The header is F0 00 02 10 <MIDI channel - 1> 02 01 - NOT the 00 20 10 older Meris pedals document, which
+cost a bench run. Request = header + 25 F7, on the pedal's own channel or it is ignored. Reply = header + 26 <preset> <221 bytes> F7, 231 in all. The last 16 of the 221 are
 the name. The request returns the preset LOADED NOW, so each one is chosen first and the reply's own number checked.
 
 The bytes (`p`, 0-127 each). A percentage is byte/128, with 127 shown as 100. A list is `byte * choices // 128`.
@@ -26,8 +26,15 @@ import time
 
 log = logging.getLogger("sm.effects.mercuryx")
 
-HEADER = bytes([0xF0, 0x00, 0x02, 0x10, 0x00, 0x02, 0x01])
-REQUEST = HEADER + bytes([0x25, 0xF7])
+MAKER, PEDAL = bytes([0xF0, 0x00, 0x02, 0x10]), bytes([0x02, 0x01])
+
+
+def request(channel: int) -> bytes:
+    """The Preset Request. The byte between the maker's ID and the pedal's is ITS MIDI CHANNEL, from 0, and it ignores
+    a question on any other (1.72.2: 1.72.0 had channel 1's in it, so a pedal set to the guide's 14 never answered)."""
+    return MAKER + bytes([channel - 1]) + PEDAL + bytes([0x25, 0xF7])
+
+
 REPLY_LEN, DATA_LEN = 231, 221
 PORT_WORD = "mercuryx"
 PRESETS = 99
@@ -332,7 +339,7 @@ class Stopped(PedalError):
 
 
 def is_reply(m: bytes) -> bool:
-    return len(m) == REPLY_LEN and m[:7] == HEADER and m[7] == 0x26 and m[-1] == 0xF7
+    return len(m) == REPLY_LEN and m[:4] == MAKER and m[5:7] == PEDAL and m[7] == 0x26 and m[-1] == 0xF7
 
 
 def ports():
@@ -359,14 +366,28 @@ def open_pedal():
 
 class Pedal:
     def __init__(self, dev, settle=SETTLE):
-        self.dev, self.settle, self.channel = dev, settle, None
+        self.dev, self.settle, self.channel, self.asks = dev, settle, None, CHANNELS[0]
 
     def current(self, timeout=2.5):
         """(the loaded preset's number, its 221 bytes)."""
-        m = self.dev.request(REQUEST, is_reply, timeout)
+        m = self.dev.request(request(self.asks), is_reply, timeout)
         if m is None:
             return None, b""
         return m[8], bytes(m[9:-1])
+
+    def find(self, cancelled=None, wait=1.0):
+        """Ask on each channel until it answers: the guide's and the factory's, the rest, then those two again for
+        longer (it may have just been switched on). Returns the loaded preset's number, or None."""
+        rest = tuple(c for c in range(1, 17) if c not in CHANNELS)
+        for chans, t in ((CHANNELS, wait), (rest, wait / 2), (CHANNELS, wait * 3)):
+            for self.asks in chans:
+                if cancelled and cancelled():
+                    raise Stopped("Stopped. Nothing was saved.")
+                n = self.current(t)[0]
+                if n is not None:
+                    log.info("the Mercury X answers on MIDI channel %d", self.asks)
+                    return n
+        return None
 
     def choose(self, n: int, channel: int):
         self.dev.send([0xC0 | (channel - 1), n])
@@ -375,12 +396,12 @@ class Pedal:
     def find_channel(self, start: int) -> int:
         """The MIDI channel the pedal follows: ask it for another preset on each and see which one moves it."""
         other = 1 if start != 1 else 2
-        for ch in CHANNELS:
+        for ch in dict.fromkeys((self.asks, *CHANNELS)):
             self.choose(other, ch)
             if self.current()[0] == other:
                 self.channel = ch
                 return ch
-        raise PedalError("The Mercury X answers, but it didn't change preset on MIDI channel 14 or 1. Set its MIDI "
+        raise PedalError(f"The Mercury X answers on MIDI channel {self.asks}, but it didn't change preset. Set its MIDI "
                          "channel to 14 (push C3, turn left to Globals), then try again.")
 
     def preset(self, n: int) -> bytes:
@@ -394,17 +415,17 @@ class Pedal:
 
 
 def read_all(progress=None, cancelled=None, dev=None, settle=SETTLE) -> dict:
-    """Every preset on the pedal -> {"presets": {number: bytes}, "channel": 14 or 1}. Ends on the preset it started
+    """Every preset on the pedal -> {"presets": {number: bytes}, "channel": 1-16}. Ends on the preset it started
     on, whatever happens. All or nothing: a read that stops half way returns nothing to file."""
     own = dev is None
     dev = dev or open_pedal()
     ped = Pedal(dev, settle)
     start = None
     try:
-        start, _ = ped.current()
+        start = ped.find(cancelled)
         if start is None:
-            start, _ = ped.current(6.0)                     # just switched on: ask once more, for longer
-        if start is None:
+            log.warning("the Mercury X answered on no MIDI channel (%s / %s)", getattr(dev, "in_name", ""),
+                        getattr(dev, "out_name", ""))
             raise PedalError("The Mercury X is connected but didn't answer. Switch it off and on, and close Meris "
                              "prEDITOR if it is open.")
         ped.find_channel(start)

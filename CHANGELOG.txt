@@ -1,3 +1,8 @@
+Studio Manager 1.72.2
+
+- Read from pedal works with the Mercury X on any MIDI channel. It only worked on channel 1 before, so a pedal set to
+  the Setup Guide's channel 14 was reported as connected but not answering.
+
 Studio Manager 1.72.1
 
 - The CQ-18T page in Effects matches Setup Guide v3.5. The channels are SYNTAKT, MPC, SUB 37, TAKE 5, IRIDIUM and

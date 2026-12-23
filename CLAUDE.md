@@ -1658,11 +1658,11 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `card = None`; nothing else could have caught it.
 - **`sm/effects/mercuryx.py`** — **the Mercury X, read over USB** (1.72, spec 35). A device whose definition has
   `reads` gets **Read from pedal** (`ui.read_pedal` → `mercuryx.read_all` → `library.take_in`). **Only a Program Change
-  and the Preset Request are ever sent** (`F0 00 02 10 00 02 01 25 F7` — NOT the 00 20 10 of older Meris pedals); the
+  and the Preset Request are ever sent** (`F0 00 02 10 <channel − 1> 02 01 25 F7` — NOT the 00 20 10 of older Meris pedals); the
   pedal has write and save commands and none is built, which `tests/test_mercuryx.py` reads the source for. The request
   returns the preset LOADED NOW, so each is chosen first and the reply's own number (byte 8) checked; the pedal goes
-  back to the one it started on. It follows ONE MIDI channel: the Setup Guide's 14 is tried, then the factory 1, and he
-  is told when it is not 14. `PARAMS` is the one table for both the definition and `decode`: percent = byte/128 (127 is
+  back to the one it started on. **It ignores a request whose channel byte isn't its own** (1.72.2): the Setup Guide's 14
+  is asked, then the factory 1, then the rest, and he is told when it is not 14. `PARAMS` is the one table for both the definition and `decode`: percent = byte/128 (127 is
   100), a list = byte × choices // 128, exact halves round UP as prEDITOR does, and the predelay time is a little-endian
   float in ms at p193-200. **A scale nobody has proven returns ""** (Prism's Lo cut beyond two points, a ratio past
   12:1, the tremolo's note division, spread and voice) — never estimate one; `SEEN` in the test is what the screen

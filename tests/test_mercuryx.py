@@ -179,9 +179,12 @@ def test_the_definition_is_valid_and_every_default_is_one_of_its_choices():
 
 def test_nothing_but_a_program_change_and_the_preset_request_is_ever_sent():
     src = open(M.__file__, encoding="utf-8").read()
-    assert re.findall(r"HEADER \+ bytes\(\[(.*?)\]\)", src) == ["0x25, 0xF7"]
+    assert re.findall(r"PEDAL \+ bytes\(\[(.*?)\]\)", src) == ["0x25, 0xF7"]
+    assert {M.request(c)[:4] + M.request(c)[5:] for c in range(1, 17)} == {bytes.fromhex("F000021002 0125F7")}
+    assert [M.request(c)[4] for c in range(1, 17)] == list(range(16))          # only the channel ever differs
+    assert M.request(1) == bytes.fromhex("F0000210 00 0201 25F7")              # what his pedal answered at the bench
     sends = re.findall(r"\.(?:send|request)\((.*?)[,)]", src)
-    assert len(sends) == 2 and "REQUEST" in sends and any("0xC0" in s for s in sends)
+    assert len(sends) == 2 and any("request(" in s for s in sends) and any("0xC0" in s for s in sends)
 
 
 # ------------------------------------------------------------------------------------------------ a pretend pedal
@@ -199,27 +202,29 @@ class Pretend:
 
     def request(self, m, test, timeout=2.0):
         self.sent.append(list(m))
-        if not self.answers:
+        if not self.answers or m[4] != self.channel - 1:    # Meris: the channel byte must be the pedal's own
             return None
-        r = M.HEADER + bytes([0x26, self.now]) + self.presets[self.now] + b"\xf7"
+        r = bytes(m[:7]) + bytes([0x26, self.now]) + self.presets[self.now] + b"\xf7"
         return r if test(r) else None
 
     def close(self):
         pass
 
 
-@pytest.mark.parametrize("ch", (14, 1))
+@pytest.mark.parametrize("ch", (14, 1, 5, 16))
 def test_every_preset_is_read_and_the_pedal_is_put_back(ch):
     dev, seen = Pretend(channel=ch), []
     r = M.read_all(progress=lambda i, n, s: seen.append((i, n)), dev=dev, settle=0)
     assert r["channel"] == ch and len(r["presets"]) == 99 and r["presets"][42] == dev.presets[42]
     assert dev.now == 14 and seen[-1] == (99, 99)
-    assert {tuple(m[:1]) for m in dev.sent} <= {(0xF0,), (0xC0 | 13,), (0xC0,)}
+    assert {tuple(m[:1]) for m in dev.sent} <= {(0xF0,), (0xC0 | ch - 1,)}
 
 
-def test_a_pedal_on_another_channel_or_silent_says_so():
-    with pytest.raises(M.PedalError, match="channel"):
-        M.read_all(dev=Pretend(channel=5), settle=0)
+def test_a_silent_pedal_says_so_and_so_does_one_that_ignores_program_changes():
+    dev = Pretend(channel=5)
+    dev.send = lambda m: dev.sent.append(list(m))
+    with pytest.raises(M.PedalError, match="channel 5"):
+        M.read_all(dev=dev, settle=0)
     with pytest.raises(M.PedalError, match="didn't answer"):
         M.read_all(dev=Pretend(answers=False), settle=0)
 

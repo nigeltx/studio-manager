@@ -2164,3 +2164,10 @@ the Deluge as a channel and the chorus as a send, from before the Mercury X and 
 under its channel's name, so a rename would have orphaned ER01's mix. The values are carried by SOCKET, not by name:
 ER01 was mixed on 17 December with the Syntakt on IN 9+10 under the name MPC, and with IN 7+8 (the Deluge) muted. The
 word MPC therefore means a different socket before and after, which is why each saved file is stamped.
+
+## 1.72.2 — the pedal on channel 14 (23 Dec 2026)
+
+*"The Mercury X is connected but didn't answer"* — the first Read from pedal in the installed app. The bench had read
+all 99 with the pedal on its factory channel, 1, and the header was copied from that reply whole. One byte of it is
+the pedal's MIDI channel, and Claude had then told him to set the pedal to 14. Meris's older format says so in print.
+The pretend pedal in the tests answered on any channel, which is why nothing caught it; it now ignores the wrong one.
