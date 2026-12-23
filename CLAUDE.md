@@ -1672,6 +1672,11 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   `every()`. A slot in 1-93 that stops matching the first read is his and goes to User; the maker's is kept. A preset
   he saved again on the pedal updates its User record in place (old bytes in `pedal.earlier`) unless he has edited the
   values here. **Never commit a whole preset: they are Meris's and this repo is public.** `when` takes a list.
+- **The mixer's names are Setup Guide v3.5's since 1.72.1**, and a value is kept UNDER its channel's name
+  (`cq_key`), so renaming a channel orphans what was saved. `devices.cq_carry` moves old values **by socket**: old MPC
+  (IN 9+10) is SYNTAKT, old DELUGE (IN 7+8) is MPC. MPC means a different socket on each side, so it must never run
+  twice: a saved mixer file is stamped `channels` (`CQ_LAYOUT`) and `cq_is_old` reads that. Rewire the desk again and
+  this needs a new layout name and a new map from it, not an edit to these two.
 - **`sm/effects/`** — **Effects** (1.62, spec section 30; Nigel, 14 Dec 2026: *I need a place to save settings
   for my outboard effects for each song*). **Records only — nothing is ever written to a pedal or the mixer** (his
   choice; since 1.72 a pedal can be READ, above); the Meraki's CCs are in its definition for a later version. `devices.py` holds the five built-in

@@ -1,3 +1,13 @@
+Studio Manager 1.72.1
+
+- The CQ-18T page in Effects matches Setup Guide v3.5. The channels are SYNTAKT, MPC, SUB 37, TAKE 5, IRIDIUM and
+  GTR/OP, with the ROOM, DELAY and SLOER returns, and the sends are To room, To delay and To Sloer.
+- The studio default has the guide's levels: the room sends for each channel, every delay and Sloer send at -inf, and
+  OUT 1+2 at -10 dB.
+- Mixer settings you already saved keep every value, moved to the new name of the same socket. In ER01, what was
+  recorded as MPC (IN 9+10) is now SYNTAKT, and what was DELUGE (IN 7+8) is now MPC.
+- A studio default you had changed yourself gets the new names only. Its levels are left as you set them.
+
 Studio Manager 1.72.0
 
 - The Mercury X is in Effects, as the room reverb on CQ OUT/IN 1+2. Every setting on its Mix, Predelay, Reverb,

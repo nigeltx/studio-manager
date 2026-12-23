@@ -25,7 +25,7 @@ def test_five_devices_with_studio_defaults(tmp_path):
     assert mr.get("Mix") == "5:00" and mr.get("MIDI channel") == "16"     # Setup Guide chapter 7
     assert "Mod rate L" in lib.not_noted(mr)                               # never guessed
     assert lib.defaults["JU"].get("D-C-V") == "12:00"          # in line since 21 Dec
-    assert lib.defaults["CQ"].get(DV.cq_key("CHORUS", "To delay")) == "−∞"
+    assert lib.defaults["CQ"].get(DV.cq_key("ROOM", "To delay")) == "−∞"
 
 
 def test_every_builtin_definition_is_valid():
@@ -266,3 +266,66 @@ def test_retire_a_device_and_bring_it_back(tmp_path, monkeypatch):
     lib.scan()
     assert [x.code for x in lib.devices] == ["JU", "MR", "SL", "MX", "CQ"]
     assert lib.song_copy("MR", "PG04").path == c.path
+
+
+# ------------------------------------------------------------------------------------------------ the mixer, 1.72.1
+# ER01's own mixer setting as it was on Drive on 17 Dec 2026, in 1.62's names. The Syntakt was on IN 9+10 as "MPC".
+ER01_CQ = {**DV.CQ_OLD_DEFAULT, "Scene": "ER01", "MPC · Pan": "0", "MPC · Mute": "Off", "MPC · To chorus": "−∞",
+           "MPC · To delay": "−20", "MPC · To reverb": "−18", "IRIDIUM · To chorus": "−∞", "IRIDIUM · To delay": "−15",
+           "IRIDIUM · To reverb": "−12", "CHORUS · Fader": "−∞", "DELAY · Fader": "−6", "REVERB · Fader": "−6",
+           "DELUGE · Mute": "On", "SUB 37 · Mute": "On", "FX 1 · Model": "Not used", "FX 2 · Mode": "Inserted",
+           "FX 2 · Inserted on": "MPC"}
+
+
+def old_mixer(root, default=None):
+    base = os.path.join(L.effects_root(root), "CQ-18T")
+    song = os.path.join(base, "Songs", "ER01 Iridium")
+    for d in (os.path.join(base, "Default"), song):
+        os.makedirs(d)
+    with open(os.path.join(base, "Default", "CQ000 STUDIO.json"), "w", encoding="utf-8") as f:
+        json.dump({"format": L.FORMAT, "device": "CQ", "name": "STUDIO", "values": default or DV.CQ_OLD_DEFAULT}, f)
+    p = os.path.join(song, "ER01.json")
+    with open(p, "w", encoding="utf-8") as f:
+        json.dump({"format": L.FORMAT, "device": "CQ", "from": "CQ000", "from_values": DV.CQ_OLD_DEFAULT,
+                   "values": ER01_CQ}, f)
+    return p
+
+
+def test_the_mixers_studio_default_is_the_setup_guides(tmp_path):
+    cq = L.Library(str(tmp_path)).defaults["CQ"]
+    got = [cq.get(DV.cq_key(c, "To room")) for c in ("TAKE 5", "IRIDIUM", "MPC", "SYNTAKT", "SUB 37", "GTR/OP")]
+    assert got == ["−8", "−6", "−12", "−18", "−∞", "−12"]                       # Table 4.3
+    assert all(cq.get(DV.cq_key(c, s)) == "−∞" for c in DV.CQ_CHANNELS[:9] for s in ("To delay", "To Sloer"))
+    assert [cq.get(o) for o in ("OUT 1+2", "OUT 3+4", "OUT 5+6", "Main LR")] == ["−10", "−20", "−20", "0"]
+    assert not any(k.startswith(("DELUGE", "CHORUS", "REVERB")) for k in cq.device.keys())
+
+
+@pytest.mark.parametrize("migrated", (False, True))
+def test_a_songs_mixer_keeps_every_value_under_its_sockets_new_name(tmp_path, migrated):
+    from sm import migrations
+    root = str(tmp_path)
+    p = old_mixer(root)
+    if migrated:
+        assert len(migrations._cq_channels(root)) == 2
+        assert migrations._cq_channels(root) == []                                 # and never a second time
+        assert json.load(open(p, encoding="utf-8"))["channels"] == DV.CQ_LAYOUT
+    lib = L.Library(root)
+    s = lib.song_copy("CQ", "ER01")
+    assert [s.get(f"SYNTAKT · {c}") for c in ("To room", "To delay", "To Sloer")] == ["−∞", "−20", "−18"]
+    assert s.get("IRIDIUM · To Sloer") == "−12" and s.get("SLOER · Fader") == "−6" and s.get("ROOM · Fader") == "−∞"
+    assert s.get("MPC · Mute") == "On" and s.get("SYNTAKT · Mute") == "Off"        # IN 7+8 was the Deluge, muted
+    assert s.get("FX 1 · Model") == "Not used" and s.get("FX 2 · Inserted on") == "SYNTAKT"
+    assert len(s.values) == len(ER01_CQ)                                           # nothing lost
+    assert set(s.values) <= set(s.device.keys())                                   # and nothing left where no one looks
+    assert (lib.defaults["CQ"].get("OUT 1+2") == "−10") is migrated
+    if migrated:
+        assert "OUT 1+2" in lib.default_moved(s)                                   # the card says the default changed
+
+
+def test_a_mixer_default_he_has_changed_is_renamed_and_not_reset(tmp_path):
+    from sm import migrations
+    root = str(tmp_path)
+    old_mixer(root, {**DV.CQ_OLD_DEFAULT, "TAKE 5 · To reverb": "−9"})
+    migrations._cq_channels(root)
+    cq = L.Library(root).defaults["CQ"]
+    assert cq.get("TAKE 5 · To Sloer") == "−9" and cq.get("OUT 1+2") == "−20" and cq.get("TAKE 5 · To room") == ""

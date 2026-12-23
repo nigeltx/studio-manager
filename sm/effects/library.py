@@ -71,6 +71,9 @@ class Setting:
             raise PermissionError(f"{self.label} is a factory preset. Use Save as or Make song copy to change it.")
         self.d["format"] = FORMAT
         self.d["device"] = self.device.code
+        if self.device.code == "CQ" and self.device.builtin:
+            self.d["channels"] = DV.CQ_LAYOUT
+            self.d.pop("carried", None)
         if self.kind != "song":
             self.d["name"] = self.name
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
@@ -87,6 +90,18 @@ def _read(path) -> dict | None:
     except (OSError, ValueError):
         return None
     return d if isinstance(d, dict) and d.get("format") == FORMAT else None
+
+
+def _setting(dev, path) -> dict | None:
+    """A device's setting file, with a mixer one from before 1.72.1 brought across to today's channel names. The old
+    file is only rewritten when it is next saved, which migrations._cq_channels does once for all of them."""
+    d = _read(path)
+    if d is not None and dev.code == "CQ" and dev.builtin and DV.cq_is_old(d):
+        for k in ("values", "from_values"):
+            if isinstance(d.get(k), dict):
+                d[k] = DV.cq_carry(d[k])
+        d["carried"] = True
+    return d
 
 
 def _safe(name: str) -> str:
@@ -162,7 +177,7 @@ class Library:
 
     def _default(self, dev) -> Setting:
         path = self.default_path(dev)
-        d = _read(path)
+        d = _setting(dev, path)
         if d is None:                     # made at once from the definition's defaults, the rest not noted
             d = {"values": dict(dev.defaults), "made": time.strftime("%Y-%m-%d")}
             s = Setting(dev, "default", f"{dev.code}000", STUDIO, path, d)
@@ -180,7 +195,7 @@ class Library:
                 m = ID_RX.match(n)
                 if not n.lower().endswith(".json") or not m:
                     continue
-                d = _read(os.path.join(base, n))
+                d = _setting(dev, os.path.join(base, n))
                 if d is None:
                     self.problems.append(f"{dev.name} › User › {n} isn't a setting")
                     continue
@@ -202,7 +217,7 @@ class Library:
                     sid = os.path.splitext(n)[0]
                     if not songcopies.names_song(folder, sid):
                         continue              # only the file named after the folder's song is its copy
-                    d = _read(os.path.join(fp, n))
+                    d = _setting(dev, os.path.join(fp, n))
                     if d is None:
                         self.problems.append(f"{dev.name} › Songs › {folder} › {n} isn't a setting")
                         continue

@@ -103,7 +103,7 @@ def test_a_plain_section_already_there_is_never_overwritten(tmp_path):
 
 def test_it_is_a_migration_step():
     assert any(fn.__name__ == "_unletter_sections" for _, fn in migrations.STEPS)
-    assert migrations.STEPS[-3][1].__name__ == "_unletter_sections"
+    assert migrations.STEPS[-4][1].__name__ == "_unletter_sections"
 
 
 # ---------------------------------------------------------------- remove a section
@@ -261,4 +261,4 @@ def test_a_different_pattern_under_the_plain_name_is_never_touched(tmp_path):
 def test_the_duplicate_step_is_a_migration_of_its_own():
     """A PC that ran 1.61.0 has the first step marked done, so the fix needs its own step to run there."""
     names = [w for w, _ in migrations.STEPS]
-    assert names[-2] == "a song's duplicate patterns down to one"
+    assert names[-3] == "a song's duplicate patterns down to one"

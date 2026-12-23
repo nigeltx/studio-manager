@@ -257,7 +257,7 @@ def _cq(lib, card, dev) -> str:
          "<table class='cq' width='100%' cellspacing='0' cellpadding='1'><tr><th>Channel</th>"
          + "".join(f"<th>{_e(c)}</th>" for c in DV.CQ_COLUMNS) + "</tr>"]
     for ch in DV.CQ_CHANNELS:
-        h.append(f"<tr><td>{_e(ch)}</td>" + "".join(
+        h.append(f"<tr><td>{_e(ch)}&nbsp;&nbsp;</td>" + "".join(
             f"<td>{_val(s, base, DV.cq_key(ch, col), 'number')}</td>" for col in DV.CQ_COLUMNS) + "</tr>")
     h.append("</table>")
     outs = " · ".join(f"{o} {_val(s, base, o, 'number')}" for o in ("OUT 1+2", "OUT 3+4", "OUT 5+6", "Main LR"))

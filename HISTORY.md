@@ -2156,3 +2156,11 @@ The presets are Meris's and this repository is public, so none is in it. The tes
 read off the screen; the full capture is in Drive's `Mercury X Bench Test`.
 
 Transitions, which spec 34 had down for 1.72, move to the next one.
+
+## 1.72.1 — the mixer as it is now wired (23 Dec 2026)
+
+Asked, after 1.72, whether to bring the CQ-18T page in line with Setup Guide v3.5, Nigel said yes. The page still had
+the Deluge as a channel and the chorus as a send, from before the Mercury X and the Syntakt went in. A value is kept
+under its channel's name, so a rename would have orphaned ER01's mix. The values are carried by SOCKET, not by name:
+ER01 was mixed on 17 December with the Syntakt on IN 9+10 under the name MPC, and with IN 7+8 (the Deluge) muted. The
+word MPC therefore means a different socket before and after, which is why each saved file is stamped.

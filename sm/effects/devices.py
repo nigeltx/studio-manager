@@ -207,10 +207,19 @@ def _sloer():
                          "Width": "Wide", "X": "5", "Stretch": "5", "Saved to": "Red", "Trails mode": "Trails"}}
 
 
-CQ_CHANNELS = ["DELUGE", "MPC", "SUB 37", "TAKE 5", "IRIDIUM", "GTR/OP", "CHORUS", "DELAY", "REVERB",
+# The mixer as Setup Guide v3.5 has it (1.72.1), named as the CQ's own screen names them.
+CQ_CHANNELS = ["SYNTAKT", "MPC", "SUB 37", "TAKE 5", "IRIDIUM", "GTR/OP", "ROOM", "DELAY", "SLOER",
                "FX 1", "FX 2", "FX 3", "FX 4"]
-CQ_COLUMNS = ["Fader", "Pan", "Mute", "To chorus", "To delay", "To reverb", "FX 1", "FX 2", "FX 3", "FX 4"]
-RETURNS = ("CHORUS", "DELAY", "REVERB")
+SENDS = ["To room", "To delay", "To Sloer"]
+CQ_COLUMNS = ["Fader", "Pan", "Mute", *SENDS, "FX 1", "FX 2", "FX 3", "FX 4"]
+RETURNS = ("ROOM", "DELAY", "SLOER")
+# Setup Guide Table 4.3. The delay and the Sloer are special effects: every send to them rests at -inf.
+TO_ROOM = {"SYNTAKT": "−18", "MPC": "−12", "SUB 37": "−∞", "TAKE 5": "−8", "IRIDIUM": "−6", "GTR/OP": "−12"}
+CQ_LAYOUT = "setup-guide-3.5"           # stamped on every mixer setting saved, so a file says whose names it uses
+# 1.62-1.72.0's names -> today's, BY SOCKET: IN 7+8 was the Deluge and is the MPC, IN 9+10 was the MPC (with the
+# Syntakt already standing in for it in ER01) and is the Syntakt, IN 1+2 was the chorus's return and is the room's.
+CQ_OLD_CHANNELS = {"DELUGE": "MPC", "MPC": "SYNTAKT", "CHORUS": "ROOM", "REVERB": "SLOER"}
+CQ_OLD_COLUMNS = {"To chorus": "To room", "To reverb": "To Sloer"}
 CQ_MODELS = {
     "Easy Verb": ["Type", "Reverb Size", "FX Assist"],
     "Echo Verb": ["Echo Level", "Echo Time", "Size", "Colour", "Delay Level", "Tap Delay Time", "FX Assist"],
@@ -233,6 +242,35 @@ def cq_key(ch, col):
     return f"{ch} · {col}"
 
 
+def cq_carry(values: dict) -> dict:
+    """A mixer setting's values under 1.62's names -> the same values under today's. Nothing is dropped."""
+    out = {}
+    for k, v in values.items():
+        ch, _, col = k.partition(" · ")
+        if ch in CQ_CHANNELS or ch in CQ_OLD_CHANNELS:
+            if col in CQ_COLUMNS or col in CQ_OLD_COLUMNS:       # a cell of the channel table, not an FX unit's own
+                k = cq_key(CQ_OLD_CHANNELS.get(ch, ch), CQ_OLD_COLUMNS.get(col, col))
+            elif col == "Inserted on":
+                v = CQ_OLD_CHANNELS.get(v, v)
+        out[k] = v
+    return out
+
+
+def cq_is_old(d: dict) -> bool:
+    """Whether a mixer setting file is in 1.62's names: unstamped, and with none of the names only today's has."""
+    if d.get("channels"):
+        return False
+    return not any(k.startswith(("SYNTAKT · ", "ROOM · ", "SLOER · ")) or k.endswith((" · To room", " · To Sloer"))
+                   for k in d.get("values") or {})
+
+
+# What 1.62 wrote as the mixer's studio default. One still holding exactly this was never touched.
+CQ_OLD_DEFAULT = {**{f"{c} · Fader": "0" for c in ("DELUGE", "MPC", "SUB 37", "TAKE 5", "IRIDIUM", "GTR/OP")},
+                  **{f"{r} · {s}": "−∞" for r in ("CHORUS", "DELAY", "REVERB")
+                     for s in ("To chorus", "To delay", "To reverb")},
+                  "OUT 1+2": "−20", "OUT 3+4": "−20", "OUT 5+6": "−20", "Main LR": "0", "Scene": "STUDIO"}
+
+
 def _cq():
     cs, defaults = [], {}
     for ch in CQ_CHANNELS:
@@ -241,13 +279,15 @@ def _cq():
             cs.append({"key": cq_key(ch, col), "name": f"{ch} {col}", "kind": kind,
                        "unit": "" if col in ("Pan", "Mute") else "dB", "group": "channels", "grid": [ch, col]})
         if ch in RETURNS:                       # Setup Guide 4.3: every send on a return stays down, always
-            for col in ("To chorus", "To delay", "To reverb"):
+            for col in SENDS:
                 defaults[cq_key(ch, col)] = "−∞"
         elif not ch.startswith("FX"):
             defaults[cq_key(ch, "Fader")] = "0"   # gain staging: instrument faders at 0 dB (Setup Guide 10.2)
+            defaults.update({cq_key(ch, "To room"): TO_ROOM[ch], cq_key(ch, "To delay"): "−∞",
+                             cq_key(ch, "To Sloer"): "−∞"})
     for out in ("OUT 1+2", "OUT 3+4", "OUT 5+6"):
         cs.append(_c(out, "number", "outputs", unit="dB"))
-        defaults[out] = "−20"
+        defaults[out] = "−10" if out == "OUT 1+2" else "−20"      # the Mercury X is at line level (Setup Guide 4.2)
     cs.append(_c("Main LR", "number", "outputs", unit="dB", reach="Always 0 dB: it is upstream of the limiter"))
     defaults["Main LR"] = "0"
     for n in (1, 2, 3, 4):

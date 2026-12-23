@@ -304,6 +304,29 @@ def _julianna_in_line(root: str) -> list[str]:
     return ["Julianna's studio default is the in-line one now"]
 
 
+def _cq_channels(root: str) -> list[str]:
+    """1.72.1: the mixer's channels and sends to Setup Guide v3.5's names, every value kept under its socket's new
+    name (library._setting does the carrying). A studio default nobody has touched takes the guide's new levels."""
+    from sm.effects import devices as DV
+    from sm.effects import library as L
+    if not os.path.isdir(L.effects_root(root)):
+        return []
+    lib, said = L.Library(root), []
+    dev = lib.device("CQ")
+    if dev is None:
+        return []
+    for s in lib.every("CQ"):
+        if not s.d.get("carried"):
+            continue
+        if s.kind == "default" and s.values == DV.cq_carry(DV.CQ_OLD_DEFAULT):
+            s.d["values"] = dict(dev.defaults)
+            said.append("the mixer's studio default is Setup Guide v3.5's now")
+        else:
+            said.append(f"{s.label}: the mixer's channels have their new names")
+        s.save()
+    return said
+
+
 # (what it is called in the log, the function). Order matters: the marker folders are renamed first, because
 # everything after it writes into one, and the kits move must happen before any kit is read.
 STEPS = (
@@ -321,6 +344,7 @@ STEPS = (
     ("the lettered sections down to one each", _unletter_sections),
     ("a song's duplicate patterns down to one", _song_duplicates),
     ("Julianna in line on the Sub 37", _julianna_in_line),
+    ("the mixer's channels renamed for Setup Guide v3.5", _cq_channels),
 )
 
 LEVEL = len(STEPS)

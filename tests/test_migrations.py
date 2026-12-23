@@ -85,17 +85,18 @@ def test_the_real_steps_are_all_there_and_in_the_right_order():
     assert "the library folders' one name" == names[0]
     assert "the kits into the Kits library" == names[1]
     assert "the MPC originals into the right tier" in names
-    assert "the TRIG notes out of the pattern library" == names[-7]
-    assert "the pattern send onto DRUMS-3" == names[-6]       # 1.57; touches no folder, so order is free
+    assert "the TRIG notes out of the pattern library" == names[-8]
+    assert "the pattern send onto DRUMS-3" == names[-7]       # 1.57; touches no folder, so order is free
     # 1.58: the library into DRUMS-3 comes after the TRIG strip, so a file still carrying TRIG has it taken
     # out first; the DRUMS-2 send tick is a setting and touches no folder
-    assert "the pattern library into DRUMS-3" == names[-5]
-    assert "a DRUMS-2 send tick onto DRUMS-3" == names[-4]
+    assert "the pattern library into DRUMS-3" == names[-6]
+    assert "a DRUMS-2 send tick onto DRUMS-3" == names[-5]
     # 1.61: after DRUMS-3, so a lettered file it keeps is already in the library's layout
-    assert "the lettered sections down to one each" == names[-3]
-    assert "a song's duplicate patterns down to one" == names[-2]       # 1.61.1
-    assert "Julianna in line on the Sub 37" == names[-1]                # 1.72; touches Effects alone
-    assert migrations.LEVEL == len(migrations.STEPS) == 14
+    assert "the lettered sections down to one each" == names[-4]
+    assert "a song's duplicate patterns down to one" == names[-3]       # 1.61.1
+    assert "Julianna in line on the Sub 37" == names[-2]                # 1.72; touches Effects alone
+    assert "the mixer's channels renamed for Setup Guide v3.5" == names[-1]     # 1.72.1; Effects alone too
+    assert migrations.LEVEL == len(migrations.STEPS) == 15
 
 
 def test_the_real_steps_run_on_a_real_studio(tmp_path):
