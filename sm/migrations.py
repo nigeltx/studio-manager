@@ -283,6 +283,27 @@ def _song_duplicates(root: str) -> list[str]:
     return list(L.unletter_sections(root) or [])
 
 
+# What 1.62 wrote as Julianna's studio default, when it was a send loop on OUT 1+2 and so fully wet.
+JULIANNA_LOOP = {"Rate": "9:00", "Depth": "10:00", "Lag": "12:00", "D-C-V": "5:00", "Shape": "Sine", "Div": "♩",
+                 "Rate from": "Knob", "Expression assigned to": "None"}
+
+
+def _julianna_in_line(root: str) -> list[str]:
+    """1.72: Julianna went in line on the Sub 37 on 21 Dec 2026 and the Mercury X took its loop, so its default is the
+    Setup Guide's in-line one (D-C-V at 12:00, Depth 9:00). Only a default nobody has touched is changed."""
+    from sm.effects import devices as DV
+    from sm.effects import library as L
+    if not os.path.isdir(L.effects_root(root)):
+        return []
+    lib = L.Library(root)
+    s = lib.defaults.get("JU")
+    if s is None or s.values != JULIANNA_LOOP:
+        return []
+    s.d["values"] = dict(next(d for d in DV.builtin() if d.code == "JU").defaults)
+    s.save()
+    return ["Julianna's studio default is the in-line one now"]
+
+
 # (what it is called in the log, the function). Order matters: the marker folders are renamed first, because
 # everything after it writes into one, and the kits move must happen before any kit is read.
 STEPS = (
@@ -299,6 +320,7 @@ STEPS = (
     ("a DRUMS-2 send tick onto DRUMS-3", _drums2_send),
     ("the lettered sections down to one each", _unletter_sections),
     ("a song's duplicate patterns down to one", _song_duplicates),
+    ("Julianna in line on the Sub 37", _julianna_in_line),
 )
 
 LEVEL = len(STEPS)

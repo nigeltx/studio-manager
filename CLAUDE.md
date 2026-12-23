@@ -639,7 +639,7 @@ drag. `test_the_grid_has_no_way_to_change_the_song` reads the source for it.
   `SongClip.transition` keeps them out of the card's Patterns list and out of the take-back.
 - **Sync** (`MainWindow.sync_song` / `_synced`) reads one song with `deluge.read_song`, never from the cache: over USB
   the Deluge gives no date, so a song saved again at the same size would look unchanged. The toolbar's Read Deluge
-  stays, for every song at once. Transitions are 1.72.
+  stays, for every song at once. Transitions are the next one (1.72 went to the Mercury X).
 - **Sync writes names** (1.71, `sm/instruments/deluge/names.py`): `clipName` on clips, `presetName` on MIDI tracks, the
   start tag patched in place. `check` parses both versions and refuses unless names are the ONLY difference. The
   firmware writes names with **no escaping**, so `clean` keeps to plain ASCII without `< > " &`. **A kit or synth
@@ -1656,10 +1656,26 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   no-card branch of `_mpc_tree`, which is why "not looked for yet" on screen means it never looked rather
   than that it looked and failed. `tests/samples/test_mpc_window.py` drives the real `_refresh` with
   `card = None`; nothing else could have caught it.
+- **`sm/effects/mercuryx.py`** — **the Mercury X, read over USB** (1.72, spec 35). A device whose definition has
+  `reads` gets **Read from pedal** (`ui.read_pedal` → `mercuryx.read_all` → `library.take_in`). **Only a Program Change
+  and the Preset Request are ever sent** (`F0 00 02 10 00 02 01 25 F7` — NOT the 00 20 10 of older Meris pedals); the
+  pedal has write and save commands and none is built, which `tests/test_mercuryx.py` reads the source for. The request
+  returns the preset LOADED NOW, so each is chosen first and the reply's own number (byte 8) checked; the pedal goes
+  back to the one it started on. It follows ONE MIDI channel: the Setup Guide's 14 is tried, then the factory 1, and he
+  is told when it is not 14. `PARAMS` is the one table for both the definition and `decode`: percent = byte/128 (127 is
+  100), a list = byte × choices // 128, exact halves round UP as prEDITOR does, and the predelay time is a little-endian
+  float in ms at p193-200. **A scale nobody has proven returns ""** (Prism's Lo cut beyond two points, a ratio past
+  12:1, the tremolo's note division, spread and voice) — never estimate one; `SEEN` in the test is what the screen
+  said. Modifiers, expression and the two favorite knobs are not decoded, but the raw bytes are kept with every preset.
+  **Factory presets are kept as BYTES** in `Mercury X\Factory\factory.json` and decoded at each scan, so a control
+  learnt later shows on presets already read; kind `"factory"`, IDs `MX-15`, `save()` refuses, and they are NOT in
+  `every()`. A slot in 1-93 that stops matching the first read is his and goes to User; the maker's is kept. A preset
+  he saved again on the pedal updates its User record in place (old bytes in `pedal.earlier`) unless he has edited the
+  values here. **Never commit a whole preset: they are Meris's and this repo is public.** `when` takes a list.
 - **`sm/effects/`** — **Effects** (1.62, spec section 30; Nigel, 14 Dec 2026: *I need a place to save settings
-  for my outboard effects for each song*). **Records only — nothing is ever sent to a pedal or the mixer** (his
-  choice); the Meraki's CCs are in its definition for a later version. `devices.py` holds the four built-in
-  device DEFINITIONS (Julianna JU, Meraki MR, Slöer SL, CQ-18T CQ); his own in
+  for my outboard effects for each song*). **Records only — nothing is ever written to a pedal or the mixer** (his
+  choice; since 1.72 a pedal can be READ, above); the Meraki's CCs are in its definition for a later version. `devices.py` holds the five built-in
+  device DEFINITIONS (Julianna JU, Meraki MR, Slöer SL, Mercury X MX, CQ-18T CQ); his own in
   `Effects\_Studio Manager\Devices\<code>.json` **win for a code** and add new pedals with no release
   (Settings › Effects — devices…, `devices_ui.py`). A control is `key`, `name`, `kind` (knob · fader · switch ·
   number · onoff), `group`, `reach`, optional `cc`, `when` (shown only while another control holds a value — an
@@ -1797,6 +1813,10 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   is 49 MB, so Drive's newest was stuck at 1.32.1 while the app was on 1.43.1. The source zip stays because it
   is ~1 MB, it is the one artefact that is readable without a toolchain, and the archive of them is useful
   history.
+- **A bench test for Nigel installs nothing: the Python standard library only, never `pip`** (23 Dec 2026: *this keeps
+  happening with new bench tests*). His PC has no C++ compiler and his Python can be newer than a package's Windows
+  wheels, so `python-rtmidi` tries to compile and fails. MIDI goes through winmm.dll by ctypes: `WinMMIn` from
+  `sm/usb/winmm_in.py`, with a matching output, as in Drive's `Mercury X Bench Test/mercuryx_bench.py`.
 - **Test the UI offscreen (`QT_QPA_PLATFORM=offscreen`) and look at the screenshots before pushing.**
 - **A test that waits on a background job waits on the CLOCK, not on a count of turns.** `tests/conftest.py`
   `pump_until(app, ready, seconds)` is the one way to do it. A bare `for _ in range(600): processEvents()`

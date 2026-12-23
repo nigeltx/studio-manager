@@ -1,5 +1,6 @@
 """The Effects section (1.62, spec 30.2): DEVICES on the left, a device's settings in the middle, the editor on the
-right. Every edit is saved at once, like the card. Nothing here talks to a device: records only."""
+right. Every edit is saved at once, like the card. Records only, with one exception since 1.72: a device whose
+definition says `reads` has Read from pedal, which brings its presets in over USB. Nothing is ever written to one."""
 from __future__ import annotations
 
 import logging
@@ -7,8 +8,9 @@ import os
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
-                               QHeaderView, QInputDialog, QLabel, QMessageBox, QPushButton, QScrollArea, QSplitter,
-                               QTableWidget, QTableWidgetItem, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
+                               QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressDialog,
+                               QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QTreeWidget,
+                               QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from sm.effects import devices as DV
 from sm.effects import library as L
@@ -103,16 +105,21 @@ class Editor(QWidget):
                 lab = QLabel(c["name"] + (f"  ({c['unit']})" if c.get("unit") else ""))
                 if c.get("reach"):
                     lab.setToolTip(c["reach"])
-                cb = QComboBox()
-                cb.setEditable(True)
-                cb.addItems([""] + DV.choices(c))
-                cb.setCurrentText(s.get(c["key"]))
-                cb.lineEdit().setPlaceholderText("not noted")
+                if s.kind == "factory":                     # the maker's: readable, and not to be typed into
+                    cb = QLineEdit(s.get(c["key"]))
+                    cb.setReadOnly(True)
+                    cb.setPlaceholderText("not noted")
+                else:
+                    cb = QComboBox()
+                    cb.setEditable(True)
+                    cb.addItems([""] + DV.choices(c))
+                    cb.setCurrentText(s.get(c["key"]))
+                    cb.lineEdit().setPlaceholderText("not noted")
+                    cb.currentTextChanged.connect(lambda t, k=c["key"]: self._changed(k, t))
                 tip = c.get("reach", "")
                 if c.get("cc") is not None:
                     tip = (tip + "\n" if tip else "") + f"MIDI CC {c['cc']} (nothing is sent)"
                 cb.setToolTip(tip)
-                cb.currentTextChanged.connect(lambda t, k=c["key"]: self._changed(k, t))
                 row = QHBoxLayout()
                 row.addWidget(cb, 1)
                 if c["key"] in differs:
@@ -155,7 +162,7 @@ class Editor(QWidget):
         return t
 
     def _changed(self, key, text):
-        if self._loading or self.s is None or key is None:
+        if self._loading or self.s is None or key is None or self.s.kind == "factory":
             return
         text = text.strip()
         if text == self.s.get(key):
@@ -205,7 +212,9 @@ class EffectsWindow(QWidget):
         self.b_compare.setToolTip("Every control beside the studio default, with Use the default's value")
         self.b_delete = QPushButton("Delete…")
         self.b_rescan = QPushButton("Reload library")
-        for b, fn in ((self.b_new, self.new_from_default), (self.b_copy, self.make_song_copy),
+        self.b_read = QPushButton("Read from pedal…")
+        self.b_read.setToolTip("Brings in every preset on the pedal over USB. Nothing on the pedal is changed")
+        for b, fn in ((self.b_read, self.read_pedal), (self.b_new, self.new_from_default), (self.b_copy, self.make_song_copy),
                       (self.b_saveas, self.save_as), (self.b_compare, self.compare), (self.b_delete, self.delete),
                       (self.b_rescan, self.scan)):
             b.clicked.connect(fn)
@@ -253,7 +262,7 @@ class EffectsWindow(QWidget):
         if self.lib.problems:
             self.status.setText("⚠ " + "; ".join(self.lib.problems[:3]))
         else:
-            self.status.setText("Records only — nothing is sent to the pedals or the mixer")
+            self.status.setText("Records only — nothing is changed on the pedals or the mixer")
 
     def _fill_tree(self):
         self.tree.blockSignals(True)
@@ -266,6 +275,14 @@ class EffectsWindow(QWidget):
             head.addChild(it)
             if self.view == ("device", dev.code):
                 pick = it
+            n = len(self.lib.factory.get(dev.code, []))
+            if n:
+                sub = QTreeWidgetItem([style.counted("Factory presets", n)])
+                sub.setData(0, Qt.UserRole, ("factory", dev.code))
+                it.addChild(sub)
+                it.setExpanded(True)
+                if self.view == ("factory", dev.code):
+                    pick = sub
         smart = style.tree_head(self.tree, "SMART LISTS")
         moved = sum(1 for d in self.lib.devices for s in self.lib.every(d.code) if self.lib.default_moved(s))
         noted = sum(1 for d in self.lib.devices for s in self.lib.every(d.code) if self.lib.not_noted(s))
@@ -285,7 +302,7 @@ class EffectsWindow(QWidget):
         if not data:
             return
         self.view = tuple(data)
-        if data[0] == "device":
+        if data[0] in ("device", "factory"):
             self.code = data[1]
         self._fill_list()
 
@@ -293,6 +310,8 @@ class EffectsWindow(QWidget):
         kind, key = self.view
         if kind == "device":
             return self.lib.every(key) if self.lib.device(key) else []
+        if kind == "factory":
+            return self.lib.factory.get(key, [])
         every = [s for d in self.lib.devices for s in self.lib.every(d.code)]
         if key == "moved":
             return [s for s in every if self.lib.default_moved(s)]
@@ -301,8 +320,9 @@ class EffectsWindow(QWidget):
     def _fill_list(self, select_path=None):
         rows = self._rows()
         kind, key = self.view
-        dev = self.lib.device(key) if kind == "device" else None
-        self.list_title.setText(f"{dev.name} settings" if dev else
+        dev = self.lib.device(key) if kind in ("device", "factory") else None
+        self.list_title.setText((f"{dev.name} factory presets" if kind == "factory" else f"{dev.name} settings")
+                                if dev else
                                 {"moved": "Default changed since copied", "notnoted": "Values not noted"}[key])
         self.table.blockSignals(True)
         self.table.setRowCount(len(rows))
@@ -331,7 +351,8 @@ class EffectsWindow(QWidget):
         if r < 0 or self.table.item(r, 0) is None:
             return None
         path = self.table.item(r, 0).data(Qt.UserRole)
-        return next((s for d in self.lib.devices for s in self.lib.every(d.code) if s.path == path), None)
+        return next((s for d in self.lib.devices for s in [*self.lib.every(d.code), *self.lib.factory[d.code]]
+                     if s.path == path), None)
 
     def _picked(self):
         s = self.selected()
@@ -343,7 +364,9 @@ class EffectsWindow(QWidget):
         self.b_copy.setEnabled(s is not None)
         self.b_saveas.setEnabled(s is not None)
         self.b_compare.setEnabled(s is not None and s.kind != "default")
-        self.b_delete.setEnabled(s is not None and s.kind != "default")
+        self.b_delete.setEnabled(s is not None and s.kind not in ("default", "factory"))
+        dev = self.lib.device(self.code)
+        self.b_read.setVisible(bool(dev and dev.reads))
         self.b_new.setEnabled(self.lib.device(self.code) is not None)
 
     def _edited(self):
@@ -362,6 +385,78 @@ class EffectsWindow(QWidget):
         self._fill_tree()
         target = self.lib.song_copy(code, song) if song else (self.lib.by_id(code, sid) if sid else None)
         self._fill_list(target.path if target else None)
+
+    # ------------------------------------------------------------------------------ reading a pedal (1.72)
+    def read_pedal(self):
+        dev = self.lib.device(self.code)
+        if dev is None or not dev.reads:
+            return
+        from sm.effects import mercuryx as M
+        from sm.ui.jobs import Job, run_job
+        if QMessageBox.question(self, "Read from pedal",
+                                f"This reads all {M.PRESETS} presets from the {dev.name} over USB. It takes about a "
+                                "minute, and you will hear it step through them.\n\nNothing on the pedal is changed, "
+                                "but a sound you have edited and not saved is lost: save it on the pedal first "
+                                "(slots 94 to 99 are free). Close Meris prEDITOR if it is open.\n\nRead it now?"
+                                ) != QMessageBox.Yes:
+            return
+        stop = []
+        bar = QProgressDialog("Connecting to the pedal…", "Stop", 0, M.PRESETS, self)
+        bar.setWindowTitle(f"Read from {dev.name}")
+        bar.setWindowModality(Qt.WindowModal)
+        bar.setMinimumDuration(0)
+        bar.setAutoClose(False)
+        bar.setAutoReset(False)
+        bar.setMinimumWidth(420)
+        bar.canceled.connect(lambda: stop.append(1))
+        bar.show()
+        self.b_read.setEnabled(False)
+
+        def step(i, n, name):
+            if not stop:
+                bar.setValue(i)
+                bar.setLabelText(f"Preset {i} of {n}: {name}")
+
+        def work(progress=None):
+            try:
+                return M.read_all(progress=progress, cancelled=lambda: bool(stop), settle=M.SETTLE)
+            except M.PedalError as e:                       # something to tell him, not a fault in the app
+                return e
+
+        def end():
+            bar.close()
+            bar.deleteLater()
+            self.b_read.setEnabled(True)
+
+        def done(r):
+            end()
+            if isinstance(r, M.PedalError):
+                QMessageBox.warning(self, "Read from pedal", str(r))
+                return
+            try:
+                got = L.take_in(self.lib, dev.code, r["presets"])
+            except OSError as e:
+                QMessageBox.warning(self, "Read from pedal", f"Read, but couldn't save them: {e}")
+                return
+            self.view = ("device", dev.code)
+            self.scan()
+            lines = [f"All {len(r['presets'])} presets read. {got['factory']} factory presets are under "
+                     f"{dev.name} › Factory presets."]
+            for what, ss in (("New among your own", got["new"]), ("Brought up to date", got["updated"])):
+                if ss:
+                    lines.append(f"{what}: " + ", ".join(s.label for s in ss) + ".")
+            if not got["new"] and not got["updated"]:
+                lines.append("None of your own in slots 94 to 99 that weren't here already.")
+            want = int((dev.d.get("midi") or {}).get("channel") or 0)
+            if want and r["channel"] != want:
+                lines.append(f"The pedal is on MIDI channel {r['channel']}. The Setup Guide has it on {want}: push C3, "
+                             "turn left to Globals, and change its MIDI channel there.")
+            QMessageBox.information(self, "Read from pedal", "\n\n".join(lines))
+
+        def failed(e):
+            end()
+            QMessageBox.warning(self, "Read from pedal", f"Couldn't read the pedal: {e}")
+        run_job(Job(work, wants_progress=True), done=done, failed=failed, progress=step)
 
     # ------------------------------------------------------------------------------ actions
     def new_from_default(self):

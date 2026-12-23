@@ -804,7 +804,8 @@ class CardView(QWidget):
         for i, x in enumerate(self._fx_lines):
             st = x["setting"]
             what = ("Studio default" if st.kind == "default" else
-                    "Song copy" if st.kind == "song" else f"{st.label} · your own")
+                    "Song copy" if st.kind == "song" else
+                    f"{st.label} · factory preset" if st.kind == "factory" else f"{st.label} · your own")
             if x.get("scene"):
                 what += f" · Scene {x['scene']}"
             n = len(x["differs"])

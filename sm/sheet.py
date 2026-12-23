@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import html
 import os
+import re
 import time
 
 from sm import cliplist
@@ -167,7 +168,7 @@ def _source_line(lib, s) -> str:
     if s.kind == "default":
         return "Studio default"
     n = len(lib.differs(s))
-    what = "Song copy" if s.kind == "song" else f"{s.label} · your own"
+    what = {"song": "Song copy", "factory": f"{s.label} · factory preset"}.get(s.kind, f"{s.label} · your own")
     bit = f"{what} · {n} change{'' if n == 1 else 's'}"
     if lib.default_moved(s):
         bit += " · ⚠ the default has changed since"
@@ -192,17 +193,41 @@ def _pairs(cs):
     return out
 
 
+WIDE = "predelay"                # a pedal with pages of its own (the Mercury X) takes the page's width, a line to a page
+
+
+def _wide(dev) -> bool:
+    return any(c["group"] == WIDE for c in dev.controls)
+
+
 def _pedal(lib, card, dev) -> str:
     from sm.effects import devices as DV
     s = lib.for_song(card.d.get("effects"), dev.code, card.sid)
-    base = lib.defaults[dev.code]
-    out = [f"<p class='dev'>{_e(dev.name.upper())} · {_e(dev.role)}</p><p class='src'>{_e(_source_line(lib, s))}</p>",
-           "<table class='fx' width='100%' cellspacing='0'>"]
+    head = (f"<p class='dev'>{_e(dev.name.upper())} · {_e(dev.role)}</p>"
+            f"<p class='src'>{_e(_source_line(lib, s))}</p>")
     shown = DV.shown(dev, s.values)
-    for g in DV.GROUP_ORDER:
-        cs = [c for c in shown if c["group"] == g]
-        if not cs:
-            continue
+    groups = [(g, [c for c in shown if c["group"] == g]) for g in DV.GROUP_ORDER]
+    groups = [(g, cs) for g, cs in groups if cs]
+    if not _wide(dev):
+        return head + _groups(lib, dev, s, groups)
+    base, rows = lib.defaults[dev.code], []
+    for g, cs in groups:                                     # a line for each of its pages, like the CQ's FX units
+        bits = []
+        for c in cs:
+            v, was = s.get(c["key"]), base.get(c["key"])
+            bit = f"{_e(c['name'])} {_e(v) or BOX}"
+            if s.kind != "default" and v != was:
+                bit = f"{_e(c['name'])} <b>{_e(v) or BOX}</b>" + (f" <span class='was'>({_e(was)})</span>" if was else "")
+            bits.append(re.sub(r" (?![^<]*>)", "&nbsp;", bit))       # a name never parts from its value
+        rows.append(f"<tr><td width='15%'><b>{_e(DV.GROUPS[g])}</b></td><td>{' · '.join(bits)}</td></tr>")
+    return head + "<table class='fx' width='100%' cellspacing='0'>" + "".join(rows) + "</table>"
+
+
+def _groups(lib, dev, s, groups) -> str:
+    from sm.effects import devices as DV
+    base = lib.defaults[dev.code]
+    out = ["<table class='fx' width='100%' cellspacing='0'>"]
+    for g, cs in groups:
         if g != "panel":
             out.append(f"<tr><td colspan='3' class='grp'>{_e(DV.GROUPS[g].lower())}</td></tr>")
         for name, keys in _pairs(cs):
@@ -260,7 +285,7 @@ CQ_START, CQ_END = "CQ-18T · mixer", "FX units"
 def effects_page(card, lib, cq_new_page: bool = False) -> str:
     """Every device, every setting, on a page of its own (spec 30.7): the pedals side by side across the top,
     three to a row, the mixer below. The text is 9.5 pt at the smallest; a page that will not hold it runs on."""
-    pedals = [d for d in lib.devices if d.code != "CQ"]
+    pedals = [d for d in lib.devices if d.code != "CQ" and not _wide(d)]
     h = ["<div style='page-break-before:always'></div>",
          f"<h1>{_e(card.sid)} {_e(card.name)} — Effects</h1>",
          f"<p class='src'>Bold differs from the studio default, shown after it in grey. {BOX} = not noted yet.</p>"]
@@ -269,6 +294,10 @@ def effects_page(card, lib, cq_new_page: bool = False) -> str:
         for dev in pedals[i:i + 3]:
             h.append(f"<td width='33%' valign='top' style='border:1px solid #c9cbd0'>{_pedal(lib, card, dev)}</td>")
         h.append("</tr></table>")
+    for dev in lib.devices:                                  # 1.72: the Mercury X, never cut across two pages
+        if _wide(dev):
+            h.append("<div style='page-break-before:always'></div><table width='100%' cellspacing='3' cellpadding='2'><tr><td style='border:1px solid #c9cbd0'>"
+                     f"{_pedal(lib, card, dev)}</td></tr></table>")
     cq = lib.device("CQ")
     if cq is not None:
         if cq_new_page:                    # the mixer's table is never split from its heading (write_pdf decides)
@@ -320,6 +349,9 @@ def _splits(doc, writer) -> bool:
     r = writer.pageLayout().paintRect(QPageLayout.Unit.Inch)
     dpi = 96.0                         # what print_ lays a document out at before scaling it to the printer
     doc.setPageSize(QSizeF(r.width() * dpi, r.height() * dpi))
+    f = doc.rootFrame().frameFormat()
+    f.setMargin(2 / 2.54 * dpi)        # 1.72: print_ puts 2 cm of its own round every page, so count it here too
+    doc.rootFrame().setFrameFormat(f)
     h = r.height() * dpi
     a, b = _page_of(doc, CQ_START, h), _page_of(doc, CQ_END, h)
     return a is not None and b is not None and a != b

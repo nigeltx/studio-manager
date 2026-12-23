@@ -13,8 +13,8 @@ A control:
              fx1 … fx4 · scene
     reach    how to get at it on the box ("Hold Bypass, turn Mod")
     cc       the MIDI CC, kept for a later version; nothing is sent (records only, Nigel's choice)
-    when     {key: value}: shown only while another control holds that value — an FX unit's parameters
-             belong to its model. Values for a hidden control are KEPT in the file, so switching back loses nothing
+    when     {key: value} or {key: [values]}: shown only while another control holds that value — an FX unit's
+             parameters belong to its model. Values for a hidden control are KEPT in the file, so switching back loses nothing
     grid     (row, column) for the mixer's channel table on the sheet and in the editor
 
 Values are written as the box shows them (spec Table 30.3): a knob is a clock position 7:00 to 5:00 in half
@@ -32,12 +32,15 @@ FORMAT = "studio-manager-effect-device"
 KNOB = [f"{h}:{m}" for h in (7, 8, 9, 10, 11, 12, 1, 2, 3, 4) for m in ("00", "30")] + ["5:00"]
 FADER = [str(i) for i in range(11)]
 ONOFF = ["On", "Off"]
+# 1.72: the Mercury X's pages, named as the pedal names them. Its definition is sm/effects/mercuryx.py.
 KINDS = ("knob", "fader", "switch", "number", "onoff")
 
 GROUPS = {"panel": "Panel", "hold-bypass": "Hold Bypass", "power-up": "Power-up", "inside": "Inside",
           "midi": "MIDI only", "preset": "Preset",
           "channels": "Channels", "outputs": "Outputs", "fx1": "FX 1", "fx2": "FX 2", "fx3": "FX 3", "fx4": "FX 4",
-          "scene": "Scene"}
+          "scene": "Scene",
+          "mix": "Mix", "predelay": "Predelay", "reverb": "Reverb", "dynamics": "Dynamics", "preamp": "Preamp",
+          "filter": "Filter", "pitch": "Pitch", "modulate": "Modulate", "globals": "Globals"}
 GROUP_ORDER = list(GROUPS)
 CODE_RX = re.compile(r"^[A-Z]{2}$")
 
@@ -51,6 +54,7 @@ class Device:
         self.role = d.get("role") or "other"
         self.patched = d.get("patched") or ""
         self.note = d.get("note") or ""
+        self.reads = d.get("reads") or ""           # 1.72: the module that reads its presets over USB, if one does
         self.controls = []
         for c in d.get("controls") or []:
             c = dict(c)
@@ -102,7 +106,7 @@ def shown(device: Device, values: dict) -> list[dict]:
     out = []
     for c in device.controls:
         w = c.get("when") or {}
-        if all((values.get(k) or "") == v for k, v in w.items()):
+        if all((values.get(k) or "") in (v if isinstance(v, list) else [v]) for k, v in w.items()):
             out.append(c)
     return out
 
@@ -115,8 +119,10 @@ def _c(name, kind="knob", group="panel", **kw):
 
 
 def _julianna():
-    return {"device": "Julianna", "code": "JU", "role": "chorus", "patched": "CQ OUT 1+2 -> IN 1+2",
-            "note": "No presets and no MIDI: this record is the only memory it has.",
+    return {"device": "Julianna", "code": "JU", "role": "chorus",
+            "patched": "In line: Sub 37 -> Julianna -> CQ IN 11+12",          # 1.72: the Mercury X has its old loop
+            "note": "No presets and no MIDI: this record is the only memory it has. In line on the Sub 37, so D-C-V makes "
+                    "the blend of dry and wet.",
             "controls": [
                 _c("Rate"), _c("Depth"), _c("Lag"), _c("D-C-V"),
                 _c("Shape", "switch", positions=["Sine", "Triangle", "Random"]),
@@ -129,7 +135,7 @@ def _julianna():
                 _c("Expression assigned to", "switch", "power-up", positions=["Depth", "Rate", "Both", "None"],
                    reach="Hold Bypass and Tap until the LED blinks fast, turn the knobs"),
             ],
-            "defaults": {"Rate": "9:00", "Depth": "10:00", "Lag": "12:00", "D-C-V": "5:00", "Shape": "Sine",
+            "defaults": {"Rate": "9:00", "Depth": "9:00", "Lag": "12:00", "D-C-V": "12:00", "Shape": "Sine",
                          "Div": "♩", "Rate from": "Knob", "Expression assigned to": "None"}}
 
 
@@ -274,8 +280,13 @@ def _cq():
             "controls": cs, "defaults": defaults}
 
 
+def _mercuryx():
+    from sm.effects import mercuryx
+    return mercuryx.definition()
+
+
 def builtin() -> list[Device]:
-    return [Device(f(), builtin=True) for f in (_julianna, _meraki, _sloer, _cq)]
+    return [Device(f(), builtin=True) for f in (_julianna, _meraki, _sloer, _mercuryx, _cq)]
 
 
 # ------------------------------------------------------------------------------------------------ on Drive

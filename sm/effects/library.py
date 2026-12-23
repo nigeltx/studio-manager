@@ -3,6 +3,7 @@
     Effects\\<Device>\\Default\\<code>000 STUDIO.json        the studio default — one per device, never deleted
     Effects\\<Device>\\User\\<code><nnn> <name>.json          your own named settings (MR004 Slapback)
     Effects\\<Device>\\Songs\\<song label>\\<song ID>.json    a song's own copy, one per device per song
+    Effects\\<Device>\\Factory\\factory.json                the maker's presets, read from the pedal (1.72); read only
     Effects\\_Studio Manager\\Devices\\<code>.json            device definitions (sm/effects/devices.py)
     Effects\\_Studio Manager\\ids.json                        the numbers handed out, merged across PCs
 
@@ -30,7 +31,7 @@ from sm.effects import devices as DV
 
 FORMAT = "studio-manager-effect-setting"
 APP_DIR = "_Studio Manager"
-DEFAULT, USER, SONGS = "Default", "User", "Songs"
+DEFAULT, USER, SONGS, FACTORY = "Default", "User", "Songs", "Factory"
 STUDIO = "STUDIO"
 SONG = "song"                       # the card's word for "this song's own copy"
 ID_RX = re.compile(r"^([A-Z]{2})(\d{3,})\b")
@@ -43,7 +44,7 @@ def effects_root(studio_root: str) -> str:
 class Setting:
     def __init__(self, device: DV.Device, kind: str, sid: str, name: str, path: str, d: dict):
         self.device = device
-        self.kind = kind            # "default" | "user" | "song"
+        self.kind = kind            # "default" | "user" | "song" | "factory"
         self.sid = sid              # MR000, MR004, or the song's ID
         self.name = name
         self.path = path
@@ -59,12 +60,15 @@ class Setting:
 
     @property
     def what(self) -> str:
-        return {"default": "studio default", "user": "your own", "song": "song copy"}[self.kind]
+        return {"default": "studio default", "user": "your own", "song": "song copy",
+                "factory": "factory preset"}[self.kind]
 
     def get(self, key) -> str:
         return (self.values.get(key) or "").strip()
 
     def save(self):
+        if self.kind == "factory":
+            raise PermissionError(f"{self.label} is a factory preset. Use Save as or Make song copy to change it.")
         self.d["format"] = FORMAT
         self.d["device"] = self.device.code
         if self.kind != "song":
@@ -101,6 +105,7 @@ class Library:
         self.defaults: dict[str, Setting] = {}
         self.user: dict[str, list[Setting]] = {}
         self.songs: dict[str, list[Setting]] = {}
+        self.factory: dict[str, list[Setting]] = {}
         self.scan()
 
     # -------------------------------------------------------------------------------- reading
@@ -117,12 +122,43 @@ class Library:
         self.all_devices, self.problems = DV.load(self.root, with_retired=True)
         gone = DV.retired(self.root)
         self.devices = [d for d in self.all_devices if d.code not in gone]
-        self.defaults, self.user, self.songs = {}, {}, {}
+        self.defaults, self.user, self.songs, self.factory = {}, {}, {}, {}
         for dev in self.all_devices:
             self.defaults[dev.code] = self._default(dev)
             self.user[dev.code] = self._user(dev)
             self.songs[dev.code] = self._songs(dev)
+            self.factory[dev.code] = self._factory(dev)
         return self
+
+    def pedal_values(self, dev, n: int, p: bytes) -> dict:
+        """What a preset's bytes say, with its slot — and the studio default's Globals, which belong to the pedal
+        and not to any preset, so a preset must not read as having left them out."""
+        from sm.effects import mercuryx as M
+        g = {k: self.defaults[dev.code].get(k) for k in M.GLOBALS}
+        return {**M.decode(p), "Preset number": str(n), **{k: v for k, v in g.items() if v}}
+
+    def factory_path(self, dev) -> str:
+        return self.dev_dir(dev, FACTORY, "factory.json")
+
+    def _factory(self, dev) -> list[Setting]:
+        """The maker's presets as the pedal gave them. The file holds the BYTES and the values are worked out here,
+        so a control the app learns to read later shows on presets already read."""
+        path = self.factory_path(dev)
+        d = _read(path) if dev.reads else None
+        if d is None:
+            return []
+        from sm.effects import mercuryx as M
+        out = []
+        for x in d.get("presets") or []:
+            try:
+                p = bytes.fromhex(x["raw"])
+                values = self.pedal_values(dev, x["number"], p)
+            except (KeyError, TypeError, ValueError) as e:
+                self.problems.append(f"{dev.name} › Factory › preset {x.get('number', '?')}: {e}")
+                continue
+            out.append(Setting(dev, "factory", f"{dev.code}-{x['number']:02d}", M.name_of(p),
+                               f"{path}#{x['number']}", {"values": values, "pedal": {"raw": x["raw"]}}))
+        return out
 
     def _default(self, dev) -> Setting:
         path = self.default_path(dev)
@@ -175,13 +211,15 @@ class Library:
         return out
 
     def every(self, code) -> list[Setting]:
+        """The studio default, your own and the songs' - not the maker's, which are `factory`."""
         return [self.defaults[code], *self.user.get(code, []), *self.songs.get(code, [])]
 
     def song_copy(self, code, sid) -> Setting | None:
         return next((s for s in self.songs.get(code, []) if s.sid.upper() == sid.upper()), None)
 
     def by_id(self, code, sid) -> Setting | None:
-        return next((s for s in self.every(code) if s.kind != "song" and s.sid == sid), None)
+        return next((s for s in [*self.every(code), *self.factory.get(code, [])]
+                     if s.kind != "song" and s.sid == sid), None)
 
     def for_song(self, card_effects: dict | None, code: str, sid: str) -> Setting:
         """The setting a song uses on one device: its own copy, one of yours it points at, or the default.
@@ -293,3 +331,59 @@ def set_on_card(card, code: str, value: str | None):
     else:
         eff.pop(code, None)
     card.d["effects"] = eff
+
+
+# ------------------------------------------------------------------------------------ what a pedal gave us (1.72)
+def take_in(lib: Library, code: str, presets: dict[int, bytes]) -> dict:
+    """File every preset read from a pedal. -> {"factory": how many there are, "new": [...], "updated": [...]}.
+
+    The first read of slots 1-93 is the maker's set and is kept for good. After that a slot there which no longer
+    matches is one HE saved, and goes with his own; so does anything in 94-99 that isn't the pedal's empty BLANK.
+    One of his that he saved again on the pedal is brought up to date in place, keeping what it was before in
+    `earlier` - unless he has changed its values here, when the pedal's comes in beside it instead."""
+    from sm.effects import mercuryx as M
+    dev = lib.device(code)
+    path, today = lib.factory_path(dev), time.strftime("%Y-%m-%d")
+    fac = _read(path) or {"device": code, "presets": []}
+    known = {x["number"]: x["raw"] for x in fac["presets"]}
+    fresh = {n: p.hex() for n, p in presets.items() if n <= M.FACTORY and n not in known}
+    if fresh:
+        known.update(fresh)
+        fac.update({"format": FORMAT, "read": today,
+                    "presets": [{"number": n, "name": M.name_of(bytes.fromhex(known[n])), "raw": known[n]}
+                                for n in sorted(known)]})
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        tmp = path + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(fac, f, indent=1, ensure_ascii=False)
+        os.replace(tmp, path)
+    new, updated = [], []
+    for n, p in sorted(presets.items()):
+        raw = p.hex()
+        if known.get(n) == raw or (n > M.FACTORY and M.name_of(p) == "BLANK"):
+            continue
+        mine = [s for s in lib.user.get(code, []) if s.d.get("pedal")]
+        if any(s.d["pedal"].get("raw") == raw and s.d["pedal"].get("slot") == n for s in mine):
+            continue
+        values, name = lib.pedal_values(dev, n, p), M.name_of(p) or f"Preset {n}"
+        old = next((s for s in mine if s.d["pedal"].get("slot") == n), None)
+        preset = lambda v: {k: x for k, x in v.items() if k not in M.GLOBALS}      # noqa: E731
+        if old is not None and preset(old.values) == preset(
+                lib.pedal_values(dev, n, bytes.fromhex(old.d["pedal"]["raw"]))):
+            was = old.d["pedal"]
+            old.d["pedal"] = {"slot": n, "raw": raw, "read": today, "earlier": [
+                *was.get("earlier", []), {"name": old.name, "raw": was["raw"], "read": was.get("read", "")}]}
+            old.d["values"], old.name, before = values, name, old.path
+            old.save()
+            old.path = os.path.join(os.path.dirname(before), f"{old.sid} {_safe(name)}.json")
+            if old.path != before:
+                os.replace(before, old.path)
+            updated.append(old)
+            continue
+        sid = lib.next_id(dev)
+        s = Setting(dev, "user", sid, name, lib.dev_dir(dev, USER, f"{sid} {_safe(name)}.json"),
+                    {"values": values, "pedal": {"slot": n, "raw": raw, "read": today}, "made": today})
+        s.save()
+        lib.user.setdefault(code, []).append(s)
+        new.append(s)
+    return {"factory": len(known), "new": new, "updated": updated}

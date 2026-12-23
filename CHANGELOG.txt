@@ -1,3 +1,19 @@
+Studio Manager 1.72.0
+
+- The Mercury X is in Effects, as the room reverb on CQ OUT/IN 1+2. Every setting on its Mix, Predelay, Reverb,
+  Dynamics, Preamp, Filter, Pitch and Modulate pages is there, named and valued as the pedal shows it.
+- Read from pedal brings in all 99 presets over USB in about a minute, with a progress bar and a Stop button. No other
+  app is needed. Nothing on the pedal is changed, and it goes back to the preset it was on.
+- The 93 factory presets are under Mercury X > Factory presets. They can't be edited, but Save as and Make song copy
+  work on them.
+- Presets you save on the pedal in slots 94 to 99 go with your own settings. Read again after changing one and its
+  record is brought up to date.
+- The studio default is factory preset 15 MEDIUM HALL with Mix at 100% and a 20 ms predelay.
+- The song card and the song sheet have the Mercury X too.
+- Julianna is now in line on the Sub 37. Its studio default changes to the Setup Guide's D-C-V 12:00 and Depth 9:00,
+  unless you had changed it yourself.
+- The song sheet no longer splits the mixer's table across two pages.
+
 Studio Manager 1.71.1
 
 - New song opens again. It stopped with "'NewSongDialog' object has no attribute 'idl'" before the window appeared.

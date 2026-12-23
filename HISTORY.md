@@ -2137,3 +2137,22 @@ his, so the write is the smallest there is: a start tag's attribute, in place, a
 the same in everything but names. The case that needed thought was not a conflict but a stale save: Sync changes the
 file and not the Deluge's memory, so playing on and saving would have put every old name back and, by "the Deluge
 wins", wiped them off the card. All the names going back together is that; one going back among several is him.
+
+## 1.72 — the Mercury X, read off the pedal (23 Dec 2026)
+
+Nigel: *"add the mercury x to studio manager as an effect and pull preset settings into the app. You should be able to
+do it over usb without the app"*. The app being Meris's prEDITOR. It changes the 14 Dec "records only" rule for reading;
+nothing is written to a pedal.
+
+Meris publishes no preset format. It took three runs at the bench: the first script needed python-rtmidi, which his PC
+can't compile (*"this keeps happening with new bench tests"* — hence the standard-library-only rule); the second threw
+the pedal's answer away because it expected Meris's documented ID, 00 20 10, and this pedal says 00 02 10; the third
+read all 99. Then prEDITOR was opened on his own presets, page by page, and every scale fitted to what it showed. That
+caught what reading the bytes alone had got wrong: Hazy's Highs and Mix are the other way round from the page, and
+Medium Hall is really the 78 ROOM structure, whose decay is in % — the "2.0 s" in Setup Guide v3.5 is not a number
+this pedal shows.
+
+The presets are Meris's and this repository is public, so none is in it. The tests hold about 190 single values
+read off the screen; the full capture is in Drive's `Mercury X Bench Test`.
+
+Transitions, which spec 34 had down for 1.72, move to the next one.

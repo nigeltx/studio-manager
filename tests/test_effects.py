@@ -15,16 +15,16 @@ from sm.effects import library as L
 
 
 # ------------------------------------------------------------------------------------------------ the library
-def test_four_devices_with_studio_defaults(tmp_path):
+def test_five_devices_with_studio_defaults(tmp_path):
     lib = L.Library(str(tmp_path))
-    assert [d.code for d in lib.devices] == ["JU", "MR", "SL", "CQ"]
+    assert [d.code for d in lib.devices] == ["JU", "MR", "SL", "MX", "CQ"]
     for d in lib.devices:
         s = lib.defaults[d.code]
         assert os.path.isfile(s.path) and s.sid == f"{d.code}000"
     mr = lib.defaults["MR"]
     assert mr.get("Mix") == "5:00" and mr.get("MIDI channel") == "16"     # Setup Guide chapter 7
     assert "Mod rate L" in lib.not_noted(mr)                               # never guessed
-    assert lib.defaults["JU"].get("D-C-V") == "5:00"
+    assert lib.defaults["JU"].get("D-C-V") == "12:00"          # in line since 21 Dec
     assert lib.defaults["CQ"].get(DV.cq_key("CHORUS", "To delay")) == "−∞"
 
 
@@ -133,7 +133,7 @@ def open_card(w, sid):
 
 def test_card_lines_make_song_copy_and_back_to_default(win):
     open_card(win, "PC01")
-    assert win.card.fx.rowCount() == 4
+    assert win.card.fx.rowCount() == 5
     assert win.card.fx.item(1, 0).text() == "Meraki"
     assert win.card.fx.item(1, 1).text() == "Studio default"
     win.card.fx.selectRow(1)
@@ -256,13 +256,13 @@ def test_retire_a_device_and_bring_it_back(tmp_path, monkeypatch):
     d._retire()
     assert "retired" in d.list.currentItem().text() and d.retire.text() == "Bring back"
     lib.scan()
-    assert [x.code for x in lib.devices] == ["JU", "SL", "CQ"]
+    assert [x.code for x in lib.devices] == ["JU", "SL", "MX", "CQ"]
     assert "MR" in [x.code for x in lib.all_devices]
     assert os.path.isfile(c.path) and os.path.isfile(mine.path) and os.path.isfile(lib.defaults["MR"].path)
     assert lib.song_copy("MR", "PG04") is not None                  # still read, for a genre change to move
     card = type("Card", (), {"d": {"effects": {"MR": "song"}}, "sid": "PG04"})()
-    assert [x["code"] for x in L.card_lines(lib, card)] == ["JU", "SL", "CQ"]     # off the song card
+    assert [x["code"] for x in L.card_lines(lib, card)] == ["JU", "SL", "MX", "CQ"]     # off the song card
     d._retire()                                                     # Bring back
     lib.scan()
-    assert [x.code for x in lib.devices] == ["JU", "MR", "SL", "CQ"]
+    assert [x.code for x in lib.devices] == ["JU", "MR", "SL", "MX", "CQ"]
     assert lib.song_copy("MR", "PG04").path == c.path
