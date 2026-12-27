@@ -1,0 +1,35 @@
+{
+  "name": "studio-manager-v2",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 127.0.0.1 --port 1420 --strictPort --open",
+    "build": "tsc --noEmit && vite build --mode preview",
+    "check": "tsc --noEmit",
+    "test": "node --experimental-strip-types --test src/model.test.ts",
+    "desktop:dev": "tauri dev",
+    "desktop:build": "tauri build --bundles nsis",
+    "dev:server": "vite --host 127.0.0.1 --port 1420 --strictPort",
+    "build:native": "tsc --noEmit && vite build"
+  },
+  "dependencies": {
+    "@tauri-apps/api": "2.13.0",
+    "lucide-react": "0.468.0",
+    "react": "19.1.1",
+    "react-dom": "19.1.1"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "5.1.4",
+    "typescript": "5.9.3",
+    "vite": "7.3.1",
+    "vite-plugin-singlefile": "2.3.4"
+  },
+  "engines": {
+    "node": ">=22.13.0"
+  }
+}

@@ -1,0 +1,37 @@
+{
+  "schemaVersion": 1,
+  "sections": {
+    "Songs": [
+      {"id":"TM07","name":"Glass Horizon","category":"Melodic Techno","instrument":"Deluge","detail":"124 BPM · A minor","status":"In progress","rating":4,"notes":"A spacious arrangement with a restrained lead and a rhythmic bass. Example only.","links":["TM07-P01","TM07-PR01"]},
+      {"id":"AA03","name":"After the Rain","category":"Ambient","instrument":"Deluge","detail":"92 BPM · D minor","status":"Idea","rating":3,"notes":"Explore a slowly evolving texture.","links":["AA03-PR01"]},
+      {"id":"TC02","name":"Copper Lines","category":"Techno","instrument":"Deluge","detail":"132 BPM · C minor","status":"Ready","rating":5,"notes":"Example of a song ready for review.","links":["TC02-P01","TC02-K01"]},
+      {"id":"TM04","name":"Night Transit","category":"Melodic Techno","instrument":"Deluge","detail":"126 BPM · F minor","status":"In progress","rating":4,"notes":"Build an alternate transition.","links":["TM04-PR01"]},
+      {"id":"AA08","name":"Slow Current","category":"Ambient","instrument":"Deluge","detail":"78 BPM · E minor","status":"Idea","rating":2,"notes":"Keep the arrangement minimal.","links":[]},
+      {"id":"TC11","name":"Signal Path","category":"Techno","instrument":"Deluge","detail":"130 BPM · G minor","status":"Ready","rating":4,"notes":"Example of a complete song.","links":[]}
+    ],
+    "Patterns": [
+      {"id":"TM07-P01","name":"Glass Horizon · Bass","category":"Bass","instrument":"Subsequent 37","detail":"16 steps · 1 bar","status":"Ready","rating":4,"notes":"Example bass sequence metadata. No MIDI is sent.","links":["TM07","TM07-PR01"]},
+      {"id":"TC02-P01","name":"Copper Lines · Drums","category":"Drums","instrument":"Syntakt","detail":"64 steps · DRUMS-3","status":"Ready","rating":5,"notes":"Example mapped drum pattern.","links":["TC02","TC02-K01"]},
+      {"id":"TM04-P01","name":"Night Transit · Lead","category":"Lead","instrument":"Take 5","detail":"32 steps · 2 bars","status":"Draft","rating":3,"notes":"Example arrangement reference.","links":["TM04","TM04-PR01"]}
+    ],
+    "Presets": [
+      {"id":"TM07-PR01","name":"Velvet Circuit","category":"Bass","instrument":"Subsequent 37","detail":"Library · example slot","status":"Ready","rating":5,"notes":"Example preset metadata; no parameter or device write.","links":["TM07","TM07-P01"]},
+      {"id":"AA03-PR01","name":"Northern Light","category":"Pad","instrument":"Iridium MKII","detail":"Library · example slot","status":"Ready","rating":4,"notes":"Slow evolving pad, example metadata.","links":["AA03"]},
+      {"id":"TM04-PR01","name":"Silver Filament","category":"Lead","instrument":"Take 5","detail":"Library · example slot","status":"Draft","rating":3,"notes":"Bright lead, example metadata.","links":["TM04"]},
+      {"id":"TC11-PR01","name":"Grain Field","category":"Texture","instrument":"MPC","detail":"Library · example program","status":"Ready","rating":4,"notes":"Textural example name and metadata.","links":["TC11"]}
+    ],
+    "Kits": [
+      {"id":"TC02-K01","name":"Copper Drums","category":"Electronic","instrument":"Syntakt","detail":"DRUMS-3 · example mapping","status":"Ready","rating":5,"notes":"Illustrative mapped kit. No kit transfer.","links":["TC02","TC02-P01"]},
+      {"id":"TM07-K01","name":"Soft Impact","category":"Electronic","instrument":"MPC","detail":"DRUMS-3 · example program","status":"Draft","rating":3,"notes":"Illustrative substitute drum kit.","links":["TM07"]}
+    ],
+    "Samples": [
+      {"id":"S001","name":"Soft mallet","category":"Percussion","instrument":"MPC","detail":"WAV · example file","status":"Ready","rating":4,"notes":"Synthetic metadata, no audio file.","links":[]},
+      {"id":"S002","name":"Air texture","category":"Texture","instrument":"Iridium MKII","detail":"WAV · example file","status":"Ready","rating":3,"notes":"Synthetic metadata, no audio file.","links":["AA03"]},
+      {"id":"S003","name":"Metallic hit","category":"Percussion","instrument":"MPC","detail":"WAV · example file","status":"Ready","rating":5,"notes":"Synthetic metadata, no audio file.","links":[]}
+    ],
+    "Effects": [
+      {"id":"FX01","name":"Long Reflection","category":"Reverb","instrument":"Mercury X","detail":"Example record","status":"Ready","rating":4,"notes":"Sample effect-library record. No pedal communication.","links":["AA03"]},
+      {"id":"FX02","name":"Moving Width","category":"Chorus","instrument":"Julianna","detail":"Example record","status":"Draft","rating":3,"notes":"Sample inline pedal setting record.","links":["TM07"]}
+    ]
+  }
+}

@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Read-only preview window. No shell, filesystem, network or device plugins.",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}

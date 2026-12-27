@@ -1,0 +1,31 @@
+name: V2 browser checks
+on:
+  push:
+    branches: [v2-development]
+    paths: ['v2/**', '.github/workflows/v2-preview.yml']
+permissions:
+  contents: read
+concurrency:
+  group: v2-preview-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: v2
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: v2/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-manager-v2-browser-preview
+          path: v2/dist/index.html
+          retention-days: 14
