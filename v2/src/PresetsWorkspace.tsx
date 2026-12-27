@@ -1,0 +1,132 @@
+import {useEffect, useState, useCallback} from "react";
+import {invoke} from "@tauri-apps/api/core";
+import {Search, Star, Database, X, CircleAlert, RefreshCw, ChevronDown, ChevronLeft, ChevronRight, Rows3, LayoutGrid, SlidersHorizontal, Minus, Maximize2, PanelRightClose, LoaderCircle, LockKeyhole, FileAudio, Folder, Layers, Check} from "lucide-react";
+import {type PresetRow,type PresetStatus,type PresetPage,type PresetDetail,type Query,emptyQuery,formatPresetType,pageRange,dateTime,basename,validatePage} from "./presetModel";
+
+async function api<T>(operation:"status"|"import"|"query"|"detail",request?:Query|{key:string}):Promise<T> {
+  return invoke<T>("presets_request",{operation,request:request??null});
+}
+const n = (x:number)=>x.toLocaleString();
+const message = (e:unknown)=>e instanceof Error ? e.message : String(e);
+function Stars({rating}: {rating:number}) {return <span className="stars" aria-label={rating?rating+" out of 5 stars":"Unrated"}>{Array.from({length:5},(_,i)=><Star key={i} size={13} className={i<rating?"filled":""}/>)}</span>}
+function RecordMarks({row}:{row:PresetRow}){return <span className="record-marks">{row.factory&&<span className="record-mark factory">Factory</span>}{row.blank&&<span className="record-mark">Blank</span>}{row.onRecord&&<span className="record-mark" title="Last recorded slot, not a live device check">Slot on record</span>}{row.hasPreview&&<FileAudio size={14} aria-label="Preview on record" />}</span>}
+function Select({label,children,value,onChange}:{label:string;children:React.ReactNode;value:string;onChange:(v:string)=>void}){return <div className="select-wrap"><select aria-label={label} value={value} onChange={e=>onChange(e.target.value)}>{children}</select><ChevronDown size={13}/></div>}
+function PresetInspector({row,details,loading,error,onClose}:{row:PresetRow|undefined;details:PresetDetail|null;loading:boolean;error:string;onClose:()=>void}){
+  return <aside className="inspector preset-inspector" aria-label="Selected preset details">
+    <div className="inspector-header"><span>DETAILS</span><button className="icon-button" aria-label="Close details" onClick={onClose}><PanelRightClose size={17}/></button></div>
+    {!row?<div className="detail-block"><p>Select a preset.</p></div>:<>
+      <div className="detail-top"><div className="detail-icon"><SlidersHorizontal size={26} strokeWidth={1.6}/></div>
+        <div className="detail-id">{row.id||"No assigned ID"}</div><h2>{row.name}</h2><RecordMarks row={row}/></div>
+      <div className="properties">
+        <div><small>Instrument</small><b>{row.instrument}</b></div><div><small>Type</small><b>{formatPresetType(row)}</b></div>
+        {row.kind==="sound"&&<div><small>Type origin</small><b>{row.typeUser?"Set by you":row.typeWhy||"Guessed"}</b></div>}
+        <div><small>Format</small><b>{row.format||"Not recorded"}</b></div>
+        <div><small>Pack</small><b>{row.pack||"Not recorded"}</b></div>
+        <div><small>Source</small><b>{row.source.join(", ")||"Not recorded"}</b></div>
+        <div><small>Rating</small><Stars rating={row.rating}/></div>
+        <div><small>Live copies</small><b>{n(row.copies)}</b></div>
+        <div><small>Slot on record</small><b>{row.slots||"Not recorded"}</b></div>
+      </div>
+      {loading?<div className="detail-block"><p className="loading-inline"><LoaderCircle className="spin" size={14}/> Loading metadata…</p></div>:error?<div className="detail-block"><p role="alert" className="preset-error-text">{error}</p></div>:details&&<>
+        <div className="detail-block"><h3>Tags</h3>{details.tags.length?<div className="tag-list">{details.tags.map(t=><span key={t.name} className={"preset-tag "+(t.confirmed?"confirmed":"")} title={t.confirmed?"Confirmed":"Suggested / from file"}>{t.confirmed?<Check size={11}/>:null}{t.name}{!t.confirmed?" · suggested":""}</span>)}</div>:<p>No tags.</p>}</div>
+        <div className="detail-block"><h3>Notes</h3><p className="preserve-notes">{details.notes||"No notes."}</p></div>
+        <div className="detail-block"><h3>Crates <span>{details.crates.length}</span></h3>{details.crates.length?<ul className="metadata-list">{details.crates.map(c=><li key={c}><Layers size={13}/>{c}</li>)}</ul>:<p>Not in a saved crate.</p>}</div>
+        <div className="detail-block"><h3>Recorded slots <span>{details.slots.length}</span></h3>{details.slots.length?<ul className="metadata-list">{details.slots.map((s,i)=><li key={i}><span><b>{s.instrument} · {s.place||[s.bank,s.slot].join("-")}</b><small>{s.how||"Recorded"} · {dateTime(s.read_at)}</small></span></li>)}</ul>:<p>No slots on record.</p>}<p className="small-note">These are historical records, not live instrument status.</p></div>
+        <div className="detail-block"><h3>Source locations <span>{details.origins.length}</span></h3>{details.origins.length?<ul className="metadata-list">{details.origins.map((o,i)=><li key={i}><Folder size={13}/><span><b>{o.rel}</b><small>{o.type}{o.pack?" · "+o.pack:""}{o.bank!=null?" · bank "+o.bank+", slot "+String(o.slot??""):""}</small></span></li>)}</ul>:<p>No source file on record.</p>}
+          {details.files.length>0&&<><h3 className="sub-meta">Patches folder</h3><ul className="metadata-list">{details.files.map(f=><li key={f.path}><Folder size={13}/><span title={f.path}>{f.folder?f.folder+" / ":""}{basename(f.path)}</span></li>)}</ul></>}</div>
+        <div className="detail-block"><h3>Preview recordings <span>{details.previews.length}</span></h3>{details.previews.length?<ul className="metadata-list">{details.previews.map(p=><li key={p.path}><FileAudio size={13}/><span title={p.path}>{basename(p.path)}</span></li>)}</ul>:<p>No preview recordings on record.</p>}<p className="small-note">Playback is not available in this read-only build.</p></div>
+        <div className="detail-block"><h3>Last heard</h3><p>{dateTime(details.lastHeard)} · {n(details.timesHeard)} times</p></div>
+      </>}
+    </>}
+  </aside>
+}
+
+export function PresetsWorkspace({inspector,setInspector,dense,setDense,onCount}:{inspector:boolean;setInspector:(v:boolean)=>void;dense:boolean;setDense:(v:boolean)=>void;onCount:(n:number)=>void}){
+  const [info,setInfo]=useState<PresetStatus|null>(null);
+  const [statusError,setStatusError]=useState("");
+  const [importError,setImportError]=useState("");
+  const [importing,setImporting]=useState(false);
+  const [statusRetry,setStatusRetry]=useState(0);
+  const [filter,setFilter]=useState<Query>(emptyQuery);
+  const [page,setPage]=useState<PresetPage|null>(null);
+  const [loading,setLoading]=useState(false);
+  const [queryError,setQueryError]=useState("");
+  const [selected,setSelected]=useState("");
+  const [detail,setDetail]=useState<PresetDetail|null>(null);
+  const [detailError,setDetailError]=useState("");
+  const [detailLoading,setDetailLoading]=useState(false);
+  const [view,setView]=useState<"table"|"cards">("table");
+
+  const updateInfo=useCallback((v:PresetStatus)=>{setInfo(v);onCount(v.available?v.total:0)},[onCount]);
+  useEffect(()=>{
+    let active=true;
+    setStatusError("");api<PresetStatus>("status").then(v=>{if(active)updateInfo(v)}).catch(e=>{if(active)setStatusError(message(e))});
+    return()=>{active=false};
+  },[statusRetry,updateInfo]);
+  useEffect(()=>{
+    if(!info?.available||importing)return;
+    let active=true;
+    setLoading(true);setQueryError("");
+    const timer=setTimeout(()=>{
+      api<unknown>("query",filter).then(validatePage).then(result=>{
+        if(!active)return;
+        setPage(result);setLoading(false);
+        setSelected(prev=>result.rows.some(r=>r.key===prev)?prev:result.rows[0]?.key||"");
+      }).catch(e=>{if(active){setQueryError(message(e));setPage(null);setSelected("");setLoading(false)}});
+    },filter.text?220:0);
+    return()=>{active=false;clearTimeout(timer)};
+  },[info,filter,importing]);
+  useEffect(()=>{
+    if(!selected||!info?.available||importing||!inspector){setDetail(null);setDetailLoading(false);return}
+    let active=true;
+    setDetail(null);setDetailError("");setDetailLoading(true);
+    api<PresetDetail>("detail",{key:selected}).then(v=>{if(active&&v?.row?.key===selected){setDetail(v);setDetailLoading(false)}})
+      .catch(e=>{if(active){setDetailError(message(e));setDetailLoading(false)}});
+    return()=>{active=false};
+  },[selected,info,importing,inspector]);
+  const change=(patch:Partial<Query>)=>setFilter(v=>({...v,...patch,page:patch.page??0}));
+  const current=page?.rows.find(r=>r.key===selected);
+  const choose=(row:PresetRow)=>{setSelected(row.key);setInspector(true)};
+  const range=page?pageRange(page):null;
+  async function loadV1(){
+    setImportError("");setImporting(true);
+    try{
+      const result=await api<PresetStatus>("import");
+      updateInfo(result);setPage(null);setSelected("");setFilter({...emptyQuery});
+    }catch(e){setImportError(message(e))}
+    finally{setImporting(false)}
+  }
+  return <>
+    <div className="snapshot-strip">
+      <div className="snapshot-icon"><Database size={19}/></div>
+      <div className="snapshot-copy"><b>{info?.available?"V1 preset library · read-only snapshot":"Read your V1 preset library"}</b><small>{info?.available?n(info.total)+" presets · Loaded "+dateTime(info.capturedAt):"A separate local snapshot preserves your library and all metadata."}</small></div>
+      <button className="action-primary" disabled={importing||!info&&!statusError} onClick={loadV1}>{importing?<LoaderCircle className="spin" size={16}/>:<RefreshCw size={16}/>} {importing?"Loading…":info?.available?"Refresh from V1":"Load V1 presets"}</button>
+    </div>
+    <div className="snapshot-hint"><LockKeyhole size={14}/><span>Close Studio Manager 1.x before loading or refreshing. The original database, studio files and instruments are not changed.</span></div>
+    {statusError&&<div className="preset-alert" role="alert"><CircleAlert size={17}/><span>{statusError}</span><button onClick={()=>setStatusRetry(x=>x+1)}>Retry</button></div>}
+    {importError&&<div className="preset-alert" role="alert"><CircleAlert size={17}/><span>{importError}{info?.available?" The previous snapshot is still available.":""}</span><button aria-label="Dismiss warning" onClick={()=>setImportError("")}><X size={16}/></button></div>}
+    {importing&&<div className="snapshot-progress" role="status"><LoaderCircle size={15} className="spin"/> Copying and checking the local V1 index. Larger libraries may take a little while.</div>}
+    {!info?.available?<div className="content preset-empty"><div className="empty"><Database size={36}/><b>{info?"Your library hasn't been loaded yet":"Checking for a saved library…"}</b><p>{info?"Load a copy of the V1 preset index to explore your real presets. No source files will be scanned.":"The fixture preview remains available."}</p></div></div>:<>
+      <div className="toolbar preset-toolbar">
+        <label className="search"><Search size={17}/><input id="search" aria-label="Search presets" placeholder="Search name, ID, tag:warm, rating:>=4…" maxLength={512} value={filter.text} onChange={e=>change({text:e.target.value})} disabled={importing}/><kbd>Ctrl K</kbd></label>
+        <Select label="Instrument filter" value={filter.synth} onChange={synth=>change({synth})}><option value="">All instruments</option>{info.instruments.map(o=><option key={o.key} value={o.key}>{o.label}</option>)}</Select>
+        <Select label="Type filter" value={filter.ptype} onChange={ptype=>change({ptype})}><option value="">All types</option>{info.types.map(t=><option key={t}>{t}</option>)}</Select>
+        <Select label="Source filter" value={filter.source} onChange={source=>change({source})}><option value="">All sources</option>{info.sources.map(o=><option key={o.key} value={o.key}>{o.label}</option>)}</Select>
+        <Select label="Rating filter" value={String(filter.rating)} onChange={rating=>change({rating:Number(rating)})}><option value="0">Any rating</option>{[1,2,3,4,5].map(x=><option key={x} value={x}>{x}+ stars</option>)}</Select>
+        <Select label="Sort by" value={filter.sort} onChange={sort=>change({sort:sort as Query["sort"]})}><option value="name">Name</option><option value="instrument">Instrument</option><option value="rating">Rating</option><option value="id">ID</option></Select>
+        <div className="view-switch"><button className={view==="table"?"chosen":""} aria-label="Table view" onClick={()=>setView("table")}><Rows3 size={17}/></button><button className={view==="cards"?"chosen":""} aria-label="Card view" onClick={()=>setView("cards")}><LayoutGrid size={16}/></button></div>
+        <button className="icon-button density" title={dense?"Comfortable rows":"Compact rows"} aria-label={dense?"Comfortable rows":"Compact rows"} onClick={()=>setDense(!dense)}>{dense?<Maximize2 size={16}/>:<Minus size={18}/>}</button>
+      </div>
+      {queryError&&<div className="preset-alert" role="alert"><CircleAlert size={17}/><span>{queryError}</span><button onClick={()=>setFilter({...emptyQuery})}>Clear search</button></div>}
+      <div className="content preset-content">
+        <div className="list-pane">
+          <div className="resultline"><span>{loading?<span className="loading-inline"><LoaderCircle size={14} className="spin"/> Searching…</span>:page&&range?range.first===0?"0 matching presets":n(range.first)+"–"+n(range.last)+" of "+n(page.total)+" matching presets":"No results"}</span>{(filter.text||filter.synth||filter.ptype||filter.source||filter.rating!==0)&&<button onClick={()=>setFilter({...emptyQuery})}>Clear filters</button>}</div>
+          {page&&page.rows.length>0&&(view==="table"?<div className="table-scroll preset-table"><table><thead><tr><th>Name / ID</th><th>Type</th><th>Instrument</th><th>Pack / source</th><th>Rating</th></tr></thead><tbody>{page.rows.map(r=><tr key={r.key} className={selected===r.key?"selected":""} onClick={()=>choose(r)}><td><button className="entry-name" onClick={()=>choose(r)}><span className="entry-icon"><SlidersHorizontal size={16}/></span><span><b title={r.name}>{r.name}</b><small>{r.id||"No assigned ID"}{r.slots?" · "+r.slots:""}</small></span></button><RecordMarks row={r}/></td><td title={formatPresetType(r)}>{formatPresetType(r)}</td><td>{r.instrument}</td><td title={[r.pack,...r.source].filter(Boolean).join(" · ")}>{r.pack||r.source.join(", ")||"—"}{r.pack&&r.source.length>0&&<small className="source-secondary">{r.source.join(", ")}</small>}</td><td><Stars rating={r.rating}/></td></tr>)}</tbody></table></div>:<div className="cards preset-cards">{page.rows.map(r=><button className={"entry-card "+(selected===r.key?"selected":"")} key={r.key} onClick={()=>choose(r)}><span className="entry-icon"><SlidersHorizontal size={20}/></span><b>{r.name}</b><small>{r.id||"No assigned ID"} · {r.instrument}</small><span>{formatPresetType(r)} / {r.pack||r.source.join(", ")||"No pack"}</span><RecordMarks row={r}/><span className="card-bottom"><Stars rating={r.rating}/></span></button>)}</div>)}
+          {!loading&&page?.rows.length===0&&<div className="empty"><Search size={28}/><b>No matching presets</b><p>Try another search or clear the filters.</p><button onClick={()=>setFilter({...emptyQuery})}>Clear filters</button></div>}
+          {page&&range&&range.pages>0&&<div className="pagination"><button className="icon-button" aria-label="Previous page" disabled={page.page===0||loading||importing} onClick={()=>change({page:page.page-1})}><ChevronLeft size={17}/></button><span>Page {n(page.page+1)} of {n(range.pages)}</span><button className="icon-button" aria-label="Next page" disabled={page.page+1>=range.pages||loading||importing} onClick={()=>change({page:page.page+1})}><ChevronRight size={17}/></button></div>}
+        </div>
+        {inspector&&<PresetInspector row={current} details={detail} loading={detailLoading} error={detailError} onClose={()=>setInspector(false)}/>}
+      </div>
+    </>}
+  </>
+}

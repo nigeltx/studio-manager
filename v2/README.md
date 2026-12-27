@@ -54,13 +54,12 @@ Do not manually dispatch the existing V1 release workflow from v2-development.
 
 - React/TypeScript: presentation and validated fixture view model.
 - Browser: inline synthetic fixture snapshot.
-- Native: Tauri/Rust invokes a fixed, bundled Python executable with a single allowlisted read-only
-  command; 12-second deadline. The renderer displays a visible native-error fallback if it fails.
-- Fixture engine uses the same JSON as the browser. No studio libraries, drivers, databases or settings
-  are referenced. This initial short-lived executable is deliberately a probe, **not** the intended
+- Native: Tauri/Rust invokes a fixed, bundled Python executable with allowlisted read-only
+  commands and bounded deadlines (see 0.2.0 below). The renderer displays a visible native-error fallback if it fails.
+- Fixture engine uses the same JSON as the browser. The fixture command still does not reference real libraries, drivers, databases or settings. The short-lived executable is deliberately an initial adapter, **not** the intended
   long-lived supervised Python service, full IPC protocol, or a replacement for the proven V1 engine.
-- V2's package and update identity are independently scoped. Updater, signed packaging, real-data
-  migration and hardware operation are not implemented.
+- V2's package and update identity are independently scoped. Updater, signed packaging, production-data
+  writes/migration and hardware operation are not implemented.
 
 ## Acceptance
 
@@ -72,4 +71,43 @@ still come from the V1 spec, history, tests, current Studio Setup Guide and Nige
 For an optional browser integration smoke test after `npm run build`, install Playwright in an isolated
 Python environment, run `python -m playwright install chromium`, then `python scripts/browser_smoke.py`.
 Use `CHROMIUM_PATH` to select an installed Chromium executable. This exercise is separate from the
-rapid Node model tests and build check. Windows bridge and native launch remain pending CI.
+rapid Node model tests and build check. The 0.1.0 native bridge and launch passed CI and Nigel's PC test; 0.2.0 needs new CI and bench validation.
+
+## 0.2.0 — Read-only Presets integration
+
+Nigel approved the look and confirmed native fixture operation on the Windows studio PC.
+Install this development update over **Studio Manager 2 Preview 0.1.0**, not V1.
+
+1. Open Presets in Studio Manager 1.x once so its normal index exists. Close V1.
+2. Open V2 Presets and choose **Load V1 presets**. The source is the exact V1 local
+   `%LOCALAPPDATA%\StudioManager\patches.db` index. If V1 still has a write-capable handle
+   open, the import refuses it; close V1 and retry.
+3. V2 copies the database and any WAL/rollback journal using read-only file handles into
+   its own app-data staging directory; SQLite is never opened on V1. It checks integrity
+   and the current V1 schema and consolidates the staged copy before atomic replacement.
+   Originals and device/file paths are never traversed or modified. A previous snapshot
+   stays available if a staged import fails. Allow time and local disk space for a copy of
+   the database; nothing is uploaded to Drive or another service.
+4. Search by name or stable existing ID, use V1 syntax such as `type:bass rating:>=4`,
+   `tag:warm`, `crate:"name"` or `source:factory`, and filter by instrument, type, source and rating.
+   The actual V1 search/registry/type logic is reused directly from `sm`; the new host never
+   constructs `sm.patches.library.db.DB`, which would create/migrate the database.
+5. Browse results in pages (100), sort, inspect original type decisions, ratings, tags, notes,
+   pack, sources, crate memberships, preview references, and recorded slots. Compare counts
+   and selected rows against V1. Slot status is only the last V1 record, not a live read.
+6. Refresh from V1 explicitly after closing V1 whenever you want a newer snapshot.
+
+Local snapshot: `%LOCALAPPDATA%\com.nigeltx.studiomanagerv2preview\presets\snapshot.db`.
+It contains the copied V1 index, including the indexed preset data; it is V2-owned, local
+only, and persists between launches. Only the V2 copy is opened with SQLite query_only
+and mode=ro for browse and search. A staged copy may temporarily use additional disk space.
+No application settings, hardware ports, audio, managed files or cloud folders are opened.
+Other workspaces are demo-only and cannot link to actual Presets records. There are no
+editing, scanning, real song links, playback or MIDI operations in this release.
+
+The fixture and Presets commands run in the fixed packaged Python executable, with
+serialized, bounded request/response and timeouts from Rust. This remains a short-lived
+read-only adapter per request; a supervised persistent service is a later performance
+and reliability step once the slice is validated. Windows CI runs tests against synthetic
+V1 databases, checks live-writer refusal, packages the engine, then installs and runs both
+the fixture and Presets self-tests. Bench validation with Nigel's real index is pending.

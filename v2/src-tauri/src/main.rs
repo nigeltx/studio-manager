@@ -1,79 +1,135 @@
-// Windows-only development application; no hardware access.
+// Windows-only development application; only local fixture and Presets snapshot access.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use std::{
-    io::Read,
-    path::Path,
+    io::{Read, Write},
+    path::{Path, PathBuf},
     process::{Command, Stdio},
+    sync::Mutex,
     time::Duration,
 };
-use tauri::{path::BaseDirectory, Manager};
+use tauri::{path::BaseDirectory, Manager, State};
 use wait_timeout::ChildExt;
 
-/// Run an allowlisted, fixed resource executable with a bounded deadline.
-/// This is a fixture-only IPC spike, not the eventual long-lived studio engine.
-fn run_snapshot(exe: &Path) -> Result<Value, String> {
+const MAX_RESPONSE: usize = 8 * 1024 * 1024;
+
+#[derive(Default)]
+struct SnapshotGate(Mutex<()>);
+
+/// Fixed bundled executable and allowlisted operation; never run a shell or a
+/// renderer-provided executable or path. Only small JSON requests via stdin.
+fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64) -> Result<Value, String> {
+    if !matches!(op, "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_selftest") {
+        return Err("Unsupported engine operation".into());
+    }
+    let bytes = input.map(|v| serde_json::to_vec(&v)).transpose().map_err(|e| e.to_string())?;
+    if bytes.as_ref().is_some_and(|b| b.len() > 8192) {
+        return Err("Request is too large".into());
+    }
     let mut command = Command::new(exe);
-    command
-        .arg("snapshot")
-        .stdin(Stdio::null())
-        .stdout(Stdio::piped())
-        .stderr(Stdio::null());
+    command.arg(op).stdin(if bytes.is_some() { Stdio::piped() } else { Stdio::null() })
+        .stdout(Stdio::piped()).stderr(Stdio::null());
     #[cfg(windows)]
     {
         use std::os::windows::process::CommandExt;
-        command.creation_flags(0x08000000); // CREATE_NO_WINDOW
+        command.creation_flags(0x08000000);
     }
-    let mut child = command.spawn().map_err(|e| format!("Fixture engine startup failed: {e}"))?;
-    // Drain stdout concurrently so a small OS pipe buffer cannot stall the child.
-    let pipe = child.stdout.take().ok_or("Missing fixture stdout")?;
+    let mut child = command.spawn().map_err(|e| format!("Studio engine could not start: {e}"))?;
+    let pipe = child.stdout.take().ok_or("Missing engine stdout")?;
     let reader = std::thread::spawn(move || {
         let mut bytes = Vec::new();
-        pipe.take(128 * 1024 + 1).read_to_end(&mut bytes).map(|_| bytes)
+        pipe.take((MAX_RESPONSE + 1) as u64).read_to_end(&mut bytes).map(|_| bytes)
     });
-    let result = child.wait_timeout(Duration::from_secs(12));
-    match result {
+    let writer = if let Some(bytes) = bytes {
+        let mut pipe = child.stdin.take().ok_or("Missing engine stdin")?;
+        Some(std::thread::spawn(move || pipe.write_all(&bytes)))
+    } else {
+        None
+    };
+    match child.wait_timeout(Duration::from_secs(timeout_secs)) {
         Ok(Some(status)) => {
-            let bytes = reader.join().map_err(|_| "Fixture reader failed")?
-                .map_err(|e| e.to_string())?;
+            if let Some(writer) = writer {
+                writer.join().map_err(|_| "Engine request writer failed")?
+                    .map_err(|e| e.to_string())?;
+            }
+            let bytes = reader.join().map_err(|_| "Engine reader failed")?.map_err(|e| e.to_string())?;
             if !status.success() {
-                return Err(format!("Fixture engine failed: {status}"));
+                return Err(format!("Studio engine failed: {status}"));
             }
-            if bytes.len() > 128 * 1024 {
-                return Err("Fixture response is too large".into());
+            if bytes.len() > MAX_RESPONSE {
+                return Err("The read-only response is too large. Narrow your search.".into());
             }
-            serde_json::from_slice(&bytes).map_err(|e| format!("Invalid fixture response: {e}"))
+            let result: Value = serde_json::from_slice(&bytes).map_err(|e| format!("Invalid engine response: {e}"))?;
+            if op == "snapshot" {
+                return Ok(result);
+            }
+            if result["ok"] == true {
+                result.get("value").cloned().ok_or("Missing engine result".into())
+            } else {
+                Err(result["error"].as_str().unwrap_or("Read-only library request failed").to_owned())
+            }
         }
         _ => {
             let _ = child.kill();
             let _ = child.wait();
-            // The onedir fixture has no child processes; killing it closes its stdout.
+            if let Some(writer) = writer {
+                let _ = writer.join();
+            }
+            // Packaged onedir engine has no child processes.
             let _ = reader.join();
-            Err("Fixture engine deadline expired".into())
+            Err("Studio engine timed out. No source library changes were made. Try again.".into())
         }
     }
 }
 
+fn engine_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    app.path().resolve("engine/studio-engine.exe", BaseDirectory::Resource).map_err(|e| e.to_string())
+}
+
 #[tauri::command]
 async fn fixture_snapshot(app: tauri::AppHandle) -> Result<Value, String> {
-    let exe = app.path().resolve("engine/studio-engine.exe", BaseDirectory::Resource)
-        .map_err(|e| e.to_string())?;
-    tauri::async_runtime::spawn_blocking(move || run_snapshot(&exe))
+    let exe = engine_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || run_engine(&exe, "snapshot", None, 12))
         .await.map_err(|e| e.to_string())?
 }
 
+/// Serialize snapshot imports and requests in this application. The UI may
+/// discard an obsolete search response; no query can race an import here.
+#[tauri::command]
+async fn presets_request(app: tauri::AppHandle, operation: String, request: Option<Value>) -> Result<Value, String> {
+    let (op, timeout) = match operation.as_str() {
+        "status" => ("presets_status", 20),
+        "import" => ("presets_import", 180),
+        "query" => ("presets_query", 30),
+        "detail" => ("presets_detail", 30),
+        _ => return Err("Unsupported Presets request".into()),
+    };
+    if matches!(op, "presets_query" | "presets_detail") != request.is_some() {
+        return Err("Invalid Presets request payload".into());
+    }
+    let exe = engine_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let gate: State<SnapshotGate> = app.state();
+        let _guard = gate.0.lock().map_err(|_| "Read-only library engine unavailable")?;
+        run_engine(&exe, op, request, timeout)
+    }).await.map_err(|e| e.to_string())?
+}
+
 fn main() {
-    // Separate CLI check for an installed development build (no GUI, data or MIDI).
     if std::env::args().nth(1).as_deref() == Some("--self-test") {
         let ok = std::env::current_exe().ok()
             .and_then(|p| p.parent().map(|dir| dir.join("engine/studio-engine.exe")))
-            .and_then(|p| run_snapshot(&p).ok())
-            .is_some_and(|v| v["schemaVersion"] == 1 && v["sections"]["Songs"].is_array());
+            .is_some_and(|exe| {
+                let fixture = run_engine(&exe, "snapshot", None, 12).is_ok_and(|v| v["schemaVersion"] == 1 && v["sections"]["Songs"].is_array());
+                let presets = run_engine(&exe, "presets_selftest", None, 30).is_ok_and(|v| v["passed"] == true);
+                fixture && presets
+            });
         std::process::exit(if ok { 0 } else { 1 });
     }
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![fixture_snapshot])
+        .manage(SnapshotGate::default())
+        .invoke_handler(tauri::generate_handler![fixture_snapshot, presets_request])
         .run(tauri::generate_context!())
         .expect("Studio Manager preview could not start");
 }

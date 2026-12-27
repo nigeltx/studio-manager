@@ -1,13 +1,13 @@
 {
   "name": "studio-manager-v2",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420 --strictPort --open",
     "build": "tsc --noEmit && vite build --mode preview",
     "check": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/model.test.ts",
+    "test": "node --experimental-strip-types --test src/model.test.ts src/presetModel.test.ts",
     "desktop:dev": "tauri dev",
     "desktop:build": "tauri build --bundles nsis",
     "dev:server": "vite --host 127.0.0.1 --port 1420 --strictPort",

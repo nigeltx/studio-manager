@@ -1,0 +1,308 @@
+"""V2's read-only bridge to the V1 Presets index.
+
+Use the actual V1 search, type and instrument registry modules. Never instantiate
+the V1 DB class (it migrates and seeds the live database). Never call a scan,
+device driver, settings writer or file-format parser. Only V2's local snapshot is
+opened by SQLite. No source paths can be supplied by the webview.
+"""
+from __future__ import annotations
+
+from contextlib import ExitStack, closing, contextmanager
+import ctypes
+import hashlib
+import os
+from pathlib import Path
+import shutil
+import sqlite3
+import tempfile
+import time
+
+from sm import instruments
+from sm.patches.library import ptypes, search
+from sm.patches.library.db import SCHEMA, MIGRATIONS, LIVE_ORIGIN
+
+PAGE_SIZE = 100
+SOURCE_LABELS = {"ai": "AI", "free": "Free", "factory": "Factory", "paid": "Paid", "user": "User",
+                 "songs": "Songs", "unsorted": "Unsorted", "backup": "Backup", "card": "SD Card"}
+SORTS = {
+    "name": "p.name COLLATE NOCASE, p.synth, p.hash",
+    "instrument": "p.synth, p.name COLLATE NOCASE, p.hash",
+    "rating": "COALESCE(m.rating, 0) DESC, p.name COLLATE NOCASE, p.hash",
+    "id": "pi.code IS NULL, pi.code, pi.num, p.name COLLATE NOCASE, p.hash",
+}
+ORDER_SUFFIX = " ORDER BY p.synth, pack, p.name COLLATE NOCASE"
+
+
+class LibraryError(ValueError):
+    """Safe, user-facing, recoverable errors."""
+
+
+def paths() -> tuple[Path, Path]:
+    base = os.environ.get("LOCALAPPDATA")
+    if not base:
+        raise LibraryError("The Windows local application data folder was not found.")
+    root = Path(base)
+    return (root / "StudioManager" / "patches.db",
+            root / "com.nigeltx.studiomanagerv2preview" / "presets" / "snapshot.db")
+
+
+@contextmanager
+def source_reader(path: Path):
+    """Read only; on Windows deny concurrent writers/deletion while copying.
+
+    A live V1 connection uses write-capable SQLite handles. Rather than opening
+    its SQLite database, create a read-only Win32 handle with FILE_SHARE_READ.
+    If V1 (or any writer) holds it, fail and ask the user to close the app.
+    """
+    if os.name != "nt":
+        with path.open("rb") as file:
+            yield file
+        return
+    from ctypes import wintypes
+    import msvcrt
+
+    kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+    create = kernel.CreateFileW
+    create.argtypes = [wintypes.LPCWSTR, wintypes.DWORD, wintypes.DWORD, wintypes.LPVOID,
+                       wintypes.DWORD, wintypes.DWORD, wintypes.HANDLE]
+    create.restype = wintypes.HANDLE
+    close = kernel.CloseHandle
+    close.argtypes = [wintypes.HANDLE]
+    close.restype = wintypes.BOOL
+    handle = create(str(path), 0x80000000, 1, None, 3, 0x80, None)  # READ, share READ, OPEN_EXISTING
+    if handle == ctypes.c_void_p(-1).value:
+        err = ctypes.get_last_error()
+        if err in (2, 3):
+            raise FileNotFoundError(str(path))
+        if err in (5, 32, 33):
+            raise LibraryError("The V1 library is in use or inaccessible. Close Studio Manager 1.x, then try again.")
+        raise LibraryError(f"Could not open the V1 index for a safe read (Windows error {err}).")
+    try:
+        fd = msvcrt.open_osfhandle(handle, os.O_RDONLY | os.O_BINARY)
+    except Exception:
+        close(handle)
+        raise
+    with os.fdopen(fd, "rb") as file:
+        yield file
+
+
+def _sig(st):
+    return st.st_size, st.st_mtime_ns, st.st_ino
+
+
+def copy_quiescent_index(source: Path, target: Path):
+    """Copy main and any committed WAL/rollback journal while source is protected.
+
+    SQLite is *never* connected to the source; even its shared-memory sidecars
+    are untouched. The WAL is copied, not -shm (the copy reconstructs its own).
+    On non-Windows this also checks size/mtime/identity; the native app is Windows-only.
+    """
+    if not source.is_file():
+        raise LibraryError("No V1 preset index found. Open Presets in Studio Manager 1.x, let it finish, close V1, then retry.")
+    with ExitStack() as stack:
+        main = stack.enter_context(source_reader(source))
+        pairs = [(source, target, main)]
+        for suffix in ("-wal", "-journal"):
+            path = Path(str(source) + suffix)
+            try:
+                reader = stack.enter_context(source_reader(path))
+            except FileNotFoundError:
+                continue
+            pairs.append((path, Path(str(target) + suffix), reader))
+        before = [(path, _sig(os.fstat(reader.fileno()))) for path, _, reader in pairs]
+        for _, dest, reader in pairs:
+            with dest.open("wb") as out:
+                shutil.copyfileobj(reader, out, length=1024 * 1024)
+        for (path, signature), (_, _, reader) in zip(before, pairs):
+            if _sig(os.fstat(reader.fileno())) != signature or _sig(path.stat()) != signature:
+                raise LibraryError("The V1 index changed during the copy. Close V1, then try again.")
+        names = {path for path, _, _ in pairs}
+        if any(Path(str(source) + s).exists() and Path(str(source) + s) not in names
+               for s in ("-wal", "-journal")):
+            raise LibraryError("V1 changed its journal during the copy. Close V1, then try again.")
+
+
+@contextmanager
+def read_snapshot(path: Path):
+    if not path.is_file():
+        raise LibraryError("No saved V1 snapshot. Choose Load V1 presets first.")
+    con = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True, timeout=3)
+    try:
+        con.row_factory = sqlite3.Row
+        con.execute("PRAGMA query_only=ON")
+        con.execute("PRAGMA trusted_schema=OFF")
+        yield con
+    finally:
+        con.close()
+
+
+def _schema_check(con):
+    # Verify V1's full list query without invoking DB.__init__ or migrations.
+    sql, params = search.build("", {})
+    con.execute(sql + " LIMIT 1", params).fetchall()
+    for sql in ("SELECT hash, code, num FROM pid LIMIT 0",
+                "SELECT hash, path, folder FROM patch_file LIMIT 0",
+                "SELECT hash, read_at, how FROM slot_state LIMIT 0"):
+        con.execute(sql).fetchall()
+
+
+def import_index(source: Path, dest: Path) -> dict:
+    if source.resolve() == dest.resolve():
+        raise LibraryError("The source and snapshot must be different files.")
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    # Stage in the destination directory; atomic replacement only after checks.
+    with tempfile.TemporaryDirectory(prefix="import-", dir=dest.parent) as tmp:
+        staged = Path(tmp) / "snapshot.db"
+        copy_quiescent_index(source, staged)
+        with closing(sqlite3.connect(staged, timeout=4)) as con:
+            # All writes at this point are to the V2 staging copy alone. Let
+            # SQLite recover its copied journal, checkpoint, and leave DELETE mode.
+            con.execute("PRAGMA trusted_schema=OFF")
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)").fetchall()
+            mode = con.execute("PRAGMA journal_mode=DELETE").fetchone()[0]
+            if mode.lower() != "delete":
+                raise LibraryError("Could not consolidate the snapshot journal.")
+            if con.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
+                raise LibraryError("The copied library failed its integrity check. No saved snapshot was replaced.")
+            _schema_check(con)
+            con.commit()
+        os.replace(staged, dest)
+    os.utime(dest, None)  # Only V2's copy, timestamp marks the successful load.
+    return status(dest)
+
+
+def status(path: Path) -> dict:
+    if not path.is_file():
+        return {"available": False, "total": 0, "capturedAt": None, "instruments": [], "types": [], "sources": []}
+    with read_snapshot(path) as con:
+        keys = [r[0] for r in con.execute("SELECT DISTINCT synth FROM patch ORDER BY synth")]
+        src = [r[0] for r in con.execute("SELECT DISTINCT type FROM source ORDER BY type")]
+        n = con.execute("SELECT COUNT(*) FROM patch").fetchone()[0]
+    return {"available": True, "total": n, "capturedAt": path.stat().st_mtime,
+            "instruments": [{"key": key, "label": instruments.label(key)} for key in keys],
+            "types": [*ptypes.ALL_TYPES, "Drums", ptypes.UNKNOWN],
+            "sources": [{"key": kind, "label": SOURCE_LABELS.get(kind, kind)} for kind in src]}
+
+
+def bounded_text(value, max_len=512):
+    if not isinstance(value, str) or len(value) > max_len:
+        raise LibraryError("Invalid or too long search/filter value.")
+    return value
+
+
+def row_data(row):
+    r = dict(row)
+    sources = sorted(set((r["types"] or "").split(",")) - {""})
+    return {
+        "key": r["hash"], "id": r["pid"], "name": r["name"],
+        "instrument": instruments.label(r["synth"]), "instrumentKey": r["synth"],
+        "types": ptypes.unpack(r["ptypes"]) or [ptypes.UNKNOWN] if r["kind"] == "sound" else [],
+        "kind": r["kind"], "format": r["fmt"] or "",
+        "typeUser": bool(r["ptype_user"]), "typeWhy": ptypes.how(r) if r["kind"] == "sound" else "",
+        "pack": r["pack"] or "", "source": [SOURCE_LABELS.get(t, t) for t in sources],
+        "rating": r["rating"] if r["rating"] is not None else 0,
+        "hasRating": r["rating"] is not None, "factory": bool(r["is_factory"]), "blank": bool(r["blank"]),
+        "copies": r["n_origins"], "slots": r["slots"] or "", "hasPreview": bool(r["has_preview"]),
+        "onRecord": bool(r["on_synth"]), "confirmedTags": [t for t in (r["tags"] or "").split() if not t.endswith("?")],
+    }
+
+
+def query(path: Path, request: dict) -> dict:
+    if not isinstance(request, dict) or set(request) - {"text", "synth", "ptype", "source", "rating", "sort", "page"}:
+        raise LibraryError("Unsupported query fields.")
+    text = bounded_text(request.get("text", ""))
+    synth, kind, source = (bounded_text(request.get(k, ""), 100) for k in ("synth", "ptype", "source"))
+    if kind and kind not in (*ptypes.ALL_TYPES, "Drums", ptypes.UNKNOWN):
+        raise LibraryError("Unknown preset type.")
+    sort = request.get("sort", "name")
+    page = request.get("page", 0)
+    rating = request.get("rating", 0)
+    if sort not in SORTS or type(page) is not int or not 0 <= page <= 100000 or type(rating) is not int or not 0 <= rating <= 5:
+        raise LibraryError("Invalid preset search options.")
+    scope = {"synth": synth, "ptype": kind, "type": source}
+    if rating:
+        text = (text + f" rating:>={rating}").strip()
+    sql, args = search.build(text, scope)
+    if not sql.endswith(ORDER_SUFFIX):
+        raise LibraryError("The V1 search query changed. Please update the V2 adapter.")
+    base = sql[:-len(ORDER_SUFFIX)]
+    with read_snapshot(path) as con:
+        count = con.execute("SELECT COUNT(*) FROM (" + base + ")", args).fetchone()[0]
+        page = min(page, max(0, (count - 1) // PAGE_SIZE))
+        rows = con.execute(base + " ORDER BY " + SORTS[sort] + " LIMIT ? OFFSET ?",
+                           [*args, PAGE_SIZE, page * PAGE_SIZE]).fetchall()
+    return {"total": count, "page": page, "pageSize": PAGE_SIZE, "rows": [row_data(r) for r in rows]}
+
+
+def details(path: Path, key: str) -> dict:
+    key = bounded_text(key, 128)
+    with read_snapshot(path) as con:
+        row = con.execute(*search.one(key)).fetchone()
+        if row is None:
+            raise LibraryError("That preset was not in the saved snapshot. Refresh the list.")
+        tags = [dict(x) for x in con.execute(
+            "SELECT t.name, t.grp, pt.origin, pt.confirmed FROM patch_tag pt JOIN tag t ON t.id=pt.tag_id "
+            "WHERE pt.hash=? ORDER BY pt.confirmed DESC, t.name", (key,))]
+        origins = [dict(x) for x in con.execute(
+            "SELECT sf.rel, s.type, s.pack, po.idx, po.bank, po.slot, po.name "
+            "FROM patch_origin po JOIN source_file sf ON sf.id=po.file_id JOIN source s ON s.id=sf.source_id "
+            "WHERE po.patch_id=? ORDER BY s.type, sf.rel, po.idx", (row["id"],))]
+        files = [dict(x) for x in con.execute("SELECT path, folder FROM patch_file WHERE hash=? ORDER BY path", (key,))]
+        crates = [r[0] for r in con.execute("SELECT c.name FROM crate_patch cp JOIN crate c ON c.id=cp.crate_id "
+                                             "WHERE cp.hash=? ORDER BY c.name", (key,))]
+        slots = [dict(x) for x in con.execute("SELECT synth, bank, slot, place, name, read_at, how FROM slot_state "
+                                               "WHERE hash=? ORDER BY synth, bank, slot", (key,))]
+        for s in slots:
+            s["instrument"] = instruments.label(s.pop("synth"))
+        previews = [dict(x) for x in con.execute("SELECT path, kind FROM preview WHERE hash=? ORDER BY kind", (key,))]
+        m = con.execute("SELECT last_heard, times_heard FROM meta WHERE hash=?", (key,)).fetchone()
+    return {"row": row_data(row), "notes": row["notes"] or "", "tags": tags, "origins": origins,
+            "files": files, "crates": crates, "slots": slots, "previews": previews,
+            "lastHeard": m["last_heard"] if m else None, "timesHeard": (m["times_heard"] or 0) if m else 0}
+
+
+def synthetic_index(path: Path, n=1):
+    """Synthetic-only V1 schema fixture for package self-test and regression tests."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as con:
+        con.executescript(SCHEMA)
+        for table, cols in MIGRATIONS.items():
+            for name, decl in cols:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {name} {decl}")
+        con.executescript(LIVE_ORIGIN + ";")
+        con.execute("INSERT INTO source(id,root,synth,type,pack) VALUES(1,'synthetic','take5','factory','Example Pack')")
+        con.execute("INSERT INTO source_file(id,source_id,path,rel,status) VALUES(1,1,'synthetic/file','Factory/test.syx','ok')")
+        for i in range(n):
+            key = f"demo-{i:04d}"
+            con.execute("INSERT INTO patch(id,synth,name,hash,data,fmt,kind) VALUES(?,?,?,?,?,?,?)",
+                        (i+1,"take5" if i%2==0 else "sub37", f"Test bass {i:04d}",key,b"synthetic-only","syx","sound"))
+            con.execute("INSERT INTO pid VALUES(?, 'BA', ?)", (key,i+1))
+            con.execute("INSERT INTO meta(hash,rating,notes) VALUES(?,?,?)", (key, 4 if i==0 else 2, "Synthetic self-test metadata"))
+            con.execute("INSERT INTO type_guess VALUES(?, ',Lead,', 'name', 2)", (key,))
+            con.execute("INSERT INTO type_user VALUES(?, ',Bass,')", (key,))
+            con.execute("INSERT INTO patch_origin(patch_id,file_id,idx,name,bank,slot) VALUES(?,1,?, ?,1,1)", (i+1,i,f"Example {i}"))
+        con.execute("INSERT INTO tag VALUES(1,'warm','character')")
+        con.execute("INSERT INTO patch_tag VALUES('demo-0000',1,'you',1)")
+        con.execute("INSERT INTO crate VALUES(1,'Demo crate',NULL)")
+        con.execute("INSERT INTO crate_patch VALUES(1,'demo-0000',1)")
+        con.execute("INSERT INTO slot_state(synth,bank,slot,hash,read_at,place,how) VALUES('take5',1,1,'demo-0000',123,'U1-01','read')")
+        con.commit()
+
+
+def selftest():
+    with tempfile.TemporaryDirectory(prefix="studiomanager2-test-") as tmp:
+        root = Path(tmp)
+        source = root / "source" / "patches.db"
+        dest = root / "v2" / "snapshot.db"
+        synthetic_index(source, 3)
+        before = hashlib.sha256(source.read_bytes()).hexdigest()
+        result = import_index(source, dest)
+        assert result["total"] == 3
+        rs = query(dest, {"text": "type:bass rating:>=4", "sort": "id"})
+        assert rs["total"] == 1 and rs["rows"][0]["id"] == "BA001"
+        d = details(dest, "demo-0000")
+        assert d["row"]["typeUser"] and d["row"]["factory"] and d["crates"] == ["Demo crate"]
+        assert d["notes"] == "Synthetic self-test metadata" and d["slots"][0]["place"] == "U1-01"
+        assert hashlib.sha256(source.read_bytes()).hexdigest() == before
+        assert not Path(str(source) + "-wal").exists() and not Path(str(source) + "-shm").exists()
+    return {"passed": True}

@@ -4,6 +4,7 @@ import { AudioLines, Disc3, Drum, SlidersHorizontal, Waves, ListMusic, Search, S
 import { invoke } from "@tauri-apps/api/core";
 import fixtures from "./fixtures.json";
 import { allEntries, filtered, sections, validateSnapshot, type Entry, type Section, type Snapshot } from "./model";
+import { PresetsWorkspace } from "./PresetsWorkspace";
 import "./styles.css";
 
 const icons = {Songs: ListMusic, Patterns: AudioLines, Presets: SlidersHorizontal, Kits: Drum, Samples: Disc3, Effects: Waves};
@@ -24,6 +25,9 @@ function App(){
   const [dense,setDense]=useState(false);
   const [view,setView]=useState<"table"|"cards">("table");
   const [retry,setRetry]=useState(0);
+  const [presetMode,setPresetMode]=useState<"demo"|"library">("library");
+  const [presetCount,setPresetCount]=useState<number|null>(null);
+  const realPresets=native&&section==="Presets"&&presetMode==="library";
   useEffect(()=>{
     if(!native)return;
     let active=true;setEngine("connecting");setEngineError("");
@@ -38,21 +42,22 @@ function App(){
   const visible=useMemo(()=>filtered(entries,query,instrument,status,sort),[entries,query,instrument,status,sort]);
   const current=visible.find(e=>e.id===selected)??visible[0];
   const links=allEntries(snapshot).filter(e=>current?.links.includes(e.id));
-  const changeSection=(s:Section,id?:string)=>{setSection(s);setQuery("");setInstrument("");setStatus("");setSelected(id??snapshot.sections[s][0]?.id??"");};
+  const changeSection=(s:Section,id?:string)=>{setSection(s);if(s==="Presets")setPresetMode(id?"demo":"library");setQuery("");setInstrument("");setStatus("");setSelected(id??snapshot.sections[s][0]?.id??"");};
   const pick=(e:Entry)=>{setSelected(e.id);setInspector(true)};
   const activeFilters=!!(query||instrument||status);
-  return <main className={"app "+(dense?"dense":"")}>
+  return <main className={"app "+(dense?"dense ":"")+(realPresets?"real-presets":"")}>
     <aside className="sidebar">
       <div className="brand"><Logo/><div><b>STUDIO<span> / </span>MANAGER</b><small>Studio workspace</small></div></div>
       <div className="nav-head">LIBRARY</div>
-      <nav aria-label="Library">{sections.map(s=>{const Icon=icons[s];return <button key={s} className={"nav "+(section===s?"active":"")} onClick={()=>changeSection(s)} aria-current={section===s?"page":undefined}><Icon size={19}/><span>{s}</span><small>{snapshot.sections[s].length}</small></button>})}</nav>
+      <nav aria-label="Library">{sections.map(s=>{const Icon=icons[s];return <button key={s} className={"nav "+(section===s?"active":"")} onClick={()=>changeSection(s)} aria-current={section===s?"page":undefined}><Icon size={19}/><span>{s}</span><small>{native?(s==="Presets"?(section==="Presets"&&presetMode==="demo"?"Demo":presetCount==null?"—":presetCount.toLocaleString()):"Demo"):snapshot.sections[s].length}</small></button>})}</nav>
       <div className="sidebar-bottom"><div className="offline-icon"><ScanLine size={20}/></div><div><b>Preview workspace</b><small>No hardware connected</small></div></div>
-      <div className="version">V2 · 0.1.0 <span>DEVELOPMENT</span></div>
+      <div className="version">V2 · 0.2.0 <span>DEVELOPMENT</span></div>
     </aside>
     <section className="workspace">
-      <header className="topbar"><div className="breadcrumb"><span>Library</span><ChevronRight size={14}/><b>{section}</b></div><div className="top-right"><span className="demo"><i/> DEMO DATA</span><button className="icon-button" title={inspector?"Hide inspector":"Show inspector"} aria-label={inspector?"Hide inspector":"Show inspector"} onClick={()=>setInspector(v=>!v)}>{inspector?<PanelRightClose size={19}/>:<PanelRightOpen size={19}/>}</button></div></header>
-      {engine==="error"&&<div className="error" role="alert"><CircleAlert size={17}/><div>Native engine unavailable. Using sample data only. <small>{engineError}</small></div><button onClick={()=>setRetry(x=>x+1)}>Retry</button></div>}
-      <div className="heading"><h1>{section}</h1></div>
+      <header className="topbar"><div className="breadcrumb"><span>Library</span><ChevronRight size={14}/><b>{section}</b></div><div className="top-right"><span className="demo"><i/> {realPresets?"V1 READ-ONLY LIBRARY":"DEMO DATA"}</span><button className="icon-button" title={inspector?"Hide inspector":"Show inspector"} aria-label={inspector?"Hide inspector":"Show inspector"} onClick={()=>setInspector(v=>!v)}>{inspector?<PanelRightClose size={19}/>:<PanelRightOpen size={19}/>}</button></div></header>
+      {engine==="error"&&<div className="error" role="alert"><CircleAlert size={17}/><div>Native engine unavailable. Only the demo data is available. <small>{engineError}</small></div><button onClick={()=>setRetry(x=>x+1)}>Retry</button></div>}
+      <div className="heading"><h1>{section}</h1>{native&&section==="Presets"&&<button className="mode-toggle" onClick={()=>setPresetMode(realPresets?"demo":"library")}>{realPresets?"View demo data":"Open V1 library"}</button>}</div>
+      {realPresets?<PresetsWorkspace inspector={inspector} setInspector={setInspector} dense={dense} setDense={setDense} onCount={setPresetCount}/>:<>
       <div className="toolbar">
         <label className="search"><Search size={17}/><input id="search" aria-label={"Search "+section} placeholder={"Search "+section.toLowerCase()+"…"} value={query} onChange={e=>setQuery(e.target.value)}/><kbd>Ctrl K</kbd></label>
         <div className="select-wrap"><ListFilter size={15}/><select aria-label="Instrument filter" value={instrument} onChange={e=>setInstrument(e.target.value)}><option value="">All instruments</option>{[...new Set(entries.map(e=>e.instrument))].sort().map(v=><option key={v}>{v}</option>)}</select><ChevronDown size={13}/></div>
@@ -69,7 +74,8 @@ function App(){
         </div>
         {inspector&&<aside className="inspector" aria-label="Selected item details"><div className="inspector-header"><span>DETAILS</span><button className="icon-button" aria-label="Close details" onClick={()=>setInspector(false)}><PanelRightClose size={17}/></button></div>{current?<><div className="detail-top"><div className="detail-icon">{React.createElement(icons[section],{size:26,strokeWidth:1.6})}</div><div className="detail-id">{current.id}</div><h2>{current.name}</h2><Status value={current.status}/></div><div className="properties"><div><small>{section==="Songs"?"Genre":"Type"}</small><b>{current.category}</b></div><div><small>Instrument</small><b>{current.instrument}</b></div><div><small>Details</small><b>{current.detail}</b></div><div><small>Rating</small><Stars rating={current.rating}/></div></div><div className="detail-block"><h3>Notes</h3><p>{current.notes}</p></div><div className="detail-block"><h3>Linked assets <span>{links.length}</span></h3>{links.length?links.map(e=><button className="link-row" key={e.id} onClick={()=>changeSection(e.section,e.id)}><span className="entry-icon">{React.createElement(icons[e.section],{size:15})}</span><span><b>{e.name}</b><small>{e.section} · {e.id}</small></span><ArrowUpRight size={15}/></button>):<p>No linked assets.</p>}</div></>:<div className="detail-block"><p>No item selected.</p></div>}</aside>}
       </div>
-      <footer><span><CircleCheck size={14}/> {engine==="ready"?"Native fixture engine online":engine==="connecting"?"Connecting to fixture engine…":engine==="error"?"Fallback demo":"Offline demo"}</span><span>Read-only · No studio files or devices accessed</span></footer>
+      </>}
+      <footer><span><CircleCheck size={14}/> {engine==="ready"?"Native studio engine online":engine==="connecting"?"Connecting to fixture engine…":engine==="error"?"Fallback demo":"Offline demo"}</span><span>{realPresets?"V1 snapshot · No source writes or device access":"Read-only · Demo data only"}</span></footer>
     </section>
   </main>
 }
