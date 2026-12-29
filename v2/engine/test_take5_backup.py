@@ -113,6 +113,68 @@ class TestBackup(unittest.TestCase):
         self.assertFalse(result["rows"][1]["inLibrary"])
         self.assertEqual(before,(digest(source),digest(self.dest)))
 
+    def configure_drive(self):
+        studio=self.root/"Studio"
+        take5_dir=studio/"Patches"/"Take 5"
+        (take5_dir/"Sources").mkdir(parents=True,exist_ok=True)
+        (take5_dir/"Backups").mkdir(exist_ok=True)
+        t5.atomic_json(self.root/"StudioManager"/"settings.json",{"studio_root":str(studio)})
+        return take5_dir/"Backups"/"Studio Manager V2"
+
+    def test_automatic_drive_copy_and_catalog(self):
+        target=self.configure_drive()
+        result=self.run_capture("bank",1,None)
+        path=Path(result["path"]); remote=target/path.name
+        self.assertEqual(result["delivery"]["state"],"copied")
+        self.assertEqual(path.read_bytes(),remote.read_bytes())
+        self.assertEqual(backup.verify_archive(path),backup.verify_archive(remote))
+        self.assertEqual(len(backup.catalog(self.dest)["captures"]),1)
+        path.unlink() # Synthetic only: verify a remote-only existing backup is visible.
+        self.assertEqual(backup.handle(self.dest,"presets_midi_backup_detail",{"name":path.name})["delivery"]["state"],"copied")
+        self.assertEqual(backup.catalog(self.dest)["localCount"],0)
+
+    def test_migrate_old_backups_idempotently_and_conflict(self):
+        result=self.run_capture("slot",1,1)
+        path=Path(result["path"]); original=path.read_bytes()
+        self.assertEqual(result["delivery"]["state"],"local")
+        target=self.configure_drive()
+        with patch.object(t5.hub,"Device",side_effect=AssertionError("No MIDI")):
+            self.assertEqual(backup.sync_saved(self.dest),{"copied":1,"already":0,"failed":[]})
+            self.assertEqual(backup.sync_saved(self.dest),{"copied":0,"already":1,"failed":[]})
+            remote=target/path.name
+            self.assertEqual(remote.read_bytes(),original)
+            remote.write_bytes(b"conflict")
+            result=backup.sync_saved(self.dest)
+            self.assertEqual((result["copied"],result["already"],len(result["failed"])),(0,0,1))
+            self.assertEqual(path.read_bytes(),original)
+            self.assertEqual(remote.read_bytes(),b"conflict")
+            self.assertEqual(backup.handle(self.dest,"presets_midi_backup_detail",{"name":path.name})["delivery"]["state"],"conflict")
+
+    def test_invalid_archive_is_not_copied_and_offline_keeps_local(self):
+        target=self.configure_drive()
+        with patch.object(backup.drive,"copy_verified",side_effect=OSError("offline")):
+            result=self.run_capture("slot",1,1)
+        path=Path(result["path"])
+        self.assertIn("offline",result["delivery"]["message"])
+        self.assertEqual(backup.verify_archive(path)["count"],1)
+        path.write_bytes(b"bad zip")
+        self.assertEqual(len(backup.sync_saved(self.dest)["failed"]),1)
+        self.assertFalse((target/path.name).exists())
+
+    def test_snapshot_root_fallback(self):
+        studio=self.root/"Studio"
+        root=studio/"Patches"
+        (root/"Take 5"/"Sources").mkdir(parents=True)
+        (root/"Take 5"/"Backups").mkdir()
+        source=self.root/"v1"/"patches.db"
+        lib.synthetic_index(source,1)
+        with closing(sqlite3.connect(source)) as con:
+            con.execute("INSERT OR REPLACE INTO setting VALUES('library_root',?)",(str(root),));con.commit()
+        lib.import_index(source,self.dest)
+        before=(source.read_bytes(),self.dest.read_bytes())
+        self.assertEqual(self.run_capture("slot",1,1)["delivery"]["state"],"copied")
+        self.assertEqual(before,(source.read_bytes(),self.dest.read_bytes()))
+
     def test_no_auto_hardware_and_invalid_scope(self):
         with patch.object(t5.hub,"Device",side_effect=AssertionError("No MIDI")):
             self.assertEqual(backup.catalog(self.dest)["captures"],[])

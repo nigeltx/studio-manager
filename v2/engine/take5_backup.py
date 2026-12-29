@@ -20,6 +20,7 @@ import zlib
 
 import preset_library as lib
 import take5_preview as t5
+import take5_backup_drive as drive
 from sm.patches.drivers import take5
 from sm.patches.library import formats
 
@@ -121,9 +122,15 @@ def archive_path(dest,name):
     if not isinstance(name,str) or not ARCHIVE_RE.fullmatch(name):
         t5.fail("Choose an existing V2 Take 5 backup.")
     path=folder(dest)/name
-    if path.is_symlink() or not path.is_file():
-        t5.fail("Backup file not found in the local V2 folder.")
-    return path
+    if path.is_file() and not path.is_symlink():
+        return path
+    try:
+        cloud=drive.target(dest)/name
+        if cloud.is_file() and not cloud.is_symlink():
+            return cloud
+    except (lib.LibraryError,OSError):
+        pass
+    t5.fail("Backup file not found in local V2 or the Studio backup folder.")
 
 
 def selected_from_manifest(manifest):
@@ -238,16 +245,46 @@ def comparison(dest,rows):
         return [{**r,"inLibrary":None} for r in rows]
 
 
+def delivery_status(dest,path):
+    state=drive.info(dest)
+    if not state["available"]:
+        return {"state":"unavailable","message":state["message"],"path":None}
+    dst=Path(state["folder"])/path.name
+    try:
+        if dst.exists() or dst.is_symlink():
+            if drive.digest(path,MAX_ARCHIVE)!=drive.digest(dst,MAX_ARCHIVE):
+                return {"state":"conflict","message":"The same filename on Drive has different bytes. Neither copy was changed.","path":str(dst)}
+            # The selected path was fully verified by the caller. Exact bytes
+            # on the synced filesystem are therefore the same verified archive.
+            return {"state":"copied","message":"Drive-folder copy verified. Google Drive for desktop syncs it to the cloud.","path":str(dst)}
+        return {"state":"local","message":"Local backup verified. Copy it to the Studio Drive folder.","path":None}
+    except (OSError,lib.LibraryError) as e:
+        return {"state":"unavailable","message":str(e),"path":None}
+
+
 def detail(dest,path,m):
     return {"capture":summary(path.name,m),"rows":comparison(dest,m["rows"]),
-            "path":str(path),"folder":str(folder(dest))}
+            "path":str(path),"folder":str(folder(dest)),"delivery":delivery_status(dest,path)}
+
+
+def archive_candidates(directory):
+    return [p for p in directory.glob("Take5-*.zip") if ARCHIVE_RE.fullmatch(p.name) and not p.is_symlink() and p.is_file()]
 
 
 def catalog(dest):
-    # List newest first; opening a capture performs full byte verification.
+    # Merge local and Drive-folder archives by exact filename. Prefer local
+    # when both exist; detail compares their bytes and flags conflicts.
     directory=folder(dest)
+    state=drive.info(dest)
+    paths={}
+    if state["available"]:
+        try:
+            paths.update({p.name:p for p in archive_candidates(Path(state["folder"]))})
+        except OSError as e:
+            state={**state,"available":False,"message":str(e)}
+    paths.update({p.name:p for p in archive_candidates(directory)})
     captures=[];invalid=[]
-    for path in sorted(directory.glob("Take5-*.zip"),key=lambda p:p.name.split("-")[2] if len(p.name.split("-"))>2 else "",reverse=True):
+    for path in sorted(paths.values(),key=lambda p:p.name.split("-")[2],reverse=True):
         if ARCHIVE_RE.fullmatch(path.name) and not path.is_symlink() and path.is_file():
             try:
                 if path.stat().st_size>MAX_ARCHIVE:
@@ -263,7 +300,7 @@ def catalog(dest):
             if len(captures)+len(invalid)>=MAX_CATALOG:
                 break
     captures.sort(key=lambda x:x["capturedAt"],reverse=True)
-    return {"captures":captures,"invalid":invalid,"folder":str(directory)}
+    return {"captures":captures,"invalid":invalid,"folder":str(directory),"drive":state,"localCount":len(archive_candidates(directory))}
 
 
 def capture(dest,body,progress=lambda _done,_total,_place:None):
@@ -291,12 +328,43 @@ def capture(dest,body,progress=lambda _done,_total,_place:None):
             t5.fail("The current edit buffer could not be verified unchanged. No backup published; no write commands were sent.")
     progress(len(records),len(selected),"Verifying backup")
     path,m=save_archive(dest,body["scope"],body["bank"],body["slot"],records,pre.os_version)
+    progress(len(records),len(selected),"Copying verified backup to Studio Drive folder")
+    try:
+        drive.copy_verified(dest,path,verify_archive,MAX_ARCHIVE)
+    except (OSError,lib.LibraryError) as e:
+        # Local archive is already durable. Report the separate delivery
+        # failure without asking the owner to re-read the instrument.
+        result=detail(dest,path,m)
+        result["delivery"]={"state":"local","message":"Backup saved locally; Drive copy not completed: "+str(e),"path":None}
+        return result
     return detail(dest,path,m)
+
+
+def sync_saved(dest):
+    # Explicit filesystem-only action. Copies existing 0.5.0 archives without
+    # opening MIDI. Each copy is independent, idempotent, and non-destructive.
+    drive.target(dest)
+    paths=sorted(archive_candidates(folder(dest)),key=lambda p:p.name)
+    result={"copied":0,"already":0,"failed":[]}
+    for path in paths:
+        try:
+            status=drive.copy_verified(dest,path,verify_archive,MAX_ARCHIVE)
+            result[status]+=1
+        except (OSError,lib.LibraryError) as e:
+            result["failed"].append({"name":path.name,"error":str(e)})
+    return result
 
 
 def handle(dest,op,body=None,progress=lambda _done,_total,_place:None):
     if op=="presets_midi_catalog":
         return catalog(dest)
+    if op=="presets_midi_backup_sync":
+        return sync_saved(dest)
+    if op=="presets_midi_backup_folder":
+        directory=drive.target(dest)
+        if not directory.is_dir():
+            t5.fail("The Studio Drive backup folder does not exist yet. Save or sync a backup first.")
+        return {"path":str(directory)}
     if op=="presets_midi_backup_detail":
         if not isinstance(body,dict) or set(body)!={"name"}:
             t5.fail("Choose a saved backup.")

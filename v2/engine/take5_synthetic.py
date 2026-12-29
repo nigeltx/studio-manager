@@ -97,5 +97,15 @@ def selftest(require_native=False):
         path,m=backup.save_archive(dest,"bank",17,None,records,"2.1.0")
         assert backup.verify_archive(path)==m and m["count"]==16
         assert len(backup.catalog(dest)["captures"])==1
+        studio=Path(tmp)/"Studio"
+        take5_dir=studio/"Patches"/"Take 5"
+        (take5_dir/"Sources").mkdir(parents=True)
+        (take5_dir/"Backups").mkdir()
+        t5.atomic_json(Path(tmp)/"StudioManager"/"settings.json",{"studio_root":str(studio)})
+        assert backup.sync_saved(dest)=={"copied":1,"already":0,"failed":[]}
+        target=backup.drive.target(dest)/path.name
+        assert target.read_bytes()==path.read_bytes() and backup.verify_archive(target)==m
+        assert backup.sync_saved(dest)=={"copied":0,"already":1,"failed":[]}
+        assert backup.detail(dest,path,m)["delivery"]["state"]=="copied"
     assert all(m==bytes(take5.INQUIRY) or m==bytes(take5.REQ_EDIT) or m in {bytes(take5.req_program(b,s)) for b,s in selected} for m in peer.sent)
-    return {"passed":True,"nativeMidiImported":t5.hub.rtmidi is not None,"backupVerified":True}
+    return {"passed":True,"nativeMidiImported":t5.hub.rtmidi is not None,"backupVerified":True,"driveCopyVerified":True}

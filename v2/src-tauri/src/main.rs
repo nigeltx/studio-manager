@@ -27,7 +27,7 @@ impl Drop for MidiBusy {
 /// Fixed bundled executable and allowlisted operation; never run a shell or a
 /// renderer-provided executable or path. Only small JSON requests via stdin.
 fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64, progress: Option<tauri::AppHandle>) -> Result<Value, String> {
-    if !matches!(op, "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest" | "presets_midi_status" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_selftest" | "presets_midi_catalog" | "presets_midi_backup_detail" | "presets_midi_capture") {
+    if !matches!(op, "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest" | "presets_midi_status" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_selftest" | "presets_midi_catalog" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_backup_sync" | "presets_midi_backup_folder") {
         return Err("Unsupported engine operation".into());
     }
     let bytes = input.map(|v| serde_json::to_vec(&v)).transpose().map_err(|e| e.to_string())?;
@@ -110,6 +110,8 @@ fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64, pro
             let _ = reader.join();
             if op == "presets_midi_capture" {
                 Err("Take 5 preset read timed out. No stored-program writes were sent. Check the backup list before retrying.".into())
+            } else if op == "presets_midi_backup_sync" {
+                Err("Drive-folder copy timed out. Local ZIPs are safe. Retry Sync local backups.".into())
             } else if op.starts_with("presets_midi_") {
                 Err("MIDI operation timed out. Check the Take 5 recovery status before retrying. No stored program writes were requested.".into())
             } else {
@@ -148,6 +150,7 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         "midi_restore" => ("presets_midi_restore", 35),
         "midi_catalog" => ("presets_midi_catalog", 30),
         "midi_backup_detail" => ("presets_midi_backup_detail", 30),
+        "midi_backup_sync" => ("presets_midi_backup_sync", 180),
         "midi_capture" => ("presets_midi_capture", 900),
         _ => return Err("Unsupported Presets request".into()),
     };
@@ -182,6 +185,28 @@ fn open_take5_backup_folder(app: tauri::AppHandle) -> Result<(), String> {
     { Err("Opening the backup folder is supported on Windows.".into()) }
 }
 
+/// Open only the destination resolved by the bundled engine, not a renderer path.
+#[tauri::command]
+async fn open_take5_drive_folder(app: tauri::AppHandle) -> Result<(), String> {
+    let exe = engine_path(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let gate: State<SnapshotGate> = app.state();
+        let _guard = gate.lock.lock().map_err(|_| "V2 library engine unavailable")?;
+        let result = run_engine(&exe, "presets_midi_backup_folder", None, 30, None)?;
+        let folder = PathBuf::from(result["path"].as_str().ok_or("Missing Drive folder")?);
+        if !folder.is_absolute() || !folder.ends_with(Path::new("Take 5").join("Backups").join("Studio Manager V2")) || !folder.is_dir() {
+            return Err("Studio Drive backup folder is unavailable.".into());
+        }
+        #[cfg(windows)]
+        {
+            Command::new("explorer.exe").arg(&folder).spawn().map_err(|e| e.to_string())?;
+            Ok(())
+        }
+        #[cfg(not(windows))]
+        { Err("Opening the Drive folder is supported on Windows.".into()) }
+    }).await.map_err(|e| e.to_string())?
+}
+
 fn main() {
     if std::env::args().nth(1).as_deref() == Some("--self-test") {
         let ok = std::env::current_exe().ok()
@@ -189,7 +214,7 @@ fn main() {
             .is_some_and(|exe| {
                 let fixture = run_engine(&exe, "snapshot", None, 12, None).is_ok_and(|v| v["schemaVersion"] == 1 && v["sections"]["Songs"].is_array());
                 let presets = run_engine(&exe, "presets_selftest", None, 30, None).is_ok_and(|v| v["passed"] == true);
-                let midi = run_engine(&exe, "presets_midi_selftest", None, 30, None).is_ok_and(|v| v["passed"] == true && v["nativeMidiImported"] == true && v["backupVerified"] == true);
+                let midi = run_engine(&exe, "presets_midi_selftest", None, 30, None).is_ok_and(|v| v["passed"] == true && v["nativeMidiImported"] == true && v["backupVerified"] == true && v["driveCopyVerified"] == true);
                 fixture && presets && midi
             });
         std::process::exit(if ok { 0 } else { 1 });
@@ -203,7 +228,7 @@ fn main() {
                 }
             }
         })
-        .invoke_handler(tauri::generate_handler![fixture_snapshot, presets_request, open_take5_backup_folder])
+        .invoke_handler(tauri::generate_handler![fixture_snapshot, presets_request, open_take5_backup_folder, open_take5_drive_folder])
         .run(tauri::generate_context!())
         .expect("Studio Manager preview could not start");
 }

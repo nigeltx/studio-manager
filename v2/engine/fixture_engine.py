@@ -31,7 +31,7 @@ def main():
     if args == ["snapshot"]:
         send(snapshot())
         return 0
-    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_edit", "presets_preview", "presets_selftest", "presets_midi_status", "presets_midi_ports", "presets_midi_check", "presets_midi_audition", "presets_midi_restore", "presets_midi_selftest", "presets_midi_catalog", "presets_midi_backup_detail", "presets_midi_capture"}:
+    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_edit", "presets_preview", "presets_selftest", "presets_midi_status", "presets_midi_ports", "presets_midi_check", "presets_midi_audition", "presets_midi_restore", "presets_midi_selftest", "presets_midi_catalog", "presets_midi_backup_detail", "presets_midi_capture", "presets_midi_backup_sync", "presets_midi_backup_folder"}:
         print("Unsupported command. Only allowlisted library commands are available.", file=sys.stderr)
         return 2
     op = args[0]
@@ -49,8 +49,8 @@ def main():
                     result = presets.status(dest)
                 elif op == "presets_midi_status":
                     result = take5_preview.status(dest)
-                elif op == "presets_midi_catalog":
-                    result = take5_backup.catalog(dest)
+                elif op in ("presets_midi_catalog","presets_midi_backup_sync","presets_midi_backup_folder"):
+                    result = take5_backup.handle(dest,op)
                 elif op == "presets_import":
                     result = presets.import_index(source, dest)
                 else:
@@ -81,7 +81,7 @@ def main():
     except (OSError, ValueError, TypeError) as e:
         send({"ok": False, "error": "Unable to complete the V2 operation: " + str(e)})
     except Exception as e:
-        if op in ("presets_midi_capture","presets_midi_backup_detail","presets_midi_catalog"):
+        if op in ("presets_midi_capture","presets_midi_backup_detail","presets_midi_catalog","presets_midi_backup_sync","presets_midi_backup_folder"):
             send({"ok":False,"error":"Take 5 read or backup failed: "+str(e)})
         else:
             raise

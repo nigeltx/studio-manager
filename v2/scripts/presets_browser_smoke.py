@@ -26,14 +26,17 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
     source = base / "StudioManager" / "patches.db"
     synthetic_index(source, 205)
     add_synthetic_packs(source)
-    recordings=base/"recordings"
+    patches=base/"Studio"/"Patches"
+    (patches/"Take 5"/"Sources").mkdir(parents=True)
+    (patches/"Take 5"/"Backups").mkdir()
+    recordings=patches/"recordings"
     recordings.mkdir()
     preview=recordings/"synthetic.wav"
     with wave.open(str(preview),"wb") as w:
         w.setparams((1,2,8000,0,"NONE","not compressed"))
         w.writeframes(b"\0\0"*8000)
     with sqlite3.connect(source) as con:
-        con.execute("INSERT INTO setting VALUES('library_root',?)",(str(recordings),))
+        con.execute("INSERT INTO setting VALUES('library_root',?)",(str(patches),))
         con.execute("INSERT INTO preview VALUES('demo-0000',?,'pack demo')",(str(preview),))
     con.close()
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
@@ -49,7 +52,7 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
     def mock_invoke(cmd, args):
         if cmd == "fixture_snapshot":
             return json.loads((ROOT/"src"/"fixtures.json").read_text())
-        if cmd=="open_take5_backup_folder":
+        if cmd in ("open_take5_backup_folder","open_take5_drive_folder"):
             return {"ok":True,"value":None}
         assert cmd == "presets_request"
         op = args["operation"]
@@ -62,6 +65,9 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
                 return {"ok":True,"value":midi}
             if op=="midi_catalog":
                 return {"ok":True,"value":backup.catalog(backup_dest)}
+            if op=="midi_backup_sync":
+                assert body is None
+                return {"ok":True,"value":backup.sync_saved(backup_dest)}
             if op=="midi_backup_detail":
                 return {"ok":True,"value":backup.handle(backup_dest,"presets_midi_backup_detail",body)}
             assert body["closed"] is True
@@ -72,6 +78,7 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
                 selected=backup.addresses(body["scope"],body["bank"],body["slot"])
                 path,manifest=backup.save_archive(backup_dest,body["scope"],body["bank"],body["slot"],
                     [(b,s,program(b,s)) for b,s in selected],"2.1.0")
+                backup.drive.copy_verified(backup_dest,path,backup.verify_archive,backup.MAX_ARCHIVE)
                 return {"ok":True,"value":backup.detail(backup_dest,path,manifest)}
             if op=="midi_ports":
                 return {"ok":True,"value":{"inputs":["Synthetic Take 5 In"],"outputs":["Synthetic Take 5 Out"]}}
@@ -160,6 +167,7 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         dlg.get_by_role("button",name="Read slot").click()
         expect(dlg.get_by_text("Backup verified and saved",exact=True)).to_be_visible()
         expect(dlg.get_by_role("cell",name="F1-02",exact=True)).to_be_visible()
+        expect(dlg.get_by_text("Drive-folder copy verified.",exact=False)).to_be_visible()
         dlg.get_by_role("button",name="Read bank").click()
         expect(dlg.get_by_role("cell",name="F1-16",exact=True)).to_be_visible()
         expect(dlg.get_by_role("table").locator("tbody tr")).to_have_count(16)
@@ -178,6 +186,15 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         dlg.get_by_role("button",name="Close Take 5").click()
         page.get_by_role("button",name="Read & backup",exact=True).click()
         expect(dlg.get_by_role("combobox",name="Saved Take 5 backup").locator("option")).to_have_count(4)
+        # Simulate a 0.5.0 local-only archive and verify retry without hardware.
+        old,_=backup.save_archive(backup_dest,"slot",1,1,[(1,1,program(1,1))],"2.1.0")
+        dlg.get_by_role("button",name="Refresh saved backups").click()
+        expect(dlg.get_by_role("combobox",name="Saved Take 5 backup").locator("option")).to_have_count(5)
+        dlg.get_by_role("button",name="Sync local backups").click()
+        expect(dlg.get_by_text("1 copied · 3 already verified · 0 failed",exact=True)).to_be_visible()
+        assert (backup.drive.target(backup_dest)/old.name).read_bytes()==old.read_bytes()
+        dlg.get_by_role("button",name="Sync local backups").click()
+        expect(dlg.get_by_text("0 copied · 4 already verified · 0 failed",exact=True)).to_be_visible()
         expect(dlg.get_by_role("button",name="Read slot")).to_be_disabled()
         dlg.get_by_role("button",name="Close Take 5").click()
 

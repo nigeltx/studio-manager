@@ -272,3 +272,19 @@ read-only outbound gating, missing/wrong slot rejection, ZIP verification,
 local snapshot comparison and browser UI. Installed Windows self-test
 exercises a synthetic factory-bank capture and verified backup. No tests
 enumerate or open real MIDI ports.
+
+
+## 0.5.1 — Studio Drive backup delivery
+
+The Take 5 capture workflow still verifies and retains its local V2 ZIP,
+then copies the exact archive into `Studio/Patches/Take 5/Backups/Studio Manager V2`
+in the existing Drive for desktop Studio location. The destination is resolved
+read-only from the V1 Studio setting (or the imported library root). No OAuth
+credentials or direct cloud calls are added. Delivery is verified on the local
+synced filesystem; Drive for desktop controls cloud synchronization.
+
+If Drive is unavailable, the local backup remains safe. **Sync local backups**
+copies previously saved 0.5.0 or 0.5.1 archives without opening MIDI, verifying
+each ZIP and refusing to overwrite a different same-name file. Identical
+existing copies are verified rather than duplicated. The saved catalog combines
+both folders; local copies are never deleted. Open either folder from the UI.
