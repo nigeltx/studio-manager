@@ -173,15 +173,21 @@ def import_index(source: Path, dest: Path) -> dict:
 
 def status(path: Path) -> dict:
     if not path.is_file():
-        return {"available": False, "total": 0, "capturedAt": None, "instruments": [], "types": [], "sources": []}
+        return {"available": False, "total": 0, "capturedAt": None, "instruments": [], "types": [], "sources": [], "packs": []}
     with read_snapshot(path) as con:
         keys = [r[0] for r in con.execute("SELECT DISTINCT synth FROM patch ORDER BY synth")]
         src = [r[0] for r in con.execute("SELECT DISTINCT type FROM source ORDER BY type")]
+        # V1 defines membership via live_origin; do not show stale/empty source packs.
+        packs = [r[0] for r in con.execute(
+            "SELECT DISTINCT s.pack FROM live_origin po JOIN source_file sf ON sf.id=po.file_id "
+            "JOIN source s ON s.id=sf.source_id WHERE s.pack IS NOT NULL AND s.pack<>'' "
+            "ORDER BY s.pack COLLATE NOCASE, s.pack")]
         n = con.execute("SELECT COUNT(*) FROM patch").fetchone()[0]
     return {"available": True, "total": n, "capturedAt": path.stat().st_mtime,
             "instruments": [{"key": key, "label": instruments.label(key)} for key in keys],
             "types": [*ptypes.ALL_TYPES, "Drums", ptypes.UNKNOWN],
-            "sources": [{"key": kind, "label": SOURCE_LABELS.get(kind, kind)} for kind in src]}
+            "sources": [{"key": kind, "label": SOURCE_LABELS.get(kind, kind)} for kind in src],
+            "packs": packs}
 
 
 def bounded_text(value, max_len=512):
@@ -190,7 +196,7 @@ def bounded_text(value, max_len=512):
     return value
 
 
-def row_data(row):
+def row_data(row, matched_pack=""):
     r = dict(row)
     sources = sorted(set((r["types"] or "").split(",")) - {""})
     return {
@@ -199,7 +205,7 @@ def row_data(row):
         "types": ptypes.unpack(r["ptypes"]) or [ptypes.UNKNOWN] if r["kind"] == "sound" else [],
         "kind": r["kind"], "format": r["fmt"] or "",
         "typeUser": bool(r["ptype_user"]), "typeWhy": ptypes.how(r) if r["kind"] == "sound" else "",
-        "pack": r["pack"] or "", "source": [SOURCE_LABELS.get(t, t) for t in sources],
+        "pack": r["pack"] or "", "matchedPack": matched_pack, "source": [SOURCE_LABELS.get(t, t) for t in sources],
         "rating": r["rating"] if r["rating"] is not None else 0,
         "hasRating": r["rating"] is not None, "factory": bool(r["is_factory"]), "blank": bool(r["blank"]),
         "copies": r["n_origins"], "slots": r["slots"] or "", "hasPreview": bool(r["has_preview"]),
@@ -208,10 +214,11 @@ def row_data(row):
 
 
 def query(path: Path, request: dict) -> dict:
-    if not isinstance(request, dict) or set(request) - {"text", "synth", "ptype", "source", "rating", "sort", "page"}:
+    if not isinstance(request, dict) or set(request) - {"text", "synth", "ptype", "source", "pack", "rating", "sort", "page"}:
         raise LibraryError("Unsupported query fields.")
     text = bounded_text(request.get("text", ""))
     synth, kind, source = (bounded_text(request.get(k, ""), 100) for k in ("synth", "ptype", "source"))
+    pack = bounded_text(request.get("pack", ""), 1024)
     if kind and kind not in (*ptypes.ALL_TYPES, "Drums", ptypes.UNKNOWN):
         raise LibraryError("Unknown preset type.")
     sort = request.get("sort", "name")
@@ -219,7 +226,7 @@ def query(path: Path, request: dict) -> dict:
     rating = request.get("rating", 0)
     if sort not in SORTS or type(page) is not int or not 0 <= page <= 100000 or type(rating) is not int or not 0 <= rating <= 5:
         raise LibraryError("Invalid preset search options.")
-    scope = {"synth": synth, "ptype": kind, "type": source}
+    scope = {"synth": synth, "ptype": kind, "type": source, "pack": pack}
     if rating:
         text = (text + f" rating:>={rating}").strip()
     sql, args = search.build(text, scope)
@@ -231,7 +238,7 @@ def query(path: Path, request: dict) -> dict:
         page = min(page, max(0, (count - 1) // PAGE_SIZE))
         rows = con.execute(base + " ORDER BY " + SORTS[sort] + " LIMIT ? OFFSET ?",
                            [*args, PAGE_SIZE, page * PAGE_SIZE]).fetchall()
-    return {"total": count, "page": page, "pageSize": PAGE_SIZE, "rows": [row_data(r) for r in rows]}
+    return {"total": count, "page": page, "pageSize": PAGE_SIZE, "rows": [row_data(r, pack) for r in rows]}
 
 
 def details(path: Path, key: str) -> dict:
@@ -289,15 +296,41 @@ def synthetic_index(path: Path, n=1):
         con.commit()
 
 
+def add_synthetic_packs(path: Path):
+    """Add secondary, similarly named, literal wildcard and inactive packs to a fixture."""
+    with closing(sqlite3.connect(path)) as con:
+        for i, kind, pack in [
+            (2, "paid", "Example Pack Deluxe"),
+            (3, "free", "100%_ Space's Pack"),
+            (4, "paid", "Empty Pack"),
+            (5, "paid", "Hidden Pack"),
+            (6, "user", None),
+        ]:
+            con.execute("INSERT INTO source(id,root,synth,type,pack) VALUES(?,?,?,?,?)",
+                        (i, f"synthetic-{i}", "take5", kind, pack))
+            con.execute("INSERT INTO source_file(id,source_id,path,rel,status) VALUES(?,?,?,?,?)",
+                        (i, i, f"synthetic/file-{i}", f"Fixture/{i}.syx", "ok"))
+        # Preset 1 is in several packs and has two copies in Deluxe. Preset 2 is
+        # only in the original pack and an unpacked source; Hidden is put aside.
+        con.executemany("INSERT INTO patch_origin(patch_id,file_id,idx) VALUES(?,?,?)",
+                        [(1,2,0),(1,2,1),(1,3,0),(1,5,0),(2,6,0)])
+        con.execute("INSERT INTO dup_aside VALUES('demo-0000','Fixture/5.syx',0)")
+        con.commit()
+
+
 def selftest():
     with tempfile.TemporaryDirectory(prefix="studiomanager2-test-") as tmp:
         root = Path(tmp)
         source = root / "source" / "patches.db"
         dest = root / "v2" / "snapshot.db"
         synthetic_index(source, 3)
+        add_synthetic_packs(source)
         before = hashlib.sha256(source.read_bytes()).hexdigest()
         result = import_index(source, dest)
         assert result["total"] == 3
+        assert result["packs"] == ["100%_ Space's Pack", "Example Pack", "Example Pack Deluxe"]
+        assert query(dest, {"pack": "Example Pack", "source": "paid"})["total"] == 0
+        assert query(dest, {"pack": "Example Pack", "source": "factory"})["total"] == 3
         rs = query(dest, {"text": "type:bass rating:>=4", "sort": "id"})
         assert rs["total"] == 1 and rs["rows"][0]["id"] == "BA001"
         d = details(dest, "demo-0000")

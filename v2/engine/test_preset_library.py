@@ -10,7 +10,7 @@ from contextlib import closing
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 from preset_library import (LibraryError, copy_quiescent_index, details, import_index,
-                            query, read_snapshot, selftest, status, synthetic_index)
+                            query, read_snapshot, selftest, status, synthetic_index, add_synthetic_packs)
 
 def hashes(root):
     return {str(p.relative_to(root)): hashlib.sha256(p.read_bytes()).hexdigest()
@@ -43,6 +43,33 @@ class TestPresetLibrary(unittest.TestCase):
         self.assertEqual(query(self.dest, {"text":"tag:warm rating:>=4"})["total"],1)
         self.assertEqual(query(self.dest, {"rating": 4, "source":"factory"})["total"],1)
         self.assertEqual(query(self.dest, {"text":"crate:demo"})["total"],1)
+        self.assertUnchanged()
+
+    def test_pack_filter_exact_live_membership_and_combined_scopes(self):
+        add_synthetic_packs(self.source)
+        self.original = hashes(self.source.parent)
+        s = import_index(self.source, self.dest)
+        self.assertEqual(s["packs"], ["100%_ Space's Pack", "Example Pack", "Example Pack Deluxe"])
+        before = hashes(self.dest.parent)
+        original = query(self.dest, {"pack": "Example Pack", "sort": "id"})
+        self.assertEqual(original["total"], 205)
+        self.assertEqual(original["rows"][0]["matchedPack"], "Example Pack")
+        self.assertEqual(original["rows"][0]["pack"], "Example Pack Deluxe")
+        deluxe = query(self.dest, {"pack": "Example Pack Deluxe", "page": 2})
+        self.assertEqual(deluxe["total"], 1)  # two origins, one unique preset
+        self.assertEqual(deluxe["page"], 0)
+        self.assertEqual(deluxe["rows"][0]["id"], "BA001")
+        self.assertEqual(query(self.dest, {"pack": "Example Pack", "source": "paid"})["total"], 0)
+        self.assertEqual(query(self.dest, {"pack": "Example Pack Deluxe", "source": "paid",
+                                         "synth": "take5", "ptype": "Bass", "rating": 4,
+                                         "text": "tag:warm"})["total"], 1)
+        self.assertEqual(query(self.dest, {"pack": "Example Pack Deluxe", "synth": "sub37"})["total"], 0)
+        self.assertEqual(query(self.dest, {"pack": "100%_ Space's Pack"})["total"], 1)
+        for pack in ["100%", "Example", "Empty Pack", "Hidden Pack", "'; DROP TABLE patch;--"]:
+            self.assertEqual(query(self.dest, {"pack": pack})["total"], 0)
+        self.assertEqual(query(self.dest, {"pack": ""})["total"], 205)
+        self.assertEqual(query(self.dest, {"text": 'pack:"Example Pack"'})["total"], 205)
+        self.assertEqual(hashes(self.dest.parent), before)
         self.assertUnchanged()
 
     def test_details_and_unmodified_snapshot(self):
@@ -98,7 +125,7 @@ class TestPresetLibrary(unittest.TestCase):
     def test_bad_requests_do_not_write(self):
         import_index(self.source,self.dest)
         before = hashes(self.dest.parent)
-        for x in [{"sort":"name; DROP TABLE meta"}, {"page":-1}, {"path":"anything"}, {"rating":6}]:
+        for x in [{"sort":"name; DROP TABLE meta"}, {"page":-1}, {"path":"anything"}, {"rating":6}, {"pack":4}, {"pack":"a"*1025}]:
             with self.assertRaises(LibraryError):
                 query(self.dest,x)
         self.assertEqual(query(self.dest, {"text": "';DROP TABLE patch;--"})["total"],0)

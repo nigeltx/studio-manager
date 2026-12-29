@@ -111,3 +111,13 @@ read-only adapter per request; a supervised persistent service is a later perfor
 and reliability step once the slice is validated. Windows CI runs tests against synthetic
 V1 databases, checks live-writer refusal, packages the engine, then installs and runs both
 the fixture and Presets self-tests. Bench validation with Nigel's real index is pending.
+
+## 0.2.1 — Pack filter
+
+A direct **All packs** selector in the real Presets toolbar lists the non-empty pack names
+from the saved snapshot's live V1 origins. Choose a pack to filter by exact membership
+(including secondary origins); the source filter and pack must match the same origin.
+Instrument, type, rating, search, sorting, pagination, and Clear filters all compose with it.
+The selected matching pack is shown in results, with the primary pack still in the inspector.
+The earlier snapshot works after installing 0.2.1; refresh only if the V1 library changed.
+This remains an unsigned, read-only preview. Nigel reported 0.2.0 working on his studio PC.

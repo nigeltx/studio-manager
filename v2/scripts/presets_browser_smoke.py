@@ -15,12 +15,13 @@ from playwright.sync_api import sync_playwright, expect
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "engine"), str(ROOT.parent)]
-from preset_library import synthetic_index
+from preset_library import synthetic_index, add_synthetic_packs
 
 with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
     base = Path(temp)
     source = base / "StudioManager" / "patches.db"
     synthetic_index(source, 205)
+    add_synthetic_packs(source)
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     env = dict(os.environ, LOCALAPPDATA=temp)
     calls = []
@@ -66,6 +67,27 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         page.get_by_role("button",name="Next page").click()
         expect(page.get_by_text("201–205 of 205 matching presets")).to_be_visible()
         expect(page.get_by_role("button",name="Next page")).to_be_disabled()
+        pack = page.get_by_role("combobox",name="Pack filter")
+        expect(pack).to_be_in_viewport()
+        expect(pack.locator("option")).to_have_text(["All packs", "100%_ Space's Pack", "Example Pack", "Example Pack Deluxe"])
+        pack.select_option("Example Pack Deluxe")
+        expect(page.get_by_text("1–1 of 1 matching presets")).to_be_visible()
+        expect(page.get_by_role("heading",name="Test bass 0000")).to_be_visible()
+        expect(page.get_by_text("Page 1 of 1")).to_be_visible()
+        page.get_by_role("combobox",name="Source filter").select_option("factory")
+        expect(page.get_by_text("No matching presets")).to_be_visible()
+        page.get_by_role("button",name="Clear filters").first.click()
+        expect(pack).to_have_value("")
+        expect(page.get_by_text("1–100 of 205 matching presets")).to_be_visible()
+        pack.select_option("Example Pack")
+        expect(page.get_by_text("Matching pack",exact=True)).to_be_visible()
+        expect(page.locator(".preset-table tbody tr").first.locator("td").nth(3)).to_contain_text("Example Pack")
+        if os.environ.get("PRESET_PACK_SCREENSHOT"):
+            page.screenshot(path=os.environ["PRESET_PACK_SCREENSHOT"])
+        pack.select_option("100%_ Space's Pack")
+        expect(page.get_by_text("1–1 of 1 matching presets")).to_be_visible()
+        page.get_by_role("button",name="Clear filters").first.click()
+        expect(page.get_by_text("1–100 of 205 matching presets")).to_be_visible()
         page.get_by_role("textbox",name="Search presets").fill("type:bass rating:>=4")
         expect(page.get_by_text("1–1 of 1 matching presets")).to_be_visible()
         expect(page.get_by_role("heading",name="Test bass 0000")).to_be_visible()
@@ -94,5 +116,5 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         expect(page.get_by_role("button",name="Refresh from V1")).to_be_enabled()
         assert hashlib.sha256(source.read_bytes()).hexdigest()==digest
         assert not errors, errors
-        print("Native workspace browser smoke passed: import, browse, details, paging, advanced filters, error recovery, demo isolation")
+        print("Native workspace browser smoke passed: import, browse, details, paging, advanced and exact pack filters, error recovery, demo isolation")
         browser.close()
