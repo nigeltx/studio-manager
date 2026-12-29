@@ -47,13 +47,10 @@ jobs:
         run: |
           rustup default stable-x86_64-pc-windows-msvc
           rustc --version
-      # Bootstrap the lock exactly once. The generated lock artifact will be committed
-      # after validation; subsequent builds use the checked-in lock unchanged.
-      - name: Prepare Cargo lockfile
+      - name: Require checked-in Cargo lockfile
         run: |
           if (-not (Test-Path src-tauri/Cargo.lock)) {
-            cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
-            if ($LASTEXITCODE -ne 0) { throw 'Cargo lockfile generation failed' }
+            throw 'Cargo.lock is required; commit the deliberately resolved lockfile before building'
           }
       - name: Restore Rust build dependencies
         id: rust-cache

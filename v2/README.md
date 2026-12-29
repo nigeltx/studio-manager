@@ -135,9 +135,9 @@ still run on cache hits. The source-only/browser loop remains separate: build an
 installer when native implementation changes or a package/version bump requests
 a new desktop release, not on each small React/CSS edit.
 
-Cargo generates a lockfile for the initial cache warm-up if needed; the workflow
-exports it for check-in. Commit the verified lockfile to V2 so later builds do
-not resolve dependencies anew. Future release-version changes must update the
+The verified Cargo.lock from the successful initial Windows build is checked in;
+CI requires it and will not resolve dependencies anew. Its LF line endings are
+preserved on Windows for stable cache keys. Future release-version changes must update the
 workspace package version in Cargo.lock along with Cargo.toml; native dependency
 changes must deliberately refresh the lock. CI forwards --locked to Cargo and
 fails if the lockfile changes during the desktop build. Cache restores are
