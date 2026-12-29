@@ -2,7 +2,7 @@ name: V2 Windows development package
 on:
   push:
     branches: [v2-development]
-    paths: ['v2/src-tauri/**', 'v2/engine/**', 'v2/scripts/build-engine.ps1', 'v2/package.json', 'v2/package-lock.json', '.github/workflows/v2-windows.yml']
+    paths: ['v2/src-tauri/**', 'v2/engine/**', 'sm/**', 'v2/scripts/build-engine.ps1', 'v2/package.json', 'v2/package-lock.json', '.github/workflows/v2-windows.yml']
 permissions:
   contents: read
 concurrency:
@@ -23,21 +23,76 @@ jobs:
           cache: npm
           cache-dependency-path: v2/package-lock.json
       - uses: actions/setup-python@v5
+        id: python
         with:
           python-version: '3.12'
+      - name: Restore packaged read-only engine
+        id: engine-cache
+        uses: actions/cache@v4
+        with:
+          path: v2/src-tauri/resources/studio-engine
+          key: v2-engine-v1-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.python.outputs.python-version }}-pyinstaller-6.16.0-${{ hashFiles('v2/engine/**/*.py', 'v2/scripts/build-engine.ps1', 'v2/src/fixtures.json', 'sm/**', '!sm/**/__pycache__/**', '!sm/**/*.pyc') }}
       - name: Check engine
         run: python -m unittest discover -s engine
-      - name: Package read-only engine
+      - name: Package read-only engine (cold cache)
+        if: steps.engine-cache.outputs.cache-hit != 'true'
         run: |
           python -m pip install pyinstaller==6.16.0
           if ($LASTEXITCODE -ne 0) { throw 'PyInstaller install failed' }
           ./scripts/build-engine.ps1
+      - name: Verify cached read-only engine
+        if: steps.engine-cache.outputs.cache-hit == 'true'
+        run: ./scripts/build-engine.ps1 -ReuseCachedEngine
       - name: Check Rust
         run: |
           rustup default stable-x86_64-pc-windows-msvc
           rustc --version
+      # Bootstrap the lock exactly once. The generated lock artifact will be committed
+      # after validation; subsequent builds use the checked-in lock unchanged.
+      - name: Prepare Cargo lockfile
+        run: |
+          if (-not (Test-Path src-tauri/Cargo.lock)) {
+            cargo generate-lockfile --manifest-path src-tauri/Cargo.toml
+            if ($LASTEXITCODE -ne 0) { throw 'Cargo lockfile generation failed' }
+          }
+      - name: Restore Rust build dependencies
+        id: rust-cache
+        uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3, pinned
+        with:
+          workspaces: v2/src-tauri -> target
+          shared-key: studio-manager-v2-windows-msvc-x64-nsis
+          cache-workspace-crates: 'false'
+          cache-on-failure: 'false'
+          cache-bin: 'false'
       - run: npm ci
-      - run: npm run desktop:build
+      - name: Build fresh installer with locked dependencies
+        env:
+          ENGINE_CACHE_HIT: ${{ steps.engine-cache.outputs.cache-hit }}
+          RUST_CACHE_HIT: ${{ steps.rust-cache.outputs.cache-hit }}
+        run: |
+          $lockBefore = (Get-FileHash src-tauri/Cargo.lock -Algorithm SHA256).Hash
+          # Never ship an old installer restored from cache. Cargo also rebuilds
+          # the workspace application; cached dependency objects are reusable.
+          $bundle = 'src-tauri/target/release/bundle/nsis'
+          if (Test-Path $bundle) { Remove-Item $bundle -Recurse -Force }
+          $timer = [System.Diagnostics.Stopwatch]::StartNew()
+          npm run desktop:build -- -- --locked
+          if ($LASTEXITCODE -ne 0) { throw 'Tauri build failed' }
+          $timer.Stop()
+          if ((Get-FileHash src-tauri/Cargo.lock -Algorithm SHA256).Hash -ne $lockBefore) { throw 'Cargo lockfile changed during build' }
+          $seconds = [math]::Round($timer.Elapsed.TotalSeconds, 1)
+          Add-Content $env:GITHUB_STEP_SUMMARY "### Windows build metrics"
+          Add-Content $env:GITHUB_STEP_SUMMARY "- Engine cache exact hit: $env:ENGINE_CACHE_HIT"
+          Add-Content $env:GITHUB_STEP_SUMMARY "- Rust cache exact hit: $env:RUST_CACHE_HIT"
+          Add-Content $env:GITHUB_STEP_SUMMARY "- Desktop build seconds: $seconds"
+          Write-Host "V2 build metrics: engine_cache=$env:ENGINE_CACHE_HIT rust_cache=$env:RUST_CACHE_HIT desktop_seconds=$seconds"
+      - name: Preserve resolved Cargo lockfile
+        uses: actions/upload-artifact@v4
+        with:
+          name: studio-manager-v2-cargo-lock
+          path: v2/src-tauri/Cargo.lock
+          if-no-files-found: error
+          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: studio-manager-v2-windows-unsigned-development

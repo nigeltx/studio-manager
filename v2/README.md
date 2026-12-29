@@ -120,4 +120,29 @@ from the saved snapshot's live V1 origins. Choose a pack to filter by exact memb
 Instrument, type, rating, search, sorting, pagination, and Clear filters all compose with it.
 The selected matching pack is shown in results, with the primary pack still in the inspector.
 The earlier snapshot works after installing 0.2.1; refresh only if the V1 library changed.
-This remains an unsigned, read-only preview. Nigel reported 0.2.0 working on his studio PC.
+This remains an unsigned, read-only preview. Nigel confirmed 0.2.0 and 0.2.1 working on his studio PC.
+
+## Build optimization (0.2.1, CI-only)
+
+The installed 0.2.1 application is unchanged. The Windows workflow now reuses
+Rust dependency build artifacts via the pinned Rust Cache action and the packaged
+Python engine via an exact input key (Windows architecture, Python version,
+PyInstaller version, engine/source/fixture/build-script contents). No real studio
+data, credentials, or finished installer is cached by design. The workspace app
+is rebuilt, the old NSIS output is removed, and the fresh installer is tested on
+an independent clean Windows runner. Both engine unit and packaged self-tests
+still run on cache hits. The source-only/browser loop remains separate: build an
+installer when native implementation changes or a package/version bump requests
+a new desktop release, not on each small React/CSS edit.
+
+Cargo generates a lockfile for the initial cache warm-up if needed; the workflow
+exports it for check-in. Commit the verified lockfile to V2 so later builds do
+not resolve dependencies anew. Future release-version changes must update the
+workspace package version in Cargo.lock along with Cargo.toml; native dependency
+changes must deliberately refresh the lock. CI forwards --locked to Cargo and
+fails if the lockfile changes during the desktop build. Cache restores are
+opportunistic; an absent/evicted cache or a changed Rust toolchain causes a safe
+cold build. The build log and job summary record exact cache hits and desktop
+build seconds. Compare total package plus clean-install time too (including
+cache restore/save), not just the compilation step. Never publish an unverified
+artifact, and don't replace Nigel's installed/Drive 0.2.1 just to benchmark CI.
