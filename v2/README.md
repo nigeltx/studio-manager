@@ -222,3 +222,53 @@ validation on Nigel's Take 5 is still required. V1/main, original presets,
 other instruments, audio files, IDs, and V2's existing local metadata remain
 unchanged. Stored-slot transfers, factory operations, hardware scans/sync and
 additional devices are not part of 0.4.0.
+
+## 0.5.0 — Take 5 read and backup
+
+Presets → **Read & backup** opens the new Take 5 workspace. Check the
+connection once, then keep V1 and other MIDI applications closed and the
+instrument idle. Check the acknowledgement each time. Choose U1–U16 or
+F1–F16 and a slot; **Read slot** captures one stored preset, **Read bank**
+captures all 16, and **Back up all user banks** captures U1–U16 (256 slots,
+including U16-16 Basic Program). Factory banks may be read but never written.
+The live progress shows the actual number of validated replies, not an
+estimate. A full backup can take several minutes.
+
+Every operation re-identifies the Take 5, reads and validates the current edit
+buffer, and requests the selected stored programs by V1's proven protocol.
+The separate read-only gate accepts only inquiry, edit-buffer read and the
+exact selected slot read requests. It rejects every MIDI send/write/note and
+requires a complete valid program dump with matching bank and slot. After
+reading, the original edit buffer is checked again without sending any
+restore/write command. A missing/wrong reply, failed preflight, or unverified
+edit buffer stops the capture; no partial backup is published. Recovery from
+an interrupted 0.4.0 audition must be completed before reading.
+
+A capture is an immutable timestamped ZIP in
+`%LOCALAPPDATA%\com.nigeltx.studiomanagerv2preview\midi\backups\take5`.
+The archive uses V1-compatible concatenated, addressed SysEx bank files
+(`U01.syx` … `F16.syx`) and `manifest.json` with exact slot addresses,
+names, V1 sound hashes, SHA-256 of each raw message, firmware and UTC capture
+time. Every requested slot is retained even if the sound repeats or is Basic
+Program. Before publishing the ZIP, reopen it and check CRC, bank sizes,
+complete requested coverage, correct addresses and every manifest/hash.
+A failed capture never replaces an existing backup. Verification is of the
+received data and saved archive; the Take 5 wire format has no checksum and
+this does not independently read each stored slot twice. Copy the local
+backup folder to a separate storage location for long-term protection.
+
+**Saved captures** lists the 50 latest local ZIPs (older files remain in the
+folder). Selecting a capture verifies its bytes again and displays its
+captured banks/slots, not a live scan. Exact sound identities are compared
+against the current local V2 snapshot if available; an unmatched sound is not
+assumed empty. No preset is imported into the library, and no source file,
+Drive data, V1 database, local index, or stored synth preset is edited.
+Opening the fixed local backup folder lets the owner copy backups elsewhere.
+Stored-slot writes, restore-to-slot, and backup-to-library import are future
+work. The existing temporary audition and recovery remain as in 0.4.0.
+
+Tests include synthetic single/factory-bank/full-user reads, strict
+read-only outbound gating, missing/wrong slot rejection, ZIP verification,
+local snapshot comparison and browser UI. Installed Windows self-test
+exercises a synthetic factory-bank capture and verified backup. No tests
+enumerate or open real MIDI ports.

@@ -18,6 +18,8 @@ from playwright.sync_api import sync_playwright, expect
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "engine"), str(ROOT.parent)]
 from preset_library import synthetic_index, add_synthetic_packs
+import take5_backup as backup
+from take5_synthetic import program
 
 with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
     base = Path(temp)
@@ -40,11 +42,15 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
     midi = {"settings":None,"recoveryPending":False}
     fail_next = [False]
     midi_calls = []
+    backup_dest=base/"com.nigeltx.studiomanagerv2preview"/"presets"/"snapshot.db"
+    fail_capture=[False]
 
 
     def mock_invoke(cmd, args):
         if cmd == "fixture_snapshot":
             return json.loads((ROOT/"src"/"fixtures.json").read_text())
+        if cmd=="open_take5_backup_folder":
+            return {"ok":True,"value":None}
         assert cmd == "presets_request"
         op = args["operation"]
         calls.append(op)
@@ -54,7 +60,19 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
             midi_calls.append((op,body))
             if op=="midi_status":
                 return {"ok":True,"value":midi}
+            if op=="midi_catalog":
+                return {"ok":True,"value":backup.catalog(backup_dest)}
+            if op=="midi_backup_detail":
+                return {"ok":True,"value":backup.handle(backup_dest,"presets_midi_backup_detail",body)}
             assert body["closed"] is True
+            if op=="midi_capture":
+                if fail_capture[0]:
+                    fail_capture[0]=False
+                    return {"ok":False,"error":"No valid reply for U1-01; no backup published."}
+                selected=backup.addresses(body["scope"],body["bank"],body["slot"])
+                path,manifest=backup.save_archive(backup_dest,body["scope"],body["bank"],body["slot"],
+                    [(b,s,program(b,s)) for b,s in selected],"2.1.0")
+                return {"ok":True,"value":backup.detail(backup_dest,path,manifest)}
             if op=="midi_ports":
                 return {"ok":True,"value":{"inputs":["Synthetic Take 5 In"],"outputs":["Synthetic Take 5 Out"]}}
             if op=="midi_check":
@@ -104,7 +122,10 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         page.get_by_role("button",name="Instrument connection").click()
         dlg=page.get_by_role("dialog",name="Take 5 instrument connection")
         expect(dlg).to_be_visible()
-        expect(dlg.get_by_role("button",name="Find MIDI ports")).to_be_disabled()
+        expect(dlg.get_by_role("button",name="Find MIDI ports")).to_be_enabled()
+        dlg.get_by_role("button",name="Find MIDI ports").click()
+        expect(dlg.get_by_role("alert")).to_contain_text("Confirm V1")
+        assert all(op=="midi_status" for op,_ in midi_calls)
         expect(dlg.get_by_role("button",name="Audition on Take 5")).to_be_disabled()
         dlg.get_by_role("checkbox",name="V1 and other MIDI applications are closed; the Take 5 is idle.").check()
         dlg.get_by_role("button",name="Find MIDI ports").click()
@@ -125,6 +146,39 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         page.get_by_role("button",name="Take 5 audition").click()
         expect(dlg.get_by_role("combobox",name="Take 5 MIDI input")).to_have_value("Synthetic Take 5 In")
         expect(dlg.get_by_role("button",name="Audition on Take 5")).to_be_disabled()
+        dlg.get_by_role("button",name="Close Take 5").click()
+
+        # Read-only capture UI: no automatic device reads, never sends into a
+        # slot, allows factory-bank reads, and enumerates saved local archives.
+        page.get_by_role("button",name="Read & backup",exact=True).click()
+        expect(dlg.get_by_role("heading",name="Read from Take 5")).to_be_visible()
+        expect(dlg.get_by_role("button",name="Read slot")).to_be_disabled()
+        expect(dlg.get_by_role("button",name="Back up all user banks")).to_be_disabled()
+        dlg.get_by_role("checkbox",name="V1 and other MIDI applications are closed; the Take 5 is idle.").check()
+        dlg.get_by_role("combobox",name="Take 5 read bank").select_option("17")
+        dlg.get_by_role("combobox",name="Take 5 read slot").select_option("2")
+        dlg.get_by_role("button",name="Read slot").click()
+        expect(dlg.get_by_text("Backup verified and saved",exact=True)).to_be_visible()
+        expect(dlg.get_by_role("cell",name="F1-02",exact=True)).to_be_visible()
+        dlg.get_by_role("button",name="Read bank").click()
+        expect(dlg.get_by_role("cell",name="F1-16",exact=True)).to_be_visible()
+        expect(dlg.get_by_role("table").locator("tbody tr")).to_have_count(16)
+        dlg.get_by_role("button",name="Back up all user banks").click()
+        expect(dlg.get_by_text("256 slots",exact=False).first).to_be_visible(timeout=15000)
+        expect(dlg.get_by_role("combobox",name="Captured bank filter").locator("option")).to_have_count(16,timeout=15000)
+        dlg.get_by_role("combobox",name="Captured bank filter").select_option("16")
+        expect(dlg.get_by_role("cell",name="U16-16",exact=True)).to_be_visible()
+        if os.environ.get("TAKE5_BACKUP_SCREENSHOT"):
+            page.screenshot(path=os.environ["TAKE5_BACKUP_SCREENSHOT"])
+        fail_capture[0]=True
+        dlg.get_by_role("combobox",name="Take 5 read bank").select_option("1")
+        dlg.get_by_role("button",name="Read bank").click()
+        expect(dlg.get_by_role("alert")).to_contain_text("no backup published")
+        expect(dlg.get_by_text("Backup verified and saved",exact=True)).to_have_count(0)
+        dlg.get_by_role("button",name="Close Take 5").click()
+        page.get_by_role("button",name="Read & backup",exact=True).click()
+        expect(dlg.get_by_role("combobox",name="Saved Take 5 backup").locator("option")).to_have_count(4)
+        expect(dlg.get_by_role("button",name="Read slot")).to_be_disabled()
         dlg.get_by_role("button",name="Close Take 5").click()
 
         if os.environ.get("PRESET_SCREENSHOT"):

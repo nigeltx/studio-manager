@@ -68,6 +68,7 @@ export function PresetsWorkspace({inspector,setInspector,dense,setDense,onCount}
   const [action,setAction]=useState<Action|null>(null);
   const [notice,setNotice]=useState("");
   const [midiOpen,setMidiOpen]=useState(false);
+  const [midiTab,setMidiTab]=useState<"connection"|"backup">("connection");
   const [midiState,setMidiState]=useState<MidiStatus|null>(null);
   useEffect(()=>{
     if(midiOpen)return;
@@ -128,8 +129,8 @@ export function PresetsWorkspace({inspector,setInspector,dense,setDense,onCount}
     finally{setImporting(false)}
   }
   return <>
-    <div className={"midi-topbar"+(midiState?.recoveryPending?" recovery-pending":"")}><div><Cable size={16}/><span>Take 5</span><small>{midiState?.recoveryPending?"Recovery required":midiState?.settings?"Ports saved · verify before audition":"USB MIDI · Audition only"}</small></div><button disabled={importing} onClick={()=>setMidiOpen(true)}>Instrument connection</button></div>
-    {midiOpen&&<Take5Panel selected={current??null} onClose={()=>setMidiOpen(false)}/>}
+    <div className={"midi-topbar"+(midiState?.recoveryPending?" recovery-pending":"")}><div><Cable size={16}/><span>Take 5</span><small>{midiState?.recoveryPending?"Recovery required":midiState?.settings?"Ports saved · read & audition":"USB MIDI · Read & audition"}</small></div><div className="midi-top-actions"><button disabled={importing} onClick={()=>{setMidiTab("connection");setMidiOpen(true)}}>Instrument connection</button><button disabled={importing} onClick={()=>{setMidiTab("backup");setMidiOpen(true)}}>Read &amp; backup</button></div></div>
+    {midiOpen&&<Take5Panel initialTab={midiTab} selected={current??null} onClose={()=>setMidiOpen(false)}/>}
     <div className="snapshot-strip">
       <div className="snapshot-icon"><Database size={19}/></div>
       <div className="snapshot-copy"><b>{info?.available?"V2 preset library":"Read your V1 preset library"}</b><small>{info?.available?n(info.total)+" presets · Loaded "+dateTime(info.capturedAt)+" · "+n(info.edits)+" local edits":"A separate local library preserves your presets and metadata."}</small></div>
@@ -167,7 +168,7 @@ export function PresetsWorkspace({inspector,setInspector,dense,setDense,onCount}
           {!loading&&page?.rows.length===0&&<div className="empty"><Search size={28}/><b>No matching presets</b><p>Try another search or clear the filters.</p><button onClick={()=>setFilter({...emptyQuery})}>Clear filters</button></div>}
           {page&&range&&range.pages>0&&<div className="pagination"><button className="icon-button" aria-label="Previous page" disabled={page.page===0||loading||importing} onClick={()=>change({page:page.page-1})}><ChevronLeft size={17}/></button><span>Page {n(page.page+1)} of {n(range.pages)}</span><button className="icon-button" aria-label="Next page" disabled={page.page+1>=range.pages||loading||importing} onClick={()=>change({page:page.page+1})}><ChevronRight size={17}/></button></div>}
         </div>
-        {inspector&&<PresetInspector row={current} details={detail} loading={detailLoading} error={detailError} onClose={()=>setInspector(false)} onEdit={()=>current&&setAction({kind:"metadata",rows:[current],detail})} onCrate={()=>current&&setAction({kind:"members",rows:[current]})} onAudition={()=>setMidiOpen(true)}/>}
+        {inspector&&<PresetInspector row={current} details={detail} loading={detailLoading} error={detailError} onClose={()=>setInspector(false)} onEdit={()=>current&&setAction({kind:"metadata",rows:[current],detail})} onCrate={()=>current&&setAction({kind:"members",rows:[current]})} onAudition={()=>{setMidiTab("connection");setMidiOpen(true)}}/>}
       </div>
       {action&&<PresetActionDialog action={action} crates={info.crates} types={info.types} onClose={()=>setAction(null)} onSave={save}/>}
     </>}

@@ -52,7 +52,7 @@ function App(){
       <div className="nav-head">LIBRARY</div>
       <nav aria-label="Library">{sections.map(s=>{const Icon=icons[s];return <button key={s} className={"nav "+(section===s?"active":"")} onClick={()=>changeSection(s)} aria-current={section===s?"page":undefined}><Icon size={19}/><span>{s}</span><small>{native?(s==="Presets"?(section==="Presets"&&presetMode==="demo"?"Demo":presetCount==null?"—":presetCount.toLocaleString()):"Demo"):snapshot.sections[s].length}</small></button>})}</nav>
       <div className="sidebar-bottom"><div className="offline-icon"><ScanLine size={20}/></div><div><b>Preview workspace</b><small>{realPresets?"Take 5 · manual connection":"Demo data · no MIDI"}</small></div></div>
-      <div className="version">V2 · 0.4.0 <span>DEVELOPMENT</span></div>
+      <div className="version">V2 · 0.5.0 <span>DEVELOPMENT</span></div>
     </aside>
     <section className="workspace">
       <header className="topbar"><div className="breadcrumb"><span>Library</span><ChevronRight size={14}/><b>{section}</b></div><div className="top-right"><span className="demo"><i/> {realPresets?"V2 LOCAL LIBRARY":"DEMO DATA"}</span><button className="icon-button" title={inspector?"Hide inspector":"Show inspector"} aria-label={inspector?"Hide inspector":"Show inspector"} onClick={()=>setInspector(v=>!v)}>{inspector?<PanelRightClose size={19}/>:<PanelRightOpen size={19}/>}</button></div></header>
@@ -76,7 +76,7 @@ function App(){
         {inspector&&<aside className="inspector" aria-label="Selected item details"><div className="inspector-header"><span>DETAILS</span><button className="icon-button" aria-label="Close details" onClick={()=>setInspector(false)}><PanelRightClose size={17}/></button></div>{current?<><div className="detail-top"><div className="detail-icon">{React.createElement(icons[section],{size:26,strokeWidth:1.6})}</div><div className="detail-id">{current.id}</div><h2>{current.name}</h2><Status value={current.status}/></div><div className="properties"><div><small>{section==="Songs"?"Genre":"Type"}</small><b>{current.category}</b></div><div><small>Instrument</small><b>{current.instrument}</b></div><div><small>Details</small><b>{current.detail}</b></div><div><small>Rating</small><Stars rating={current.rating}/></div></div><div className="detail-block"><h3>Notes</h3><p>{current.notes}</p></div><div className="detail-block"><h3>Linked assets <span>{links.length}</span></h3>{links.length?links.map(e=><button className="link-row" key={e.id} onClick={()=>changeSection(e.section,e.id)}><span className="entry-icon">{React.createElement(icons[e.section],{size:15})}</span><span><b>{e.name}</b><small>{e.section} · {e.id}</small></span><ArrowUpRight size={15}/></button>):<p>No linked assets.</p>}</div></>:<div className="detail-block"><p>No item selected.</p></div>}</aside>}
       </div>
       </>}
-      <footer><span><CircleCheck size={14}/> {engine==="ready"?"Native studio engine online":engine==="connecting"?"Connecting to fixture engine…":engine==="error"?"Fallback demo":"Offline demo"}</span><span>{realPresets?"V2 local edits · Take 5 audition only":"Read-only · Demo data only"}</span></footer>
+      <footer><span><CircleCheck size={14}/> {engine==="ready"?"Native studio engine online":engine==="connecting"?"Connecting to fixture engine…":engine==="error"?"Fallback demo":"Offline demo"}</span><span>{realPresets?"V2 local edits · Take 5 read & audition":"Read-only · Demo data only"}</span></footer>
     </section>
   </main>
 }
