@@ -37,6 +37,10 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     env = dict(os.environ, LOCALAPPDATA=temp)
     calls = []
+    midi = {"settings":None,"recoveryPending":False}
+    fail_next = [False]
+    midi_calls = []
+
 
     def mock_invoke(cmd, args):
         if cmd == "fixture_snapshot":
@@ -44,6 +48,30 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         assert cmd == "presets_request"
         op = args["operation"]
         calls.append(op)
+        # Browser tests use a synthetic MIDI IPC peer, never rtmidi/hardware.
+        if op.startswith("midi_"):
+            body=args.get("request")
+            midi_calls.append((op,body))
+            if op=="midi_status":
+                return {"ok":True,"value":midi}
+            assert body["closed"] is True
+            if op=="midi_ports":
+                return {"ok":True,"value":{"inputs":["Synthetic Take 5 In"],"outputs":["Synthetic Take 5 Out"]}}
+            if op=="midi_check":
+                assert body["input"]=="Synthetic Take 5 In" and body["output"]=="Synthetic Take 5 Out"
+                midi["settings"]={"input":body["input"],"output":body["output"],"channel":16,"osVersion":"2.1.0","checkedAt":1234567890,"currentSound":"Synthetic original","messages":[]}
+                return {"ok":True,"value":midi}
+            if op=="midi_audition":
+                assert body["key"]=="demo-0000" and body["phrase"]=="single" and body["velocity"]==70
+                if fail_next[0]:
+                    midi["recoveryPending"]=True
+                    return {"ok":False,"error":"Synthetic failed restore; recover original sound"}
+                return {"ok":True,"value":{"restored":True,"message":"Preview played; original edit buffer restored and verified."}}
+            if op=="midi_restore":
+                assert body["confirm"] is True
+                midi["recoveryPending"]=False
+                return {"ok":True,"value":{"restored":True,"message":"Original edit buffer restored and verified."}}
+            raise AssertionError("Unexpected MIDI command")
         result = subprocess.run(
             [sys.executable, str(ROOT/"engine"/"fixture_engine.py"), "presets_"+op],
             input=json.dumps(args.get("request")) if args.get("request") is not None else "",
@@ -72,6 +100,33 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         expect(page.get_by_role("heading",name="Test bass 0000")).to_be_visible()
         expect(page.get_by_text("Synthetic self-test metadata")).to_be_visible()
         expect(page.locator(".metadata-list").get_by_text("Demo crate",exact=True)).to_be_visible()
+        assert all(op=="midi_status" for op,_ in midi_calls)
+        page.get_by_role("button",name="Instrument connection").click()
+        dlg=page.get_by_role("dialog",name="Take 5 instrument connection")
+        expect(dlg).to_be_visible()
+        expect(dlg.get_by_role("button",name="Find MIDI ports")).to_be_disabled()
+        expect(dlg.get_by_role("button",name="Audition on Take 5")).to_be_disabled()
+        dlg.get_by_role("checkbox",name="V1 and other MIDI applications are closed; the Take 5 is idle.").check()
+        dlg.get_by_role("button",name="Find MIDI ports").click()
+        expect(dlg.get_by_role("combobox",name="Take 5 MIDI input")).to_have_value("Synthetic Take 5 In")
+        dlg.get_by_role("button",name="Check connection & save ports").click()
+        expect(dlg.get_by_text("Take 5 verified",exact=True)).to_be_visible()
+        dlg.get_by_role("button",name="Audition on Take 5").click()
+        expect(dlg.get_by_text("Preview played; original edit buffer restored and verified.")).to_be_visible()
+        fail_next[0]=True
+        dlg.get_by_role("button",name="Audition on Take 5").click()
+        expect(dlg.get_by_text("Original sound saved for recovery")).to_be_visible()
+        expect(dlg.get_by_role("button",name="Audition on Take 5")).to_be_disabled()
+        expect(dlg.get_by_role("button",name="Recover original sound")).to_be_disabled()
+        dlg.get_by_role("checkbox",name="Restore the saved original edit buffer").check()
+        dlg.get_by_role("button",name="Recover original sound").click()
+        expect(dlg.get_by_text("Original edit buffer restored and verified.",exact=True)).to_be_visible()
+        dlg.get_by_role("button",name="Close Take 5").click()
+        page.get_by_role("button",name="Take 5 audition").click()
+        expect(dlg.get_by_role("combobox",name="Take 5 MIDI input")).to_have_value("Synthetic Take 5 In")
+        expect(dlg.get_by_role("button",name="Audition on Take 5")).to_be_disabled()
+        dlg.get_by_role("button",name="Close Take 5").click()
+
         if os.environ.get("PRESET_SCREENSHOT"):
             page.screenshot(path=os.environ["PRESET_SCREENSHOT"])
         page.get_by_role("button",name="Next page").click()
@@ -164,5 +219,5 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         expect(page.get_by_role("button",name="Refresh from V1")).to_be_enabled()
         assert hashlib.sha256(source.read_bytes()).hexdigest()==digest
         assert not errors, errors
-        print("Native workspace browser smoke passed: import, browse, details, paging, advanced and exact pack filters, error recovery, demo isolation")
+        print("Native workspace browser smoke passed: Presets, synthetic Take 5 setup/audition/recovery, demo isolation")
         browser.close()

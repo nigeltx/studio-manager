@@ -11,6 +11,8 @@ if not getattr(sys, "frozen", False):
 
 import preset_library as presets
 import preset_edits
+import take5_preview
+import take5_synthetic
 
 def snapshot():
     bundled = Path(__file__).with_name("fixtures.json")
@@ -28,13 +30,15 @@ def main():
     if args == ["snapshot"]:
         send(snapshot())
         return 0
-    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_edit", "presets_preview", "presets_selftest"}:
+    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_edit", "presets_preview", "presets_selftest", "presets_midi_status", "presets_midi_ports", "presets_midi_check", "presets_midi_audition", "presets_midi_restore", "presets_midi_selftest"}:
         print("Unsupported command. Only allowlisted library commands are available.", file=sys.stderr)
         return 2
     op = args[0]
     try:
         if op == "presets_selftest":
             result = presets.selftest()  # always temporary synthetic data, never real paths
+        elif op == "presets_midi_selftest":
+            result = take5_synthetic.selftest(require_native=getattr(sys,"frozen",False) and sys.platform=="win32")
         else:
             source, dest = presets.paths()
             if source.resolve() == dest.resolve() or source.is_file() and dest.is_file() and source.samefile(dest):
@@ -42,6 +46,8 @@ def main():
             with presets.operation_lock(dest):
                 if op == "presets_status":
                     result = presets.status(dest)
+                elif op == "presets_midi_status":
+                    result = take5_preview.status(dest)
                 elif op == "presets_import":
                     result = presets.import_index(source, dest)
                 else:
@@ -49,7 +55,9 @@ def main():
                     if len(raw) > 131072:
                         raise presets.LibraryError("Request is too large.")
                     body = json.loads(raw)
-                    if op == "presets_query":
+                    if op.startswith("presets_midi_"):
+                        result = take5_preview.handle(dest,op,body)
+                    elif op == "presets_query":
                         result = presets.query(dest, body)
                     elif op == "presets_edit":
                         result = preset_edits.edit(dest, body)

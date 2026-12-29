@@ -4,6 +4,8 @@ import {Search, Star, Database, X, CircleAlert, RefreshCw, ChevronDown, ChevronL
 import {type PresetRow,type PresetStatus,type PresetPage,type PresetDetail,type Query,readPresetPrefs,emptyQuery,visiblePack,formatPresetType,pageRange,dateTime,basename,validatePage} from "./presetModel";
 
 import {PresetActionDialog,PreviewPlayer,type Action,type EditRequest} from "./PresetActions";
+import {Take5Panel,midiRequest,type MidiStatus} from "./Take5Panel";
+import {Cable} from "lucide-react";
 
 async function api<T>(operation:"status"|"import"|"query"|"detail"|"edit"|"preview",request?:Query|{key:string;index?:number}|EditRequest):Promise<T> {
   return invoke<T>("presets_request",{operation,request:request??null});
@@ -13,13 +15,13 @@ const message = (e:unknown)=>e instanceof Error ? e.message : String(e);
 function Stars({rating}: {rating:number}) {return <span className="stars" aria-label={rating?rating+" out of 5 stars":"Unrated"}>{Array.from({length:5},(_,i)=><Star key={i} size={13} className={i<rating?"filled":""}/>)}</span>}
 function RecordMarks({row}:{row:PresetRow}){return <span className="record-marks">{row.factory&&<span className="record-mark factory">Factory</span>}{row.blank&&<span className="record-mark">Blank</span>}{row.onRecord&&<span className="record-mark" title="Last recorded slot, not a live device check">Slot on record</span>}{row.hasPreview&&<FileAudio size={14} aria-label="Preview on record" />}</span>}
 function Select({label,children,value,onChange,wide=false}:{label:string;children:React.ReactNode;value:string;onChange:(v:string)=>void;wide?:boolean}){return <div className={"select-wrap"+(wide?" pack-select":"")}><select aria-label={label} title={wide?(value||"All packs"):undefined} value={value} onChange={e=>onChange(e.target.value)}>{children}</select><ChevronDown size={13}/></div>}
-function PresetInspector({row,details,loading,error,onClose,onEdit,onCrate}:{row:PresetRow|undefined;details:PresetDetail|null;loading:boolean;error:string;onClose:()=>void;onEdit:()=>void;onCrate:()=>void}){
+function PresetInspector({row,details,loading,error,onClose,onEdit,onCrate,onAudition}:{row:PresetRow|undefined;details:PresetDetail|null;loading:boolean;error:string;onClose:()=>void;onEdit:()=>void;onCrate:()=>void;onAudition:()=>void}){
   return <aside className="inspector preset-inspector" aria-label="Selected preset details">
     <div className="inspector-header"><span>DETAILS</span><button className="icon-button" aria-label="Close details" onClick={onClose}><PanelRightClose size={17}/></button></div>
     {!row?<div className="detail-block"><p>Select a preset.</p></div>:<>
       <div className="detail-top"><div className="detail-icon"><SlidersHorizontal size={26} strokeWidth={1.6}/></div>
         <div className="detail-id">{row.id||"No assigned ID"}</div><h2>{row.name}</h2><RecordMarks row={row}/></div>
-      <div className="inspector-actions"><button className="action-primary" disabled={!details||details.row.key!==row.key||loading} onClick={onEdit}>Edit metadata</button><button disabled={!details||details.row.key!==row.key||loading} onClick={onCrate}>Add to crate</button></div>
+      <div className="inspector-actions"><button className="action-primary" disabled={!details||details.row.key!==row.key||loading} onClick={onEdit}>Edit metadata</button><button disabled={!details||details.row.key!==row.key||loading} onClick={onCrate}>Add to crate</button>{row.instrumentKey==="take5"&&row.kind==="sound"&&<button onClick={onAudition}><Cable size={13}/> Take 5 audition</button>}</div>
       <div className="properties">
         <div><small>Instrument</small><b>{row.instrument}</b></div><div><small>Type</small><b>{formatPresetType(row)}</b></div>
         {row.kind==="sound"&&<div><small>Type origin</small><b>{row.typeUser?"Set by you":row.typeWhy||"Guessed"}</b></div>}
@@ -65,6 +67,14 @@ export function PresetsWorkspace({inspector,setInspector,dense,setDense,onCount}
   const [checked,setChecked]=useState<string[]>([]);
   const [action,setAction]=useState<Action|null>(null);
   const [notice,setNotice]=useState("");
+  const [midiOpen,setMidiOpen]=useState(false);
+  const [midiState,setMidiState]=useState<MidiStatus|null>(null);
+  useEffect(()=>{
+    if(midiOpen)return;
+    let active=true;
+    midiRequest<MidiStatus>("status").then(v=>{if(active)setMidiState(v)}).catch(()=>{if(active)setMidiState(null)});
+    return()=>{active=false};
+  },[midiOpen]);
   useEffect(()=>{try{localStorage.setItem("sm2-presets-prefs",JSON.stringify({filter:{...filter,page:0},view}))}catch{}},[filter,view]);
   const updateInfo=useCallback((v:PresetStatus)=>{setInfo(v);onCount(v.available?v.total:0)},[onCount]);
   useEffect(()=>{
@@ -118,12 +128,14 @@ export function PresetsWorkspace({inspector,setInspector,dense,setDense,onCount}
     finally{setImporting(false)}
   }
   return <>
+    <div className={"midi-topbar"+(midiState?.recoveryPending?" recovery-pending":"")}><div><Cable size={16}/><span>Take 5</span><small>{midiState?.recoveryPending?"Recovery required":midiState?.settings?"Ports saved · verify before audition":"USB MIDI · Audition only"}</small></div><button disabled={importing} onClick={()=>setMidiOpen(true)}>Instrument connection</button></div>
+    {midiOpen&&<Take5Panel selected={current??null} onClose={()=>setMidiOpen(false)}/>}
     <div className="snapshot-strip">
       <div className="snapshot-icon"><Database size={19}/></div>
       <div className="snapshot-copy"><b>{info?.available?"V2 preset library":"Read your V1 preset library"}</b><small>{info?.available?n(info.total)+" presets · Loaded "+dateTime(info.capturedAt)+" · "+n(info.edits)+" local edits":"A separate local library preserves your presets and metadata."}</small></div>
       <button className="action-primary" disabled={importing||!info&&!statusError} onClick={loadV1}>{importing?<LoaderCircle className="spin" size={16}/>:<RefreshCw size={16}/>} {importing?"Loading…":info?.available?"Refresh from V1":"Load V1 presets"}</button>
     </div>
-    <div className="snapshot-hint"><LockKeyhole size={14}/><span>Close Studio Manager 1.x before loading or refreshing. Edits remain in V2, including after refresh. V1 and instruments are unchanged.</span></div>
+    <div className="snapshot-hint"><LockKeyhole size={14}/><span>Close Studio Manager 1.x before loading or refreshing. Edits remain in V2, including after refresh. V1 and stored instrument presets are unchanged.</span></div>
     {statusError&&<div className="preset-alert" role="alert"><CircleAlert size={17}/><span>{statusError}</span><button onClick={()=>setStatusRetry(x=>x+1)}>Retry</button></div>}
     {importError&&<div className="preset-alert" role="alert"><CircleAlert size={17}/><span>{importError}{info?.available?" The previous snapshot is still available.":""}</span><button aria-label="Dismiss warning" onClick={()=>setImportError("")}><X size={16}/></button></div>}
     {importing&&<div className="snapshot-progress" role="status"><LoaderCircle size={15} className="spin"/> Copying and checking the local V1 index. Larger libraries may take a little while.</div>}
@@ -155,7 +167,7 @@ export function PresetsWorkspace({inspector,setInspector,dense,setDense,onCount}
           {!loading&&page?.rows.length===0&&<div className="empty"><Search size={28}/><b>No matching presets</b><p>Try another search or clear the filters.</p><button onClick={()=>setFilter({...emptyQuery})}>Clear filters</button></div>}
           {page&&range&&range.pages>0&&<div className="pagination"><button className="icon-button" aria-label="Previous page" disabled={page.page===0||loading||importing} onClick={()=>change({page:page.page-1})}><ChevronLeft size={17}/></button><span>Page {n(page.page+1)} of {n(range.pages)}</span><button className="icon-button" aria-label="Next page" disabled={page.page+1>=range.pages||loading||importing} onClick={()=>change({page:page.page+1})}><ChevronRight size={17}/></button></div>}
         </div>
-        {inspector&&<PresetInspector row={current} details={detail} loading={detailLoading} error={detailError} onClose={()=>setInspector(false)} onEdit={()=>current&&setAction({kind:"metadata",rows:[current],detail})} onCrate={()=>current&&setAction({kind:"members",rows:[current]})}/>}
+        {inspector&&<PresetInspector row={current} details={detail} loading={detailLoading} error={detailError} onClose={()=>setInspector(false)} onEdit={()=>current&&setAction({kind:"metadata",rows:[current],detail})} onCrate={()=>current&&setAction({kind:"members",rows:[current]})} onAudition={()=>setMidiOpen(true)}/>}
       </div>
       {action&&<PresetActionDialog action={action} crates={info.crates} types={info.types} onClose={()=>setAction(null)} onSave={save}/>}
     </>}

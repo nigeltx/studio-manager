@@ -1,4 +1,4 @@
-// Windows-only development application; only local fixture and Presets snapshot access.
+// Windows-first development application: local Presets and guarded Take 5 preview.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use serde_json::{json, Value};
@@ -6,7 +6,7 @@ use std::{
     io::{Read, Write},
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    sync::Mutex,
+    sync::{Mutex, Arc, atomic::{AtomicBool, Ordering}},
     time::Duration,
 };
 use tauri::{path::BaseDirectory, Manager, State};
@@ -15,12 +15,19 @@ use wait_timeout::ChildExt;
 const MAX_RESPONSE: usize = 8 * 1024 * 1024;
 
 #[derive(Default)]
-struct SnapshotGate(Mutex<()>);
+struct SnapshotGate {
+    lock: Mutex<()>,
+    midi_busy: Arc<AtomicBool>,
+}
+struct MidiBusy(Arc<AtomicBool>);
+impl Drop for MidiBusy {
+    fn drop(&mut self) { self.0.store(false, Ordering::Release); }
+}
 
 /// Fixed bundled executable and allowlisted operation; never run a shell or a
 /// renderer-provided executable or path. Only small JSON requests via stdin.
 fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64) -> Result<Value, String> {
-    if !matches!(op, "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest") {
+    if !matches!(op, "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest" | "presets_midi_status" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_selftest") {
         return Err("Unsupported engine operation".into());
     }
     let bytes = input.map(|v| serde_json::to_vec(&v)).transpose().map_err(|e| e.to_string())?;
@@ -78,7 +85,11 @@ fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64) -> 
             }
             // Packaged onedir engine has no child processes.
             let _ = reader.join();
-            Err("Studio engine timed out. No source library changes were made. Try again.".into())
+            if op.starts_with("presets_midi_") {
+                Err("MIDI operation timed out. Check the Take 5 recovery status before retrying. No stored program writes were requested.".into())
+            } else {
+                Err("Studio engine timed out. No source library changes were made. Try again.".into())
+            }
         }
     }
 }
@@ -105,15 +116,26 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         "detail" => ("presets_detail", 30),
         "edit" => ("presets_edit", 30),
         "preview" => ("presets_preview", 30),
+        "midi_status" => ("presets_midi_status", 20),
+        "midi_ports" => ("presets_midi_ports", 25),
+        "midi_check" => ("presets_midi_check", 35),
+        "midi_audition" => ("presets_midi_audition", 50),
+        "midi_restore" => ("presets_midi_restore", 35),
         _ => return Err("Unsupported Presets request".into()),
     };
-    if matches!(op, "presets_query" | "presets_detail" | "presets_edit" | "presets_preview") != request.is_some() {
+    if matches!(op, "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore") != request.is_some() {
         return Err("Invalid Presets request payload".into());
     }
     let exe = engine_path(&app)?;
+    let busy = if op.starts_with("presets_midi_") && op != "presets_midi_status" {
+        let flag = app.state::<SnapshotGate>().midi_busy.clone();
+        if flag.swap(true, Ordering::AcqRel) { return Err("Another MIDI operation is running.".into()); }
+        Some(MidiBusy(flag))
+    } else { None };
     tauri::async_runtime::spawn_blocking(move || {
+        let _busy = busy;
         let gate: State<SnapshotGate> = app.state();
-        let _guard = gate.0.lock().map_err(|_| "V2 library engine unavailable")?;
+        let _guard = gate.lock.lock().map_err(|_| "V2 library engine unavailable")?;
         run_engine(&exe, op, request, timeout)
     }).await.map_err(|e| e.to_string())?
 }
@@ -125,12 +147,20 @@ fn main() {
             .is_some_and(|exe| {
                 let fixture = run_engine(&exe, "snapshot", None, 12).is_ok_and(|v| v["schemaVersion"] == 1 && v["sections"]["Songs"].is_array());
                 let presets = run_engine(&exe, "presets_selftest", None, 30).is_ok_and(|v| v["passed"] == true);
-                fixture && presets
+                let midi = run_engine(&exe, "presets_midi_selftest", None, 20).is_ok_and(|v| v["passed"] == true && v["nativeMidiImported"] == true);
+                fixture && presets && midi
             });
         std::process::exit(if ok { 0 } else { 1 });
     }
     tauri::Builder::default()
         .manage(SnapshotGate::default())
+        .on_window_event(|window,event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                if window.state::<SnapshotGate>().midi_busy.load(Ordering::Acquire) {
+                    api.prevent_close();
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![fixture_snapshot, presets_request])
         .run(tauri::generate_context!())
         .expect("Studio Manager preview could not start");

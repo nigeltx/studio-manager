@@ -26,21 +26,21 @@ jobs:
         id: python
         with:
           python-version: '3.12'
-      - name: Restore packaged read-only engine
+      - name: Restore packaged engine
         id: engine-cache
         uses: actions/cache@v4
         with:
           path: v2/src-tauri/resources/studio-engine
-          key: v2-engine-v1-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.python.outputs.python-version }}-pyinstaller-6.16.0-${{ hashFiles('v2/engine/**/*.py', 'v2/scripts/build-engine.ps1', 'v2/src/fixtures.json', 'sm/**', '!sm/**/__pycache__/**', '!sm/**/*.pyc') }}
+          key: v2-engine-v1-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.python.outputs.python-version }}-pyinstaller-6.16.0-rtmidi-1.5.8-${{ hashFiles('v2/engine/**/*.py', 'v2/scripts/build-engine.ps1', 'v2/src/fixtures.json', 'sm/**', '!sm/**/__pycache__/**', '!sm/**/*.pyc') }}
       - name: Check engine
         run: python -m unittest discover -s engine
-      - name: Package read-only engine (cold cache)
+      - name: Package engine (cold cache)
         if: steps.engine-cache.outputs.cache-hit != 'true'
         run: |
-          python -m pip install pyinstaller==6.16.0
-          if ($LASTEXITCODE -ne 0) { throw 'PyInstaller install failed' }
+          python -m pip install pyinstaller==6.16.0 python-rtmidi==1.5.8
+          if ($LASTEXITCODE -ne 0) { throw 'Pinned engine dependency install failed' }
           ./scripts/build-engine.ps1
-      - name: Verify cached read-only engine
+      - name: Verify cached engine
         if: steps.engine-cache.outputs.cache-hit == 'true'
         run: ./scripts/build-engine.ps1 -ReuseCachedEngine
       - name: Check Rust
@@ -105,7 +105,7 @@ jobs:
         with:
           name: studio-manager-v2-windows-unsigned-development
           path: installer
-      - name: Verify isolated application and read-only Presets bridge
+      - name: Verify isolated application and synthetic Presets/MIDI bridge
         shell: pwsh
         run: |
           $setup = Get-ChildItem installer -Filter *.exe | Select-Object -First 1
@@ -117,7 +117,7 @@ jobs:
           if (-not (Test-Path $exe)) { throw 'Preview executable missing' }
           if (-not (Test-Path (Join-Path $dir 'engine/studio-engine.exe'))) { throw 'Bundled engine missing' }
           $test = Start-Process $exe -ArgumentList '--self-test' -PassThru
-          if (-not $test.WaitForExit(60000) -or $test.ExitCode -ne 0) { throw 'Fixture/Presets bridge self-test failed' }
+          if (-not $test.WaitForExit(60000) -or $test.ExitCode -ne 0) { throw 'Fixture/Presets/Take 5 bridge self-test failed' }
           $app = Start-Process $exe -PassThru
           try {
             Start-Sleep -Seconds 10

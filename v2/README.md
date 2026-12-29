@@ -176,3 +176,49 @@ The original V1 database, IDs on Drive, preset files and devices are never writt
 No V1 back-sync, rescans, duplicate resolution, source reorganization, song links,
 or hardware actions yet: those need a separate device/library migration with
 backup and undo safeguards. All other sections continue using demo data.
+
+## 0.4.0 — Take 5 live integration
+
+The native Presets workspace now has an **Instrument connection** panel for
+Sequential Take 5. No MIDI ports are enumerated or opened automatically, and
+the browser/demo and CI never access physical MIDI hardware. Close Studio
+Manager V1, DAWs and editors first, connect Take 5 directly over USB, turn down
+monitor volume, and check the acknowledgement. Find MIDI ports, choose the
+Take 5 input and output and use **Check connection & save ports**.
+V2 uses V1's exact name matching, device-inquiry and edit-buffer-read preflight;
+it remembers the pair locally in V2 app data. The channel is from the device
+(V1 convention: channel 16 if All). The dashboard reports the last successful
+check, not an open session: connections are opened and closed per operation.
+
+Select a Take 5 sound from the existing V2 library and choose **Take 5 audition**.
+The indexed single-program/edit-buffer record must pass V1 format and sound-hash
+checks. Choose a short existing V1 test phrase and velocity (1–100, default 70).
+V2 checks the device identity again, reads and durably journals its current
+unsaved edit buffer, sends only a temporary edit-buffer dump, verifies readback,
+plays the bounded test notes, sends note-off/sustain-off and all-notes-off, and
+restores and verifies the captured original buffer. No stored program, program
+change, bank selection, transport clock, or factory commands may pass the
+explicit outbound MIDI gate. There is no keyboard-through or indefinite live
+audition in this release, and no actual audio recording is created.
+
+If a cable is disconnected or the process is interrupted after capture, the
+original recovery record stays at V2 local app data `midi/take5-recovery.json`.
+Keep the same device/ports/channel and use the explicit **Recover original sound**
+action before another audition. Recovery replaces the current unsaved edit
+buffer, not a stored preset. Keep the Take 5 idle and connected during the
+operation; normal window close is blocked while MIDI work is running. A hardware
+failure or forced process termination cannot guarantee immediate restoration,
+which is why the recovery record is retained. Close V1 and any other MIDI
+applications and keep them closed throughout. V2 checks the installed V1
+executable before operations and uses the V1 Windows MIDI stack lock within its
+serialized engine process. It cannot control other processes or identify a
+different physical Take 5 with the same port names.
+
+The Windows CI pins python-rtmidi 1.5.8 in the engine cache key, verifies the
+bundled native import, and exercises the full edit-buffer/notes/recovery path
+against a synthetic peer. Browser smoke tests use synthetic IPC only. No real
+MIDI hardware or studio recordings are accessed by CI. Hardware bench
+validation on Nigel's Take 5 is still required. V1/main, original presets,
+other instruments, audio files, IDs, and V2's existing local metadata remain
+unchanged. Stored-slot transfers, factory operations, hardware scans/sync and
+additional devices are not part of 0.4.0.
