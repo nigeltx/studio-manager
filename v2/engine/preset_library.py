@@ -1,4 +1,4 @@
-"""V2's read-only bridge to the V1 Presets index.
+"""V2's isolated bridge to the V1 Presets index.
 
 Use the actual V1 search, type and instrument registry modules. Never instantiate
 the V1 DB class (it migrates and seeds the live database). Never call a scan,
@@ -8,6 +8,7 @@ opened by SQLite. No source paths can be supplied by the webview.
 from __future__ import annotations
 
 from contextlib import ExitStack, closing, contextmanager
+import base64
 import ctypes
 import hashlib
 import os
@@ -29,6 +30,7 @@ SORTS = {
     "instrument": "p.synth, p.name COLLATE NOCASE, p.hash",
     "rating": "COALESCE(m.rating, 0) DESC, p.name COLLATE NOCASE, p.hash",
     "id": "pi.code IS NULL, pi.code, pi.num, p.name COLLATE NOCASE, p.hash",
+    "recent": "m.last_heard IS NULL, m.last_heard DESC, p.name COLLATE NOCASE, p.hash",
 }
 ORDER_SUFFIX = " ORDER BY p.synth, pack, p.name COLLATE NOCASE"
 
@@ -44,6 +46,41 @@ def paths() -> tuple[Path, Path]:
     root = Path(base)
     return (root / "StudioManager" / "patches.db",
             root / "com.nigeltx.studiomanagerv2preview" / "presets" / "snapshot.db")
+
+
+@contextmanager
+def operation_lock(path: Path):
+    """Serialize all V2 CLI requests, including across separate desktop instances."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.with_name("operations.lock").open("a+b") as lock:
+        lock.seek(0, os.SEEK_END)
+        if lock.tell() == 0:
+            lock.write(b"0")
+            lock.flush()
+        lock.seek(0)
+        try:
+            if os.name == "nt":
+                import msvcrt
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as error:
+            raise LibraryError("Another V2 window is using the library. Wait for it to finish and retry.") from error
+        try:
+            # Recover a possible hot journal from an interrupted V2 edit,
+            # never from V1. An ordinary query continues to use mode=ro.
+            if path.is_file() and Path(str(path)+"-journal").is_file():
+                with closing(sqlite3.connect(path.resolve().as_uri()+"?mode=rw", uri=True, timeout=3)) as con:
+                    con.execute("PRAGMA trusted_schema=OFF")
+                    con.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
+            yield
+        finally:
+            lock.seek(0)
+            if os.name == "nt":
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(lock, fcntl.LOCK_UN)
 
 
 @contextmanager
@@ -150,6 +187,11 @@ def import_index(source: Path, dest: Path) -> dict:
     if source.resolve() == dest.resolve():
         raise LibraryError("The source and snapshot must be different files.")
     dest.parent.mkdir(parents=True, exist_ok=True)
+    from preset_edits import history, replay
+    edits = []
+    if dest.is_file():
+        with read_snapshot(dest) as previous:
+            edits = history(previous)
     # Stage in the destination directory; atomic replacement only after checks.
     with tempfile.TemporaryDirectory(prefix="import-", dir=dest.parent) as tmp:
         staged = Path(tmp) / "snapshot.db"
@@ -165,7 +207,23 @@ def import_index(source: Path, dest: Path) -> dict:
             if con.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
                 raise LibraryError("The copied library failed its integrity check. No saved snapshot was replaced.")
             _schema_check(con)
+            if edits:
+                try:
+                    replay(con, edits)
+                except (LibraryError, sqlite3.Error) as error:
+                    raise LibraryError("Refresh conflicts with V2 crate/metadata edits. Previous library retained: " + str(error)) from error
+            con.execute("CREATE TABLE IF NOT EXISTS v2_capture(captured REAL NOT NULL)")
+            con.execute("DELETE FROM v2_capture")
+            con.execute("INSERT INTO v2_capture VALUES(?)", (time.time(),))
+            if con.execute("PRAGMA quick_check(1)").fetchone()[0] != "ok":
+                raise LibraryError("The edited staged library failed its integrity check.")
             con.commit()
+        # A single rolling, consistent recovery copy of the previous V2 DB.
+        if dest.is_file():
+            backup = Path(tmp) / "previous.db"
+            with read_snapshot(dest) as previous, closing(sqlite3.connect(backup)) as target:
+                previous.backup(target)
+            os.replace(backup, dest.with_name("previous-snapshot.db"))
         os.replace(staged, dest)
     os.utime(dest, None)  # Only V2's copy, timestamp marks the successful load.
     return status(dest)
@@ -173,7 +231,7 @@ def import_index(source: Path, dest: Path) -> dict:
 
 def status(path: Path) -> dict:
     if not path.is_file():
-        return {"available": False, "total": 0, "capturedAt": None, "instruments": [], "types": [], "sources": [], "packs": []}
+        return {"available": False, "total": 0, "capturedAt": None, "instruments": [], "types": [], "sources": [], "packs": [], "crates": [], "edits": 0}
     with read_snapshot(path) as con:
         keys = [r[0] for r in con.execute("SELECT DISTINCT synth FROM patch ORDER BY synth")]
         src = [r[0] for r in con.execute("SELECT DISTINCT type FROM source ORDER BY type")]
@@ -183,11 +241,15 @@ def status(path: Path) -> dict:
             "JOIN source s ON s.id=sf.source_id WHERE s.pack IS NOT NULL AND s.pack<>'' "
             "ORDER BY s.pack COLLATE NOCASE, s.pack")]
         n = con.execute("SELECT COUNT(*) FROM patch").fetchone()[0]
-    return {"available": True, "total": n, "capturedAt": path.stat().st_mtime,
+        crates = [dict(r) for r in con.execute("SELECT name,query FROM crate ORDER BY name COLLATE NOCASE")]
+        tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        captured = con.execute("SELECT captured FROM v2_capture").fetchone()[0] if "v2_capture" in tables else path.stat().st_mtime
+        edits = con.execute("SELECT COUNT(*) FROM v2_edit_log").fetchone()[0] if "v2_edit_log" in tables else 0
+    return {"available": True, "total": n, "capturedAt": captured,
             "instruments": [{"key": key, "label": instruments.label(key)} for key in keys],
             "types": [*ptypes.ALL_TYPES, "Drums", ptypes.UNKNOWN],
             "sources": [{"key": kind, "label": SOURCE_LABELS.get(kind, kind)} for kind in src],
-            "packs": packs}
+            "packs": packs, "crates": crates, "edits": edits}
 
 
 def bounded_text(value, max_len=512):
@@ -214,7 +276,7 @@ def row_data(row, matched_pack=""):
 
 
 def query(path: Path, request: dict) -> dict:
-    if not isinstance(request, dict) or set(request) - {"text", "synth", "ptype", "source", "pack", "rating", "sort", "page"}:
+    if not isinstance(request, dict) or set(request) - {"text", "synth", "ptype", "source", "pack", "rating", "sort", "page", "crate", "state"}:
         raise LibraryError("Unsupported query fields.")
     text = bounded_text(request.get("text", ""))
     synth, kind, source = (bounded_text(request.get(k, ""), 100) for k in ("synth", "ptype", "source"))
@@ -229,11 +291,25 @@ def query(path: Path, request: dict) -> dict:
     scope = {"synth": synth, "ptype": kind, "type": source, "pack": pack}
     if rating:
         text = (text + f" rating:>={rating}").strip()
-    sql, args = search.build(text, scope)
-    if not sql.endswith(ORDER_SUFFIX):
-        raise LibraryError("The V1 search query changed. Please update the V2 adapter.")
-    base = sql[:-len(ORDER_SUFFIX)]
+    crate = bounded_text(request.get("crate", ""), 120)
+    state = bounded_text(request.get("state", ""), 30)
+    if state and state not in search.STATES - {"problem"}:
+        raise LibraryError("Unknown preset status.")
     with read_snapshot(path) as con:
+        if crate:
+            match = con.execute("SELECT id,query FROM crate WHERE name=? COLLATE NOCASE", (crate,)).fetchone()
+            if not match:
+                raise LibraryError("That crate no longer exists. Clear the crate filter.")
+            if match["query"] is not None:
+                text = (match["query"] + " " + text).strip()
+            else:
+                scope["crate_id"] = match["id"]
+        if state:
+            text = (text + " " + state).strip()
+        sql, args = search.build(text, scope)
+        if not sql.endswith(ORDER_SUFFIX):
+            raise LibraryError("The V1 search query changed. Please update the V2 adapter.")
+        base = sql[:-len(ORDER_SUFFIX)]
         count = con.execute("SELECT COUNT(*) FROM (" + base + ")", args).fetchone()[0]
         page = min(page, max(0, (count - 1) // PAGE_SIZE))
         rows = con.execute(base + " ORDER BY " + SORTS[sort] + " LIMIT ? OFFSET ?",
@@ -261,7 +337,7 @@ def details(path: Path, key: str) -> dict:
                                                "WHERE hash=? ORDER BY synth, bank, slot", (key,))]
         for s in slots:
             s["instrument"] = instruments.label(s.pop("synth"))
-        previews = [dict(x) for x in con.execute("SELECT path, kind FROM preview WHERE hash=? ORDER BY kind", (key,))]
+        previews = [dict(x) for x in con.execute("SELECT path, kind FROM preview WHERE hash=? ORDER BY kind,path", (key,))]
         m = con.execute("SELECT last_heard, times_heard FROM meta WHERE hash=?", (key,)).fetchone()
     return {"row": row_data(row), "notes": row["notes"] or "", "tags": tags, "origins": origins,
             "files": files, "crates": crates, "slots": slots, "previews": previews,
@@ -336,6 +412,57 @@ def selftest():
         d = details(dest, "demo-0000")
         assert d["row"]["typeUser"] and d["row"]["factory"] and d["crates"] == ["Demo crate"]
         assert d["notes"] == "Synthetic self-test metadata" and d["slots"][0]["place"] == "U1-01"
+        from preset_edits import edit
+        edit(dest, {"op":"metadata","keys":["demo-0000"],"changes":{"rating":5,"notes":"V2 synthetic edit","types":["Pad"],"addTags":["test"]}})
+        edit(dest, {"op":"crate_create","name":"Preview test","query":""})
+        edit(dest, {"op":"crate_members","name":"Preview test","keys":["demo-0000"],"add":True})
+        assert query(dest, {"crate":"Preview test","rating":5})["total"] == 1
+        import_index(source,dest)
+        assert details(dest,"demo-0000")["notes"] == "V2 synthetic edit"
+        assert query(dest, {"crate":"Preview test","rating":5})["total"] == 1
+        assert dest.with_name("previous-snapshot.db").exists()
         assert hashlib.sha256(source.read_bytes()).hexdigest() == before
         assert not Path(str(source) + "-wal").exists() and not Path(str(source) + "-shm").exists()
     return {"passed": True}
+
+
+def preview_audio(path: Path, request: dict):
+    """Resolve only indexed recordings under V1's configured library root.
+    Stream bounded, recognized audio bytes; never accept a renderer file path.
+    """
+    if not isinstance(request, dict) or set(request) != {"key", "index"}:
+        raise LibraryError("Invalid preview request.")
+    key = bounded_text(request["key"], 128)
+    index = request["index"]
+    if type(index) is not int or index < 0:
+        raise LibraryError("Invalid preview selection.")
+    with read_snapshot(path) as con:
+        root = con.execute("SELECT value FROM setting WHERE key='library_root'").fetchone()
+        rows = con.execute("SELECT path FROM preview WHERE hash=? ORDER BY kind,path", (key,)).fetchall()
+    if not root or not root[0] or index >= len(rows):
+        raise LibraryError("The recording or its configured library folder is not available.")
+    folder = Path(root[0])
+    file = Path(rows[index][0])
+    if not folder.is_absolute() or not file.is_absolute():
+        raise LibraryError("Recording requires an absolute library location.")
+    folder, file = folder.resolve(), file.resolve()
+    if not file.is_relative_to(folder) or not file.is_file():
+        raise LibraryError("Recording is missing or outside the configured library folder.")
+    limit = 5 * 1024 * 1024
+    with file.open("rb") as stream:
+        data = stream.read(limit+1)
+    if len(data)>limit:
+        raise LibraryError("This recording exceeds the 5 MiB preview limit.")
+    suffix = file.suffix.lower()
+    mime = None
+    if suffix == ".wav" and data[:4] == b"RIFF" and data[8:12] == b"WAVE":
+        mime = "audio/wav"
+    elif suffix == ".mp3" and (data[:3] == b"ID3" or len(data)>=2 and data[0]==255 and data[1]&224==224):
+        mime = "audio/mpeg"
+    elif suffix == ".ogg" and data[:4] == b"OggS":
+        mime = "audio/ogg"
+    elif suffix == ".flac" and data[:4] == b"fLaC":
+        mime = "audio/flac"
+    if not mime:
+        raise LibraryError("This recording format is not supported for playback (WAV, MP3, OGG, FLAC).")
+    return {"mime": mime, "data": base64.b64encode(data).decode("ascii")}

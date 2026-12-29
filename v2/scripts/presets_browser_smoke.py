@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import sqlite3
+import wave
 import sys
 import tempfile
 
@@ -22,6 +24,16 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
     source = base / "StudioManager" / "patches.db"
     synthetic_index(source, 205)
     add_synthetic_packs(source)
+    recordings=base/"recordings"
+    recordings.mkdir()
+    preview=recordings/"synthetic.wav"
+    with wave.open(str(preview),"wb") as w:
+        w.setparams((1,2,8000,0,"NONE","not compressed"))
+        w.writeframes(b"\0\0"*8000)
+    with sqlite3.connect(source) as con:
+        con.execute("INSERT INTO setting VALUES('library_root',?)",(str(recordings),))
+        con.execute("INSERT INTO preview VALUES('demo-0000',?,'pack demo')",(str(preview),))
+    con.close()
     digest = hashlib.sha256(source.read_bytes()).hexdigest()
     env = dict(os.environ, LOCALAPPDATA=temp)
     calls = []
@@ -59,7 +71,7 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         expect(page.get_by_text("1–100 of 205 matching presets")).to_be_visible(timeout=15000)
         expect(page.get_by_role("heading",name="Test bass 0000")).to_be_visible()
         expect(page.get_by_text("Synthetic self-test metadata")).to_be_visible()
-        expect(page.get_by_text("Demo crate",exact=True)).to_be_visible()
+        expect(page.locator(".metadata-list").get_by_text("Demo crate",exact=True)).to_be_visible()
         if os.environ.get("PRESET_SCREENSHOT"):
             page.screenshot(path=os.environ["PRESET_SCREENSHOT"])
         page.get_by_role("button",name="Next page").click()
@@ -101,6 +113,42 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         page.get_by_role("textbox",name="Search presets").fill("rating:bad")
         expect(page.get_by_role("alert")).to_contain_text("rating needs a number")
         page.get_by_role("button",name="Clear search").click()
+        expect(page.get_by_text("1–100 of 205 matching presets")).to_be_visible()
+        page.get_by_role("button",name="Edit metadata").click()
+        page.get_by_role("combobox",name="Edit rating").select_option("5")
+        page.get_by_role("textbox",name="Edit notes").fill("V2 browser test note")
+        page.get_by_role("textbox",name="Add tags").fill("browser-test")
+        page.get_by_role("button",name="Save changes").click()
+        expect(page.get_by_text("V2 browser test note",exact=True)).to_be_visible()
+        page.get_by_role("button",name="Play recording").click()
+        expect(page.locator("audio")).to_have_attribute("src",__import__("re").compile("^blob:"))
+        page.get_by_role("button",name="Stop",exact=True).click()
+        expect(page.locator("audio")).to_have_count(0)
+        page.get_by_role("button",name="+ New crate").click()
+        page.get_by_role("textbox",name="Crate name").fill("Browser crate")
+        page.get_by_role("button",name="Save changes").click()
+        expect(page.get_by_role("combobox",name="Crate filter").locator("option",has_text="Browser crate")).to_have_count(1)
+        page.get_by_role("checkbox",name="Select Test bass 0000").check()
+        page.get_by_role("checkbox",name="Select Test bass 0001").check()
+        page.get_by_role("button",name="Manage crates").click()
+        page.get_by_role("combobox",name="Membership crate").select_option("Browser crate")
+        page.get_by_role("button",name="Save changes").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.get_by_role("combobox",name="Crate filter").select_option("Browser crate")
+        expect(page.get_by_text("1–2 of 2 matching presets")).to_be_visible()
+        page.get_by_role("checkbox",name="Select page").check()
+        page.get_by_role("button",name="Edit selected").click()
+        page.get_by_role("combobox",name="Edit rating").select_option("3")
+        page.get_by_role("button",name="Save changes").click()
+        expect(page.get_by_role("dialog")).to_have_count(0)
+        page.get_by_role("combobox",name="Rating filter").select_option("3")
+        expect(page.get_by_text("1–2 of 2 matching presets")).to_be_visible()
+        page.get_by_role("button",name="Refresh from V1").click()
+        expect(page.get_by_text("1–100 of 205 matching presets")).to_be_visible(timeout=15000)
+        expect(page.get_by_text("V2 browser test note",exact=True)).to_be_visible()
+        page.get_by_role("combobox",name="Crate filter").select_option("Browser crate")
+        expect(page.get_by_text("1–2 of 2 matching presets")).to_be_visible()
+        page.get_by_role("button",name="Clear filters").first.click()
         expect(page.get_by_text("1–100 of 205 matching presets")).to_be_visible()
         # Preserve old copy if the V1 source is not available during refresh.
         source.rename(source.with_suffix(".hold"))

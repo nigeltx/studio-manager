@@ -146,3 +146,33 @@ cold build. The build log and job summary record exact cache hits and desktop
 build seconds. Compare total package plus clean-install time too (including
 cache restore/save), not just the compilation step. Never publish an unverified
 artifact, and don't replace Nigel's installed/Drive 0.2.1 just to benchmark CI.
+
+## 0.3.0 — Local Presets management
+
+Install over the existing V2 Preview, not V1. Its 0.2.x snapshot opens in place.
+The new native Presets workspace supports:
+
+- V2-only ratings (including unrated), notes, confirmed/add/remove tags, multiple
+  user-set types or a return to the imported guess. Original imported IDs remain
+  unchanged until coordinated V1 cutover, even when the V2 type differs.
+- Manual crates, saved-search smart crates, rename/delete/edit smart rules,
+  add/remove selected presets, exact crate and status filters. Manual crate
+  deletion deletes only local crate membership, never preset data.
+- Page-scoped bulk selection and metadata updates, composable search, filters,
+  sorting, table/cards, and persisted filters/view/density/inspector.
+- Play existing indexed WAV, MP3, OGG or FLAC recordings from the V1 configured
+  library root, up to 5 MiB each, decoded by the Windows WebView. Missing,
+  off-root or unsupported files show an error. No external music retrieval,
+  synth audition, audio capture, or updates to historical V1 heard counts.
+
+V2 changes are transactions against its own snapshot, recorded by sound hash in
+a local edit journal. Refresh closes V1 first, copies its current index, replays
+only explicit V2 edits on the staged copy, validates and atomically replaces the
+V2 DB. A conflicting crate change aborts refresh rather than losing local edits.
+The prior V2 snapshot is retained as `previous-snapshot.db` in the same local
+Presets app-data folder (one rolling recovery copy, additional disk space needed).
+New or changed V1 metadata is imported except where a V2 edit overrides that field.
+The original V1 database, IDs on Drive, preset files and devices are never written.
+No V1 back-sync, rescans, duplicate resolution, source reorganization, song links,
+or hardware actions yet: those need a separate device/library migration with
+backup and undo safeguards. All other sections continue using demo data.

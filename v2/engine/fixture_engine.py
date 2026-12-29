@@ -1,4 +1,4 @@
-"""Allowlisted V2 read-only engine; fixture mode and local copied Presets index."""
+"""Allowlisted V2 isolated engine; fixture mode and local copied Presets index."""
 import json
 import sqlite3
 import sys
@@ -10,6 +10,7 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 import preset_library as presets
+import preset_edits
 
 def snapshot():
     bundled = Path(__file__).with_name("fixtures.json")
@@ -27,8 +28,8 @@ def main():
     if args == ["snapshot"]:
         send(snapshot())
         return 0
-    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_selftest"}:
-        print("Unsupported command. Only read-only library commands are available.", file=sys.stderr)
+    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_edit", "presets_preview", "presets_selftest"}:
+        print("Unsupported command. Only allowlisted library commands are available.", file=sys.stderr)
         return 2
     op = args[0]
     try:
@@ -36,29 +37,36 @@ def main():
             result = presets.selftest()  # always temporary synthetic data, never real paths
         else:
             source, dest = presets.paths()
-            if op == "presets_status":
-                result = presets.status(dest)
-            elif op == "presets_import":
-                result = presets.import_index(source, dest)
-            else:
-                raw = sys.stdin.buffer.read(8193)
-                if len(raw) > 8192:
-                    raise presets.LibraryError("Request is too large.")
-                body = json.loads(raw)
-                if op == "presets_query":
-                    result = presets.query(dest, body)
-                elif isinstance(body, dict) and set(body) == {"key"}:
-                    result = presets.details(dest, body["key"])
+            if source.resolve() == dest.resolve() or source.is_file() and dest.is_file() and source.samefile(dest):
+                raise presets.LibraryError("The V2 snapshot must not identify the original V1 database.")
+            with presets.operation_lock(dest):
+                if op == "presets_status":
+                    result = presets.status(dest)
+                elif op == "presets_import":
+                    result = presets.import_index(source, dest)
                 else:
-                    raise presets.LibraryError("Invalid details request.")
+                    raw = sys.stdin.buffer.read(131073)
+                    if len(raw) > 131072:
+                        raise presets.LibraryError("Request is too large.")
+                    body = json.loads(raw)
+                    if op == "presets_query":
+                        result = presets.query(dest, body)
+                    elif op == "presets_edit":
+                        result = preset_edits.edit(dest, body)
+                    elif op == "presets_preview":
+                        result = presets.preview_audio(dest, body)
+                    elif isinstance(body, dict) and set(body) == {"key"}:
+                        result = presets.details(dest, body["key"])
+                    else:
+                        raise presets.LibraryError("Invalid details request.")
         send({"ok": True, "value": result})
     except (presets.LibraryError, presets.search.QueryError) as e:
         send({"ok": False, "error": str(e)})
     except sqlite3.Error as e:
-        send({"ok": False, "error": "The V1 index could not be read using the 1.72.2 schema. "
-              "Open and close V1, then retry. " + str(e)})
+        send({"ok": False, "error": "The V2 library operation failed. "
+              "No source writes were made. " + str(e)})
     except (OSError, ValueError, TypeError) as e:
-        send({"ok": False, "error": "Unable to complete the read-only operation: " + str(e)})
+        send({"ok": False, "error": "Unable to complete the V2 operation: " + str(e)})
     return 0
 
 if __name__ == "__main__":

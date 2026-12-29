@@ -20,11 +20,11 @@ struct SnapshotGate(Mutex<()>);
 /// Fixed bundled executable and allowlisted operation; never run a shell or a
 /// renderer-provided executable or path. Only small JSON requests via stdin.
 fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64) -> Result<Value, String> {
-    if !matches!(op, "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_selftest") {
+    if !matches!(op, "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest") {
         return Err("Unsupported engine operation".into());
     }
     let bytes = input.map(|v| serde_json::to_vec(&v)).transpose().map_err(|e| e.to_string())?;
-    if bytes.as_ref().is_some_and(|b| b.len() > 8192) {
+    if bytes.as_ref().is_some_and(|b| b.len() > 131072) {
         return Err("Request is too large".into());
     }
     let mut command = Command::new(exe);
@@ -58,7 +58,7 @@ fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64) -> 
                 return Err(format!("Studio engine failed: {status}"));
             }
             if bytes.len() > MAX_RESPONSE {
-                return Err("The read-only response is too large. Narrow your search.".into());
+                return Err("The engine response is too large. Narrow your search.".into());
             }
             let result: Value = serde_json::from_slice(&bytes).map_err(|e| format!("Invalid engine response: {e}"))?;
             if op == "snapshot" {
@@ -67,7 +67,7 @@ fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64) -> 
             if result["ok"] == true {
                 result.get("value").cloned().ok_or("Missing engine result".into())
             } else {
-                Err(result["error"].as_str().unwrap_or("Read-only library request failed").to_owned())
+                Err(result["error"].as_str().unwrap_or("V2 library request failed").to_owned())
             }
         }
         _ => {
@@ -103,15 +103,17 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         "import" => ("presets_import", 180),
         "query" => ("presets_query", 30),
         "detail" => ("presets_detail", 30),
+        "edit" => ("presets_edit", 30),
+        "preview" => ("presets_preview", 30),
         _ => return Err("Unsupported Presets request".into()),
     };
-    if matches!(op, "presets_query" | "presets_detail") != request.is_some() {
+    if matches!(op, "presets_query" | "presets_detail" | "presets_edit" | "presets_preview") != request.is_some() {
         return Err("Invalid Presets request payload".into());
     }
     let exe = engine_path(&app)?;
     tauri::async_runtime::spawn_blocking(move || {
         let gate: State<SnapshotGate> = app.state();
-        let _guard = gate.0.lock().map_err(|_| "Read-only library engine unavailable")?;
+        let _guard = gate.0.lock().map_err(|_| "V2 library engine unavailable")?;
         run_engine(&exe, op, request, timeout)
     }).await.map_err(|e| e.to_string())?
 }
