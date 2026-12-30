@@ -173,7 +173,7 @@ def status(dest):
     folder=location(dest)
     settings=read_json(folder/"take5.json")
     pending=(folder/"take5-recovery.json").exists()
-    return {"settings":settings,"recoveryPending":pending}
+    return {"settings":settings,"recoveryPending":pending,"slotRecoveryPending":(folder/"take5-slot-recovery.json").exists()}
 
 
 def list_take5():
@@ -302,8 +302,8 @@ def audition(dest,body):
     if not isinstance(key,str) or key not in PHRASES or type(vel)!=int or not 1<=vel<=100:
         fail("Choose a supported test phrase and velocity from 1–100.")
     folder=location(dest);recovery=folder/"take5-recovery.json"
-    if recovery.exists():
-        fail("Recover the original sound before auditioning again.")
+    if recovery.exists() or (folder/"take5-slot-recovery.json").exists():
+        fail("Resolve pending Take 5 recovery before auditioning again.")
     cfg=read_json(folder/"take5.json")
     if not cfg:
         fail("Check the Take 5 connection and save its MIDI ports first.")

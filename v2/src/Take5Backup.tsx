@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {listen} from "@tauri-apps/api/event";
+import {Take5Restore} from "./Take5Restore";
 import {Archive,Database,FolderOpen,HardDriveDownload,RefreshCw,ShieldCheck} from "lucide-react";
 
 type Scope="slot"|"bank"|"user";
@@ -19,7 +20,7 @@ const bankName=(b:number)=>b<=16?"U"+b:"F"+(b-16);
 const title=(c:Capture)=>c.scope==="user"?"All user banks":c.scope==="bank"?bankName(c.bank!)+" bank":bankName(c.bank!)+"-"+String(c.slot).padStart(2,"0");
 const stamp=(s:string)=>new Date(s).toLocaleString();
 
-export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead}:{request:Request;perform:Perform;busy:string;canRead:boolean;blockedReason:string;onRead:()=>void}){
+export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,slotPending,editPending,onRestoreChanged}:{request:Request;perform:Perform;busy:string;canRead:boolean;blockedReason:string;onRead:()=>void;slotPending:boolean;editPending:boolean;onRestoreChanged:()=>Promise<void>}){
   const [bank,setBank]=useState(1);
   const [slot,setSlot]=useState(1);
   const [catalog,setCatalog]=useState<Catalog|null>(null);
@@ -97,6 +98,7 @@ export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead}:
       <small className="capture-path" title={detail.delivery.path??detail.path}>{detail.delivery.path??detail.path}</small>
       </>:<div className="capture-empty"><Database size={26}/><span>{catalog?.captures.length?"Select a backup to verify and view its slots.":"No Take 5 backups yet. Start with a slot or bank."}</span></div>}
     </section>
-    <div className="midi-safety"><ShieldCheck size={16}/> Capture sends read requests only. Stored presets, the edit buffer, V1 and the local Presets index are not written by this operation.</div>
+    <Take5Restore key={detail?.capture.name??"no-backup"} backup={detail} request={request} perform={perform} busy={busy} allowed={canRead} driveAvailable={!!catalog?.drive.available} slotPending={slotPending} editPending={editPending} onChanged={async()=>{await onRestoreChanged();await refresh()}}/>
+    <div className="midi-safety"><ShieldCheck size={16}/> Capture and preview only read the synth. Only an explicitly confirmed restore can write the listed user slots; V1 and the local Presets index are never modified.</div>
   </div>;
 }

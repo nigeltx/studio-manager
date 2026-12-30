@@ -8,6 +8,7 @@ from __future__ import annotations
 from contextlib import contextmanager
 from datetime import datetime, timezone
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -154,9 +155,9 @@ def verify_archive(path):
     Never extract or execute any contents; ZIP's CRC is checked on every read.
     """
     try:
-        if path.stat().st_size>MAX_ARCHIVE:
+        if (len(path) if isinstance(path,bytes) else path.stat().st_size)>MAX_ARCHIVE:
             t5.fail("Take 5 backup exceeds its size limit.")
-        with zipfile.ZipFile(path,"r") as z:
+        with zipfile.ZipFile(io.BytesIO(path) if isinstance(path,bytes) else path,"r") as z:
             infos=z.infolist()
             names=[x.filename for x in infos]
             if names.count("manifest.json")!=1 or len(infos)>33 or len(set(names))!=len(names):

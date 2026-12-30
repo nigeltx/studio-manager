@@ -27,7 +27,7 @@ impl Drop for MidiBusy {
 /// Fixed bundled executable and allowlisted operation; never run a shell or a
 /// renderer-provided executable or path. Only small JSON requests via stdin.
 fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64, progress: Option<tauri::AppHandle>) -> Result<Value, String> {
-    if !matches!(op, "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest" | "presets_midi_status" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_selftest" | "presets_midi_catalog" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_backup_sync" | "presets_midi_backup_folder") {
+    if !matches!(op, "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest" | "presets_midi_status" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_selftest" | "presets_midi_catalog" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_backup_sync" | "presets_midi_backup_folder" | "presets_midi_slot_restore_status" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") {
         return Err("Unsupported engine operation".into());
     }
     let bytes = input.map(|v| serde_json::to_vec(&v)).transpose().map_err(|e| e.to_string())?;
@@ -112,6 +112,8 @@ fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64, pro
                 Err("Take 5 preset read timed out. No stored-program writes were sent. Check the backup list before retrying.".into())
             } else if op == "presets_midi_backup_sync" {
                 Err("Drive-folder copy timed out. Local ZIPs are safe. Retry Sync local backups.".into())
+            } else if op == "presets_midi_slot_restore_apply" {
+                Err("Stored-preset restore timed out. Some destinations may have changed. Check recovery before performing any further writes.".into())
             } else if op.starts_with("presets_midi_") {
                 Err("MIDI operation timed out. Check the Take 5 recovery status before retrying. No stored program writes were requested.".into())
             } else {
@@ -151,14 +153,18 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         "midi_catalog" => ("presets_midi_catalog", 30),
         "midi_backup_detail" => ("presets_midi_backup_detail", 30),
         "midi_backup_sync" => ("presets_midi_backup_sync", 180),
+        "midi_slot_restore_status" => ("presets_midi_slot_restore_status", 20),
+        "midi_slot_restore_preview" => ("presets_midi_slot_restore_preview", 180),
+        "midi_slot_recovery_preview" => ("presets_midi_slot_recovery_preview", 180),
+        "midi_slot_restore_apply" => ("presets_midi_slot_restore_apply", 300),
         "midi_capture" => ("presets_midi_capture", 900),
         _ => return Err("Unsupported Presets request".into()),
     };
-    if matches!(op, "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_backup_detail" | "presets_midi_capture") != request.is_some() {
+    if matches!(op, "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") != request.is_some() {
         return Err("Invalid Presets request payload".into());
     }
     let exe = engine_path(&app)?;
-    let busy = if op.starts_with("presets_midi_") && !matches!(op, "presets_midi_status" | "presets_midi_catalog" | "presets_midi_backup_detail") {
+    let busy = if op.starts_with("presets_midi_") && !matches!(op, "presets_midi_status" | "presets_midi_catalog" | "presets_midi_backup_detail" | "presets_midi_slot_restore_status") {
         let flag = app.state::<SnapshotGate>().midi_busy.clone();
         if flag.swap(true, Ordering::AcqRel) { return Err("Another MIDI operation is running.".into()); }
         Some(MidiBusy(flag))
@@ -167,7 +173,7 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         let _busy = busy;
         let gate: State<SnapshotGate> = app.state();
         let _guard = gate.lock.lock().map_err(|_| "V2 library engine unavailable")?;
-        run_engine(&exe, op, request, timeout, if op == "presets_midi_capture" { Some(app.clone()) } else { None })
+        run_engine(&exe, op, request, timeout, if matches!(op, "presets_midi_capture" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") { Some(app.clone()) } else { None })
     }).await.map_err(|e| e.to_string())?
 }
 
@@ -214,7 +220,7 @@ fn main() {
             .is_some_and(|exe| {
                 let fixture = run_engine(&exe, "snapshot", None, 12, None).is_ok_and(|v| v["schemaVersion"] == 1 && v["sections"]["Songs"].is_array());
                 let presets = run_engine(&exe, "presets_selftest", None, 30, None).is_ok_and(|v| v["passed"] == true);
-                let midi = run_engine(&exe, "presets_midi_selftest", None, 30, None).is_ok_and(|v| v["passed"] == true && v["nativeMidiImported"] == true && v["backupVerified"] == true && v["driveCopyVerified"] == true);
+                let midi = run_engine(&exe, "presets_midi_selftest", None, 30, None).is_ok_and(|v| v["passed"] == true && v["nativeMidiImported"] == true && v["backupVerified"] == true && v["driveCopyVerified"] == true && v["slotRestoreVerified"] == true);
                 fixture && presets && midi
             });
         std::process::exit(if ok { 0 } else { 1 });

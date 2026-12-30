@@ -19,4 +19,4 @@ $result = & ./src-tauri/resources/studio-engine/studio-engine.exe presets_selfte
 if ($LASTEXITCODE -ne 0 -or -not $result.ok -or -not $result.value.passed) { throw "Bundled Presets self-test failed: $($result.error)" }
 
 $midi = & ./src-tauri/resources/studio-engine/studio-engine.exe presets_midi_selftest | ConvertFrom-Json
-if ($LASTEXITCODE -ne 0 -or -not $midi.ok -or -not $midi.value.passed -or -not $midi.value.nativeMidiImported -or -not $midi.value.backupVerified -or -not $midi.value.driveCopyVerified) { throw "Bundled Take 5 capture/audition self-test or MIDI import failed: $($midi.error)" }
+if ($LASTEXITCODE -ne 0 -or -not $midi.ok -or -not $midi.value.passed -or -not $midi.value.nativeMidiImported -or -not $midi.value.backupVerified -or -not $midi.value.driveCopyVerified -or -not $midi.value.slotRestoreVerified) { throw "Bundled Take 5 capture/audition self-test or MIDI import failed: $($midi.error)" }

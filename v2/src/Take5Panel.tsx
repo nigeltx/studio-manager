@@ -5,7 +5,7 @@ import {Take5Backup} from "./Take5Backup";
 import type {PresetRow} from "./presetModel";
 
 type Config={input:string;output:string;channel:number;osVersion:string;checkedAt:number;currentSound:string;messages:string[]};
-export type MidiStatus={settings:Config|null;recoveryPending:boolean};
+export type MidiStatus={settings:Config|null;recoveryPending:boolean;slotRecoveryPending:boolean};
 type Ports={inputs:string[];outputs:string[]};
 type Result={restored:boolean;message:string;auditioned?:string};
 export const midiRequest=<T,>(op:string,body?:object)=>invoke<T>("presets_request",{operation:"midi_"+op,request:body??null});
@@ -31,6 +31,7 @@ export function Take5Panel({selected,onClose,initialTab="connection"}:{selected:
   const config=status?.settings;
   const configured=!!config&&config.input===input&&config.output===output;
   const pending=!!status?.recoveryPending;
+  const slotPending=!!status?.slotRecoveryPending;
 
   async function refreshStatus(initial=false){
     try{
@@ -70,16 +71,17 @@ export function Take5Panel({selected,onClose,initialTab="connection"}:{selected:
     setResult(next.message);setRecover(false);setCheckedNow(false);await refreshStatus();
   });
   return <dialog className={"preset-dialog take5-dialog"+(tab==="backup"?" take5-backup-dialog":"")} ref={dialog} aria-label="Take 5 instrument connection" onCancel={e=>{e.preventDefault();if(!busy)onClose()}}>
-    <header><div className="midi-title"><Cable size={22}/><div><h2>Sequential Take 5</h2><small>USB MIDI · Preset capture &amp; audition</small></div></div><button className="icon-button" aria-label="Close Take 5" disabled={!!busy} onClick={onClose}><X size={19}/></button></header>
+    <header><div className="midi-title"><Cable size={22}/><div><h2>Sequential Take 5</h2><small>USB MIDI · Capture, audition &amp; restore</small></div></div><button className="icon-button" aria-label="Close Take 5" disabled={!!busy} onClick={onClose}><X size={19}/></button></header>
     <div className="edit-content">
-      <div className="midi-status"><span className={"midi-dot "+(pending?"alert":checkedNow?"connected":"")}/><div><b>{checking?"Checking local settings…":pending?"Recovery required":checkedNow?"Take 5 verified":config?"Previously verified · ports saved":"Not checked"}</b><small>{checkedNow?"Ports are reopened and rechecked for every MIDI operation.":config?"Last verified "+new Date(config.checkedAt*1000).toLocaleString():"No MIDI is sent until you explicitly check or audition."}</small></div></div>
+      <div className="midi-status"><span className={"midi-dot "+(pending||slotPending?"alert":checkedNow?"connected":"")}/><div><b>{checking?"Checking local settings…":pending||slotPending?"Recovery required":checkedNow?"Take 5 verified":config?"Previously verified · ports saved":"Not checked"}</b><small>{checkedNow?"Ports are reopened and rechecked for every MIDI operation.":config?"Last verified "+new Date(config.checkedAt*1000).toLocaleString():"No MIDI is sent until you explicitly choose an instrument operation."}</small></div></div>
       <label className="check-line midi-ack"><input type="checkbox" checked={closed} disabled={!!busy} onChange={e=>setClosed(e.target.checked)}/> V1 and other MIDI applications are closed; the Take 5 is idle.</label>
       {!closed&&<p className="small-note">Tick the confirmation above to enable MIDI operations.</p>}
       {pending&&<div className="midi-warning"><CircleAlert size={19}/><div><b>Original sound saved for recovery</b><p>Reconnect the same Take 5 using the same ports and MIDI channel. Recovering replaces its current unsaved edit buffer, not any stored preset.</p><label className="check-line"><input type="checkbox" disabled={!!busy} checked={recover} onChange={e=>setRecover(e.target.checked)}/> Restore the saved original edit buffer</label><button className="action-primary" disabled={!closed||!recover||!!busy} onClick={restore}>Recover original sound</button></div></div>}
+      {slotPending&&tab==="connection"&&<div className="midi-warning"><CircleAlert size={19}/><div><b>Interrupted stored-preset restore</b><p>Open Read &amp; backup to review recovery before another audition or restore.</p><button className="midi-secondary" disabled={!!busy||checking} onClick={()=>setTab("backup")}>Review stored-preset recovery</button></div></div>}
       <div className="take5-tabs" role="group" aria-label="Take 5 workspace"><button className={tab==="connection"?"active":""} aria-pressed={tab==="connection"} disabled={!!busy} onClick={()=>setTab("connection")}>Connection &amp; audition</button><button className={tab==="backup"?"active":""} aria-pressed={tab==="backup"} disabled={!!busy||checking} onClick={()=>setTab("backup")}>Read &amp; backup</button></div>
       {busy&&<div className="midi-progress" role="status"><LoaderCircle size={16} className="spin"/>{busy} {tab==="connection"?"Keep the synth connected; wait before closing the app.":""}</div>}
       {error&&<div className="midi-warning" role="alert"><CircleAlert size={16}/><span>{error}</span></div>}
-      {tab==="backup"?<Take5Backup request={midiRequest} perform={perform} busy={busy} canRead={closed&&configured&&!pending&&!checking} blockedReason={pending?"Recover the original edit buffer first.":!closed?"Confirm the studio is ready above before reading.":"Check the connection and save the Take 5 MIDI ports first."} onRead={()=>setCheckedNow(true)}/>:<>
+      {tab==="backup"?<Take5Backup request={midiRequest} perform={perform} busy={busy} canRead={closed&&configured&&!pending&&!checking} blockedReason={pending?"Recover the original edit buffer first.":!closed?"Confirm the studio is ready above before reading.":"Check the connection and save the Take 5 MIDI ports first."} onRead={()=>setCheckedNow(true)} slotPending={slotPending} editPending={pending} onRestoreChanged={async()=>{setCheckedNow(true);await refreshStatus()}}/>:<>
       <div className="midi-ports-head"><h3>MIDI ports</h3><button className="midi-secondary" disabled={!!busy||checking} onClick={scan}><RefreshCw size={14}/> Find MIDI ports</button></div>
       <label>Input<select aria-label="Take 5 MIDI input" value={input} disabled={!!busy||!ports} onChange={e=>{setInput(e.target.value);setCheckedNow(false)}}><option value="">Choose input</option>{[...new Set(ports?.inputs??(input?[input]:[]))].map(p=><option key={p}>{p}</option>)}</select></label>
       <label>Output<select aria-label="Take 5 MIDI output" value={output} disabled={!!busy||!ports} onChange={e=>{setOutput(e.target.value);setCheckedNow(false)}}><option value="">Choose output</option>{[...new Set(ports?.outputs??(output?[output]:[]))].map(p=><option key={p}>{p}</option>)}</select></label>
@@ -88,10 +90,10 @@ export function Take5Panel({selected,onClose,initialTab="connection"}:{selected:
       {config?.messages.filter(m=>m.includes("older than")||m.includes("channel is All")).map(m=><p className="small-note" key={m}>{m}</p>)}
       <div className="midi-section">
         <h3>Audition a preset</h3>
-        {eligible?<><p className="midi-preset"><b>{selected?.name}</b><small>{selected?.id||"Take 5 preset"}</small></p><div className="midi-options"><label>Test phrase<select aria-label="Take 5 test phrase" disabled={!!busy} value={phrase} onChange={e=>setPhrase(e.target.value)}><option value="single">Single note</option><option value="pulse">Low pulse</option><option value="rolling">Rolling bass</option><option value="pad">Pad chord</option><option value="stab">Two-note stab</option></select></label><label>Velocity<input type="number" aria-label="Take 5 audition velocity" min={1} max={100} value={velocity} disabled={!!busy} onChange={e=>setVelocity(Number(e.target.value))}/></label></div><button className="action-primary" disabled={!closed||!configured||pending||!!busy||!Number.isInteger(velocity)||velocity<1||velocity>100||checking} onClick={audition}><Play size={15}/> Audition on Take 5</button><p className="small-note">Turn monitor volume down first. A short phrase plays on the synth, then V2 verifies that the original edit buffer has been restored.</p></>:<p>Select a Take 5 sound from the real Presets library to audition it here.</p>}
+        {eligible?<><p className="midi-preset"><b>{selected?.name}</b><small>{selected?.id||"Take 5 preset"}</small></p><div className="midi-options"><label>Test phrase<select aria-label="Take 5 test phrase" disabled={!!busy} value={phrase} onChange={e=>setPhrase(e.target.value)}><option value="single">Single note</option><option value="pulse">Low pulse</option><option value="rolling">Rolling bass</option><option value="pad">Pad chord</option><option value="stab">Two-note stab</option></select></label><label>Velocity<input type="number" aria-label="Take 5 audition velocity" min={1} max={100} value={velocity} disabled={!!busy} onChange={e=>setVelocity(Number(e.target.value))}/></label></div><button className="action-primary" disabled={!closed||!configured||pending||slotPending||!!busy||!Number.isInteger(velocity)||velocity<1||velocity>100||checking} onClick={audition}><Play size={15}/> Audition on Take 5</button><p className="small-note">Turn monitor volume down first. A short phrase plays on the synth, then V2 verifies that the original edit buffer has been restored.</p></>:<p>Select a Take 5 sound from the real Presets library to audition it here.</p>}
       </div>
       {result&&<div className="midi-result" role="status"><CheckCircle2 size={16}/>{result}</div>}
-      <div className="midi-safety"><ShieldCheck size={16}/> Never sends a stored-program write or program change. No stored-slot writes, MIDI clock or other instrument support yet.</div>
+      <div className="midi-safety"><ShieldCheck size={16}/> Audition only sends temporary edit-buffer data and test notes. Stored-preset restores require a separate preview and confirmation in Read & backup.</div>
       </>}
     </div>
     <footer><button disabled={!!busy} onClick={onClose}>Close</button></footer>

@@ -108,4 +108,71 @@ def selftest(require_native=False):
         assert backup.sync_saved(dest)=={"copied":0,"already":1,"failed":[]}
         assert backup.detail(dest,path,m)["delivery"]["state"]=="copied"
     assert all(m==bytes(take5.INQUIRY) or m==bytes(take5.REQ_EDIT) or m in {bytes(take5.req_program(b,s)) for b,s in selected} for m in peer.sent)
-    return {"passed":True,"nativeMidiImported":t5.hub.rtmidi is not None,"backupVerified":True,"driveCopyVerified":True}
+    return {"passed":True,"nativeMidiImported":t5.hub.rtmidi is not None,"backupVerified":True,"driveCopyVerified":True,"slotRestoreVerified":restore_selftest()}
+
+
+class StoredPeer(FakeTake5):
+    """Synthetic writable stored slots. Never connects to physical MIDI."""
+    def __init__(self, original, **kwargs):
+        super().__init__(original,**kwargs)
+        self.stored={}
+        self.writes=[]
+        self.fail_at=None
+        self.mismatch_at=None
+        self.change_edit_at=None
+
+    def request(self,msg,test,timeout):
+        msg=bytes(msg)
+        if len(msg)==7 and msg[:4]==b"\xf0\x01\x35\x05":
+            key=(msg[4]+1,msg[5]+1)
+            if key in self.stored:
+                self.sent.append(msg)
+                answer=self.stored[key]
+                return answer if test(answer) else None
+        return super().request(msg,test,timeout)
+
+    def send(self,msg):
+        msg=bytes(msg)
+        if msg[:4]!=b"\xf0\x01\x35\x02":
+            return super().send(msg)
+        self.sent.append(msg)
+        key=(msg[4]+1,msg[5]+1)
+        assert 1<=key[0]<=16 and 1<=key[1]<=16
+        self.writes.append(key)
+        if key==self.fail_at:
+            raise OSError("synthetic disconnect during write")
+        self.stored[key]=program(*key) if key==self.mismatch_at else msg
+        if key==self.change_edit_at:
+            self.current=dump("Unexpected edit")
+
+
+def restore_selftest():
+    """Exercise the exact packaged restore handler, with synthetic device/data."""
+    from contextlib import contextmanager
+    from unittest.mock import patch
+    import take5_restore as restore
+    with tempfile.TemporaryDirectory(prefix="sm2-t5-restore-") as tmp:
+        root=Path(tmp);dest=root/"v2"/"presets"/"snapshot.db"
+        studio=root/"Studio"
+        (studio/"Patches"/"Take 5"/"Sources").mkdir(parents=True)
+        (studio/"Patches"/"Take 5"/"Backups").mkdir()
+        t5.atomic_json(root/"StudioManager"/"settings.json",{"studio_root":str(studio)})
+        t5.atomic_json(t5.location(dest)/"take5.json",{"input":"Synthetic Take 5 In","output":"Synthetic Take 5 Out"})
+        path,_=backup.save_archive(dest,"slot",1,1,[(1,1,program(1,1))],"2.1.0")
+        peer=StoredPeer(dump("Original"))
+        @contextmanager
+        def device(cfg,selected):
+            drv=take5.Take5(restore.WriteGate(peer,selected))
+            pre=drv.preflight()
+            assert pre.ok
+            yield drv,pre
+        body={"closed":True,"name":path.name,"scope":"slot","sourceBank":1,"sourceSlot":1,"targetBank":16,"targetSlot":16}
+        with patch.object(t5,"guard"),patch.object(restore,"device_for",device):
+            plan=restore.handle(dest,"presets_midi_slot_restore_preview",body,lambda *_:None)
+            assert plan["changed"]==1 and not peer.writes
+            result=restore.handle(dest,"presets_midi_slot_restore_apply",{"closed":True,"token":plan["token"],"confirm":True},lambda *_:None)
+            assert result["changed"]==1 and peer.writes==[(16,16)]
+            assert peer.stored[16,16]==take5.program_to(program(1,1),16,16)
+            assert not restore.status(dest)["pending"] and not restore.edit_path(dest).exists()
+            assert peer.current==peer.original
+    return True

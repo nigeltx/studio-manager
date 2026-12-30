@@ -52,7 +52,7 @@ function App(){
       <div className="nav-head">LIBRARY</div>
       <nav aria-label="Library">{sections.map(s=>{const Icon=icons[s];return <button key={s} className={"nav "+(section===s?"active":"")} onClick={()=>changeSection(s)} aria-current={section===s?"page":undefined}><Icon size={19}/><span>{s}</span><small>{native?(s==="Presets"?(section==="Presets"&&presetMode==="demo"?"Demo":presetCount==null?"—":presetCount.toLocaleString()):"Demo"):snapshot.sections[s].length}</small></button>})}</nav>
       <div className="sidebar-bottom"><div className="offline-icon"><ScanLine size={20}/></div><div><b>Preview workspace</b><small>{realPresets?"Take 5 · manual connection":"Demo data · no MIDI"}</small></div></div>
-      <div className="version">V2 · 0.5.1 <span>DEVELOPMENT</span></div>
+      <div className="version">V2 · 0.6.0 <span>DEVELOPMENT</span></div>
     </aside>
     <section className="workspace">
       <header className="topbar"><div className="breadcrumb"><span>Library</span><ChevronRight size={14}/><b>{section}</b></div><div className="top-right"><span className="demo"><i/> {realPresets?"V2 LOCAL LIBRARY":"DEMO DATA"}</span><button className="icon-button" title={inspector?"Hide inspector":"Show inspector"} aria-label={inspector?"Hide inspector":"Show inspector"} onClick={()=>setInspector(v=>!v)}>{inspector?<PanelRightClose size={19}/>:<PanelRightOpen size={19}/>}</button></div></header>

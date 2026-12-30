@@ -288,3 +288,37 @@ copies previously saved 0.5.0 or 0.5.1 archives without opening MIDI, verifying
 each ZIP and refusing to overwrite a different same-name file. Identical
 existing copies are verified rather than duplicated. The saved catalog combines
 both folders; local copies are never deleted. Open either folder from the UI.
+
+
+## 0.6.0 — Take 5 restore
+
+Open **Presets → Read & backup**, choose a verified saved ZIP, and scroll to
+**Restore from selected backup**. Select one captured preset or a complete
+captured bank and the user destination. All U1–U16 slots, including U16-16,
+are normal destinations in V2 at Nigel's request; V1's reserved-slot behavior
+is not changed. Factory banks can be read and used as sources but never written.
+
+**Preview restore & save rollback** opens the configured Take 5 only after the
+studio-closed confirmation. It reads every destination, verifies the original
+edit buffer, saves a ZIP of the current destination slot/bank locally and
+verifies an identical copy in the Studio Drive sync folder. Drive cloud sync is
+managed by Drive for desktop; the application verifies the local sync folder.
+The preview names every current and incoming preset and skips identical data.
+The owner must explicitly confirm. After 15 minutes or if any destination,
+archive, device ports or firmware changed, a new preview is required.
+
+A durable recovery journal is written before sending stored-program SysEx.
+The V1 Take 5 send helper and a separate exact-message one-slot gate ensure
+every write has a matching pre-read and addressed readback. For U16-16 (which
+V1 still reserves), V2 uses the same gated pre-read and underlying V1 driver.
+No MIDI notes, edit dumps or factory writes can pass the stored-write gate.
+An independent final read verifies the selected destinations. A failure stops
+the transaction; no blind retries. If the edit buffer cannot be verified,
+recover the saved original edit buffer first. **Recover interrupted restore**
+then previews the actual current sounds and the rollback sounds, limited to
+attempted destinations, saves a second pre-recovery backup, and requires its
+own confirmation. Completed rollback ZIPs stay in Saved captures and can be
+restored with the same safeguards. No V1 files, library metadata, or old
+backups are modified. Synthetic tests cover single/bank restore, U16-16,
+blocked factory writes, interrupted recovery, stale previews, and offline
+Drive. Physical restore remains to be confirmed on Nigel's Take 5.

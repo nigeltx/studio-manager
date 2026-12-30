@@ -12,6 +12,8 @@ import sqlite3
 import wave
 import sys
 import tempfile
+from contextlib import contextmanager
+from unittest.mock import patch
 
 from playwright.sync_api import sync_playwright, expect
 
@@ -19,7 +21,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT / "engine"), str(ROOT.parent)]
 from preset_library import synthetic_index, add_synthetic_packs
 import take5_backup as backup
-from take5_synthetic import program
+from take5_synthetic import program,StoredPeer,dump
+import take5_restore as restore
+import take5_preview as t5
+from sm.patches.drivers import take5
 
 with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
     base = Path(temp)
@@ -47,6 +52,14 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
     midi_calls = []
     backup_dest=base/"com.nigeltx.studiomanagerv2preview"/"presets"/"snapshot.db"
     fail_capture=[False]
+    stored_peer=StoredPeer(dump("Original"))
+
+    @contextmanager
+    def restore_device(cfg,selected):
+        driver=take5.Take5(restore.WriteGate(stored_peer,selected))
+        pre=driver.preflight()
+        assert pre.ok
+        yield driver,pre
 
 
     def mock_invoke(cmd, args):
@@ -62,7 +75,18 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
             body=args.get("request")
             midi_calls.append((op,body))
             if op=="midi_status":
+                midi["slotRecoveryPending"]=restore.journal_path(backup_dest).exists()
                 return {"ok":True,"value":midi}
+            if op=="midi_slot_restore_status":
+                assert body is None
+                return {"ok":True,"value":restore.status(backup_dest)}
+            if op in ("midi_slot_restore_preview","midi_slot_recovery_preview","midi_slot_restore_apply"):
+                assert body["closed"] is True
+                with patch.object(t5,"guard"),patch.object(restore,"device_for",restore_device):
+                    try:
+                        return {"ok":True,"value":restore.handle(backup_dest,"presets_"+op,body)}
+                    except backup.lib.LibraryError as e:
+                        return {"ok":False,"error":str(e)}
             if op=="midi_catalog":
                 return {"ok":True,"value":backup.catalog(backup_dest)}
             if op=="midi_backup_sync":
@@ -85,6 +109,7 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
             if op=="midi_check":
                 assert body["input"]=="Synthetic Take 5 In" and body["output"]=="Synthetic Take 5 Out"
                 midi["settings"]={"input":body["input"],"output":body["output"],"channel":16,"osVersion":"2.1.0","checkedAt":1234567890,"currentSound":"Synthetic original","messages":[]}
+                t5.atomic_json(t5.location(backup_dest)/"take5.json",midi["settings"])
                 return {"ok":True,"value":midi}
             if op=="midi_audition":
                 assert body["key"]=="demo-0000" and body["phrase"]=="single" and body["velocity"]==70
@@ -196,6 +221,49 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         dlg.get_by_role("button",name="Sync local backups").click()
         expect(dlg.get_by_text("0 copied · 4 already verified · 0 failed",exact=True)).to_be_visible()
         expect(dlg.get_by_role("button",name="Read slot")).to_be_disabled()
+        # Restore is a separate explicit path. No auto write, no factory
+        # options, U16-16 is a regular user slot in V2.
+        dlg.get_by_role("combobox",name="Saved Take 5 backup").select_option(old.name)
+        expect(dlg.get_by_role("button",name="Preview restore & save rollback")).to_be_disabled()
+        dlg.get_by_role("checkbox",name="V1 and other MIDI applications are closed; the Take 5 is idle.").check()
+        dlg.get_by_role("combobox",name="Take 5 restore destination bank").select_option("16")
+        dlg.get_by_role("combobox",name="Take 5 restore destination slot").select_option("16")
+        expect(dlg.get_by_role("combobox",name="Take 5 restore destination bank").locator("option")).to_have_count(16)
+        dlg.get_by_role("button",name="Preview restore & save rollback").click()
+        expect(dlg.get_by_role("heading",name="Review restore")).to_be_visible()
+        expect(dlg.get_by_text("Rollback verified locally and in the Drive folder.")).to_be_visible()
+        expect(dlg.locator(".restore-review").get_by_role("cell",name="U16-16",exact=True)).to_be_visible()
+        expect(dlg.get_by_role("button",name="Confirm restore")).to_be_disabled()
+        assert stored_peer.writes==[]
+        dlg.get_by_role("checkbox",name="I approve the listed user-slot changes.").check()
+        dlg.get_by_role("button",name="Confirm restore").click()
+        expect(dlg.get_by_text("Restore verified. 1 written; 0 already identical.",exact=True)).to_be_visible(timeout=15000)
+        assert stored_peer.writes==[(16,16)]
+        assert stored_peer.stored[16,16]==take5.program_to(program(1,1),16,16)
+        # Full bank restore with a simulated disconnect, then a separately
+        # previewed recovery on the same synthetic stored slots.
+        full=next(c["name"] for c in backup.catalog(backup_dest)["captures"] if c["scope"]=="user")
+        dlg.get_by_role("combobox",name="Saved Take 5 backup").select_option(full)
+        dlg.get_by_role("combobox",name="Take 5 restore scope").select_option("bank")
+        dlg.get_by_role("combobox",name="Take 5 restore source bank").select_option("1")
+        dlg.get_by_role("combobox",name="Take 5 restore destination bank").select_option("2")
+        dlg.get_by_role("button",name="Preview restore & save rollback").click()
+        expect(dlg.locator(".restore-review table tbody tr")).to_have_count(16)
+        stored_peer.fail_at=(2,2)
+        dlg.get_by_role("checkbox",name="I approve the listed user-slot changes.").check()
+        dlg.get_by_role("button",name="Confirm restore").click()
+        expect(dlg.get_by_role("alert")).to_contain_text("Restore stopped after 1 of 16",timeout=15000)
+        expect(dlg.get_by_role("heading",name="Recover interrupted restore")).to_be_visible()
+        stored_peer.fail_at=None
+        dlg.get_by_role("button",name="Preview recovery").click()
+        expect(dlg.locator(".restore-review table tbody tr")).to_have_count(2)
+        expect(dlg.get_by_role("button",name="Confirm recovery")).to_be_disabled()
+        dlg.get_by_role("checkbox",name="I approve the listed user-slot changes.").check()
+        dlg.get_by_role("button",name="Confirm recovery").click()
+        expect(dlg.get_by_text("Recovery verified. 1 written; 1 already identical.",exact=True)).to_be_visible(timeout=15000)
+        assert stored_peer.writes==[(16,16),(2,1),(2,2),(2,1)]
+        assert stored_peer.stored[2,1]==program(2,1)
+        assert not restore.status(backup_dest)["pending"]
         dlg.get_by_role("button",name="Close Take 5").click()
 
         if os.environ.get("PRESET_SCREENSHOT"):
