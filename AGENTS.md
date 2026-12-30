@@ -14,7 +14,7 @@ Nigel receives verified Windows installers through Google Drive, Studio / Softwa
 
 ## Current retention record (update from verified delivery and Nigel's test confirmation)
 
-As of 2026-12-30: latest delivered candidate **0.6.2** (physical testing pending); fallback **0.5.1** (verified Take 5 read/backup baseline). Releases 0.6.0 and 0.6.1 have unresolved restore/read controls reported by Nigel, so they are not treated as confirmed working fallback releases. Both remain available in Archive. On future releases, record the newly delivered version and revise the fallback only when Nigel confirms relevant testing.
+As of 2026-12-30: latest delivered candidate **0.6.3** (signed V2 update channel, browser and clean-PC update/restart tests passed; Nigel's physical testing pending); fallback **0.5.1** (verified Take 5 read/backup baseline). Releases 0.6.0 and 0.6.1 have unresolved restore/read controls reported by Nigel, so they are not treated as confirmed working fallback releases. Both remain available in Archive, alongside the superseded 0.6.2 installer. On future releases, record the newly delivered version and revise the fallback only when Nigel confirms relevant testing.
 
 ## V2 public signed update channel (0.6.3+)
 
