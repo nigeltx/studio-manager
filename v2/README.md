@@ -322,3 +322,14 @@ restored with the same safeguards. No V1 files, library metadata, or old
 backups are modified. Synthetic tests cover single/bank restore, U16-16,
 blocked factory writes, interrupted recovery, stale previews, and offline
 Drive. Physical restore remains to be confirmed on Nigel's Take 5.
+
+
+## V2 CI artifact retention
+
+Temporary V2 installer, browser-preview and screenshot artifacts expire after
+three days. Delivered Windows installers are retained separately on Nigel's
+Studio Google Drive only after package and clean-PC checks pass and the copied
+file's checksum is verified. The checked-in Cargo.lock remains required and
+must not change during the locked build; uploading another lockfile artifact
+on every build is unnecessary. V1/main and permanent GitHub releases are
+unchanged.

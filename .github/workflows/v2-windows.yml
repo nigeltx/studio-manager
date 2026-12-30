@@ -83,19 +83,12 @@ jobs:
           Add-Content $env:GITHUB_STEP_SUMMARY "- Rust cache exact hit: $env:RUST_CACHE_HIT"
           Add-Content $env:GITHUB_STEP_SUMMARY "- Desktop build seconds: $seconds"
           Write-Host "V2 build metrics: engine_cache=$env:ENGINE_CACHE_HIT rust_cache=$env:RUST_CACHE_HIT desktop_seconds=$seconds"
-      - name: Preserve resolved Cargo lockfile
-        uses: actions/upload-artifact@v4
-        with:
-          name: studio-manager-v2-cargo-lock
-          path: v2/src-tauri/Cargo.lock
-          if-no-files-found: error
-          retention-days: 14
       - uses: actions/upload-artifact@v4
         with:
           name: studio-manager-v2-windows-unsigned-development
           path: v2/src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
   clean-pc:
     needs: package
     runs-on: windows-latest

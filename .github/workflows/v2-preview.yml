@@ -45,10 +45,10 @@ jobs:
         with:
           name: studio-manager-v2-browser-preview
           path: v2/dist/index.html
-          retention-days: 14
+          retention-days: 3
       - uses: actions/upload-artifact@v4
         with:
           name: studio-manager-v2-take5-synthetic-screenshot
           path: v2/dist/take5-backup-synthetic.png
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 3
