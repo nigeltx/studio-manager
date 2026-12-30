@@ -3,8 +3,10 @@ import { createRoot } from "react-dom/client";
 import { AudioLines, Disc3, Drum, SlidersHorizontal, Waves, ListMusic, Search, Star, PanelRightClose, PanelRightOpen, ArrowUpRight, CircleAlert, ChevronDown, ChevronRight, CircleCheck, RotateCcw, ListFilter, Maximize2, Minus, ScanLine, LayoutGrid, Rows3 } from "lucide-react";
 import { invoke } from "@tauri-apps/api/core";
 import fixtures from "./fixtures.json";
+import pkg from "../package.json";
 import { allEntries, filtered, sections, validateSnapshot, type Entry, type Section, type Snapshot } from "./model";
 import { PresetsWorkspace } from "./PresetsWorkspace";
+import { Updates } from "./Updates";
 import "./styles.css";
 
 const icons = {Songs: ListMusic, Patterns: AudioLines, Presets: SlidersHorizontal, Kits: Drum, Samples: Disc3, Effects: Waves};
@@ -52,10 +54,10 @@ function App(){
       <div className="nav-head">LIBRARY</div>
       <nav aria-label="Library">{sections.map(s=>{const Icon=icons[s];return <button key={s} className={"nav "+(section===s?"active":"")} onClick={()=>changeSection(s)} aria-current={section===s?"page":undefined}><Icon size={19}/><span>{s}</span><small>{native?(s==="Presets"?(section==="Presets"&&presetMode==="demo"?"Demo":presetCount==null?"—":presetCount.toLocaleString()):"Demo"):snapshot.sections[s].length}</small></button>})}</nav>
       <div className="sidebar-bottom"><div className="offline-icon"><ScanLine size={20}/></div><div><b>Preview workspace</b><small>{realPresets?"Take 5 · manual connection":"Demo data · no MIDI"}</small></div></div>
-      <div className="version">V2 · 0.6.2 <span>DEVELOPMENT</span></div>
+      <div className="version">V2 · {pkg.version} <span>DEVELOPMENT</span></div>
     </aside>
     <section className="workspace">
-      <header className="topbar"><div className="breadcrumb"><span>Library</span><ChevronRight size={14}/><b>{section}</b></div><div className="top-right"><span className="demo"><i/> {realPresets?"V2 LOCAL LIBRARY":"DEMO DATA"}</span><button className="icon-button" title={inspector?"Hide inspector":"Show inspector"} aria-label={inspector?"Hide inspector":"Show inspector"} onClick={()=>setInspector(v=>!v)}>{inspector?<PanelRightClose size={19}/>:<PanelRightOpen size={19}/>}</button></div></header>
+      <header className="topbar"><div className="breadcrumb"><span>Library</span><ChevronRight size={14}/><b>{section}</b></div><div className="top-right">{native&&<Updates ready={engine==="ready"}/>}<span className="demo"><i/> {realPresets?"V2 LOCAL LIBRARY":"DEMO DATA"}</span><button className="icon-button" title={inspector?"Hide inspector":"Show inspector"} aria-label={inspector?"Hide inspector":"Show inspector"} onClick={()=>setInspector(v=>!v)}>{inspector?<PanelRightClose size={19}/>:<PanelRightOpen size={19}/>}</button></div></header>
       {engine==="error"&&<div className="error" role="alert"><CircleAlert size={17}/><div>Native engine unavailable. Only the demo data is available. <small>{engineError}</small></div><button onClick={()=>setRetry(x=>x+1)}>Retry</button></div>}
       <div className="heading"><h1>{section}</h1>{native&&section==="Presets"&&<button className="mode-toggle" onClick={()=>setPresetMode(realPresets?"demo":"library")}>{realPresets?"View demo data":"Open V1 library"}</button>}</div>
       {realPresets?<PresetsWorkspace inspector={inspector} setInspector={setInspector} dense={dense} setDense={setDense} onCount={setPresetCount}/>:<>

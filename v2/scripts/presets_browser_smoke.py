@@ -79,6 +79,8 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         return midi
 
     def mock_invoke(cmd, args):
+        if cmd == "update_check":
+            return {"ok":True,"value":{"available":False,"current":"0.6.3"}}
         if cmd == "fixture_snapshot":
             return json.loads((ROOT/"src"/"fixtures.json").read_text())
         if cmd in ("open_take5_backup_folder","open_take5_drive_folder"):

@@ -1,6 +1,6 @@
 [package]
 name = "studio-manager-v2"
-version = "0.6.2"
+version = "0.6.3"
 description = "Studio Manager 2 development preview"
 edition = "2021"
 rust-version = "1.77.2"

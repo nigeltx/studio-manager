@@ -2,7 +2,7 @@ name: V2 Windows development package
 on:
   push:
     branches: [v2-development]
-    paths: ['v2/src-tauri/**', 'v2/engine/**', 'sm/**', 'v2/scripts/build-engine.ps1', 'v2/package.json', 'v2/package-lock.json', '.github/workflows/v2-windows.yml']
+    paths: ['v2/src-tauri/**', 'v2/engine/**', 'sm/**', 'v2/scripts/build-engine.ps1', 'v2/package.json', 'v2/package-lock.json', 'v2/scripts/make-update-manifest.py', 'v2/update-notes.txt', '.github/workflows/v2-windows.yml']
 permissions:
   contents: read
 concurrency:
@@ -31,13 +31,13 @@ jobs:
         uses: actions/cache@v4
         with:
           path: v2/src-tauri/resources/studio-engine
-          key: v2-engine-v1-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.python.outputs.python-version }}-pyinstaller-6.16.0-rtmidi-1.5.8-${{ hashFiles('v2/engine/**/*.py', 'v2/scripts/build-engine.ps1', 'v2/src/fixtures.json', 'sm/**', '!sm/**/__pycache__/**', '!sm/**/*.pyc') }}
+          key: v2-engine-v1-${{ runner.os }}-${{ runner.arch }}-python-${{ steps.python.outputs.python-version }}-pyinstaller-6.16.0-rtmidi-1.5.8-sigstore-4.6.0-${{ hashFiles('v2/engine/**/*.py', 'v2/engine/update-requirements.txt', 'v2/scripts/build-engine.ps1', 'v2/src/fixtures.json', 'sm/**', '!sm/**/__pycache__/**', '!sm/**/*.pyc') }}
       - name: Check engine
         run: python -m unittest discover -s engine
       - name: Package engine (cold cache)
         if: steps.engine-cache.outputs.cache-hit != 'true'
         run: |
-          python -m pip install pyinstaller==6.16.0 python-rtmidi==1.5.8
+          python -m pip install pyinstaller==6.16.0 python-rtmidi==1.5.8 -r engine/update-requirements.txt
           if ($LASTEXITCODE -ne 0) { throw 'Pinned engine dependency install failed' }
           ./scripts/build-engine.ps1
       - name: Verify cached engine
@@ -89,15 +89,49 @@ jobs:
           path: v2/src-tauri/target/release/bundle/nsis/*.exe
           if-no-files-found: error
           retention-days: 3
-  clean-pc:
+  sign-release:
     needs: package
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-manager-v2-windows-unsigned-development
+          path: installer
+      - name: Sign exact V2 release manifest with workflow identity
+        shell: bash
+        run: |
+          test "${{ github.event.repository.private }}" = false
+          python -m pip install -r v2/engine/update-requirements.txt
+          python v2/scripts/make-update-manifest.py installer signed
+          python -m sigstore sign --bundle signed/studio-manager-v2-update.json.sigstore.json signed/studio-manager-v2-update.json
+          python -m sigstore verify identity --bundle signed/studio-manager-v2-update.json.sigstore.json --cert-identity "https://github.com/nigeltx/studio-manager/.github/workflows/v2-windows.yml@refs/heads/v2-development" --cert-oidc-issuer "https://token.actions.githubusercontent.com" signed/studio-manager-v2-update.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: studio-manager-v2-signed-update-metadata
+          path: signed/*.json
+          if-no-files-found: error
+          retention-days: 3
+  clean-pc:
+    needs: [package, sign-release]
     runs-on: windows-latest
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/download-artifact@v4
         with:
           name: studio-manager-v2-windows-unsigned-development
           path: installer
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-manager-v2-signed-update-metadata
+          path: signed
       - name: Verify isolated application and synthetic Presets/MIDI bridge
         shell: pwsh
         run: |
@@ -111,6 +145,20 @@ jobs:
           if (-not (Test-Path (Join-Path $dir 'engine/studio-engine.exe'))) { throw 'Bundled engine missing' }
           $test = Start-Process $exe -ArgumentList '--self-test' -PassThru
           if (-not $test.WaitForExit(60000) -or $test.ExitCode -ne 0) { throw 'Fixture/Presets/Take 5 bridge self-test failed' }
+          # The packaged verifier (not merely the CI Python interpreter) must
+          # accept the exact genuine signature and reject tampered bytes.
+          $manifest = (Resolve-Path signed/studio-manager-v2-update.json).Path
+          $bundle = (Resolve-Path signed/studio-manager-v2-update.json.sigstore.json).Path
+          $engine = Join-Path $dir 'engine/studio-engine.exe'
+          $payload = @{ manifest=$manifest; bundle=$bundle; installer=$setup.FullName } | ConvertTo-Json -Compress
+          $verified = $payload | & $engine update_verify_local | ConvertFrom-Json
+          if (-not $verified.ok -or -not $verified.value.signatureVerified) { throw "Packaged signed-update verification failed: $($verified.error)" }
+          $bad = Join-Path $env:RUNNER_TEMP 'tampered-update.exe'
+          Copy-Item $setup.FullName $bad
+          Add-Content -Path $bad -Value 'tampered'
+          $badPayload = @{ manifest=$manifest; bundle=$bundle; installer=$bad } | ConvertTo-Json -Compress
+          $badResult = $badPayload | & $engine update_verify_local | ConvertFrom-Json
+          if ($badResult.ok) { throw 'Tampered installer was accepted' }
           $app = Start-Process $exe -PassThru
           try {
             Start-Sleep -Seconds 10
@@ -118,3 +166,90 @@ jobs:
           } finally {
             if (-not $app.HasExited) { Stop-Process -Id $app.Id -Force }
           }
+
+      - name: Exercise signed update helper and restart on clean Windows
+        shell: pwsh
+        run: |
+          $dir = Join-Path $env:RUNNER_TEMP 'StudioManagerV2Preview'
+          $exe = Join-Path $dir 'studio-manager-v2.exe'
+          $setup = Get-ChildItem installer -Filter *.exe | Select-Object -First 1
+          $m = Get-Content signed/studio-manager-v2-update.json -Raw | ConvertFrom-Json
+          $local = Join-Path $env:LOCALAPPDATA 'com.nigeltx.studiomanagerv2preview'
+          $stage = Join-Path $local 'updates/update-ci'
+          New-Item -ItemType Directory -Force $stage | Out-Null
+          New-Item -ItemType Directory -Force (Join-Path $local 'presets') | Out-Null
+          $marker = Join-Path $local 'presets/update-test-marker.txt'
+          Set-Content $marker 'synthetic-data-preserved'
+          Copy-Item $setup.FullName (Join-Path $stage 'installer.exe')
+          Copy-Item signed/*.json $stage
+          Copy-Item (Join-Path $dir 'engine') (Join-Path $stage 'worker') -Recurse
+          $worker = Join-Path $stage 'worker/studio-engine.exe'
+          $parent = Start-Process pwsh -ArgumentList '-NoProfile','-Command','Start-Sleep -Seconds 120' -PassThru -WindowStyle Hidden
+          $job = Start-Process $worker -ArgumentList '--update-worker',"$($parent.Id)",'0.0.0',"$($m.version)",('"' + $exe + '"') -PassThru
+          try {
+            $deadline = (Get-Date).AddSeconds(30)
+            while (-not (Test-Path (Join-Path $stage 'ready'))) {
+              if ($job.HasExited -or (Get-Date) -gt $deadline) { throw 'Update helper did not signal readiness' }
+              Start-Sleep -Milliseconds 250
+            }
+            Stop-Process -Id $parent.Id -Force
+            if (-not $job.WaitForExit(240000)) { throw 'Update helper did not finish' }
+            $result = Get-Content (Join-Path $local 'updates/result.json') -Raw | ConvertFrom-Json
+            if ($result.status -ne 'installed' -or $result.version -ne $m.version) { throw 'Signed updater installation failed' }
+            if ((Get-Content $marker -Raw).Trim() -ne 'synthetic-data-preserved') { throw 'Update did not preserve local data' }
+            Start-Sleep -Seconds 8
+            $restarted = Get-Process studio-manager-v2 -ErrorAction SilentlyContinue | Where-Object Path -eq $exe
+            if (-not $restarted) { throw 'Updated application did not restart' }
+            Write-Host 'Verified signed installer, update helper, data retention and application restart'
+          } finally {
+            if (-not $parent.HasExited) { Stop-Process -Id $parent.Id -Force }
+            if (-not $job.HasExited) { Stop-Process -Id $job.Id -Force }
+            Get-Process studio-manager-v2 -ErrorAction SilentlyContinue | Stop-Process -Force
+          }
+  publish-v2-preview:
+    needs: [package, sign-release, clean-pc]
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-manager-v2-windows-unsigned-development
+          path: installer
+      - uses: actions/download-artifact@v4
+        with:
+          name: studio-manager-v2-signed-update-metadata
+          path: signed
+      - name: Require exact browser checks and publish isolated V2 prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          version=$(jq -r .version v2/package.json)
+          tag="v2-preview-$version"
+          # CI-only repeat builds never replace an existing version.
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "V2 prerelease already exists; no assets overwritten."
+            exit 0
+          fi
+          for attempt in $(seq 1 36); do
+            status=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/v2-preview.yml/runs?head_sha=$GITHUB_SHA&branch=v2-development&event=push" --jq '.workflow_runs[0] | if .head_sha == "'"$GITHUB_SHA"'" and .head_branch == "v2-development" and .status == "completed" then .conclusion else "waiting" end')
+            if [ "$status" = success ]; then break; fi
+            if [ "$status" != waiting ] && [ -n "$status" ]; then echo "V2 browser checks: $status"; exit 1; fi
+            sleep 10
+          done
+          test "$status" = success
+          head=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/heads/v2-development" --jq .object.sha)
+          test "$head" = "$GITHUB_SHA"
+          name="studio-manager-v2-$version-windows-x64.exe"
+          cp "installer/Studio Manager 2 Preview_${version}_x64-setup.exe" "signed/$name"
+          (
+            cd signed
+            test "$(jq -r .sha256 studio-manager-v2-update.json)" = "$(sha256sum "$name" | cut -d' ' -f1)"
+            test "$(jq -r .size studio-manager-v2-update.json)" = "$(wc -c < "$name" | tr -d ' ')"
+          )
+          gh release create "$tag" "signed/$name" signed/studio-manager-v2-update.json signed/studio-manager-v2-update.json.sigstore.json             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --latest=false             --title "Studio Manager V2 Preview $version" --notes-file v2/update-notes.txt

@@ -40,6 +40,7 @@ jobs:
             python -m playwright install --with-deps chromium
           fi
           python scripts/browser_smoke.py
+          python scripts/update_browser_smoke.py
           TAKE5_BACKUP_SCREENSHOT="$PWD/dist/take5-backup-synthetic.png" python scripts/presets_browser_smoke.py
       - uses: actions/upload-artifact@v4
         with:

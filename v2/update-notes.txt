@@ -1,0 +1,1 @@
+Studio Manager now checks for updates at startup and from Settings. Verified V2 updates download, install and restart automatically after confirmation. MIDI operations and pending Take 5 recovery block installation. V1, local presets and backups stay separate.

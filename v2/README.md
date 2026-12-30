@@ -37,7 +37,7 @@ From PowerShell in `v2`:
 ```powershell
 npm ci
 python -m venv .venv
-.venv/Scripts/python.exe -m pip install pyinstaller==6.16.0
+.venv/Scripts/python.exe -m pip install pyinstaller==6.16.0 python-rtmidi==1.5.8 -r engine/update-requirements.txt
 ./scripts/build-engine.ps1
 npm run desktop:dev
 ```
@@ -350,3 +350,25 @@ file's checksum is verified. The checked-in Cargo.lock remains required and
 must not change during the locked build; uploading another lockfile artifact
 on every build is unnecessary. V1/main and permanent GitHub releases are
 unchanged.
+
+## 0.6.3 — signed in-app V2 updates (Windows only)
+
+The public repository's V2 prerelease channel uses tags `v2-preview-X.Y.Z`; it
+never uses GitHub's latest stable release and never publishes a V1 release.
+The app checks at startup and from Settings, shows signed release notes,
+requires confirmation, verifies the manifest using Sigstore's public trust
+root and the exact V2 build workflow identity, confirms the installer SHA-256,
+size and PE header, stages a separate helper, and closes/restarts after install.
+No GitHub credentials or long-lived signing secrets are embedded. These are
+Sigstore-signed update manifests, not Authenticode-signed Windows installers.
+The existing current-user app identity and local data are retained.
+
+The native gate prevents installation during a library/MIDI operation or
+pending Take 5 recovery. A separate worker runs outside the install location,
+waits for the parent to exit, verifies the signed bytes again, installs, and
+restarts. Synthetic Windows CI verifies the real signed manifest, rejects a
+tampered installer and exercises the helper with a data-preservation marker.
+Only after exact browser checks, Windows packaging, signature verification and
+clean-PC tests pass does CI publish a distinct V2 prerelease; existing versions
+are never overwritten. Drive remains the manual bootstrap/fallback channel.
+For each new version update `update-notes.txt` and all existing version fields.

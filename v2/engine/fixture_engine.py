@@ -15,6 +15,7 @@ import take5_preview
 import take5_synthetic
 import take5_backup
 import take5_restore
+import studio_update
 
 def snapshot():
     bundled = Path(__file__).with_name("fixtures.json")
@@ -29,6 +30,37 @@ def send(payload):
 
 def main():
     args = sys.argv[1:]
+    if len(args) == 5 and args[0] == "--update-worker":
+        return studio_update.worker(*args[1:])
+    if args and args[0] in {"update_check", "update_stage", "update_verify_local"}:
+        try:
+            if len(args) != 1:
+                raise studio_update.UpdateError("Invalid updater request.")
+            raw = sys.stdin.buffer.read(131073)
+            if len(raw) > 131072:
+                raise studio_update.UpdateError("Update request is too large.")
+            body = json.loads(raw)
+            if not isinstance(body, dict):
+                raise studio_update.UpdateError("Invalid update request.")
+            if args[0] == "update_check" and set(body) == {"current"}:
+                studio_update.cleanup_old_stages()
+                result = studio_update.check(body["current"])
+            elif args[0] == "update_stage" and set(body) == {"current","target"}:
+                _, dest = presets.paths()
+                with presets.operation_lock(dest):
+                    state = take5_preview.status(dest)
+                    if state["recoveryPending"] or state["slotRecoveryPending"]:
+                        raise studio_update.UpdateError("Finish the pending Take 5 recovery before updating.")
+                    result = studio_update.stage(body["current"],body["target"])
+            elif args[0] == "update_verify_local" and set(body) == {"manifest","bundle","installer"}:
+                # CI verifies the packaged crypto verifier; not exposed by Tauri.
+                result = studio_update.verify_local_for_ci(**body)
+            else:
+                raise studio_update.UpdateError("Unsupported updater request.")
+            send({"ok":True,"value":result})
+        except Exception as e:
+            send({"ok":False,"error":str(e) if isinstance(e, (studio_update.UpdateError,presets.LibraryError)) else "Could not complete the update. Nothing was installed."})
+        return 0
     if args == ["snapshot"]:
         send(snapshot())
         return 0
