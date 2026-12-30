@@ -65,6 +65,47 @@ class RestoreTests(unittest.TestCase):
         with self.assertRaises(lib.LibraryError):
             self.apply(plan)
 
+    def test_first_restore_discovers_only_unique_verified_midi_pair(self):
+        cfg_path=t5.location(self.dest)/"take5.json"
+        cfg_path.unlink()
+        # Missing/ambiguous ports never reach the read-only identity check.
+        for ports in ({"inputs":[],"outputs":[]},
+                      {"inputs":["A","B"],"outputs":["C"]}):
+            with patch.object(t5,"list_take5",return_value=ports),patch.object(t5,"check") as check:
+                with self.assertRaisesRegex(lib.LibraryError,"USB MIDI"):
+                    self.preview()
+                check.assert_not_called()
+        self.assertFalse(cfg_path.exists())
+        self.assertFalse(restore.plan_path(self.dest).exists())
+        self.assertEqual(self.peer.writes,[])
+        @contextmanager
+        def check_device(i,o):
+            self.assertEqual((i,o),("Synthetic in","Synthetic out"))
+            drv=take5.Take5(t5.EditOnlyDevice(self.peer))
+            pre=drv.preflight()
+            self.assertTrue(pre.ok)
+            yield drv,pre
+        with patch.object(t5,"list_take5",return_value={"inputs":["Synthetic in"],"outputs":["Synthetic out"]}),patch.object(t5,"device_for",check_device):
+            plan=self.preview()
+        self.assertEqual(t5.read_json(cfg_path)["input"],"Synthetic in")
+        self.assertEqual(self.peer.writes,[])
+        # Saved ports are used as-is, never silently replaced, and the
+        # actual restore device check still runs for each operation.
+        with patch.object(t5,"list_take5") as scan:
+            self.assertEqual(restore.configured(self.dest,discover=True)["output"],"Synthetic out")
+            scan.assert_not_called()
+        self.assertEqual(self.apply(plan)["changed"],1)
+
+    def test_drive_preflight_blocks_before_midi_and_rechecks_on_retry(self):
+        with patch.object(backup.drive,"target",side_effect=lib.LibraryError("Studio Drive folder unavailable")),patch.object(restore,"device_for") as device:
+            with self.assertRaisesRegex(lib.LibraryError,"Drive folder unavailable"):
+                self.preview()
+            device.assert_not_called()
+        self.assertEqual(self.peer.writes,[])
+        self.assertFalse(restore.plan_path(self.dest).exists())
+        self.assertEqual(self.preview()["changed"],1)
+        self.assertEqual(self.peer.writes,[])
+
     def test_complete_bank_u16_and_factory_block(self):
         with self.assertRaises(lib.LibraryError):
             self.preview("bank",17,None)

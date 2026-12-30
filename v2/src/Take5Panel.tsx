@@ -42,9 +42,9 @@ export function Take5Panel({selected,onClose,initialTab="connection"}:{selected:
     finally{setChecking(false)}
   }
   useEffect(()=>{dialog.current?.showModal();void refreshStatus(true)},[]);
-  async function perform(op:string,work:()=>Promise<void>){
+  async function perform(op:string,work:()=>Promise<void>,onError?:(message:string)=>void){
     setBusy(op);setError("");setResult("");
-    try{await work()}catch(e){setError(err(e));setCheckedNow(false);await refreshStatus()}
+    try{await work()}catch(e){if(onError)onError(err(e));else setError(err(e));setCheckedNow(false);await refreshStatus(!!onError)}
     finally{setBusy("")}
   }
   const scan=()=>{
@@ -75,13 +75,13 @@ export function Take5Panel({selected,onClose,initialTab="connection"}:{selected:
     <div className="edit-content">
       <div className="midi-status"><span className={"midi-dot "+(pending||slotPending?"alert":checkedNow?"connected":"")}/><div><b>{checking?"Checking local settings…":pending||slotPending?"Recovery required":checkedNow?"Take 5 verified":config?"Previously verified · ports saved":"Not checked"}</b><small>{checkedNow?"Ports are reopened and rechecked for every MIDI operation.":config?"Last verified "+new Date(config.checkedAt*1000).toLocaleString():"No MIDI is sent until you explicitly choose an instrument operation."}</small></div></div>
       <label className="check-line midi-ack"><input type="checkbox" checked={closed} disabled={!!busy} onChange={e=>setClosed(e.target.checked)}/> V1 and other MIDI applications are closed; the Take 5 is idle.</label>
-      {!closed&&<p className="small-note">Tick the confirmation above to enable MIDI operations.</p>}
+      {!closed&&<p className="small-note">Tick the confirmation above for manual MIDI reads and audition.</p>}
       {pending&&<div className="midi-warning"><CircleAlert size={19}/><div><b>Original sound saved for recovery</b><p>Reconnect the same Take 5 using the same ports and MIDI channel. Recovering replaces its current unsaved edit buffer, not any stored preset.</p><label className="check-line"><input type="checkbox" disabled={!!busy} checked={recover} onChange={e=>setRecover(e.target.checked)}/> Restore the saved original edit buffer</label><button className="action-primary" disabled={!closed||!recover||!!busy} onClick={restore}>Recover original sound</button></div></div>}
       {slotPending&&tab==="connection"&&<div className="midi-warning"><CircleAlert size={19}/><div><b>Interrupted stored-preset restore</b><p>Open Read &amp; backup to review recovery before another audition or restore.</p><button className="midi-secondary" disabled={!!busy||checking} onClick={()=>setTab("backup")}>Review stored-preset recovery</button></div></div>}
       <div className="take5-tabs" role="group" aria-label="Take 5 workspace"><button className={tab==="connection"?"active":""} aria-pressed={tab==="connection"} disabled={!!busy} onClick={()=>setTab("connection")}>Connection &amp; audition</button><button className={tab==="backup"?"active":""} aria-pressed={tab==="backup"} disabled={!!busy||checking} onClick={()=>setTab("backup")}>Read &amp; backup</button></div>
       {busy&&<div className="midi-progress" role="status"><LoaderCircle size={16} className="spin"/>{busy} {tab==="connection"?"Keep the synth connected; wait before closing the app.":""}</div>}
       {error&&<div className="midi-warning" role="alert"><CircleAlert size={16}/><span>{error}</span></div>}
-      {tab==="backup"?<Take5Backup request={midiRequest} perform={perform} busy={busy} canRead={closed&&configured&&!pending&&!checking} blockedReason={pending?"Recover the original edit buffer first.":!closed?"Confirm the studio is ready above before reading.":"Check the connection and save the Take 5 MIDI ports first."} onRead={()=>setCheckedNow(true)} slotPending={slotPending} editPending={pending} onRestoreChanged={async()=>{setCheckedNow(true);await refreshStatus()}}/>:<>
+      {tab==="backup"?<Take5Backup request={midiRequest} perform={perform} busy={busy} canRead={closed&&configured&&!pending&&!checking} blockedReason={pending?"Recover the original edit buffer first.":!closed?"Confirm the studio is ready above before reading.":"Check the connection and save the Take 5 MIDI ports first."} onRead={()=>setCheckedNow(true)} slotPending={slotPending} editPending={pending} onSetup={()=>setTab("connection")} onRestoreChanged={async()=>{setCheckedNow(true);await refreshStatus(true)}}/>:<>
       <div className="midi-ports-head"><h3>MIDI ports</h3><button className="midi-secondary" disabled={!!busy||checking} onClick={scan}><RefreshCw size={14}/> Find MIDI ports</button></div>
       <label>Input<select aria-label="Take 5 MIDI input" value={input} disabled={!!busy||!ports} onChange={e=>{setInput(e.target.value);setCheckedNow(false)}}><option value="">Choose input</option>{[...new Set(ports?.inputs??(input?[input]:[]))].map(p=><option key={p}>{p}</option>)}</select></label>
       <label>Output<select aria-label="Take 5 MIDI output" value={output} disabled={!!busy||!ports} onChange={e=>{setOutput(e.target.value);setCheckedNow(false)}}><option value="">Choose output</option>{[...new Set(ports?.outputs??(output?[output]:[]))].map(p=><option key={p}>{p}</option>)}</select></label>

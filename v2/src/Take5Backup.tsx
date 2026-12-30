@@ -14,13 +14,13 @@ type Catalog={captures:Capture[];invalid:string[];folder:string;drive:Drive;loca
 type SyncResult={copied:number;already:number;failed:{name:string;error:string}[]};
 type Progress={done:number;total:number;place:string};
 type Request=<T>(op:string,body?:object)=>Promise<T>;
-type Perform=(op:string,work:()=>Promise<void>)=>Promise<void>;
+type Perform=(op:string,work:()=>Promise<void>,onError?:(message:string)=>void)=>Promise<void>;
 const seq=(n:number)=>Array.from({length:n},(_,i)=>i+1);
 const bankName=(b:number)=>b<=16?"U"+b:"F"+(b-16);
 const title=(c:Capture)=>c.scope==="user"?"All user banks":c.scope==="bank"?bankName(c.bank!)+" bank":bankName(c.bank!)+"-"+String(c.slot).padStart(2,"0");
 const stamp=(s:string)=>new Date(s).toLocaleString();
 
-export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,slotPending,editPending,onRestoreChanged}:{request:Request;perform:Perform;busy:string;canRead:boolean;blockedReason:string;onRead:()=>void;slotPending:boolean;editPending:boolean;onRestoreChanged:()=>Promise<void>}){
+export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,slotPending,editPending,onRestoreChanged,onSetup}:{request:Request;perform:Perform;busy:string;canRead:boolean;blockedReason:string;onRead:()=>void;slotPending:boolean;editPending:boolean;onRestoreChanged:()=>Promise<void>;onSetup:()=>void}){
   const [bank,setBank]=useState(1);
   const [slot,setSlot]=useState(1);
   const [catalog,setCatalog]=useState<Catalog|null>(null);
@@ -98,7 +98,7 @@ export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,s
       <small className="capture-path" title={detail.delivery.path??detail.path}>{detail.delivery.path??detail.path}</small>
       </>:<div className="capture-empty"><Database size={26}/><span>{catalog?.captures.length?"Select a backup to verify and view its slots.":"No Take 5 backups yet. Start with a slot or bank."}</span></div>}
     </section>
-    <Take5Restore key={detail?.capture.name??"no-backup"} backup={detail} request={request} perform={perform} busy={busy} allowed={canRead} driveAvailable={!!catalog?.drive.available} slotPending={slotPending} editPending={editPending} onChanged={async()=>{await onRestoreChanged();await refresh()}}/>
+    <Take5Restore key={detail?.capture.name??"no-backup"} backup={detail} request={request} perform={perform} busy={busy} driveAvailable={!!catalog?.drive.available} slotPending={slotPending} editPending={editPending} onSetup={onSetup} onChanged={async()=>{await onRestoreChanged();await refresh()}}/>
     <div className="midi-safety"><ShieldCheck size={16}/> Capture and preview only read the synth. Only an explicitly confirmed restore can write the listed user slots; V1 and the local Presets index are never modified.</div>
   </div>;
 }

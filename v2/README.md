@@ -290,7 +290,7 @@ existing copies are verified rather than duplicated. The saved catalog combines
 both folders; local copies are never deleted. Open either folder from the UI.
 
 
-## 0.6.0 — Take 5 restore
+## 0.6.1 — Simplified Take 5 restore
 
 Open **Presets → Read & backup**, choose a verified saved ZIP, and scroll to
 **Restore from selected backup**. Select one captured preset or a complete
@@ -298,13 +298,17 @@ captured bank and the user destination. All U1–U16 slots, including U16-16,
 are normal destinations in V2 at Nigel's request; V1's reserved-slot behavior
 is not changed. Factory banks can be read and used as sources but never written.
 
-**Preview restore & save rollback** opens the configured Take 5 only after the
-studio-closed confirmation. It reads every destination, verifies the original
-edit buffer, saves a ZIP of the current destination slot/bank locally and
+**Restore** is an explicit acknowledgement that other MIDI apps are closed
+and the Take 5 is idle. It does not require the separate manual-read checkbox
+or a connection-tab visit. The engine checks the Drive folder anew and uses
+the saved MIDI pair (or a unique detected pair if no settings exist), then
+verifies the device identity and original edit buffer. It reads every destination, saves a ZIP of the current destination slot/bank locally and
 verifies an identical copy in the Studio Drive sync folder. Drive cloud sync is
 managed by Drive for desktop; the application verifies the local sync folder.
 The preview names every current and incoming preset and skips identical data.
-The owner must explicitly confirm. After 15 minutes or if any destination,
+The owner must click **Confirm restore** after reviewing the listed changes.
+Failures are explained beside Restore; no device is opened on page load,
+and ambiguous or changed saved MIDI ports require explicit setup. After 15 minutes or if any destination,
 archive, device ports or firmware changed, a new preview is required.
 
 A durable recovery journal is written before sending stored-program SysEx.

@@ -146,10 +146,17 @@ def device_for(cfg,selected):
             raw.close()
 
 
-def configured(dest):
+def configured(dest, *, discover=False):
     if edit_path(dest).exists():
         t5.fail("Recover the original edit buffer before restoring stored presets.")
     cfg=t5.read_json(t5.location(dest)/"take5.json")
+    if cfg is None and discover:
+        ports=t5.list_take5()
+        if len(ports["inputs"])!=1 or len(ports["outputs"])!=1:
+            t5.fail("Connect the Take 5 over USB MIDI. If multiple ports are detected, open MIDI setup and select the correct pair.")
+        # Only a unique named pair; the existing read-only identity and edit
+        # buffer preflight must succeed before the settings are saved.
+        cfg=t5.check(dest,{"closed":True,"input":ports["inputs"][0],"output":ports["outputs"][0]})["settings"]
     if not cfg or not isinstance(cfg.get("input"),str) or not isinstance(cfg.get("output"),str):
         t5.fail("Check the Take 5 connection and save its MIDI ports first.")
     return {"input":cfg["input"],"output":cfg["output"]}
@@ -244,16 +251,20 @@ def preview(dest,body,progress):
     t5.guard(body,("name","scope","sourceBank","sourceSlot","targetBank","targetSlot"))
     if journal_path(dest).exists():
         t5.fail("Resolve the interrupted stored-preset restore before starting another restore.")
-    cfg=configured(dest)
     plan_path(dest).unlink(missing_ok=True)
     _,digest,m,source=archive(dest,body["name"])
     scope=body["scope"];bank=body["targetBank"];slot=body["targetSlot"]
     mapping=mapping_for(scope,body["sourceBank"],body["sourceSlot"],bank,slot,source)
+    # Fresh Drive preflight before opening MIDI; the rollback copy is still
+    # verified and rechecked before any write. Never rely on cached UI status.
+    backup.drive.target(dest)
+    cfg=configured(dest,discover=True)
     return make_preview(dest,cfg,body["name"],digest,m,source,scope,bank,slot,mapping,"restore",None,progress)
 
 
 def recovery_preview(dest,body,progress):
     t5.guard(body,())
+    backup.drive.target(dest)
     cfg=configured(dest)
     j=read_journal(dest)
     if j is None:
