@@ -1,0 +1,17 @@
+# Studio Manager V2 release delivery and retention
+
+These instructions apply to V2 work on `v2-development` only. Read `v2/AGENTS.md` for V2 application work; preserve V1 and `main`.
+
+## Windows installer delivery
+
+Nigel receives verified Windows installers through Google Drive, Studio / Software / Studio Manager (folder ID `1d5rl41x88WWccd2M-Fe781hkOYwNoV1i`). Use its existing Archive subfolder (ID `1i0sZwgAXI0qsFJYFr8xEb_uSsbue7C5D`) for superseded V2 installers.
+
+- Verify the intended branch, exact source commit, successful browser checks, Windows package and clean-PC jobs. Use the installer artifact from that exact successful Windows run. Verify GitHub's artifact digest, size, ZIP integrity, expected single executable filename, PE header, and extracted installer SHA-256 and size.
+- List every page of the delivery and Archive folders; check exact filename, size, SHA-256, and parent metadata. Reuse an identical verified installer when already present rather than uploading a duplicate; stop and report a conflict if an existing exact filename has different bytes or there are multiple copies. Never overwrite an installer. Verify the delivered file's metadata before notifying Nigel in ChatGPT with its actual link and concise test instructions.
+- Keep at most two V2 Windows installer files in the main delivery folder when the release procedure is complete: the latest verified delivered release and the last known-good fallback release confirmed by Nigel's hardware/app testing. CI success alone does not make a release known-good. If the latest release itself is confirmed working, retain the previous confirmed working release as its fallback until the next release is delivered. If no earlier confirmed working installer is available, keep the latest installer alone and explain the missing fallback rather than claiming an untested installer works.
+- After each verified delivery or Nigel's test confirmation, reconcile the main folder and archive any other superseded V2 installers (only exact versioned filenames of the form `Studio Manager 2 Preview_<version>_x64-setup.exe`). Never delete installers. Move files by ID with Drive parent-only metadata updates; verify the source and Archive parents, confirm no exact-name destination conflict, and verify unchanged filename, ID, SHA-256 and size and new parent after moving. Leave conflicts intact and report them. Do not move or edit V1 installers, preset backups, diagnostics, specifications or unrelated files. Keep archived installers accessible; archive moves reduce clutter, not total Drive storage.
+- No recurring release watchers or orphaned scheduled jobs. Perform delivery and retention in the release workflow with a finite check; if a one-time deferred check is explicitly needed, it must terminate after success or terminal failure. Notify only after verified delivery (or meaningful terminal failure). Never change stable V1/main or create a redundant build merely to update this release procedure.
+
+## Current retention record (update from verified delivery and Nigel's test confirmation)
+
+As of 2026-12-30: latest delivered candidate **0.6.2** (physical testing pending); fallback **0.5.1** (verified Take 5 read/backup baseline). Releases 0.6.0 and 0.6.1 have unresolved restore/read controls reported by Nigel, so they are not treated as confirmed working fallback releases. Both remain available in Archive. On future releases, record the newly delivered version and revise the fallback only when Nigel confirms relevant testing.
