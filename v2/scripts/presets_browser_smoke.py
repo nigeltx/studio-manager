@@ -63,6 +63,14 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         yield driver,pre
 
 
+    @contextmanager
+    def read_device(i,o,selected):
+        assert (i,o)==("Synthetic Take 5 In","Synthetic Take 5 Out")
+        driver=take5.Take5(backup.ReadOnlyDevice(stored_peer,selected))
+        pre=driver.preflight()
+        assert pre.ok
+        yield driver,pre
+
     def synthetic_check(dest,body):
         assert body["closed"] is True
         assert body["input"]=="Synthetic Take 5 In" and body["output"]=="Synthetic Take 5 Out"
@@ -106,12 +114,14 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
             if op=="midi_capture":
                 if fail_capture[0]:
                     fail_capture[0]=False
-                    return {"ok":False,"error":"No valid reply for U1-01; no backup published."}
-                selected=backup.addresses(body["scope"],body["bank"],body["slot"])
-                path,manifest=backup.save_archive(backup_dest,body["scope"],body["bank"],body["slot"],
-                    [(b,s,program(b,s)) for b,s in selected],"2.1.0")
-                backup.drive.copy_verified(backup_dest,path,backup.verify_archive,backup.MAX_ARCHIVE)
-                return {"ok":True,"value":backup.detail(backup_dest,path,manifest)}
+                    stored_peer.missing=(1,1)
+                with patch.object(t5,"guard"),patch.object(backup,"read_device",read_device),patch.object(t5,"list_take5",return_value=detected_ports),patch.object(t5,"check",synthetic_check):
+                    try:
+                        return {"ok":True,"value":backup.capture(backup_dest,body)}
+                    except backup.lib.LibraryError as e:
+                        return {"ok":False,"error":str(e)}
+                    finally:
+                        stored_peer.missing=None
             if op=="midi_ports":
                 return {"ok":True,"value":detected_ports}
             if op=="midi_check":
@@ -187,11 +197,24 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
 
         # Read-only capture UI: no automatic device reads, never sends into a
         # slot, allows factory-bank reads, and enumerates saved local archives.
+        # Read directly even in a fresh session without saved ports. The
+        # first click checks setup; nothing touches MIDI on mount.
+        midi["settings"]=None
+        (t5.location(backup_dest)/"take5.json").unlink()
+        prior_reads=len([op for op,_ in midi_calls if op=="midi_capture"])
         page.get_by_role("button",name="Read & backup",exact=True).click()
         expect(dlg.get_by_role("heading",name="Read from Take 5")).to_be_visible()
-        expect(dlg.get_by_role("button",name="Read slot")).to_be_disabled()
-        expect(dlg.get_by_role("button",name="Back up all user banks")).to_be_disabled()
-        dlg.get_by_role("checkbox",name="V1 and other MIDI applications are closed; the Take 5 is idle.").check()
+        expect(dlg.get_by_role("button",name="Read slot")).to_be_enabled()
+        expect(dlg.get_by_role("button",name="Read bank")).to_be_enabled()
+        expect(dlg.get_by_role("button",name="Back up all user banks")).to_be_enabled()
+        expect(dlg.get_by_role("checkbox",name="V1 and other MIDI applications are closed; the Take 5 is idle.")).to_have_count(0)
+        assert len([op for op,_ in midi_calls if op=="midi_capture"])==prior_reads
+        detected_ports["inputs"].append("Second Take 5")
+        dlg.get_by_role("button",name="Read slot").click()
+        expect(dlg.get_by_role("alert")).to_contain_text("multiple ports")
+        expect(dlg.get_by_role("button",name="Open MIDI setup")).to_be_visible()
+        assert not backup.catalog(backup_dest)["captures"]
+        detected_ports["inputs"].pop()
         dlg.get_by_role("combobox",name="Take 5 read bank").select_option("17")
         dlg.get_by_role("combobox",name="Take 5 read slot").select_option("2")
         dlg.get_by_role("button",name="Read slot").click()
@@ -225,12 +248,12 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         assert (backup.drive.target(backup_dest)/old.name).read_bytes()==old.read_bytes()
         dlg.get_by_role("button",name="Sync local backups").click()
         expect(dlg.get_by_text("0 copied · 4 already verified · 0 failed",exact=True)).to_be_visible()
-        expect(dlg.get_by_role("button",name="Read slot")).to_be_disabled()
+        expect(dlg.get_by_role("button",name="Read slot")).to_be_enabled()
         # Restore is a separate explicit path. No auto write, no factory
         # options, U16-16 is a regular user slot in V2.
         dlg.get_by_role("combobox",name="Saved Take 5 backup").select_option(old.name)
         # Restore works directly without the separate manual-read checkbox.
-        expect(dlg.get_by_role("checkbox",name="V1 and other MIDI applications are closed; the Take 5 is idle.")).not_to_be_checked()
+        expect(dlg.get_by_role("checkbox",name="V1 and other MIDI applications are closed; the Take 5 is idle.")).to_have_count(0)
         expect(dlg.get_by_role("button",name="Restore",exact=True)).to_be_enabled()
         dlg.get_by_role("combobox",name="Take 5 restore destination bank").select_option("16")
         dlg.get_by_role("combobox",name="Take 5 restore destination slot").select_option("16")
@@ -271,6 +294,18 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         expect(dlg.get_by_text("Restore verified. 1 written; 0 already identical.",exact=True)).to_be_visible(timeout=15000)
         assert stored_peer.writes==[(16,16)]
         assert stored_peer.stored[16,16]==take5.program_to(program(1,1),16,16)
+        # Reproduce Nigel's follow-up: directly read the just-restored slot
+        # without revisiting connection setup or ticking anything.
+        dlg.get_by_role("combobox",name="Take 5 read bank").select_option("16")
+        dlg.get_by_role("combobox",name="Take 5 read slot").select_option("16")
+        expect(dlg.get_by_role("button",name="Read slot")).to_be_enabled()
+        dlg.get_by_role("button",name="Read slot").click()
+        expect(dlg.get_by_text("U16-16 · Synthetic 1-1",exact=True)).to_be_visible()
+        expect(dlg.get_by_text("Backup verified and saved",exact=True)).to_be_visible()
+        filename=dlg.get_by_role("combobox",name="Saved Take 5 backup").input_value()
+        verified=backup.verify_archive(backup.archive_path(backup_dest,filename))
+        assert verified["rows"][0]["sha256"]==hashlib.sha256(stored_peer.stored[16,16]).hexdigest()
+        assert stored_peer.writes==[(16,16)]
         # Full bank restore with a simulated disconnect, then a separately
         # previewed recovery on the same synthetic stored slots.
         full=next(c["name"] for c in backup.catalog(backup_dest)["captures"] if c["scope"]=="user")

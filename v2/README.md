@@ -225,9 +225,10 @@ additional devices are not part of 0.4.0.
 
 ## 0.5.0 — Take 5 read and backup
 
-Presets → **Read & backup** opens the new Take 5 workspace. Check the
-connection once, then keep V1 and other MIDI applications closed and the
-instrument idle. Check the acknowledgement each time. Choose U1–U16 or
+Presets → **Read & backup** opens the Take 5 workspace. Since 0.6.2, close
+V1 and other MIDI applications and leave the instrument idle; each explicit
+read/backup button is its own acknowledgement. No separate checkbox or manual
+connection check is required for reads. Choose U1–U16 or
 F1–F16 and a slot; **Read slot** captures one stored preset, **Read bank**
 captures all 16, and **Back up all user banks** captures U1–U16 (256 slots,
 including U16-16 Basic Program). Factory banks may be read but never written.
@@ -327,6 +328,18 @@ backups are modified. Synthetic tests cover single/bank restore, U16-16,
 blocked factory writes, interrupted recovery, stale previews, and offline
 Drive. Physical restore remains to be confirmed on Nigel's Take 5.
 
+
+## 0.6.2 — Simplified Take 5 read and backup
+
+Read slot, Read bank and Back up all user banks now start the same guarded
+connection preflight as Restore. They use saved ports or verify a single
+detected pair on first use, never guess between devices or replace saved
+ports automatically. Missing ports, recovery and read failures are explained
+beside the buttons; genuine edit-buffer recovery remains explicit. No MIDI
+is opened automatically. Each successful read shows its captured slot/name
+(or count) and Drive delivery status directly beside the controls. Local ZIP
+and sync behavior, firmware/identity checks, read-only MIDI gate, complete
+archive validation and stored restore safeguards are unchanged.
 
 ## V2 CI artifact retention
 

@@ -309,9 +309,9 @@ def capture(dest,body,progress=lambda _done,_total,_place:None):
     selected=addresses(body["scope"],body["bank"],body["slot"])
     if (t5.location(dest)/"take5-recovery.json").exists():
         t5.fail("Recover the original edit buffer before reading presets.")
-    cfg=t5.read_json(t5.location(dest)/"take5.json")
-    if not cfg:
-        t5.fail("Check the Take 5 connection and save its MIDI ports first.")
+    # Reopen and verify on every explicit read; a first-time unique MIDI
+    # pair is verified and saved automatically, just as for restore.
+    cfg=t5.configured_ports(dest,discover=True)
     records=[]
     with read_device(cfg["input"],cfg["output"],selected) as (drv,pre):
         for b,s in selected:

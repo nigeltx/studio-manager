@@ -223,6 +223,23 @@ def check(dest,body):
     return status(dest)
 
 
+def configured_ports(dest, *, discover=False):
+    """Use the saved pair, or explicitly verify one unique pair on first use.
+
+    Call only inside a guarded instrument operation. Never replace existing
+    settings based on port-name guesses, or perform MIDI on UI mount.
+    """
+    cfg=read_json(location(dest)/"take5.json")
+    if cfg is None and discover:
+        ports=list_take5()
+        if len(ports["inputs"])!=1 or len(ports["outputs"])!=1:
+            fail("Connect the Take 5 over USB MIDI. If multiple ports are detected, open MIDI setup and select the correct pair.")
+        cfg=check(dest,{"closed":True,"input":ports["inputs"][0],"output":ports["outputs"][0]})["settings"]
+    if not cfg or not isinstance(cfg.get("input"),str) or not isinstance(cfg.get("output"),str) or not cfg["input"] or not cfg["output"]:
+        fail("Check the Take 5 connection and save its MIDI ports first.")
+    return {"input":cfg["input"],"output":cfg["output"]}
+
+
 def get_sound(dest,key):
     key=lib.bounded_text(key,128)
     with lib.read_snapshot(dest) as con:

@@ -61,6 +61,44 @@ class TestBackup(unittest.TestCase):
                     self.assertEqual(z.read("U01.syx"),b"".join(program(1,slot) for slot in range(1,17)))
         self.assertEqual(len(backup.catalog(self.dest)["captures"]),3)
 
+    def test_read_auto_preflight_unique_pair_and_saved_ports(self):
+        cfg=t5.location(self.dest)/"take5.json"
+        cfg.unlink()
+        peer=FakeTake5(self.original)
+        # No MIDI check or partial archive when a pair is missing/ambiguous.
+        for ports in ({"inputs":[],"outputs":[]},{"inputs":["Take 5 1","Take 5 2"],"outputs":["Take 5 out"]}):
+            with patch.object(t5,"list_take5",return_value=ports),patch.object(t5,"check") as check:
+                with self.assertRaisesRegex(lib.LibraryError,"USB MIDI"):
+                    self.run_capture("slot",1,15,peer)
+                check.assert_not_called()
+        self.assertEqual(peer.sent,[])
+        self.assertFalse(cfg.exists())
+        self.assertEqual(backup.catalog(self.dest)["captures"],[])
+        @contextmanager
+        def check_device(i,o):
+            self.assertEqual((i,o),("Take 5 MIDI 3","Take 5 MIDI 4"))
+            driver=take5.Take5(t5.EditOnlyDevice(peer))
+            pre=driver.preflight()
+            self.assertTrue(pre.ok)
+            yield driver,pre
+        with patch.object(t5,"list_take5",return_value={"inputs":["Take 5 MIDI 3"],"outputs":["Take 5 MIDI 4"]}),patch.object(t5,"device_for",check_device):
+            result=self.run_capture("slot",1,15,peer)
+        self.assertEqual(result["rows"][0]["place"],"U1-15")
+        self.assertEqual(t5.read_json(cfg)["input"],"Take 5 MIDI 3")
+        self.assertTrue(set(peer.sent)<={bytes(take5.INQUIRY),bytes(take5.REQ_EDIT),bytes(take5.req_program(1,15))})
+        with patch.object(t5,"list_take5") as scan:
+            self.run_capture("slot",1,15)
+            scan.assert_not_called() # The actual saved-port check is in read_device.
+
+    def test_capture_recovery_blocks_even_first_time_discovery(self):
+        (t5.location(self.dest)/"take5.json").unlink()
+        t5.atomic_json(t5.location(self.dest)/"take5-recovery.json",{"schema":1})
+        with patch.object(t5,"list_take5") as scan:
+            with self.assertRaisesRegex(lib.LibraryError,"Recover the original edit buffer"):
+                self.run_capture("slot",1,15)
+            scan.assert_not_called()
+        self.assertEqual(backup.catalog(self.dest)["captures"],[])
+
     def test_missing_or_wrong_slot_never_publishes_partial(self):
         for peer in [FakeTake5(self.original,missing=(1,2)),FakeTake5(self.original,wrong_slot=(1,2))]:
             with self.assertRaisesRegex(lib.LibraryError,"U1-02"):

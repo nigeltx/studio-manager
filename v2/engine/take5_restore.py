@@ -149,17 +149,7 @@ def device_for(cfg,selected):
 def configured(dest, *, discover=False):
     if edit_path(dest).exists():
         t5.fail("Recover the original edit buffer before restoring stored presets.")
-    cfg=t5.read_json(t5.location(dest)/"take5.json")
-    if cfg is None and discover:
-        ports=t5.list_take5()
-        if len(ports["inputs"])!=1 or len(ports["outputs"])!=1:
-            t5.fail("Connect the Take 5 over USB MIDI. If multiple ports are detected, open MIDI setup and select the correct pair.")
-        # Only a unique named pair; the existing read-only identity and edit
-        # buffer preflight must succeed before the settings are saved.
-        cfg=t5.check(dest,{"closed":True,"input":ports["inputs"][0],"output":ports["outputs"][0]})["settings"]
-    if not cfg or not isinstance(cfg.get("input"),str) or not isinstance(cfg.get("output"),str):
-        t5.fail("Check the Take 5 connection and save its MIDI ports first.")
-    return {"input":cfg["input"],"output":cfg["output"]}
+    return t5.configured_ports(dest,discover=discover)
 
 
 def read_records(drv,selected,progress):

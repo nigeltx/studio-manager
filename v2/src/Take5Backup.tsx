@@ -2,7 +2,7 @@ import {useEffect,useState} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {listen} from "@tauri-apps/api/event";
 import {Take5Restore} from "./Take5Restore";
-import {Archive,Database,FolderOpen,HardDriveDownload,RefreshCw,ShieldCheck} from "lucide-react";
+import {AlertTriangle,Archive,Database,FolderOpen,HardDriveDownload,RefreshCw,ShieldCheck} from "lucide-react";
 
 type Scope="slot"|"bank"|"user";
 type Capture={name:string;scope:Scope;bank:number|null;slot:number|null;count:number;capturedAt:string;firmware:string};
@@ -20,7 +20,7 @@ const bankName=(b:number)=>b<=16?"U"+b:"F"+(b-16);
 const title=(c:Capture)=>c.scope==="user"?"All user banks":c.scope==="bank"?bankName(c.bank!)+" bank":bankName(c.bank!)+"-"+String(c.slot).padStart(2,"0");
 const stamp=(s:string)=>new Date(s).toLocaleString();
 
-export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,slotPending,editPending,onRestoreChanged,onSetup}:{request:Request;perform:Perform;busy:string;canRead:boolean;blockedReason:string;onRead:()=>void;slotPending:boolean;editPending:boolean;onRestoreChanged:()=>Promise<void>;onSetup:()=>void}){
+export function Take5Backup({request,perform,busy,onRead,slotPending,editPending,onRestoreChanged,onSetup,onRecovery}:{request:Request;perform:Perform;busy:string;onRead:()=>Promise<void>;slotPending:boolean;editPending:boolean;onRestoreChanged:()=>Promise<void>;onSetup:()=>void;onRecovery:()=>void}){
   const [bank,setBank]=useState(1);
   const [slot,setSlot]=useState(1);
   const [catalog,setCatalog]=useState<Catalog|null>(null);
@@ -28,6 +28,7 @@ export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,s
   const [viewBank,setViewBank]=useState<number>(1);
   const [progress,setProgress]=useState<Progress|null>(null);
   const [saved,setSaved]=useState(false);
+  const [readError,setReadError]=useState("");
   const [syncResult,setSyncResult]=useState<SyncResult|null>(null);
   async function show(name:string){
     const next=await request<Detail>("backup_detail",{name});
@@ -45,9 +46,11 @@ export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,s
     if(detail)await show(detail.capture.name);
   })};
   const read=(scope:Scope)=>{
-    if(!canRead||busy)return;
+    if(busy)return;
+    // The adjacent consent text makes each explicit read its own studio-closed
+    // acknowledgement; the engine still checks V1 and verifies the device.
     const total=scope==="user"?256:scope==="bank"?16:1;
-    setSaved(false);setSyncResult(null);setProgress({done:0,total,place:"Checking connection"});
+    setReadError("");setSaved(false);setSyncResult(null);setProgress({done:0,total,place:"Checking connection"});
     void perform(scope==="user"?"Backing up all 256 user slots…":scope==="bank"?"Reading bank "+bankName(bank)+"…":"Reading "+bankName(bank)+"-"+String(slot).padStart(2,"0")+"…",async()=>{
       let unlisten:(()=>void|Promise<void>)|undefined;
       // Native events carry actual completed counts, not estimated progress.
@@ -55,10 +58,10 @@ export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,s
       try{
         const next=await request<Detail>("capture",{closed:true,scope,bank:scope==="user"?null:bank,slot:scope==="slot"?slot:null});
         setDetail(next);setViewBank(scope==="user"?1:bank);setSaved(true);
-        onRead();
+        await onRead();
         await refresh();
       }finally{try{await unlisten?.()}catch{}setProgress(null)}
-    });
+    },setReadError);
   };
   const rows=detail?.rows.filter(r=>r.bank===viewBank)??[];
   const banks=[...new Set(detail?.rows.map(r=>r.bank)??[])];
@@ -67,14 +70,17 @@ export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,s
   return <div className="take5-capture">
     <section className="capture-card">
       <div className="capture-head"><div><h3>Read from Take 5</h3><p className="small-note">Read any user or factory slot without changing the synth. Every successful read saves a verified backup and copies it to Studio Drive when available.</p></div><ShieldCheck size={23}/></div>
+      <p className="small-note" id="capture-ack">Close V1 and other MIDI apps, and leave the Take 5 idle. Clicking a read or backup button confirms this. The connection is checked automatically.</p>
       <div className="capture-selectors">
         <label>Bank<select aria-label="Take 5 read bank" disabled={!!busy} value={bank} onChange={e=>setBank(Number(e.target.value))}><optgroup label="User banks">{seq(16).map(b=><option key={b} value={b}>{bankName(b)}</option>)}</optgroup><optgroup label="Factory banks (read only)">{seq(16).map(b=><option key={b+16} value={b+16}>{bankName(b+16)}</option>)}</optgroup></select></label>
         <label>Slot<select aria-label="Take 5 read slot" disabled={!!busy} value={slot} onChange={e=>setSlot(Number(e.target.value))}>{seq(16).map(s=><option key={s} value={s}>{String(s).padStart(2,"0")}</option>)}</select></label>
-        <button className="midi-secondary" disabled={!canRead||!!busy} onClick={()=>read("slot")}>Read slot</button>
-        <button className="midi-secondary" disabled={!canRead||!!busy} onClick={()=>read("bank")}>Read bank</button>
+        <button className="midi-secondary" aria-describedby="capture-ack" disabled={!!busy} onClick={()=>read("slot")}>Read slot</button>
+        <button className="midi-secondary" aria-describedby="capture-ack" disabled={!!busy} onClick={()=>read("bank")}>Read bank</button>
       </div>
-      <div className="capture-full"><div><b>Full user backup</b><small>U1–U16 · 256 slots · may take several minutes</small></div><button className="action-primary" disabled={!canRead||!!busy} onClick={()=>read("user")}><HardDriveDownload size={16}/> Back up all user banks</button></div>
-      {!canRead&&<p className="small-note" role="status">{blockedReason}</p>}
+      <div className="capture-full"><div><b>Full user backup</b><small>U1–U16 · 256 slots · may take several minutes</small></div><button className="action-primary" aria-describedby="capture-ack" disabled={!!busy} onClick={()=>read("user")}><HardDriveDownload size={16}/> Back up all user banks</button></div>
+      {editPending&&<div className="midi-warning"><AlertTriangle size={17}/><div>Recover the saved original sound before reading. <button className="midi-secondary" disabled={!!busy} onClick={onRecovery}>Review recovery</button></div></div>}
+      {readError&&<div className="midi-warning" role="alert"><AlertTriangle size={17}/><div>{readError}{/MIDI (?:input|output|port|pair)|connection|USB MIDI/i.test(readError)&&<div><button className="midi-secondary" disabled={!!busy} onClick={onSetup}>Open MIDI setup</button></div>}</div></div>}
+      {saved&&detail&&<div className={detail.delivery.state==="copied"?"midi-result":"midi-warning"} role="status"><Archive size={17}/><div><b>{detail.capture.count===1?detail.rows[0].place+" · "+detail.rows[0].name:detail.capture.count+" presets captured"}</b><p>{detail.delivery.message}</p></div></div>}
       {progress&&<div className="capture-progress" role="status"><b>{progress.done} of {progress.total} slots read</b><progress value={progress.done} max={progress.total}/><small>{progress.place} · Keep the Take 5 connected and idle.</small></div>}
     </section>
     <section className="capture-card">
@@ -92,7 +98,7 @@ export function Take5Backup({request,perform,busy,canRead,blockedReason,onRead,s
       </div>
       {catalog?.invalid.length?<div className="midi-warning">Some backup manifests could not be read. No files were deleted.</div>:null}
       {detail?<><div className="capture-summary"><Archive size={21}/><div><b>{saved?"Backup verified and saved":title(detail.capture)+" · verified backup"}</b><small>{detail.capture.count} slots · {stamp(detail.capture.capturedAt)} · OS {detail.capture.firmware}</small><small>{comparisonAvailable?countLibrary+" of "+detail.rows.length+" exact sound matches in the V2 library":"Load V1 presets to compare library membership."}</small></div></div>
-      <div className={detail.delivery.state==="copied"?"capture-delivered":"midi-warning"} role="status">{detail.delivery.message}</div>
+      {!saved&&<div className={detail.delivery.state==="copied"?"capture-delivered":"midi-warning"} role="status">{detail.delivery.message}</div>}
       <div className="capture-head"><h3>Captured slots</h3><label className="capture-bank-filter">Bank<select aria-label="Captured bank filter" value={viewBank} onChange={e=>setViewBank(Number(e.target.value))}>{banks.map(b=><option key={b} value={b}>{bankName(b)}</option>)}</select></label></div>
       <div className="capture-table-wrap"><table className="capture-table"><thead><tr><th>Slot</th><th>Preset</th><th>V2 library</th></tr></thead><tbody>{rows.map(r=><tr key={r.place}><td>{r.place}</td><td>{r.name}</td><td><span className={r.inLibrary===true?"capture-match":""}>{r.inLibrary===true?"Exact match":r.inLibrary===false?"Not in library":"Not compared"}</span></td></tr>)}</tbody></table></div>
       <small className="capture-path" title={detail.delivery.path??detail.path}>{detail.delivery.path??detail.path}</small>
