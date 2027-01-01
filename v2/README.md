@@ -372,3 +372,12 @@ Only after exact browser checks, Windows packaging, signature verification and
 clean-PC tests pass does CI publish a distinct V2 prerelease; existing versions
 are never overwritten. Drive remains the manual bootstrap/fallback channel.
 For each new version update `update-notes.txt` and all existing version fields.
+
+## 0.6.4 — in-app update validation
+
+A version-only release to test the 0.6.3 signed updater on Nigel's Windows PC.
+All Take 5 and preset behavior remains unchanged. The 0.6.3 physical slot readback
+verified Study 06 at the intended U1-15 destination, with matching sound hash
+and a verified Drive backup. Install 0.6.4 via Settings or the startup update
+prompt, then confirm restart, version and retained settings/preset data. Keep
+0.6.3 as the physically tested fallback until successful update validation.

@@ -1,1 +1,1 @@
-Studio Manager now checks for updates at startup and from Settings. Verified V2 updates download, install and restart automatically after confirmation. MIDI operations and pending Take 5 recovery block installation. V1, local presets and backups stay separate.
+Updater validation release. Update directly from Studio Manager V2 0.6.3, then confirm the app restarts on 0.6.4 with your existing settings and preset library intact. Take 5 functionality and safety checks are unchanged; V1 is unaffected.
