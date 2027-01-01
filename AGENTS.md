@@ -14,7 +14,7 @@ Nigel receives verified Windows installers through Google Drive, Studio / Softwa
 
 ## Current retention record (update from verified delivery and Nigel's test confirmation)
 
-As of 2026-12-30: latest delivered candidate **0.6.3** (signed V2 update channel, browser and clean-PC update/restart tests passed; Nigel's Take 5 destination U1-15 readback and Drive backup verified; end-to-end in-app update testing pending); fallback **0.5.1** (verified Take 5 read/backup baseline). Releases 0.6.0 and 0.6.1 have unresolved restore/read controls reported by Nigel, so they are not treated as confirmed working fallback releases. Both remain available in Archive, alongside the superseded 0.6.2 installer. On future releases, record the newly delivered version and revise the fallback only when Nigel confirms relevant testing.
+As of 2027-01-01: latest delivered candidate **0.6.4** (version-only signed in-app updater validation release; browser, Windows package, signing, clean-PC installation/data-preservation/restart and prerelease publication passed; identical verified Drive fallback installer delivered). Fallback **0.6.3** (Nigel's Take 5 U1-15 physical readback matched the original Study 06 sound hash, and the Drive backup verified). Nigel's real Windows 0.6.3 → 0.6.4 in-app update remains to be confirmed. Superseded 0.5.1, 0.6.0–0.6.2 and older V2 installers remain accessible in Archive; nothing deleted. V1/main and V1 releases unchanged. On future releases, record the newly delivered version and revise the fallback only when Nigel confirms relevant testing.
 
 ## V2 public signed update channel (0.6.3+)
 
