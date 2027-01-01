@@ -63,9 +63,11 @@ def identity(data):
 class EditOnlyDevice:
     """Defense in depth: even future changes to V1 driver can't store a slot."""
     key="take5"
-    def __init__(self,raw):
+    def __init__(self,raw,selected=None):
         self.raw=raw
         self.channel=None
+        self.selected=selected
+        self.identified=False
 
     def request(self,msg,test,timeout=2.0):
         raw=bytes(msg)
@@ -73,9 +75,19 @@ class EditOnlyDevice:
             pred=identity
         elif raw==bytes(take5.REQ_EDIT):
             pred=valid_edit
+        elif self.identified and self.selected and raw==bytes(take5.req_program(*self.selected)):
+            def pred(data):
+                try:
+                    p=parse_dump(data)
+                    return p.fmt=="program" and (p.bank,p.slot)==self.selected
+                except lib.LibraryError:
+                    return False
         else:
             fail("Blocked unsupported Take 5 request.")
-        return self.raw.request(msg,lambda b: pred(b) and test(b),timeout)
+        result=self.raw.request(msg,lambda b: pred(b) and test(b),timeout)
+        if raw==bytes(take5.INQUIRY):
+            self.identified=bool(result is not None and identity(result))
+        return result
 
     def send(self,msg):
         data=bytes(msg)
@@ -192,13 +204,13 @@ def port_pair(inputs,outputs):
 
 
 @contextmanager
-def device_for(i,o):
+def device_for(i,o,selected=None):
     i,o=port_pair(i,o)
     raw=None
     try:
         # V1 Device serializes enumerate/open/close/send using driver.PORTS.
         raw=hub.Device("take5",i,o)
-        guarded=EditOnlyDevice(raw)
+        guarded=EditOnlyDevice(raw,selected)
         driver=take5.Take5(guarded)
         pre=driver.preflight()
         if not pre.ok:
@@ -329,6 +341,24 @@ def audition(dest,body):
         return audition_with_driver(drv,pre,p,PHRASES[key],vel,recovery,cfg["input"],cfg["output"])
 
 
+def audition_slot(dest,body):
+    guard(body,("bank","slot","phrase","velocity"))
+    b,s=body["bank"],body["slot"]
+    key,vel=body["phrase"],body["velocity"]
+    if type(b) is not int or type(s) is not int or not 1<=b<=32 or not 1<=s<=16:
+        fail("Choose a Take 5 bank and program.")
+    if not isinstance(key,str) or key not in PHRASES or type(vel) is not int or not 1<=vel<=100:
+        fail("Choose a supported test phrase and velocity from 1–100.")
+    folder=location(dest);recovery=folder/"take5-recovery.json"
+    if recovery.exists() or (folder/"take5-slot-recovery.json").exists():
+        fail("Resolve pending Take 5 recovery before auditioning again.")
+    cfg=configured_ports(dest,discover=True)
+    with device_for(cfg["input"],cfg["output"],(b,s)) as (drv,pre):
+        p=parse_dump(drv.read_program(b,s))
+        if p.fmt!="program" or (p.bank,p.slot)!=(b,s) or drv.read_edit_buffer()!=pre.original_edit:
+            fail("Could not verify the current slot and original edit buffer.")
+        return audition_with_driver(drv,pre,p,PHRASES[key],vel,recovery,cfg["input"],cfg["output"])
+
 def restore(dest,body):
     guard(body,("confirm",))
     if body["confirm"] is not True:
@@ -368,6 +398,8 @@ def handle(dest,op,body):
             return list_take5()
         if op=="presets_midi_check":
             return check(dest,body)
+        if op=="presets_midi_slot_audition":
+            return audition_slot(dest,body)
         if op=="presets_midi_audition":
             return audition(dest,body)
         if op=="presets_midi_restore":

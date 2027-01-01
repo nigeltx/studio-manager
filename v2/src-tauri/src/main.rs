@@ -31,7 +31,7 @@ impl Drop for MidiBusy {
 /// Fixed bundled executable and allowlisted operation; never run a shell or a
 /// renderer-provided executable or path. Only small JSON requests via stdin.
 fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64, progress: Option<tauri::AppHandle>) -> Result<Value, String> {
-    if !matches!(op, "update_check" | "update_stage" | "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_banks" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest" | "presets_midi_status" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_selftest" | "presets_midi_catalog" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_backup_sync" | "presets_midi_backup_folder" | "presets_midi_slot_restore_status" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") {
+    if !matches!(op, "update_check" | "update_stage" | "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_banks" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest" | "presets_midi_status" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_slot_audition" | "presets_midi_restore" | "presets_midi_selftest" | "presets_midi_catalog" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_backup_sync" | "presets_midi_backup_folder" | "presets_midi_slot_restore_status" | "presets_midi_slot_restore_preview" | "presets_midi_slot_arrange_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") {
         return Err("Unsupported engine operation".into());
     }
     let bytes = input.map(|v| serde_json::to_vec(&v)).transpose().map_err(|e| e.to_string())?;
@@ -160,6 +160,8 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         "midi_status" => ("presets_midi_status", 20),
         "midi_ports" => ("presets_midi_ports", 25),
         "midi_check" => ("presets_midi_check", 35),
+        "midi_slot_audition" => ("presets_midi_slot_audition", 50),
+        "midi_slot_arrange_preview" => ("presets_midi_slot_arrange_preview", 180),
         "midi_audition" => ("presets_midi_audition", 50),
         "midi_restore" => ("presets_midi_restore", 35),
         "midi_catalog" => ("presets_midi_catalog", 30),
@@ -172,7 +174,7 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         "midi_capture" => ("presets_midi_capture", 900),
         _ => return Err("Unsupported Presets request".into()),
     };
-    if matches!(op, "presets_query" | "presets_banks" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") != request.is_some() {
+    if matches!(op, "presets_query" | "presets_banks" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_slot_audition" | "presets_midi_restore" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_slot_restore_preview" | "presets_midi_slot_arrange_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") != request.is_some() {
         return Err("Invalid Presets request payload".into());
     }
     if app.state::<SnapshotGate>().updating.load(Ordering::Acquire) {
@@ -189,7 +191,7 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         let gate: State<SnapshotGate> = app.state();
         let _guard = gate.lock.lock().map_err(|_| "V2 library engine unavailable")?;
         if gate.updating.load(Ordering::Acquire) { return Err("Studio Manager is preparing an update.".into()); }
-        run_engine(&exe, op, request, timeout, if matches!(op, "presets_midi_capture" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") { Some(app.clone()) } else { None })
+        run_engine(&exe, op, request, timeout, if matches!(op, "presets_midi_capture" | "presets_midi_slot_restore_preview" | "presets_midi_slot_arrange_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") { Some(app.clone()) } else { None })
     }).await.map_err(|e| e.to_string())?
 }
 

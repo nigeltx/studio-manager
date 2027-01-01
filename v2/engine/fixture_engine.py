@@ -65,7 +65,7 @@ def main():
     if args == ["snapshot"]:
         send(snapshot())
         return 0
-    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_banks", "presets_edit", "presets_preview", "presets_selftest", "presets_midi_status", "presets_midi_ports", "presets_midi_check", "presets_midi_audition", "presets_midi_restore", "presets_midi_selftest", "presets_midi_catalog", "presets_midi_backup_detail", "presets_midi_capture", "presets_midi_backup_sync", "presets_midi_backup_folder", "presets_midi_slot_restore_status", "presets_midi_slot_restore_preview", "presets_midi_slot_recovery_preview", "presets_midi_slot_restore_apply"}:
+    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_banks", "presets_edit", "presets_preview", "presets_selftest", "presets_midi_status", "presets_midi_ports", "presets_midi_check", "presets_midi_audition", "presets_midi_slot_audition", "presets_midi_restore", "presets_midi_selftest", "presets_midi_catalog", "presets_midi_backup_detail", "presets_midi_capture", "presets_midi_backup_sync", "presets_midi_backup_folder", "presets_midi_slot_restore_status", "presets_midi_slot_restore_preview", "presets_midi_slot_arrange_preview", "presets_midi_slot_recovery_preview", "presets_midi_slot_restore_apply"}:
         print("Unsupported command. Only allowlisted library commands are available.", file=sys.stderr)
         return 2
     op = args[0]
@@ -96,7 +96,7 @@ def main():
                     body = json.loads(raw)
                     if op in ("presets_midi_capture","presets_midi_backup_detail"):
                         result = take5_backup.handle(dest,op,body,progress=lambda done,total,place:send({"progress":{"done":done,"total":total,"place":place}}))
-                    elif op in ("presets_midi_slot_restore_preview","presets_midi_slot_recovery_preview","presets_midi_slot_restore_apply"):
+                    elif op in ("presets_midi_slot_restore_preview", "presets_midi_slot_arrange_preview","presets_midi_slot_recovery_preview","presets_midi_slot_restore_apply"):
                         result = take5_restore.handle(dest,op,body,progress=lambda done,total,place:send({"progress":{"done":done,"total":total,"place":place}}))
                     elif op.startswith("presets_midi_"):
                         result = take5_preview.handle(dest,op,body)
@@ -121,7 +121,7 @@ def main():
     except (OSError, ValueError, TypeError) as e:
         send({"ok": False, "error": "Unable to complete the V2 operation: " + str(e)})
     except Exception as e:
-        if op in ("presets_midi_capture","presets_midi_backup_detail","presets_midi_catalog","presets_midi_backup_sync","presets_midi_backup_folder", "presets_midi_slot_restore_status", "presets_midi_slot_restore_preview", "presets_midi_slot_recovery_preview", "presets_midi_slot_restore_apply"):
+        if op in ("presets_midi_capture","presets_midi_backup_detail","presets_midi_catalog","presets_midi_backup_sync","presets_midi_backup_folder", "presets_midi_slot_restore_status", "presets_midi_slot_restore_preview", "presets_midi_slot_arrange_preview", "presets_midi_slot_recovery_preview", "presets_midi_slot_restore_apply"):
             send({"ok":False,"error":"Take 5 operation failed. If recovery is pending, resolve it before retrying. "+str(e)})
         else:
             raise

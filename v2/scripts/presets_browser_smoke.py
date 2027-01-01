@@ -95,10 +95,21 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
             if op=="midi_status":
                 midi["slotRecoveryPending"]=restore.journal_path(backup_dest).exists()
                 return {"ok":True,"value":midi}
+            if op=="midi_slot_audition":
+                assert body["closed"] is True
+                @contextmanager
+                def audition_device(i,o,selected):
+                    gate=t5.EditOnlyDevice(stored_peer,selected)
+                    drv=take5.Take5(gate)
+                    pre=drv.preflight();assert pre.ok
+                    gate.channel=drv.channel-1
+                    yield drv,pre
+                with patch.object(t5,"guard"),patch.object(t5,"device_for",audition_device):
+                    return {"ok":True,"value":t5.audition_slot(backup_dest,body)}
             if op=="midi_slot_restore_status":
                 assert body is None
                 return {"ok":True,"value":restore.status(backup_dest)}
-            if op in ("midi_slot_restore_preview","midi_slot_recovery_preview","midi_slot_restore_apply"):
+            if op in ("midi_slot_restore_preview","midi_slot_arrange_preview","midi_slot_recovery_preview","midi_slot_restore_apply"):
                 assert body["closed"] is True
                 with patch.object(t5,"guard"),patch.object(restore,"device_for",restore_device),patch.object(t5,"list_take5",return_value=detected_ports),patch.object(t5,"check",synthetic_check):
                     try:
@@ -360,6 +371,44 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         assert stored_peer.stored[2,1]==program(2,1)
         assert not restore.status(backup_dest)["pending"]
         dlg.get_by_role("button",name="Close Take 5").click()
+
+        # Click-to-audition and right-click operations on real grid addresses.
+        page.get_by_role("button",name="Banks & Programs").click()
+        grid=page.get_by_role("table",name="Sequential Take 5 user bank map")
+        expect(grid).to_be_visible()
+        page.get_by_role("checkbox",name="Enable MIDI:",exact=False).check()
+        prior=list(stored_peer.writes)
+        src=grid.get_by_role("button",name="U16-16 · Synthetic 1-1")
+        src.click()
+        expect(page.get_by_text("original edit buffer restored and verified",exact=False)).to_be_visible(timeout=15000)
+        assert stored_peer.writes==prior and stored_peer.current==stored_peer.original
+        src.click(button="right")
+        page.locator(".bank-context").get_by_role("button",name="Swap with…").click()
+        grid.get_by_role("button",name="U2-01 · Synthetic 2-1").click()
+        review=page.get_by_role("dialog",name="Swap presets")
+        expect(review).to_be_visible(timeout=15000)
+        assert stored_peer.writes==prior
+        review.get_by_role("button",name="Confirm swap").click()
+        expect(page.get_by_text("Preset arrangement verified.",exact=False)).to_be_visible(timeout=15000)
+        expect(grid.get_by_role("button",name="U16-16 · Synthetic 2-1")).to_be_visible(timeout=15000)
+        grid.get_by_role("button",name="U16-16 · Synthetic 2-1").click(button="right")
+        page.locator(".bank-context").get_by_role("button",name="Move to…").click()
+        grid.get_by_role("button",name="U2-01 · Synthetic 1-1").click()
+        review=page.get_by_role("dialog",name="Move presets")
+        expect(review.get_by_text("Basic Program",exact=True)).to_be_visible()
+        review.get_by_role("button",name="Confirm move").click()
+        expect(grid.get_by_role("button",name="U16-16 · Basic Program")).to_be_visible(timeout=15000)
+        grid.get_by_role("button",name="U2-01 · Synthetic 2-1").click(button="right")
+        page.locator(".bank-context").get_by_role("button",name="Delete (Basic Program)").click()
+        review=page.get_by_role("dialog",name="Delete presets")
+        expect(review).to_be_visible()
+        review.get_by_role("button",name="Confirm delete").click()
+        expect(grid.get_by_role("button",name="U2-01 · Basic Program")).to_be_visible(timeout=15000)
+        page.get_by_role("button",name="Factory banks").click()
+        expect(page.get_by_role("button",name="Delete",exact=True)).to_have_count(0)
+        page.get_by_role("table",name="Sequential Take 5 factory bank map").locator("tbody button").first.click()
+        expect(page.get_by_text("original edit buffer restored and verified",exact=False)).to_be_visible(timeout=15000)
+        assert stored_peer.stored[2,1]==restore.basic_program(2,1)
 
         page.get_by_role("button",name="Preset Library").click()
         expect(page.get_by_text("1–100 of 103 matching presets")).to_be_visible()

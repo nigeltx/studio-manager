@@ -6,7 +6,7 @@ import {Take5Restore} from "./Take5Restore";
 import {AlertTriangle,Archive,Database,FolderOpen,HardDriveDownload,RefreshCw,ShieldCheck} from "lucide-react";
 
 type Scope="slot"|"bank"|"user";
-type Capture={name:string;scope:Scope;bank:number|null;slot:number|null;count:number;capturedAt:string;firmware:string};
+type Capture={name:string;count:number;capturedAt:string;firmware:string}&({scope:Scope;bank:number|null;slot:number|null}|{scope:"pair";bank:number[];slot:number[]});
 type Slot={bank:number;slot:number;place:string;name:string;hash:string;sha256:string;file:string;inLibrary:boolean|null};
 type Delivery={state:string;message:string;path:string|null};
 type Drive={available:boolean;folder:string|null;exists:boolean;message:string};
@@ -18,7 +18,7 @@ type Request=<T>(op:string,body?:object)=>Promise<T>;
 type Perform=(op:string,work:()=>Promise<void>,onError?:(message:string)=>void)=>Promise<void>;
 const seq=(n:number)=>Array.from({length:n},(_,i)=>i+1);
 const bankName=(b:number)=>b<=16?"U"+b:"F"+(b-16);
-const title=(c:Capture)=>c.scope==="user"?"All user banks":c.scope==="bank"?bankName(c.bank!)+" bank":bankName(c.bank!)+"-"+String(c.slot).padStart(2,"0");
+const title=(c:Capture)=>c.scope==="pair"?"Two-slot rollback":c.scope==="user"?"All user banks":c.scope==="bank"?bankName(c.bank!)+" bank":bankName(c.bank!)+"-"+String(c.slot).padStart(2,"0");
 const stamp=(s:string)=>new Date(s).toLocaleString();
 
 export function Take5Backup({initialAddress,restoreTarget,request,perform,busy,onRead,slotPending,editPending,onRestoreChanged,onSetup,onRecovery}:{initialAddress?:Address;restoreTarget?:Address;request:Request;perform:Perform;busy:string;onRead:()=>Promise<void>;slotPending:boolean;editPending:boolean;onRestoreChanged:()=>Promise<void>;onSetup:()=>void;onRecovery:()=>void}){

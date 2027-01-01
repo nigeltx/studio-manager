@@ -20,6 +20,7 @@ import take5_backup as backup
 import take5_preview as t5
 from sm.patches.drivers import take5
 from sm.patches.library import formats, take5send
+from sm.patches.library import take5 as t5_data
 
 PLAN_TTL = 900
 
@@ -198,11 +199,53 @@ def status(dest):
     return {"pending":True,"rollbackName":j["plan"].get("before",{}).get("name"),"attempted":len(j["attempted"])}
 
 
+def arrangement(spec):
+    """Canonical user-only arrangement; destination first for move."""
+    if not isinstance(spec,dict) or set(spec)!={"action","source","target"}:
+        t5.fail("Invalid preset arrangement.")
+    action=spec["action"]
+    src=spec["source"];dst=spec["target"]
+    if not isinstance(src,list) or len(src)!=2 or not valid_user(*src):
+        t5.fail("Choose a user preset.")
+    if action=="delete" and dst is None:
+        return "slot",src[0],src[1],[src+src]
+    if action not in ("swap","move") or not isinstance(dst,list) or len(dst)!=2 or not valid_user(*dst) or dst==src:
+        t5.fail("Choose two different user presets.")
+    a,b=sorted((src,dst))
+    return "pair",[a[0],b[0]],[a[1],b[1]],[src+dst,dst+src]
+
+
+def basic_program(b,s):
+    """Existing V1 editor's stock Basic Program; never infer init from a name or slot."""
+    raw=t5_data.init_data()
+    if sha(raw)!= "78010f9ab56b45a7783ca8a138a96b77f50dce1708bf6bf00629f24699cb4a88":
+        t5.fail("The bundled Take 5 Basic Program did not verify.")
+    result=t5_data.message(raw,formats.T5_PROGRAM,b,s)
+    if backup.parse_program(result,b,s).name.strip().casefold()!="basic program":
+        t5.fail("The bundled Basic Program could not be validated.")
+    return result
+
+
+def desired_for(p,source,before):
+    mapping=validate_mapping(p["mapping"],source,before)
+    desired={(b,s):take5.program_to(source[sb,ss],b,s) for sb,ss,b,s in mapping}
+    if "arrange" in p:
+        scope,bank,slot,canonical=arrangement(p["arrange"])
+        if p["mode"]!="restore" or p["source"]!=p["before"] or (scope,bank,slot,canonical)!=(p["scope"],p["bank"],p["slot"],mapping) or before!=source:
+            t5.fail("Preset arrangement no longer matches its rollback archive.")
+        a=p["arrange"]
+        if a["action"] in ("move","delete"):
+            b,s=a["source"]
+            desired[b,s]=basic_program(b,s)
+    return desired
+
+
 def describe(p,source,before):
     rows=[]
+    desired=desired_for(p,source,before)
     for sb,ss,b,s in p["mapping"]:
         old=before[b,s]
-        new=take5.program_to(source[sb,ss],b,s)
+        new=desired[b,s]
         rows.append({"source":formats.place("take5",sb,ss),"destination":formats.place("take5",b,s),
                      "current":backup.parse_program(old,b,s).name,"incoming":backup.parse_program(new,b,s).name,
                      "changed":old!=new})
@@ -221,8 +264,12 @@ def make_preview(dest,cfg,source_name,source_sha,manifest,source,scope,bank,slot
         before=read_records(drv,selected,progress)
         if drv.read_edit_buffer()!=pre.original_edit:
             t5.fail("The edit buffer changed during the preview. Leave the Take 5 idle and retry.")
+    return save_preview(dest,cfg,source_name,source_sha,source,scope,bank,slot,mapping,mode,journal_token,progress,selected,before,pre.os_version)
+
+
+def save_preview(dest,cfg,source_name,source_sha,source,scope,bank,slot,mapping,mode,journal_token,progress,selected,before,firmware,arrange=None):
     progress(len(selected),len(selected),"Saving verified rollback backup")
-    path,_=backup.save_archive(dest,scope,bank,slot,[(b,s,before[b,s]) for b,s in selected],pre.os_version)
+    path,_=backup.save_archive(dest,scope,bank,slot,[(b,s,before[b,s]) for b,s in selected],firmware)
     # A failed Drive copy blocks the destructive operation. The local ZIP is
     # safe and will appear in the existing backup catalog.
     try:
@@ -232,9 +279,14 @@ def make_preview(dest,cfg,source_name,source_sha,manifest,source,scope,bank,slot
     _,digest=backup.drive.digest(path,backup.MAX_ARCHIVE)
     p={"schema":1,"token":uuid.uuid4().hex,"mode":mode,"source":{"name":source_name,"sha256":source_sha},
        "before":{"name":path.name,"sha256":digest},"scope":scope,"bank":bank,"slot":slot,"mapping":mapping,
-       "ports":cfg,"firmware":pre.os_version,"expires":time.time()+PLAN_TTL,"journalToken":journal_token}
+       "ports":cfg,"firmware":firmware,"expires":time.time()+PLAN_TTL,"journalToken":journal_token}
+    if arrange is not None:
+        p["arrange"]=arrange
+        p["source"]=p["before"]
+        source=before
+    result=describe(p,source,before)
     t5.atomic_json(plan_path(dest),p)
-    return describe(p,source,before)
+    return result
 
 
 def preview(dest,body,progress):
@@ -250,6 +302,26 @@ def preview(dest,body,progress):
     backup.drive.target(dest)
     cfg=configured(dest,discover=True)
     return make_preview(dest,cfg,body["name"],digest,m,source,scope,bank,slot,mapping,"restore",None,progress)
+
+
+def arrange_preview(dest,body,progress):
+    t5.guard(body,("action","source","target"))
+    if journal_path(dest).exists():
+        t5.fail("Resolve the interrupted stored-preset restore before arranging presets.")
+    spec={k:body[k] for k in ("action","source","target")}
+    scope,bank,slot,mapping=arrangement(spec)
+    plan_path(dest).unlink(missing_ok=True)
+    selected=backup.addresses(scope,bank,slot)
+    # Check stock init and Drive availability before opening hardware.
+    if spec["action"] in ("move","delete"):
+        basic_program(*spec["source"])
+    backup.drive.target(dest)
+    cfg=configured(dest,discover=True)
+    with device_for(cfg,selected) as (drv,pre):
+        before=read_records(drv,selected,progress)
+        if drv.read_edit_buffer()!=pre.original_edit:
+            t5.fail("The edit buffer changed during the preview. Leave the Take 5 idle and retry.")
+    return save_preview(dest,cfg,None,None,before,scope,bank,slot,mapping,"restore",None,progress,selected,before,pre.os_version,arrange=spec)
 
 
 def recovery_preview(dest,body,progress):
@@ -297,7 +369,8 @@ def apply(dest,body,progress):
         t5.fail("Recovery plan does not match the original attempted destinations.")
     if backup.drive.digest(backup.drive.target(dest)/path.name,backup.MAX_ARCHIVE)[1]!=before_digest:
         t5.fail("The rollback copy on the Drive folder no longer matches. Preview again.")
-    writes=[(b,s,before[b,s],take5.program_to(source[sb,ss],b,s)) for sb,ss,b,s in mapping if before[b,s]!=take5.program_to(source[sb,ss],b,s)]
+    desired=desired_for(p,source,before)
+    writes=[(b,s,before[b,s],desired[b,s]) for _,_,b,s in mapping if before[b,s]!=desired[b,s]]
     # Re-read the entire target before any MIDI write. A stale preview never
     # overwrites a newer sound, even in a slot not yet reached by the loop.
     with device_for(cfg,selected) as (drv,pre):
@@ -356,7 +429,7 @@ def apply(dest,body,progress):
         # Clear the interrupted journal only after all selected bytes verify.
         journal_path(dest).unlink(missing_ok=True)
         plan_path(dest).unlink(missing_ok=True)
-    message = ("Recovery verified." if p["mode"]=="recovery" else "Restore verified.")+" "+str(len(writes))+" written; "+str(len(mapping)-len(writes))+" already identical."
+    message = ("Recovery verified." if p["mode"]=="recovery" else "Preset arrangement verified." if "arrange" in p else "Restore verified.")+" "+str(len(writes))+" written; "+str(len(mapping)-len(writes))+" already identical."
     # Only after the original transaction has fully verified and cleared its
     # recovery journal. A display-history error must not turn a verified
     # hardware write into a failed or retryable restore.
@@ -371,6 +444,8 @@ def apply(dest,body,progress):
 def handle(dest,op,body=None,progress=lambda *_:None):
     if op=="presets_midi_slot_restore_status":
         return status(dest)
+    if op=="presets_midi_slot_arrange_preview":
+        return arrange_preview(dest,body,progress)
     if op=="presets_midi_slot_restore_preview":
         return preview(dest,body,progress)
     if op=="presets_midi_slot_recovery_preview":

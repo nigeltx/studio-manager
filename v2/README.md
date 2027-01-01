@@ -412,3 +412,7 @@ V1 records. Banks 1–9 are the default factory collection and 10–16 user;
 a valid custom V1 sub37 factory-bank setting is respected. They are not
 hardware write-protected, and no Subsequent 37 MIDI operations are enabled
 until its separate driver integration is tested. No V1 changes.
+
+## 0.7.1 — Take 5 bank-grid audition and arrangement
+
+Enable MIDI once per bank workspace after closing V1/other MIDI apps and leaving the Take 5 idle. Click any Take 5 slot to request its current stored sound and audition it through the temporary edit buffer, restoring and verifying the original edit buffer. Right-click a user slot (or use the selected-slot actions) to swap, move or delete. Choose the second slot directly on the grid, then confirm the live before/after preview. Move copies the source before clearing it and replaces the destination; swap keeps both. Delete writes the exact existing V1 editor stock Basic Program (bundled data, SHA-256 checked), with no reserved slot. Each write uses the existing journal, verified local and Drive rollback, stale-preview recheck and final physical readback. Two-slot rollback archives use sorted paired bank and slot arrays; recovery uses the existing Read & backup workflow. Factory destinations are blocked, and no MIDI is sent on mount. Moog remains historical only. Synthetic tests cover these operations; physical device validation remains with Nigel.

@@ -25,7 +25,7 @@ import take5_backup_drive as drive
 from sm.patches.drivers import take5
 from sm.patches.library import formats
 
-ARCHIVE_RE = re.compile(r"Take5-(?:slot|bank|user)-\d{8}T\d{6}Z-[0-9a-f]{12}\.zip")
+ARCHIVE_RE = re.compile(r"Take5-(?:slot|bank|user|pair)-\d{8}T\d{6}Z-[0-9a-f]{12}\.zip")
 MAX_MANIFEST = 512 * 1024
 MAX_ARCHIVE = 4 * 1024 * 1024
 MAX_CATALOG = 50
@@ -36,6 +36,10 @@ def folder(dest):
 
 
 def addresses(scope, bank=None, slot=None):
+    if scope == "pair" and isinstance(bank,list) and isinstance(slot,list) and len(bank)==len(slot)==2:
+        selected=list(zip(bank,slot))
+        if all(type(b) is int and type(s) is int and 1<=b<=16 and 1<=s<=16 for b,s in selected) and selected[0]<selected[1]:
+            return selected
     if scope == "user" and bank is None and slot is None:
         return [(b,s) for b in take5.USER_BANKS for s in range(1,17)]
     if type(bank) is int and bank in take5.ALL_BANKS:
@@ -306,6 +310,8 @@ def catalog(dest):
 
 def capture(dest,body,progress=lambda _done,_total,_place:None):
     t5.guard(body,("scope","bank","slot"))
+    if body["scope"] not in ("slot","bank","user"):
+        t5.fail("Choose a slot, bank or full user backup.")
     selected=addresses(body["scope"],body["bank"],body["slot"])
     if (t5.location(dest)/"take5-recovery.json").exists():
         t5.fail("Recover the original edit buffer before reading presets.")

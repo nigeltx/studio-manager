@@ -175,4 +175,19 @@ def restore_selftest():
             assert peer.stored[16,16]==take5.program_to(program(1,1),16,16)
             assert not restore.status(dest)["pending"] and not restore.edit_path(dest).exists()
             assert peer.current==peer.original
+            plan=restore.arrange_preview(dest,{"closed":True,"action":"move","source":[16,16],"target":[2,1]},lambda *_:None)
+            assert plan["changed"]==2 and len(peer.writes)==1
+            assert restore.apply(dest,{"closed":True,"token":plan["token"],"confirm":True},lambda *_:None)["changed"]==2
+            assert peer.stored[2,1]==take5.program_to(program(1,1),2,1)
+            assert peer.stored[16,16]==restore.basic_program(16,16)
+            # Actual slot audition gate (including factory), with no stored sends.
+            gate=t5.EditOnlyDevice(peer,(17,1))
+            drv=take5.Take5(gate);pre=drv.preflight()
+            assert pre.ok
+            gate.channel=drv.channel-1
+            p=t5.parse_dump(drv.read_program(17,1))
+            assert p.bank==17 and p.slot==1
+            writes=list(peer.writes)
+            result=t5.audition_with_driver(drv,pre,p,t5.PHRASES["single"],70,restore.edit_path(dest),"Synthetic Take 5 In","Synthetic Take 5 Out",wait=lambda _:None)
+            assert result["restored"] and peer.writes==writes and peer.current==peer.original
     return True

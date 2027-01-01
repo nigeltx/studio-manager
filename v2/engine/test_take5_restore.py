@@ -46,6 +46,55 @@ class RestoreTests(unittest.TestCase):
     def recovery(self):
         return restore.recovery_preview(self.dest,{"closed":True},lambda *_:None)
 
+    def arrange(self,action,source,target=None):
+        return restore.arrange_preview(self.dest,{"closed":True,"action":action,"source":list(source),
+            "target":list(target) if target else None},lambda *_:None)
+
+    def test_cross_bank_swap_move_delete_and_pair_rollback(self):
+        src,dst=(16,16),(2,5)
+        a,b=program(*src),program(*dst)
+        plan=self.arrange("swap",src,dst)
+        self.assertEqual(self.peer.writes,[])
+        archive=backup.archive_path(self.dest,plan["rollbackName"])
+        self.assertEqual(backup.verify_archive(archive)["count"],2)
+        self.assertEqual(archive.read_bytes(),(backup.drive.target(self.dest)/archive.name).read_bytes())
+        self.assertEqual(self.apply(plan)["changed"],2)
+        self.assertEqual(self.peer.stored[src],take5.program_to(b,*src))
+        self.assertEqual(self.peer.stored[dst],take5.program_to(a,*dst))
+        move=self.arrange("move",src,dst)
+        self.assertEqual(move["rows"][1]["incoming"],"Basic Program")
+        self.assertEqual(self.apply(move)["changed"],2)
+        self.assertEqual(self.peer.writes[-2:],[dst,src])
+        self.assertEqual(self.peer.stored[dst],b)
+        self.assertEqual(self.peer.stored[src],restore.basic_program(*src))
+        delete=self.arrange("delete",dst)
+        self.assertEqual(self.apply(delete)["changed"],1)
+        self.assertEqual(self.peer.stored[dst],restore.basic_program(*dst))
+        self.assertEqual(self.apply(self.arrange("delete",dst))["changed"],0)
+        self.assertEqual(self.peer.current,self.peer.original)
+
+    def test_arrange_factory_same_slot_stale_and_interrupted(self):
+        for action,src,dst in (("swap",(1,1),(17,1)),("move",(17,1),(1,1)),("delete",(17,1),None),("swap",(2,1),(2,1))):
+            with self.assertRaises(lib.LibraryError):
+                self.arrange(action,src,dst)
+        self.assertEqual(self.peer.writes,[])
+        plan=self.arrange("swap",(2,2),(1,1))
+        self.peer.stored[2,2]=restore.basic_program(2,2)
+        with self.assertRaisesRegex(lib.LibraryError,"changed after preview"):
+            self.apply(plan)
+        self.assertEqual(self.peer.writes,[])
+        self.peer.stored[2,2]=program(2,2)
+        plan=self.arrange("move",(2,2),(1,1))
+        self.peer.fail_at=(2,2)
+        with self.assertRaisesRegex(lib.LibraryError,"Restore stopped"):
+            self.apply(plan)
+        self.assertTrue(restore.status(self.dest)["pending"])
+        self.peer.fail_at=None
+        self.apply(self.recovery())
+        self.assertEqual(self.peer.stored[1,1],program(1,1))
+        self.assertEqual(self.peer.stored[2,2],program(2,2))
+        self.assertFalse(restore.status(self.dest)["pending"])
+
     def test_preview_slot_and_confirmed_restore(self):
         plan=self.preview()
         self.assertEqual(plan["changed"],1)
