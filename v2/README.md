@@ -381,3 +381,34 @@ verified Study 06 at the intended U1-15 destination, with matching sound hash
 and a verified Drive backup. Install 0.6.4 via Settings or the startup update
 prompt, then confirm restart, version and retained settings/preset data. Keep
 0.6.3 as the physically tested fallback until successful update validation.
+
+## 0.7.0 — instrument-first Presets and reusable bank map
+
+Choose the instrument first. Take 5 and Subsequent 37 default to Banks &
+Programs, with a separate instrument-scoped Preset Library tab (including
+pack/source filters, metadata, recordings and crates). Other instruments
+continue to use their scoped library. Clearing filters never clears the
+instrument. The bank grid has one address per memory slot, banks down and
+program numbers across, with explicit user/factory group, search highlighting,
+full names on selected slots and tooltips, and one exact library link where
+a matching sound hash exists.
+
+The bank inventory is read-only: the latest timestamped observation per slot
+comes from the copied V1 slot_state, verified local Take 5 archives (up to the
+newest 200), and verified post-restore observations in a V2-local sidecar.
+Backup captures are historical, not live memory, including rollback captures.
+Repeated init sounds retain every address; an unread slot is not inferred
+blank. Factory Take 5 banks are actual read-only memory, and all U1–U16 are
+normal user slots. Click a slot to select it, then Read / backup or Restore
+here to open the existing protected flow with that address preselected.
+No automatic MIDI, auto writes, init writes, or new source-file scans.
+Successful existing reads and restores refresh the map on closing the dialog.
+If history persistence fails after verified restore, the app reports the
+failure to refresh history rather than treating the hardware write as failed.
+Pending restore recovery warns that the map is historical.
+
+The same layout-driven UI renders the 16 × 16 Subsequent 37 inventory from
+V1 records. Banks 1–9 are the default factory collection and 10–16 user;
+a valid custom V1 sub37 factory-bank setting is respected. They are not
+hardware write-protected, and no Subsequent 37 MIDI operations are enabled
+until its separate driver integration is tested. No V1 changes.

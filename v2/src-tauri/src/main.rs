@@ -31,7 +31,7 @@ impl Drop for MidiBusy {
 /// Fixed bundled executable and allowlisted operation; never run a shell or a
 /// renderer-provided executable or path. Only small JSON requests via stdin.
 fn run_engine(exe: &Path, op: &str, input: Option<Value>, timeout_secs: u64, progress: Option<tauri::AppHandle>) -> Result<Value, String> {
-    if !matches!(op, "update_check" | "update_stage" | "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest" | "presets_midi_status" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_selftest" | "presets_midi_catalog" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_backup_sync" | "presets_midi_backup_folder" | "presets_midi_slot_restore_status" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") {
+    if !matches!(op, "update_check" | "update_stage" | "snapshot" | "presets_status" | "presets_import" | "presets_query" | "presets_banks" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_selftest" | "presets_midi_status" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_selftest" | "presets_midi_catalog" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_backup_sync" | "presets_midi_backup_folder" | "presets_midi_slot_restore_status" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") {
         return Err("Unsupported engine operation".into());
     }
     let bytes = input.map(|v| serde_json::to_vec(&v)).transpose().map_err(|e| e.to_string())?;
@@ -153,6 +153,7 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         "status" => ("presets_status", 20),
         "import" => ("presets_import", 180),
         "query" => ("presets_query", 30),
+        "banks" => ("presets_banks", 60),
         "detail" => ("presets_detail", 30),
         "edit" => ("presets_edit", 30),
         "preview" => ("presets_preview", 30),
@@ -171,7 +172,7 @@ async fn presets_request(app: tauri::AppHandle, operation: String, request: Opti
         "midi_capture" => ("presets_midi_capture", 900),
         _ => return Err("Unsupported Presets request".into()),
     };
-    if matches!(op, "presets_query" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") != request.is_some() {
+    if matches!(op, "presets_query" | "presets_banks" | "presets_detail" | "presets_edit" | "presets_preview" | "presets_midi_ports" | "presets_midi_check" | "presets_midi_audition" | "presets_midi_restore" | "presets_midi_backup_detail" | "presets_midi_capture" | "presets_midi_slot_restore_preview" | "presets_midi_slot_recovery_preview" | "presets_midi_slot_restore_apply") != request.is_some() {
         return Err("Invalid Presets request payload".into());
     }
     if app.state::<SnapshotGate>().updating.load(Ordering::Acquire) {

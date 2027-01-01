@@ -1,4 +1,5 @@
-import {useEffect,useState} from "react";
+import {useEffect,useRef,useState} from "react";
+import type {Address} from "./BankWorkspace";
 import {listen} from "@tauri-apps/api/event";
 import {AlertTriangle,CheckCircle2,RotateCcw,ShieldCheck} from "lucide-react";
 
@@ -12,12 +13,14 @@ type Progress={done:number;total:number;place:string};
 const seq=(n:number)=>Array.from({length:n},(_,i)=>i+1);
 const bankLabel=(b:number)=>b<=16?"U"+b:"F"+(b-16);
 
-export function Take5Restore({backup,request,perform,busy,driveAvailable,slotPending,editPending,onChanged,onSetup}:{backup:Backup|null;request:Request;perform:Perform;busy:string;driveAvailable:boolean;slotPending:boolean;editPending:boolean;onChanged:()=>Promise<void>;onSetup:()=>void}){
+export function Take5Restore({initialTarget,backup,request,perform,busy,driveAvailable,slotPending,editPending,onChanged,onSetup}:{initialTarget?:Address;backup:Backup|null;request:Request;perform:Perform;busy:string;driveAvailable:boolean;slotPending:boolean;editPending:boolean;onChanged:()=>Promise<void>;onSetup:()=>void}){
   const [scope,setScope]=useState<"slot"|"bank">("slot");
   const [sourceBank,setSourceBank]=useState(backup?.rows[0]?.bank??1);
   const [sourceSlot,setSourceSlot]=useState(backup?.rows[0]?.slot??1);
-  const [targetBank,setTargetBank]=useState((backup?.rows[0]?.bank??1)<=16?(backup?.rows[0]?.bank??1):1);
-  const [targetSlot,setTargetSlot]=useState(backup?.rows[0]?.slot??1);
+  const [targetBank,setTargetBank]=useState(initialTarget&&initialTarget.bank<=16?initialTarget.bank:(backup?.rows[0]?.bank??1)<=16?(backup?.rows[0]?.bank??1):1);
+  const [targetSlot,setTargetSlot]=useState(initialTarget?.slot??backup?.rows[0]?.slot??1);
+  const section=useRef<HTMLElement>(null);
+  useEffect(()=>{if(initialTarget&&backup)section.current?.scrollIntoView({block:"start"})},[initialTarget,backup]);
   const [plan,setPlan]=useState<Plan|null>(null);
   const [error,setError]=useState("");
   const [result,setResult]=useState<Result|null>(null);
@@ -60,7 +63,7 @@ export function Take5Restore({backup,request,perform,busy,driveAvailable,slotPen
     },setError);
   }
   if(!backup&&!slotPending&&!result)return null;
-  return <section className="capture-card restore-card">
+  return <section ref={section} className="capture-card restore-card">
     <div className="capture-head"><div><h3>{slotPending?"Recover interrupted restore":"Restore from selected backup"}</h3><p className="small-note">{slotPending?"Review the current and original sounds before restoring only the attempted destinations.":"Choose a saved sound and a user destination. Studio Manager checks the connection and saves the current sound before you confirm."}</p></div><RotateCcw size={21}/></div>
     {slotPending?<div className="midi-warning"><AlertTriangle size={17}/><div><b>Stored-preset recovery needed</b><p>{recovery?recovery.attempted+" slot(s) may have been written. The rollback archive is retained.":"A previous restore did not complete."}</p>{recovery?.rollbackName&&<small className="capture-path">{recovery.rollbackName}</small>}{editPending&&<p>Recover the original edit buffer above first.</p>}</div></div>:<>
       <div className="restore-choice">

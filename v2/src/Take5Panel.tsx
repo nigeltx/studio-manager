@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {Cable,CheckCircle2,CircleAlert,LoaderCircle,Play,RefreshCw,ShieldCheck,X} from "lucide-react";
 import {Take5Backup} from "./Take5Backup";
+import type {Address} from "./BankWorkspace";
 import type {PresetRow} from "./presetModel";
 
 type Config={input:string;output:string;channel:number;osVersion:string;checkedAt:number;currentSound:string;messages:string[]};
@@ -11,7 +12,7 @@ type Result={restored:boolean;message:string;auditioned?:string};
 export const midiRequest=<T,>(op:string,body?:object)=>invoke<T>("presets_request",{operation:"midi_"+op,request:body??null});
 const err=(e:unknown)=>e instanceof Error?e.message:String(e);
 
-export function Take5Panel({selected,onClose,initialTab="connection"}:{selected:PresetRow|null;onClose:()=>void;initialTab?:"connection"|"backup"}){
+export function Take5Panel({selected,onClose,initialTab="connection",initialAddress,restoreTarget}:{initialAddress?:Address;restoreTarget?:Address;selected:PresetRow|null;onClose:()=>void;initialTab?:"connection"|"backup"}){
   const [tab,setTab]=useState(initialTab);
   const dialog=useRef<HTMLDialogElement>(null);
   const recoveryNotice=useRef<HTMLDivElement>(null);
@@ -82,7 +83,7 @@ export function Take5Panel({selected,onClose,initialTab="connection"}:{selected:
       <div className="take5-tabs" role="group" aria-label="Take 5 workspace"><button className={tab==="connection"?"active":""} aria-pressed={tab==="connection"} disabled={!!busy} onClick={()=>setTab("connection")}>Connection &amp; audition</button><button className={tab==="backup"?"active":""} aria-pressed={tab==="backup"} disabled={!!busy||checking} onClick={()=>setTab("backup")}>Read &amp; backup</button></div>
       {busy&&<div className="midi-progress" role="status"><LoaderCircle size={16} className="spin"/>{busy} {tab==="connection"?"Keep the synth connected; wait before closing the app.":""}</div>}
       {error&&<div className="midi-warning" role="alert"><CircleAlert size={16}/><span>{error}</span></div>}
-      {tab==="backup"?<Take5Backup request={midiRequest} perform={perform} busy={busy} onRead={async()=>{setCheckedNow(true);await refreshStatus(true)}} slotPending={slotPending} editPending={pending} onSetup={()=>setTab("connection")} onRecovery={()=>recoveryNotice.current?.scrollIntoView({block:"center"})} onRestoreChanged={async()=>{setCheckedNow(true);await refreshStatus(true)}}/>:<>
+      {tab==="backup"?<Take5Backup initialAddress={initialAddress} restoreTarget={restoreTarget} request={midiRequest} perform={perform} busy={busy} onRead={async()=>{setCheckedNow(true);await refreshStatus(true)}} slotPending={slotPending} editPending={pending} onSetup={()=>setTab("connection")} onRecovery={()=>recoveryNotice.current?.scrollIntoView({block:"center"})} onRestoreChanged={async()=>{setCheckedNow(true);await refreshStatus(true)}}/>:<>
       <div className="midi-ports-head"><h3>MIDI ports</h3><button className="midi-secondary" disabled={!!busy||checking} onClick={scan}><RefreshCw size={14}/> Find MIDI ports</button></div>
       <label>Input<select aria-label="Take 5 MIDI input" value={input} disabled={!!busy||!ports} onChange={e=>{setInput(e.target.value);setCheckedNow(false)}}><option value="">Choose input</option>{[...new Set(ports?.inputs??(input?[input]:[]))].map(p=><option key={p}>{p}</option>)}</select></label>
       <label>Output<select aria-label="Take 5 MIDI output" value={output} disabled={!!busy||!ports} onChange={e=>{setOutput(e.target.value);setCheckedNow(false)}}><option value="">Choose output</option>{[...new Set(ports?.outputs??(output?[output]:[]))].map(p=><option key={p}>{p}</option>)}</select></label>

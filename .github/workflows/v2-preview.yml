@@ -41,7 +41,7 @@ jobs:
           fi
           python scripts/browser_smoke.py
           python scripts/update_browser_smoke.py
-          TAKE5_BACKUP_SCREENSHOT="$PWD/dist/take5-backup-synthetic.png" python scripts/presets_browser_smoke.py
+          TAKE5_BACKUP_SCREENSHOT="$PWD/dist/take5-backup-synthetic.png" BANK_MAP_SCREENSHOT="$PWD/dist/bank-map-synthetic.png" python scripts/presets_browser_smoke.py
       - uses: actions/upload-artifact@v4
         with:
           name: studio-manager-v2-browser-preview
@@ -50,6 +50,8 @@ jobs:
       - uses: actions/upload-artifact@v4
         with:
           name: studio-manager-v2-take5-synthetic-screenshot
-          path: v2/dist/take5-backup-synthetic.png
+          path: |
+            v2/dist/take5-backup-synthetic.png
+            v2/dist/bank-map-synthetic.png
           if-no-files-found: error
           retention-days: 3

@@ -231,7 +231,7 @@ def import_index(source: Path, dest: Path) -> dict:
 
 def status(path: Path) -> dict:
     if not path.is_file():
-        return {"available": False, "total": 0, "capturedAt": None, "instruments": [], "types": [], "sources": [], "packs": [], "crates": [], "edits": 0}
+        return {"available": False, "total": 0, "capturedAt": None, "instruments": [], "types": [], "sources": [], "packs": [], "crates": [], "edits": 0, "byInstrument": {}}
     with read_snapshot(path) as con:
         keys = [r[0] for r in con.execute("SELECT DISTINCT synth FROM patch ORDER BY synth")]
         src = [r[0] for r in con.execute("SELECT DISTINCT type FROM source ORDER BY type")]
@@ -240,6 +240,16 @@ def status(path: Path) -> dict:
             "SELECT DISTINCT s.pack FROM live_origin po JOIN source_file sf ON sf.id=po.file_id "
             "JOIN source s ON s.id=sf.source_id WHERE s.pack IS NOT NULL AND s.pack<>'' "
             "ORDER BY s.pack COLLATE NOCASE, s.pack")]
+        by_instrument = {}
+        for key in keys:
+            scoped = list(con.execute(
+                "SELECT DISTINCT s.type,s.pack FROM patch p JOIN live_origin po ON po.patch_id=p.id "
+                "JOIN source_file sf ON sf.id=po.file_id JOIN source s ON s.id=sf.source_id WHERE p.synth=?", (key,)))
+            by_instrument[key] = {
+                "count": con.execute("SELECT COUNT(*) FROM patch WHERE synth=?", (key,)).fetchone()[0],
+                "packs": sorted({r["pack"] for r in scoped if r["pack"]}, key=lambda v: (v.casefold(), v)),
+                "sources": [{"key": k, "label": SOURCE_LABELS.get(k, k)} for k in sorted({r["type"] for r in scoped})],
+            }
         n = con.execute("SELECT COUNT(*) FROM patch").fetchone()[0]
         crates = [dict(r) for r in con.execute("SELECT name,query FROM crate ORDER BY name COLLATE NOCASE")]
         tables = {r[0] for r in con.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -249,7 +259,7 @@ def status(path: Path) -> dict:
             "instruments": [{"key": key, "label": instruments.label(key)} for key in keys],
             "types": [*ptypes.ALL_TYPES, "Drums", ptypes.UNKNOWN],
             "sources": [{"key": kind, "label": SOURCE_LABELS.get(kind, kind)} for kind in src],
-            "packs": packs, "crates": crates, "edits": edits}
+            "packs": packs, "crates": crates, "edits": edits, "byInstrument": by_instrument}
 
 
 def bounded_text(value, max_len=512):
@@ -276,7 +286,7 @@ def row_data(row, matched_pack=""):
 
 
 def query(path: Path, request: dict) -> dict:
-    if not isinstance(request, dict) or set(request) - {"text", "synth", "ptype", "source", "pack", "rating", "sort", "page", "crate", "state"}:
+    if not isinstance(request, dict) or set(request) - {"text", "synth", "ptype", "source", "pack", "rating", "sort", "page", "crate", "state", "key"}:
         raise LibraryError("Unsupported query fields.")
     text = bounded_text(request.get("text", ""))
     synth, kind, source = (bounded_text(request.get(k, ""), 100) for k in ("synth", "ptype", "source"))
@@ -310,6 +320,12 @@ def query(path: Path, request: dict) -> dict:
         if not sql.endswith(ORDER_SUFFIX):
             raise LibraryError("The V1 search query changed. Please update the V2 adapter.")
         base = sql[:-len(ORDER_SUFFIX)]
+        key = bounded_text(request.get("key", ""), 128)
+        if key:
+            if not synth:
+                raise LibraryError("Choose an instrument for a specific preset.")
+            base += " AND p.hash=?"
+            args = [*args, key]
         count = con.execute("SELECT COUNT(*) FROM (" + base + ")", args).fetchone()[0]
         page = min(page, max(0, (count - 1) // PAGE_SIZE))
         rows = con.execute(base + " ORDER BY " + SORTS[sort] + " LIMIT ? OFFSET ?",

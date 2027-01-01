@@ -309,6 +309,7 @@ def apply(dest,body,progress):
         # Consume the single-use confirmation before any stored-program send.
         # Interrupted operations must get a fresh recovery preview.
         plan_path(dest).unlink()
+        expected = before
         if writes:
             if j is None:
                 j={"schema":1,"plan":p,"attempted":[]}
@@ -355,8 +356,16 @@ def apply(dest,body,progress):
         # Clear the interrupted journal only after all selected bytes verify.
         journal_path(dest).unlink(missing_ok=True)
         plan_path(dest).unlink(missing_ok=True)
-    return {"changed":len(writes),"unchanged":len(mapping)-len(writes),"rollbackName":p["before"]["name"],
-            "message":("Recovery verified." if p["mode"]=="recovery" else "Restore verified.")+" "+str(len(writes))+" written; "+str(len(mapping)-len(writes))+" already identical."}
+    message = ("Recovery verified." if p["mode"]=="recovery" else "Restore verified.")+" "+str(len(writes))+" written; "+str(len(mapping)-len(writes))+" already identical."
+    # Only after the original transaction has fully verified and cleared its
+    # recovery journal. A display-history error must not turn a verified
+    # hardware write into a failed or retryable restore.
+    try:
+        from bank_workspace import record_restore
+        record_restore(dest, expected)
+    except (OSError, ValueError, lib.LibraryError) as e:
+        message += " Bank display history could not be saved; read the destination again."
+    return {"changed":len(writes),"unchanged":len(mapping)-len(writes),"rollbackName":p["before"]["name"],"message":message}
 
 
 def handle(dest,op,body=None,progress=lambda *_:None):

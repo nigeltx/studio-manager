@@ -1,7 +1,7 @@
 export type Option = {key: string; label: string};
 export type Crate = {name:string;query:string|null};
 export type PresetStatus = {available: boolean; total: number; capturedAt: number | null;
-  instruments: Option[]; types: string[]; sources: Option[]; packs: string[]; crates:Crate[]; edits:number};
+  instruments: Option[]; types: string[]; sources: Option[]; packs: string[]; crates:Crate[]; edits:number; byInstrument?:Record<string,{count:number;packs:string[];sources:Option[]}>};
 export type PresetRow = {key: string; id: string; name: string; instrument: string; instrumentKey: string;
   types: string[]; kind: string; format: string; typeUser: boolean; typeWhy: string;
   pack: string; matchedPack?: string; source: string[]; rating: number; hasRating: boolean; factory: boolean; blank: boolean;

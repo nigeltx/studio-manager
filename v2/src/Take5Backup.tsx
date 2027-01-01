@@ -1,6 +1,7 @@
 import {useEffect,useState} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {listen} from "@tauri-apps/api/event";
+import type {Address} from "./BankWorkspace";
 import {Take5Restore} from "./Take5Restore";
 import {AlertTriangle,Archive,Database,FolderOpen,HardDriveDownload,RefreshCw,ShieldCheck} from "lucide-react";
 
@@ -20,9 +21,9 @@ const bankName=(b:number)=>b<=16?"U"+b:"F"+(b-16);
 const title=(c:Capture)=>c.scope==="user"?"All user banks":c.scope==="bank"?bankName(c.bank!)+" bank":bankName(c.bank!)+"-"+String(c.slot).padStart(2,"0");
 const stamp=(s:string)=>new Date(s).toLocaleString();
 
-export function Take5Backup({request,perform,busy,onRead,slotPending,editPending,onRestoreChanged,onSetup,onRecovery}:{request:Request;perform:Perform;busy:string;onRead:()=>Promise<void>;slotPending:boolean;editPending:boolean;onRestoreChanged:()=>Promise<void>;onSetup:()=>void;onRecovery:()=>void}){
-  const [bank,setBank]=useState(1);
-  const [slot,setSlot]=useState(1);
+export function Take5Backup({initialAddress,restoreTarget,request,perform,busy,onRead,slotPending,editPending,onRestoreChanged,onSetup,onRecovery}:{initialAddress?:Address;restoreTarget?:Address;request:Request;perform:Perform;busy:string;onRead:()=>Promise<void>;slotPending:boolean;editPending:boolean;onRestoreChanged:()=>Promise<void>;onSetup:()=>void;onRecovery:()=>void}){
+  const [bank,setBank]=useState(initialAddress?.bank??1);
+  const [slot,setSlot]=useState(initialAddress?.slot??1);
   const [catalog,setCatalog]=useState<Catalog|null>(null);
   const [detail,setDetail]=useState<Detail|null>(null);
   const [viewBank,setViewBank]=useState<number>(1);
@@ -104,7 +105,7 @@ export function Take5Backup({request,perform,busy,onRead,slotPending,editPending
       <small className="capture-path" title={detail.delivery.path??detail.path}>{detail.delivery.path??detail.path}</small>
       </>:<div className="capture-empty"><Database size={26}/><span>{catalog?.captures.length?"Select a backup to verify and view its slots.":"No Take 5 backups yet. Start with a slot or bank."}</span></div>}
     </section>
-    <Take5Restore key={detail?.capture.name??"no-backup"} backup={detail} request={request} perform={perform} busy={busy} driveAvailable={!!catalog?.drive.available} slotPending={slotPending} editPending={editPending} onSetup={onSetup} onChanged={async()=>{await onRestoreChanged();await refresh()}}/>
+    <Take5Restore key={detail?.capture.name??"no-backup"} initialTarget={restoreTarget} backup={detail} request={request} perform={perform} busy={busy} driveAvailable={!!catalog?.drive.available} slotPending={slotPending} editPending={editPending} onSetup={onSetup} onChanged={async()=>{await onRestoreChanged();await refresh()}}/>
     <div className="midi-safety"><ShieldCheck size={16}/> Capture and preview only read the synth. Only an explicitly confirmed restore can write the listed user slots; V1 and the local Presets index are never modified.</div>
   </div>;
 }

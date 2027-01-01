@@ -16,6 +16,7 @@ import take5_synthetic
 import take5_backup
 import take5_restore
 import studio_update
+import bank_workspace
 
 def snapshot():
     bundled = Path(__file__).with_name("fixtures.json")
@@ -64,7 +65,7 @@ def main():
     if args == ["snapshot"]:
         send(snapshot())
         return 0
-    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_edit", "presets_preview", "presets_selftest", "presets_midi_status", "presets_midi_ports", "presets_midi_check", "presets_midi_audition", "presets_midi_restore", "presets_midi_selftest", "presets_midi_catalog", "presets_midi_backup_detail", "presets_midi_capture", "presets_midi_backup_sync", "presets_midi_backup_folder", "presets_midi_slot_restore_status", "presets_midi_slot_restore_preview", "presets_midi_slot_recovery_preview", "presets_midi_slot_restore_apply"}:
+    if len(args) != 1 or args[0] not in {"presets_status", "presets_import", "presets_query", "presets_detail", "presets_banks", "presets_edit", "presets_preview", "presets_selftest", "presets_midi_status", "presets_midi_ports", "presets_midi_check", "presets_midi_audition", "presets_midi_restore", "presets_midi_selftest", "presets_midi_catalog", "presets_midi_backup_detail", "presets_midi_capture", "presets_midi_backup_sync", "presets_midi_backup_folder", "presets_midi_slot_restore_status", "presets_midi_slot_restore_preview", "presets_midi_slot_recovery_preview", "presets_midi_slot_restore_apply"}:
         print("Unsupported command. Only allowlisted library commands are available.", file=sys.stderr)
         return 2
     op = args[0]
@@ -99,6 +100,8 @@ def main():
                         result = take5_restore.handle(dest,op,body,progress=lambda done,total,place:send({"progress":{"done":done,"total":total,"place":place}}))
                     elif op.startswith("presets_midi_"):
                         result = take5_preview.handle(dest,op,body)
+                    elif op == "presets_banks":
+                        result = bank_workspace.inventory(dest, body)
                     elif op == "presets_query":
                         result = presets.query(dest, body)
                     elif op == "presets_edit":
