@@ -2,6 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 import sqlite3
+from contextlib import closing
 import sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
 
@@ -32,7 +33,7 @@ class BankTests(unittest.TestCase):
         self.assertEqual(t["rows"][0]["key"],"demo-0000")
         with self.assertRaises(lib.LibraryError):
             bank.inventory(self.dest, {"synth":"unknown"})
-        with sqlite3.connect(self.dest) as con:
+        with closing(sqlite3.connect(self.dest)) as con, con:
             con.execute("INSERT INTO setting VALUES('factory_banks_sub37','1-7')")
         self.assertEqual(sum(b["group"]=="factory" for b in bank.inventory(self.dest,{"synth":"sub37"})["banks"]),7)
 
@@ -52,7 +53,7 @@ class BankTests(unittest.TestCase):
         self.assertEqual(bank.inventory(self.dest,{"synth":"take5"})["rows"][0]["source"],"Verified backup")
 
     def test_same_sound_keeps_multiple_addresses_and_init(self):
-        with sqlite3.connect(self.dest) as con:
+        with closing(sqlite3.connect(self.dest)) as con, con:
             con.execute("UPDATE slot_state SET name='Basic Program' WHERE synth='take5'")
             con.execute("INSERT INTO slot_state(synth,bank,slot,hash,read_at,name) VALUES('take5',1,2,'demo-0000',123,'Basic Program')")
         rows=bank.inventory(self.dest,{"synth":"take5"})["rows"]
