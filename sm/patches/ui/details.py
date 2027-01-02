@@ -7,7 +7,7 @@ import time
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import QCheckBox, QCompleter, QGridLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QPushButton, QScrollArea, QToolButton, QVBoxLayout, QWidget
 
-from sm.ui import style
+from sm.ui import look, style
 
 from ..library.formats import SYNTH_LABEL
 from .models import TYPE_LABEL
@@ -46,10 +46,11 @@ class Details(QScrollArea):
         self.db = db
         self.audition = audition
         self.row = None
-        self.setWidgetResizable(True); self.setMinimumWidth(340)
+        self.setWidgetResizable(True); self.setMinimumWidth(412)
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         body = QWidget(); self.setWidget(body)
-        v = QVBoxLayout(body); v.setAlignment(Qt.AlignTop)
+        look.mark(body, pane=True)
+        v = QVBoxLayout(body); v.setAlignment(Qt.AlignTop); v.setContentsMargins(18, 16, 18, 18); v.setSpacing(8)
 
         self.title = style.title(QLabel("Select a preset"))
         self.sub = style.muted(QLabel("")); self.sub.setWordWrap(True)
@@ -57,38 +58,42 @@ class Details(QScrollArea):
 
         self.aud_slot = QVBoxLayout(); v.addLayout(self.aud_slot)
         self.onsynth = QLabel(""); self.onsynth.setWordWrap(True); self.onsynth.setTextFormat(Qt.RichText)
-        self.onsynth.setStyleSheet("font-size:12px; margin-top:6px;"); v.addWidget(self.onsynth)
+        v.addWidget(self.onsynth)
         # Studio Manager 0.4 (spec 10.4): the songs whose cards use this patch, each a link to its card
         self.songs = None
         self.usedin = QLabel(""); self.usedin.setWordWrap(True); self.usedin.setTextFormat(Qt.RichText)
-        self.usedin.setStyleSheet("font-size:12px; margin-top:4px;")
         self.usedin.linkActivated.connect(lambda sid: self.songs and self.songs.open_song(sid))
         v.addWidget(self.usedin)
 
+        v.addSpacing(6); v.addWidget(style.rule())
         v.addWidget(heading("Rating  (keys 1–5, 0 clears)"))
         sr = QHBoxLayout(); self.star_btns = []
         for i in range(1, 6):
-            b = QToolButton(); b.setText("☆"); b.setStyleSheet("font-size:18px; color:#b7791f; border:none;")
+            b = QToolButton(); b.setText("☆"); look.mark(b, star=True)
             b.clicked.connect(lambda _=False, i=i: self.rate(i)); sr.addWidget(b); self.star_btns.append(b)
-        clr = QToolButton(); clr.setText("clear"); clr.clicked.connect(lambda: self.rate(0)); sr.addWidget(clr)
+        clr = QToolButton(); clr.setText("clear"); look.mark(clr, quiet=True); clr.clicked.connect(lambda: self.rate(0)); sr.addWidget(clr)
         sr.addStretch(1); v.addLayout(sr)
 
+        v.addSpacing(6); v.addWidget(style.rule())
         v.addWidget(heading("Tags"))
         self.tag_hint = QLabel("Grey tags were found in the file or guessed from the name — click one to confirm it.")
-        self.tag_hint.setWordWrap(True); self.tag_hint.setStyleSheet("color:#909090; font-size:11px;")
+        self.tag_hint.setWordWrap(True); style.muted(self.tag_hint)
         v.addWidget(self.tag_hint)
         self.tags = FlowRow(per_row=3); v.addWidget(self.tags)
         self.tag_edit = QLineEdit(); self.tag_edit.setPlaceholderText("Add a tag and press Enter")
         self.tag_edit.returnPressed.connect(self._add_tag); v.addWidget(self.tag_edit)
         self.starter = FlowRow(per_row=3); v.addWidget(self.starter)
 
+        v.addSpacing(6); v.addWidget(style.rule())
         v.addWidget(heading("Notes"))
         self.notes = QLineEdit(); self.notes.setPlaceholderText("e.g. used in PS01 Fractal Dawn")
         self.notes.editingFinished.connect(self._save_notes); v.addWidget(self.notes)
 
+        v.addSpacing(6); v.addWidget(style.rule())
         v.addWidget(heading("Crates"))
         self.crate_box = QVBoxLayout(); w = QWidget(); w.setLayout(self.crate_box); v.addWidget(w)
 
+        v.addSpacing(6); v.addWidget(style.rule())
         v.addWidget(heading("Preview recordings  (double-click plays)"))
         self.prev_list = QListWidget(); self.prev_list.setMaximumHeight(90)
         self.prev_list.itemDoubleClicked.connect(lambda it: self.play_preview.emit(it.data(Qt.UserRole)))
@@ -98,10 +103,11 @@ class Details(QScrollArea):
         self.stop_btn = QPushButton("■ Stop"); self.stop_btn.clicked.connect(self.stop_preview.emit)
         pr.addWidget(self.play_btn); pr.addWidget(self.stop_btn); pr.addStretch(1); v.addLayout(pr)
 
+        v.addSpacing(6); v.addWidget(style.rule())
         v.addWidget(heading("Where it is"))
         self.where = QLabel(""); self.where.setWordWrap(True); self.where.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        self.where.setStyleSheet("color:palette(window-text); font-size:11px;"); v.addWidget(self.where)
-        self.heard = QLabel(""); self.heard.setStyleSheet("color:#909090;"); v.addWidget(self.heard)
+        look.mark(self.where, tone="soft"); v.addWidget(self.where)
+        self.heard = style.muted(QLabel("")); v.addWidget(self.heard)
         if audition is not None:
             self.aud_slot.addWidget(audition)
         self.show_row(None)
@@ -171,9 +177,9 @@ class Details(QScrollArea):
             from ..library import ptypes
             t = ", ".join(ptypes.unpack(row.get("ptypes")) or [ptypes.UNKNOWN])
             how = ptypes.how(row)
-            parts.append(f"<b>Type:</b> {t} <span style='color:#909090;'>({how} · right-click → Set type…)</span>")
+            parts.append(f"<b>Type:</b> {t} <span style='color:{look.c('muted')};'>({how} · right-click → Set type…)</span>")
         if row.get("is_factory"):
-            parts.append("<span style='background:#fde7c7; color:#7c2d12; font-weight:700;'>&nbsp;F&nbsp;</span> "
+            parts.append(f"<span style='background:{look.c('warn_bg')}; color:{look.c('warn')}; font-weight:700;'>&nbsp;F&nbsp;</span> "
                          "A factory preset — its slot on the synth is locked")
         elif row.get("blank"):
             parts.append("A blank starting sound (init preset) — a slot holding it counts as free")
@@ -185,14 +191,14 @@ class Details(QScrollArea):
             for syn, ss in by.items():
                 when = max(x["read_at"] or 0 for x in ss)
                 names = ", ".join(x["place"] or "" for x in ss[:12]) + (f" and {len(ss) - 12} more" if len(ss) > 12 else "")
-                parts.append(f"<span style='background:#e7e7e7; color:#282828; font-weight:600;'>&nbsp;On the "
-                             f"{SYNTH_LABEL.get(syn, syn)}&nbsp;</span> {names} "
-                             f"<span style='color:#909090;'>— as {'recorded' if syn == 'iridium' else 'read'} "
+                parts.append(f"<span style='color:{look.c('accent')}; font-weight:600;'>On the "
+                             f"{SYNTH_LABEL.get(syn, syn)}</span> {names} "
+                             f"<span style='color:{look.c('muted')};'>— as {'recorded' if syn == 'iridium' else 'read'} "
                              f"{time.strftime('%d %b %H:%M', time.localtime(when))}</span>")
         else:
             init = self.db.last_init(row["synth"]) if row["synth"] in SYNTH_LABEL else None
             parts.append("Not on the synth" + (" — as of the last read" if init else
-                                               " as far as the app knows — run Initialize factory presets from the Synths menu"))
+                                               " as far as the app knows — run Initialize factory presets from its menu in the toolbar"))
         return "<br>".join(parts)
 
     def _show_stars(self, n):
@@ -208,17 +214,17 @@ class Details(QScrollArea):
             have.add(t["name"])
             b = QPushButton(t["name"] + ("  ✕" if t["confirmed"] else ""))
             if t["confirmed"]:
-                b.setStyleSheet("background:#282828; color:white; border-radius:9px; padding:2px 8px;")
+                look.mark(b, chip="on")
                 b.setToolTip("Click to remove")
                 b.clicked.connect(lambda _=False, n=t["name"]: self._tag(n, False))
             else:
-                b.setStyleSheet("background:#e7e7e7; color:#909090; border-radius:9px; padding:2px 8px;")
+                look.mark(b, chip="guess")
                 b.setToolTip(f"From the {'file' if t['origin'] == 'file' else 'name'} — click to confirm")
                 b.clicked.connect(lambda _=False, n=t["name"]: self._tag(n, True))
             self.tags.add(b)
         for t in self.db.all_tags():
             if t["grp"] and t["name"] not in have:
-                b = QPushButton("+ " + t["name"]); b.setFlat(True); b.setStyleSheet("text-align:left;")
+                b = QPushButton("+ " + t["name"]); b.setFlat(True)
                 b.clicked.connect(lambda _=False, n=t["name"]: self._tag(n, True))
                 self.starter.add(b)
         comp = QCompleter([t["name"] for t in self.db.all_tags()]); comp.setCaseSensitivity(Qt.CaseInsensitive)
@@ -232,7 +238,7 @@ class Details(QScrollArea):
         manual = [c for c in self.db.crates() if not c["query"]]
         if not manual:
             l = QLabel("No crates yet — right-click presets → Add to crate → New crate…")
-            l.setStyleSheet("color:#909090;"); l.setWordWrap(True); self.crate_box.addWidget(l); return
+            style.muted(l); l.setWordWrap(True); self.crate_box.addWidget(l); return
         mine = set(self.db.crates_of(self.row["hash"])) if self.row else set()
         for c in manual:
             cb = QCheckBox(c["name"]); cb.setChecked(c["name"] in mine); cb.setEnabled(self.row is not None)

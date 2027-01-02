@@ -176,27 +176,17 @@ def test_slot_text_helpers():
         parse_slots("abc")
 
 
-def test_dark_mode_rows_are_dark_greys(win):
-    """1.67.1, Nigel: the alternating rows have too much contrast in dark mode - dark grey, matching the system,
-    not white. Both the stripe and the "on the synth" shade (every row under TARGETS › IRIDIUM) were light."""
-    from PySide6.QtGui import QColor, QPalette
+def test_dark_mode_rows_are_dark(win):
+    """1.67.1, Nigel: too much contrast in dark mode. The "on the synth" shade (every row under TARGETS > IRIDIUM)
+    was light; it is a small step off the list's own colour."""
     from sm.patches.ui import theme
     from sm.patches.ui.models import picked_bg
-    from sm.ui.style import no_blue
+    from sm.ui import look
+    from PySide6.QtCore import Qt
     app = QApplication.instance()
-    keep = QPalette(app.palette())
+    keep = (app.palette(), app.styleSheet())
     try:
-        pal = QPalette(app.palette())
-        for role, c in ((QPalette.Window, "#202020"), (QPalette.Base, "#1c1c1c"), (QPalette.Text, "#ffffff"),
-                        (QPalette.WindowText, "#ffffff")):
-            pal.setColor(role, QColor(c))
-        app.setPalette(pal)
-        no_blue(app)
-        stripe = app.palette().color(QPalette.AlternateBase)
-        on = picked_bg()
-        for c in (stripe, on):
-            assert c.red() == c.green() == c.blue() and c.lightness() < 70, c.name()
-        assert stripe.lightness() > 0x1c and on.lightness() > stripe.lightness()
+        look.apply(app, dark=True)
         w, card = win
         pw = w._patches_window()
         pw.db.set_setting("library_root", os.path.join(w.settings["studio_root"], "Patches"))
@@ -205,15 +195,15 @@ def test_dark_mode_rows_are_dark_greys(win):
                   if pw.tree.topLevelItem(i).text(0).startswith("TARGETS"))
         pw.tree.setCurrentItem(next(it.child(i) for i in range(it.childCount())
                                     if it.child(i).text(0).startswith("IRIDIUM")))
-        QApplication.instance().processEvents()
-        from PySide6.QtCore import Qt
+        app.processEvents()
         bg = pw.proxy.index(0, 2).data(Qt.BackgroundRole)
-        assert bg.lightness() < 70
-        assert pw.proxy.index(0, 2).data(Qt.ForegroundRole) is None       # the system's own light text
+        assert 0 < bg.lightness() - look.q("surface").lightness() < 30
+        assert pw.proxy.index(0, 2).data(Qt.ForegroundRole) is None       # the theme's own light text
         shot(pw, "targets-iridium-dark")
-        assert theme.picked() == on.name()
+        assert theme.picked() == picked_bg().name()
     finally:
-        app.setPalette(keep)
+        look.apply(app, dark=False)
+        app.setPalette(keep[0]); app.setStyleSheet(keep[1])
 
 
 def _export(card, name, files):

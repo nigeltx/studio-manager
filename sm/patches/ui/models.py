@@ -7,9 +7,10 @@ from PySide6.QtGui import QColor, QFont
 from ..library import ptypes
 from ..library.formats import SYNTH_LABEL
 
+from sm.ui import look
+
 COLUMNS = ["", "F", "Name", "Type", "Synth", "Pack", "Source", "Tags", "Rating", "Copies", "ID", "Slot"]
 C_TYPE, C_TAGS, C_RATING, C_COPIES, C_ID, C_SLOT = 3, 7, 8, 9, 10, 11
-from .theme import INK, tone  # noqa: E402
 
 PICKED, AMBER, AMBER_TEXT = "#e7e7e7", "#fde7c7", "#7c2d12"
 
@@ -105,7 +106,7 @@ class PatchModel(QAbstractTableModel):
             return (self.data(index, Qt.DisplayRole) or "").lower()
         if role == Qt.BackgroundRole:
             if c == 1 and r.get("is_factory"):
-                return QColor(AMBER)
+                return look.q("warn_bg")
             if c == 1 and is_ai(r):
                 return picked_bg()
             if r.get("on_synth"):
@@ -113,21 +114,14 @@ class PatchModel(QAbstractTableModel):
         if role == Qt.TextAlignmentRole and c == 1:
             return int(Qt.AlignCenter)
         if role == Qt.ForegroundRole:
-            from .theme import is_dark
-            shade = not is_dark()                   # the "on a synth" shade is light only in light mode
-            lit = (c == 1 and (r.get("is_factory") or (is_ai(r) and shade))) or (r.get("on_synth") and shade)
-            if c == C_TYPE and r["kind"] == "sound" and not r.get("ptype_user"):
-                return QColor("#545454") if lit else tone("#545454", "#a2a2a2")
-            if c == C_RATING:
-                return QColor("#b7791f") if lit else tone("#b7791f", "#f6c453")
-            if c == 0:
-                return QColor("#181818") if lit else tone("#181818", "#e7e7e7")
             if c == 1:
-                return QColor(AMBER_TEXT) if lit else tone(AMBER_TEXT, "#fdba74")
-            if r["kind"] != "sound":
-                return QColor("#727272") if lit else tone("#727272", "#a2a2a2")
-            if lit:
-                return QColor(INK)
+                return look.q("warn" if r.get("is_factory") else "accent")
+            if c == C_TYPE and r["kind"] == "sound" and not r.get("ptype_user"):
+                return look.q("muted")
+            if r["kind"] != "sound" or c in (C_ID, C_SLOT, C_COPIES):
+                return look.q("muted")
+            if c == 0:
+                return look.q("accent")
         if role == Qt.FontRole and c == 1:
             f = QFont(); f.setBold(True); return f
         if role == Qt.ToolTipRole:

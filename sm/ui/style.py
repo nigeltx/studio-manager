@@ -1,95 +1,21 @@
-"""One look for every section (1.2, Nigel's UI review, 29 Nov 2026): titles, section headings, tables, the left
-pane's headings, device pills, the star rating, plurals, and what the window remembers (ui.json: column widths, the
-section and song last open, the window's size). Colours follow the Windows theme: muted text comes from the palette,
-and the few highlight colours always carry their own dark text."""
+"""The parts every section is built from (1.2, Nigel's UI review, 29 Nov 2026): titles, panels, tables, the left
+pane, device pills, the star rating, plurals, and what the window remembers (ui.json: column widths, the section and
+song last open, the window's size). What they look like - every colour, and the stylesheet - is in sm/ui/look.py."""
 from __future__ import annotations
 
 import json
 import os
 
 from PySide6.QtCore import QByteArray, Qt, QTimer, Signal
-from PySide6.QtGui import QPalette
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLabel, QPushButton, QSizePolicy,
-                               QToolButton, QTreeWidgetItem, QWidget)
+from PySide6.QtGui import QFont
+from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton,
+                               QSizePolicy, QToolButton, QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from sm.settings import app_dir
 
-ROW_H = 24
-GOLD = "#b7791f"
+from sm.ui import look
 
-# 1.13.1 (Nigel, 1 Dec 2026: "The background under Select a patch in patches is still blue"). The greys the app
-# had were "cool" greys — more blue in them than red — which is what kept reading as blue on a wide screen. Every
-# grey the app chooses is now a true grey: red, green and blue the same. GREYS is the whole set, light then dark,
-# and test_no_blue.py checks that nothing here or in a stylesheet breaks the rule.
-GREYS = {
-    "select":   ("#595959", "#6e6e6e"),       # the selected row, and the section you are in
-    "select_q": ("#a0a0a0", "#4a4a4a"),       # the same, when the window hasn't got the focus
-    "stripe":   ("#f2f2f2", "#2b2b2b"),       # every other row, and the panels that use alternate-base
-    "ink":      ("#262626", "#d6d6d6"),       # a link, and other text that must not be the system's blue
-    "ink_soft": ("#595959", "#9c9c9c"),       # a visited link, a dim mark
-    "on_select": ("#ffffff", "#ffffff"),      # text on "select"
-}
-
-
-def grey(name: str, dark: bool | None = None) -> str:
-    """One of the app's true greys, for the theme in use (GREYS above)."""
-    if dark is None:
-        from sm.patches.ui.theme import is_dark
-        dark = is_dark()
-    return GREYS[name][1 if dark else 0]
-
-
-def no_blue(app):
-    """Nigel, 1 Dec 2026: "No blue". Fusion draws the selected row, the striped rows, a slider's groove and
-    the focus ring in its own blue, and that blue comes from the palette rather than from anything the app
-    sets. This swaps those few palette roles for true greys (GREYS above), in whichever theme Windows is in.
-    It is the only place the app touches the palette: everything else still follows Windows."""
-    from PySide6.QtGui import QColor
-    pal = app.palette()
-    dark = pal.color(QPalette.Window).lightness() < 128
-    stripe = QColor(grey("stripe", dark))
-    if dark:
-        # 1.67.1 (Nigel: the alternating rows have too much contrast in dark mode, match the system): the stripe is
-        # the system's own row colour a small step lighter, rather than a fixed grey that may not suit it
-        v = min(255, pal.color(QPalette.Base).lightness() + 10)
-        stripe = QColor(v, v, v)
-    rows = {QPalette.Highlight: QColor(grey("select", dark)),
-            QPalette.HighlightedText: QColor(grey("on_select", dark)),
-            QPalette.AlternateBase: stripe,
-            QPalette.Link: QColor(grey("ink", dark)),
-            QPalette.LinkVisited: QColor(grey("ink_soft", dark))}
-    for group in (QPalette.Active, QPalette.Inactive, QPalette.Disabled):
-        for role, colour in rows.items():
-            pal.setColor(group, role, colour)
-    pal.setColor(QPalette.Inactive, QPalette.Highlight, QColor(grey("select_q", dark)))
-    app.setPalette(pal)
-    if not getattr(app, "_sm_follow_scheme", False):
-        # Windows switching light/dark while the app runs gives Qt a fresh palette, which would bring back Fusion's
-        # stripes and blue: apply the greys again once it has landed
-        app._sm_follow_scheme = True
-        try:
-            from PySide6.QtCore import QTimer
-            app.styleHints().colorSchemeChanged.connect(lambda *_: QTimer.singleShot(0, lambda: no_blue(app)))
-        except (AttributeError, RuntimeError):
-            pass
-
-
-def rail_selected(button, on: bool):
-    """1.13.1 (Nigel: "The major areas … need to highlight which one is selected by reversing the text and
-    background colors"). The section you are in is drawn the other way round — background where the text was —
-    so it reads at a glance from across the room. Qt's own "checked" look is a faint sunken edge, which on a
-    wide screen is no mark at all."""
-    from sm.patches.ui.theme import is_dark
-    dark = is_dark()
-    if on:
-        button.setStyleSheet(
-            f"QToolButton {{ background:{grey('select', dark)}; color:{grey('on_select', dark)}; "
-            f"font-weight:700; border:1px solid {grey('select', dark)}; border-radius:4px; }}"
-            f"QToolButton:hover {{ background:{grey('select', dark)}; }}")
-    else:
-        button.setStyleSheet(
-            "QToolButton { background:transparent; border:1px solid transparent; border-radius:4px; }"
-            f"QToolButton:hover {{ background:{grey('stripe', dark)}; }}")
+ROW_H = 32
 
 
 # ---------------------------------------------------------------- words
@@ -113,7 +39,7 @@ def title(label: QLabel, big: bool = False) -> QLabel:
     """The title of the middle pane or the inspector."""
     f = label.font()
     f.setBold(True)
-    f.setPointSizeF(f.pointSizeF() + (4 if big else 2.5))
+    f.setPointSizeF(f.pointSizeF() + (8 if big else 4))
     label.setFont(f)
     label.setStyleSheet("")
     label.setWordWrap(True)
@@ -123,8 +49,7 @@ def title(label: QLabel, big: bool = False) -> QLabel:
 def muted(label: QLabel) -> QLabel:
     """Secondary text, in the theme's own grey."""
     label.setStyleSheet("")
-    label.setForegroundRole(QPalette.PlaceholderText)
-    return label
+    return look.mark(label, tone="muted")
 
 
 def heading(text: str) -> QLabel:
@@ -138,13 +63,49 @@ def heading(text: str) -> QLabel:
     return lab
 
 
+def rule() -> QFrame:
+    """A hairline between two parts of a panel."""
+    return look.mark(QFrame(), rule=True)
+
+
+class Panel(QFrame):
+    """A titled box: the title at the left of its first line, its buttons at the right of it, the rest under it."""
+
+    def __init__(self, text: str = "", kind: str = "true"):
+        super().__init__()
+        look.mark(self, panel=kind)
+        self.body = QVBoxLayout(self)
+        self.body.setContentsMargins(16, 12, 16, 14)
+        self.body.setSpacing(8)
+        self.head = QHBoxLayout()
+        self.head.setSpacing(6)
+        if text:
+            lab = heading(text)
+            lab.setContentsMargins(0, 2, 0, 2)
+            self.head.addWidget(lab)
+            self.head.addStretch(1)
+            self.body.addLayout(self.head)
+
+
+def primary(button):
+    """The one button a page is really for."""
+    button.setStyleSheet("")
+    return look.mark(button, primary=True)
+
+
 # ---------------------------------------------------------------- left pane
+def dress_tree(tree):
+    """The left pane's rows (look.TreeDelegate), the first time a heading is put in it."""
+    if not isinstance(tree.itemDelegate(), look.TreeDelegate):
+        tree.setItemDelegate(look.TreeDelegate(tree))
+        tree.setIndentation(15)
+        tree.setMouseTracking(True)
+
+
 def tree_head(tree, text: str) -> QTreeWidgetItem:
     """LIBRARY / SOURCES / TARGETS / SMART LISTS: a bold heading that can't be selected."""
     it = QTreeWidgetItem([text])
-    f = it.font(0)
-    f.setBold(True)
-    it.setFont(0, f)
+    dress_tree(tree)
     it.setFlags(Qt.ItemIsEnabled)
     tree.addTopLevelItem(it)
     it.setExpanded(True)
@@ -152,10 +113,10 @@ def tree_head(tree, text: str) -> QTreeWidgetItem:
 
 
 def style_head(it: QTreeWidgetItem):
-    f = it.font(0)
-    f.setBold(True)
-    it.setFont(0, f)
-    it.setForeground(0, it.treeWidget().palette().text() if it.treeWidget() else it.foreground(0))
+    """A heading made somewhere else (Samples): the same look as tree_head's."""
+    it.setData(0, look.HEAD_ROLE, True)
+    if it.treeWidget():
+        dress_tree(it.treeWidget())
 
 
 def counted(text: str, n) -> str:
@@ -163,9 +124,12 @@ def counted(text: str, n) -> str:
 
 
 # ---------------------------------------------------------------- tables
-def table(view, stretch_last: bool = True):
-    """The same table everywhere: 24-pixel rows, striped, whole-row selection, plain headers, no wrapping."""
-    view.setAlternatingRowColors(True)
+def table(view, stretch_last: bool = True, name=None, stars=None, chips=()):
+    """The same table everywhere: a hairline under each row, whole-row selection, plain headers, no wrapping.
+    `name` is the column to read first, `stars` a rating, `chips` short marks: see look.RowDelegate."""
+    view.setAlternatingRowColors(False)
+    view.setShowGrid(False)
+    view.setItemDelegate(look.RowDelegate(view, name, stars, chips))
     view.setSelectionBehavior(QAbstractItemView.SelectRows)
     view.setWordWrap(False)
     view.verticalHeader().setVisible(False)
@@ -213,19 +177,18 @@ def spacer() -> QWidget:
 
 def help_button(tip: str, fn) -> QPushButton:
     b = QPushButton("?")
-    b.setFixedWidth(26)
+    b.setFixedWidth(30)
+    look.mark(b, small=True)
     b.setToolTip(tip)
     b.clicked.connect(fn)
     return b
 
 
 def pill(label, text: str, ok: bool = False, warn: bool = False):
-    """A device's state at the right of the toolbar: amber when something wants attention, grey
-    otherwise. `ok` is kept so callers read the same, but it no longer colours anything (1.9: no
-    blue or green in the app) - the words in the pill say whether it is connected."""
-    label.setText(f"  {text}  ")
-    bg, fg = ("#fde8d0", "#7c2d12") if warn else ("#e7e7e7", "#282828")   # no green for ok: the words say it
-    label.setStyleSheet(f"background:{bg};color:{fg};font-weight:600;border-radius:8px;padding:3px;")
+    """A device's state at the right of the toolbar: amber when something wants attention, full ink once it has been
+    read, and a step back until then."""
+    label.setText(text)
+    look.mark(label, pill="warn" if warn else "ok" if ok else "plain")
 
 
 # ---------------------------------------------------------------- rating
@@ -244,13 +207,14 @@ class Stars(QWidget):
             b = QToolButton()
             b.setText("☆")
             b.setAutoRaise(True)
-            b.setStyleSheet(f"font-size:18px; color:{GOLD}; border:none;")
+            look.mark(b, star=True)
             b.setToolTip(f"{i} star{'s' if i > 1 else ''} (key {i})")
             b.clicked.connect(lambda _=False, i=i: self._pick(i))
             row.addWidget(b)
             self.btns.append(b)
         self.clear_btn = QToolButton()
         self.clear_btn.setText("clear")
+        look.mark(self.clear_btn, quiet=True)
         self.clear_btn.setToolTip("No rating (key 0)")
         self.clear_btn.clicked.connect(lambda: self._pick(0))
         row.addWidget(self.clear_btn)

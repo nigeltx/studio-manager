@@ -3,9 +3,10 @@ from __future__ import annotations
 
 import numpy as np
 from PySide6.QtCore import QRectF, Qt
-from PySide6.QtGui import QColor, QPainter, QPen
+from PySide6.QtGui import QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
+from sm.ui import look
 
 
 class Waveform(QWidget):
@@ -26,17 +27,17 @@ class Waveform(QWidget):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         r = self.rect().adjusted(1, 1, -1, -1)
-        p.fillRect(r, QColor("#f4f4f4"))
-        p.setPen(QPen(QColor("#cbcbcb")))
+        p.fillRect(r, look.q("raised"))
+        p.setPen(QPen(look.q("line")))
         p.drawRect(r)
         if self.peaks is None or len(self.peaks) == 0:
-            p.setPen(QColor("#6f6f6f"))
+            p.setPen(look.q("muted"))
             p.drawText(r, Qt.AlignCenter, self.message)
             return
         mid, h, w = r.center().y(), r.height() / 2 - 4, r.width()
         n = len(self.peaks)
         top = max(float(self.peaks.max()), 1e-6)
-        pen = QPen(QColor("#545454"))
+        pen = QPen(look.q("accent"))
         pen.setWidthF(max(1.0, w / n))
         p.setPen(pen)
         for i, v in enumerate(self.peaks):
@@ -45,8 +46,10 @@ class Waveform(QWidget):
             p.drawLine(int(x), int(mid - a), int(x), int(mid + a))
         if self.loop and self.frames:
             s, e = self.loop
-            p.setPen(QPen(QColor("#6f6f6f"), 1.5, Qt.DashLine))
+            p.setPen(QPen(look.q("soft"), 1.5, Qt.DashLine))
             for f in (s, e):
                 x = r.left() + f / self.frames * w
                 p.drawLine(int(x), r.top(), int(x), r.bottom())
-            p.fillRect(QRectF(r.left() + s / self.frames * w, r.top(), (e - s) / self.frames * w, 12), QColor(6, 95, 70, 60))
+            shade = look.q("gold")
+            shade.setAlpha(70)
+            p.fillRect(QRectF(r.left() + s / self.frames * w, r.top(), (e - s) / self.frames * w, 12), shade)

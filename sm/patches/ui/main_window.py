@@ -27,13 +27,13 @@ from sm import instruments
 from .synths import MODES, READ_SYNTHS, ReadDialog, ReadWorker
 from .type_dialog import TypeDialog
 from .library_dialogs import AlertsDialog, DuplicatesDialog, RebuildDialog, ReorganizeDialog
-from .models import C_ID, C_SLOT, TYPE_LABEL, PatchModel, SortProxy
+from .models import C_ID, C_RATING, C_SLOT, TYPE_LABEL, PatchModel, SortProxy
 
 APP = "Studio Manager"                   # 1.0.1: message titles say Studio Manager
 import logging
 
 from sm import __version__ as APP_VERSION
-from sm.ui import style
+from sm.ui import look, style
 VERSION = f"{APP_VERSION} (Sources, Patches, Backups · duplicates · Take 5 user slots)"   # 1.19: the app's version
 SYNTH_ORDER = list(layout.SYNTH_ORDER)       # 1.69: the instrument registry's order (spec 33)
 # The synths TARGETS shows. 1.49 left the Iridium out, because there was no route to it; 1.67 made one - files on
@@ -144,7 +144,7 @@ class MainWindow(*_MIXINS, QMainWindow):
         self.search_timer = QTimer(self); self.search_timer.setSingleShot(True); self.search_timer.timeout.connect(self.refresh)
 
         # ---------------- sources
-        self.tree = QTreeWidget(); self.tree.setHeaderHidden(True); self.tree.setMinimumWidth(240)
+        self.tree = QTreeWidget(); self.tree.setHeaderHidden(True); self.tree.setMinimumWidth(220)
         self.tree.itemSelectionChanged.connect(self._scope_changed)
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._tree_menu)
@@ -154,13 +154,15 @@ class MainWindow(*_MIXINS, QMainWindow):
         self.table = QTableView(); self.table.setModel(self.proxy); self.table.setSortingEnabled(True)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
-        style.table(self.table)
+        style.table(self.table, name=2, stars=C_RATING, chips=(1,))
         hh = self.table.horizontalHeader()
-        for c, w in enumerate([26, 24, 220, 80, 56, 140, 70, 100, 56, 44, 58, 70]):
+        for c, w in enumerate([26, 30, 190, 76, 64, 110, 70, 110, 90, 56, 64, 70]):
             self.table.setColumnWidth(c, w)
         hh.moveSection(C_ID, 2)                      # the patch ID shows just before the name
         hh.moveSection(C_SLOT, 2)                    # 1.67.1: and the slot before that (Nigel: must show the slot)
         style.remember_columns(self.table, "patches.list")     # 1.2: your widths, order and sort are kept
+        if self.table.columnWidth(C_RATING) < 90:    # five stars have to fit, whatever width was kept from before
+            self.table.setColumnWidth(C_RATING, 90)
         self.table.selectionModel().selectionChanged.connect(self._selected)
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
@@ -176,11 +178,14 @@ class MainWindow(*_MIXINS, QMainWindow):
         self.prob_table.horizontalHeader().setSectionResizeMode(1, QHeaderView.Stretch)
         self.prob_table.verticalHeader().setVisible(False); self.prob_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         pv.addWidget(self.prob_table)
-        listw = QWidget(); lv = QVBoxLayout(listw); lv.setContentsMargins(0, 0, 0, 0); lv.setSpacing(4)
-        self.banner = QFrame(); self.banner.setStyleSheet("QFrame{background:#fff7ed; border:1px solid #fdba74; "
-                                                          "border-radius:4px;}")
+        listw = look.mark(QWidget(), pane=True); lv = QVBoxLayout(listw); lv.setContentsMargins(0, 0, 0, 0); lv.setSpacing(0)
+        head = QHBoxLayout(); head.setContentsMargins(18, 14, 18, 10)     # what the list is showing, and how many
+        self.list_title = style.title(QLabel("")); self.list_count = style.muted(QLabel(""))
+        head.addWidget(self.list_title); head.addSpacing(8); head.addWidget(self.list_count, 1, Qt.AlignBottom)
+        lv.addLayout(head)
+        self.banner = look.mark(QFrame(), panel="warn")
         bl = QHBoxLayout(self.banner); bl.setContentsMargins(10, 6, 10, 6)
-        self.banner_lbl = QLabel(""); self.banner_lbl.setWordWrap(True); self.banner_lbl.setStyleSheet("border:none; color:#181818;")
+        self.banner_lbl = QLabel(""); self.banner_lbl.setWordWrap(True); look.mark(self.banner_lbl, tone="warn")
         bl.addWidget(self.banner_lbl, 1)
         self.banner_go = QPushButton("Mark factory presets…"); bl.addWidget(self.banner_go)
         later = QPushButton("Later"); later.clicked.connect(self._banner_later); bl.addWidget(later)
@@ -217,12 +222,12 @@ class MainWindow(*_MIXINS, QMainWindow):
         self.center.addWidget(self.take5page)
         self.center.currentChanged.connect(lambda i: self.details.setVisible(i not in (3, 4, 5)))
         split = QSplitter(); split.addWidget(self.tree); split.addWidget(self.center); split.addWidget(self.details)
-        split.setStretchFactor(1, 1); split.setSizes([250, 800, 350])
+        split.setStretchFactor(1, 1); split.setSizes([230, 800, 412])
         self.setCentralWidget(split)
 
         # ---------------- status
         self.status_lbl = QLabel(""); self.statusBar().addWidget(self.status_lbl, 1)
-        self.edit_lbl = QLabel(""); self.edit_lbl.setStyleSheet("color:#c2410c;")
+        self.edit_lbl = QLabel(""); look.mark(self.edit_lbl, tone="warn")
         self.statusBar().addPermanentWidget(self.edit_lbl)
         self.progress = QProgressBar(); self.progress.setMaximumWidth(260); self.progress.hide()
         self.statusBar().addPermanentWidget(self.progress)
@@ -750,10 +755,10 @@ class MainWindow(*_MIXINS, QMainWindow):
         try:
             sql, args = search.build(text, scope)
             rows = self.db.q(sql, args)
-            self.search.setStyleSheet("")
+            look.mark(self.search, bad=False)
             self.search.setToolTip("")
         except search.QueryError as e:
-            self.search.setStyleSheet("background:#fef2f2; color:#181818;")
+            look.mark(self.search, bad=True)
             self.search.setToolTip(str(e)); self.status_lbl.setText("Search: " + str(e))
             return
         if self.scope.get("songs") and self.songs:
@@ -764,10 +769,24 @@ class MainWindow(*_MIXINS, QMainWindow):
             for i, r in enumerate(self.model.rows):
                 if r["hash"] in sel:
                     self.table.selectRow(self.proxy.mapFromSource(self.model.index(i, 0)).row()); break
-        self.status_lbl.setText(f"{len(rows):,} patch{'' if len(rows) == 1 else 'es'} shown")
+        self.list_title.setText(self._scope_title())
+        self.list_count.setText(style.plural(len(rows), "preset") + (" found" if self.search.text().strip() else ""))
+        self.status_lbl.setText(f"{style.plural(len(rows), 'preset')} shown")
         if self.center.currentIndex() == 2 and self.scope.get("onsynth"):
             self.bankview.library = {r["hash"] for r in rows}
             self.bankview.fill()
+
+    def _scope_title(self) -> str:
+        """The line picked on the left, in words: "Take 5 · Bass"."""
+        s = self.scope
+        what = s.get("crate") or s.get("pfolder") or s.get("ptype") or s.get("pack") or TYPE_LABEL.get(s.get("type"), "")
+        if s.get("songs"):
+            what = {"in": "In a song", "none": "In no song", "sounds": "Song sounds", "copies": "Song copies"}[s["songs"]]
+        if s.get("onsynth"):
+            what = "on the synth"
+        if s.get("kind") == "backup":
+            what = "Whole-synth backups"
+        return " · ".join(x for x in (SYNTH_LABEL.get(s.get("synth"), ""), what) if x) or "All presets"
 
     def selected_rows(self):
         out = []
@@ -935,8 +954,8 @@ class MainWindow(*_MIXINS, QMainWindow):
         else:
             self.status_lbl.setText(f"⚠ The {SYNTH_LABEL[synth]} did not take the preset — it reports '{got}'. "
                                     "Details are in session log.txt")
-            self.status_lbl.setStyleSheet("color:#dc2626;")
-            QTimer.singleShot(8000, lambda: self.status_lbl.setStyleSheet(""))
+            look.mark(self.status_lbl, tone="danger")
+            QTimer.singleShot(8000, lambda: look.mark(self.status_lbl, tone=""))
 
     def put_back(self):
         if self.session.put_back("take5"):
@@ -945,17 +964,13 @@ class MainWindow(*_MIXINS, QMainWindow):
 
     def _set_pill(self, key, st):
         """A synth's toolbar button: its name, and a dot for whether it is there (1.68)."""
-        from .theme import tone
         b = self.pills[key]
-        mark, light, dark, tip = {
-            "absent": ("○", "#727272", "#a2a2a2", "Not connected"),
-            "checking": ("◌", "#b7791f", "#f6c453", "Checking…"),
-            "ready": ("●", "#282828", "#e7e7e7", "Connected and checked"),
-            "problem": ("●", "#b91c1c", "#f87171", "Connected, but the check failed — Check the connection…")}[st]
+        mark, tip = {"absent": ("○", "Not connected"), "checking": ("◌", "Checking…"),
+                     "ready": ("●", "Connected and checked"),
+                     "problem": ("●", "Connected, but the check failed — Check the connection…")}[st]
         tip = instruments.get(key).presence_tips.get(st, tip)
         b.setText(f"{mark} {SYNTH_LABEL[key]} ▾")
-        b.setStyleSheet(f"QToolButton {{ color:{tone(light, dark).name()}; font-weight:600; }}"
-                        "QToolButton::menu-indicator { image: none; }")
+        look.mark(b, dev=st)
         b.setToolTip(f"{SYNTH_LABEL[key]}: {tip}. Every action for it is in this menu.")
 
     def _presence(self):

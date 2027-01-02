@@ -12,6 +12,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
+from sm.ui import style
 from sm.patterns import APP_NAME
 from sm.patterns import deluge as dl
 from sm.patterns import send as sd
@@ -71,7 +72,7 @@ class PlanDialog(QDialog):
         self.summary = " · ".join(parts)
         bb = QDialogButtonBox()
         self.apply_btn = bb.addButton("Apply", QDialogButtonBox.AcceptRole)
-        self.apply_btn.setStyleSheet("background:#545454;color:white;font-weight:600;padding:5px 14px;")
+        style.primary(self.apply_btn)
         bb.addButton(QDialogButtonBox.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)

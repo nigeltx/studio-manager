@@ -9,6 +9,7 @@ from ..library.formats import SYNTH_LABEL
 from ..midi.phrases import builtins, default_for, from_midi_file
 
 from sm import instruments as _instruments     # noqa: E402
+from sm.ui import look, style                  # noqa: E402
 AUDITION_SYNTHS = tuple(i.key for i in _instruments.all() if i.audition)   # 1.69: each description says
 
 
@@ -21,11 +22,10 @@ class AuditionPanel(QFrame):
         self.session, self.db = session, db
         self.row = None
         self.own = None
-        self.setStyleSheet("QFrame#aud{background:palette(alternate-base);border-radius:6px;}")
-        self.setObjectName("aud")
-        v = QVBoxLayout(self)
+        look.mark(self, panel="inset")
+        v = QVBoxLayout(self); v.setContentsMargins(14, 14, 14, 12); v.setSpacing(9)
         self.load_btn = QPushButton("Load to edit buffer only")
-        self.load_btn.setStyleSheet("font-weight:600; padding:6px;")
+        self.load_btn.setMinimumHeight(34)
         self.load_btn.clicked.connect(self.load_requested.emit)
         v.addWidget(self.load_btn)
         self.safe = QLabel(""); self.safe.setWordWrap(True); v.addWidget(self.safe)
@@ -38,9 +38,9 @@ class AuditionPanel(QFrame):
         self.phrase.addItem("Your own MIDI file…", "file")
         self.phrase.activated.connect(self._phrase_picked)
         r.addWidget(self.phrase, 1)
-        self.play_btn = QPushButton("▶ Play  (Space)"); self.play_btn.clicked.connect(self.play_requested.emit)
+        self.play_btn = style.primary(QPushButton("▶ Play  (Space)")); self.play_btn.clicked.connect(self.play_requested.emit)
         self.stop_btn = QPushButton("■"); self.stop_btn.setToolTip("Stop and send all notes off (Esc)")
-        self.stop_btn.clicked.connect(self.stop); self.stop_btn.setMaximumWidth(36)
+        self.stop_btn.clicked.connect(self.stop); self.stop_btn.setFixedWidth(36); look.mark(self.stop_btn, small=True)
         r.addWidget(self.play_btn); r.addWidget(self.stop_btn); v.addLayout(r)
 
         r2 = QHBoxLayout()
@@ -52,9 +52,9 @@ class AuditionPanel(QFrame):
         v.addLayout(r2)
         r3 = QHBoxLayout()
         r3.addWidget(QLabel("Octave"))
-        self.octave = QSpinBox(); self.octave.setRange(-3, 3); r3.addWidget(self.octave)
+        self.octave = QSpinBox(); self.octave.setRange(-3, 3); self.octave.setMinimumWidth(56); r3.addWidget(self.octave)
         r3.addWidget(QLabel("  Tempo"))
-        self.bpm = QSpinBox(); self.bpm.setRange(40, 220); self.bpm.setValue(int(db.setting("bpm", "145")))
+        self.bpm = QSpinBox(); self.bpm.setRange(40, 220); self.bpm.setMinimumWidth(104); self.bpm.setValue(int(db.setting("bpm", "145")))
         self.bpm.setSuffix(" BPM"); self.bpm.valueChanged.connect(self._bpm); r3.addWidget(self.bpm)
         r3.addStretch(1); v.addLayout(r3)
 
@@ -109,16 +109,16 @@ class AuditionPanel(QFrame):
                 self.safe.setText(why[syn])
             else:
                 self.safe.setText(why.get(syn, "This item is not a single sound, so it cannot be auditioned."))
-            self.safe.setStyleSheet("color:#909090;")
+            look.mark(self.safe, tone="muted")
         elif not ready:
             st = self.session.state.get(syn, "absent")
             self.safe.setText(f"The {SYNTH_LABEL[syn]} is not connected to the PC." if st == "absent" else
                               f"The {SYNTH_LABEL[syn]} is being checked…" if st == "checking" else
                               f"The {SYNTH_LABEL[syn]} failed its check — see the session details (click its pill in the toolbar).")
-            self.safe.setStyleSheet("color:#c2410c;")
+            look.mark(self.safe, tone="warn")
         else:
             self.safe.setText("Saved programs on the synth are untouched: audition only fills the edit buffer.")
-            self.safe.setStyleSheet("")
+            look.mark(self.safe, tone="muted")
             tags = [t["name"] for t in self.db.tags_for(row["hash"])]
             key = default_for(tags)
             if self.phrase.currentData() != "file" or self.own is None:
@@ -164,7 +164,6 @@ class AuditionPanel(QFrame):
         self.transport_btn.blockSignals(True)
         self.transport_btn.setChecked(running)
         self.transport_btn.setText("■ Stop transport" if running else "▶ Start transport")
-        self.transport_btn.setStyleSheet("background:#e7e7e7; color:#282828; font-weight:600;" if running else "")
         self.transport_btn.blockSignals(False)
 
     def _bpm(self, x):

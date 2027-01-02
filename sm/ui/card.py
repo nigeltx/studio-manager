@@ -36,10 +36,10 @@ def _item(text, data=None, tip=None):
     return it
 
 
-def _table(cols):
+def _table(cols, name=0):
     t = QTableWidget(0, len(cols))
     t.setHorizontalHeaderLabels(cols)
-    style.table(t)
+    style.table(t, name=name)
     t.setSelectionMode(QAbstractItemView.SingleSelection)
     t.setEditTriggers(QAbstractItemView.NoEditTriggers)
     t.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
@@ -52,12 +52,8 @@ def _fit(t: QTableWidget, min_rows=1):
     t.horizontalHeader().setStretchLastSection(True)
     h = t.horizontalHeader().height() + 4
     for r in range(max(t.rowCount(), min_rows)):
-        h += t.rowHeight(r) if r < t.rowCount() else 26
+        h += t.rowHeight(r) if r < t.rowCount() else style.ROW_H
     t.setFixedHeight(h)
-
-
-def _heading(text):
-    return style.heading(text)
 
 
 class _Bpm(QDoubleSpinBox):
@@ -91,7 +87,8 @@ class CardView(QWidget):
         outer.setSpacing(0)
         head = QWidget()
         hv = QVBoxLayout(head)
-        hv.setContentsMargins(12, 8, 12, 6)
+        hv.setContentsMargins(24, 18, 24, 14)
+        hv.setSpacing(6)
         # 1.70 (Nigel, 19 Dec 2026: *the sync should be a prominent button on the song card*): the one big button
         # in the header, which never scrolls away
         top = QHBoxLayout()
@@ -105,17 +102,8 @@ class CardView(QWidget):
         self.b_undo.clicked.connect(lambda: self.action.emit("undosync"))
         self.b_undo.hide()
         top.addWidget(self.b_undo)
-        self.sync = QPushButton("⟳  Sync")
-        f = self.sync.font()
-        f.setBold(True)
-        f.setPointSizeF(f.pointSizeF() + 2)
-        self.sync.setFont(f)
+        self.sync = style.primary(QPushButton("⟳  Sync"))
         self.sync.setMinimumSize(124, 40)
-        ink, paper = style.grey("on_select"), style.grey("select")
-        self.sync.setStyleSheet(f"QPushButton {{ background:{paper}; color:{ink}; border:1px solid {paper}; "
-                                "border-radius:6px; padding:4px 16px; }"
-                                f"QPushButton:hover {{ background:{style.grey('ink_soft')}; }}"
-                                f"QPushButton:disabled {{ background:{style.grey('select_q')}; }}")
         self.sync.setToolTip("Bring this card up to date with the song on the Deluge, then write the names you gave here into it.\n"
                              "If a name has changed on the Deluge, the Deluge wins.\n"
                              "Save the song on the Deluge first: the app sees only what is saved.")
@@ -145,9 +133,7 @@ class CardView(QWidget):
         prow.addWidget(self.rec_time)
         prow.addWidget(self.rec_name)
         hv.addLayout(prow)
-        line = QFrame()
-        line.setFrameShape(QFrame.HLine)
-        line.setFrameShadow(QFrame.Sunken)
+        line = style.rule()
         outer.addWidget(head)
         outer.addWidget(line)
         self.scroll = QScrollArea()
@@ -157,9 +143,26 @@ class CardView(QWidget):
         w = QWidget()
         self.scroll.setWidget(w)
         v = QVBoxLayout(w)
-        v.setContentsMargins(12, 8, 12, 12)
+        v.setContentsMargins(24, 16, 24, 24)
+        v.setSpacing(14)
+
+        def panel(text="", *buttons):
+            """One box of the card, its buttons at the right of its title."""
+            box = style.Panel(text)
+            for b in buttons:
+                box.head.addWidget(b)
+            v.addWidget(box)
+            return box.body
+
+        def button(text, act, tip=""):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.clicked.connect(lambda _=False, a=act: self.action.emit(a))
+            return b
 
         grid = QGridLayout()
+        grid.setHorizontalSpacing(14)
+        grid.setVerticalSpacing(10)
         # 1.54 (Nigel, 12 Dec 2026: *the song name in the app should be read only with an edit button. When
         # I change the name, a confirmation should be shown because it will rename all references to that
         # id/song in the app and on the deluge*). The folder a song's work lives in is "<ID> <name>" — on
@@ -207,49 +210,42 @@ class CardView(QWidget):
         self.genre_btn.setToolTip("A song's ID says its genre, so changing it renames the song and everything "
                                   "named after it")
         self.genre_btn.clicked.connect(lambda: self.action.emit("genre"))
+        for lab in (self.name, self.genre, self.kit):       # a long answer wraps, rather than holding the card wide
+            lab.setWordWrap(True)
+            lab.setMinimumWidth(60)
         for i, (lab, wid) in enumerate([("Name", self._with_button(self.name, self.name_btn)),
                                         ("Status", self.status), ("BPM", self.bpm),
                                         ("Key", self._pair(self.root, self.scale)),
                                         ("Genre", self._with_button(self.genre, self.genre_btn)),
                                         ("MPC kit", self.kit),
                                         ("Rating", self.rating), ("Tags", self.tags)]):
-            grid.addWidget(QLabel(lab), i // 2, (i % 2) * 2)
+            grid.addWidget(style.muted(QLabel(lab)), i // 2, (i % 2) * 2)
             grid.addWidget(wid, i // 2, (i % 2) * 2 + 1)
         grid.setColumnStretch(1, 1); grid.setColumnStretch(3, 1)
-        v.addLayout(grid)
+        grid.setColumnMinimumWidth(2, 66)
+        panel().addLayout(grid)
 
         # 1.70 (spec 34): the arrangement as the Deluge has it. The line it was typed on is gone (*Remove the
         # arrangement line*): what is on the Deluge is the truth, and a second version of it could only be wrong.
-        v.addWidget(_heading("Arrangement"))
+        b = panel("Arrangement")
         self.arrangement = GridView()
         self.arrangement.edited.connect(self._arrangement_edited)
-        v.addWidget(self.arrangement)
+        b.addWidget(self.arrangement)
 
-        v.addWidget(_heading("Sounds"))
-        self.sounds = _table(["Synth", "Name", "Preset", "Role", "Plays in", "Slot", "Program the Deluge sends", "State"])
+        self.sounds = _table(["Synth", "Name", "Preset", "Role", "Plays in", "Slot", "Program the Deluge sends", "State"], name=1)
         self.sounds.itemSelectionChanged.connect(self._sound_selected)
         self.sounds.doubleClicked.connect(lambda *_: self.action.emit("edit"))
-        v.addWidget(self.sounds)
-        row = QHBoxLayout()
-        for text, act in (("Add sound…", "add"), ("Edit…", "edit"), ("Remove", "remove")):
-            b = QPushButton(text)
-            b.clicked.connect(lambda _=False, a=act: self.action.emit(a))
-            row.addWidget(b)
-        row.addStretch(1)
-        v.addLayout(row)
+        panel("Sounds", button("Add sound…", "add"), button("Edit…", "edit"),
+              button("Remove", "remove")).addWidget(self.sounds)
 
-        v.addWidget(_heading("Patterns"))
         self.pat_label = QLabel()
         self.pat_label.setWordWrap(True)
-        v.addWidget(self.pat_label)
         self.patterns = _table(["Clip", "Plays in", "Bars", "Pattern", "Fits the song"])
         self._clips, self.pat_buttons = [], {}
         self.patterns.setContextMenuPolicy(Qt.CustomContextMenu)
         self.patterns.customContextMenuRequested.connect(self._pattern_menu)
         self.patterns.itemSelectionChanged.connect(self._pattern_picked)
         self.patterns.cellDoubleClicked.connect(self._pattern_clicked)
-        v.addWidget(self.patterns)
-        row = QHBoxLayout()
         for text, act, tip in (("Request a pattern…", "requestpattern", "Ask Claude for a pattern for the "
                                 "selected clip's track and section"),
                                ("Add pattern…", "addpattern", "Pick a pattern from the library"),
@@ -260,46 +256,42 @@ class CardView(QWidget):
             self.pat_buttons[act] = b
             b.clicked.connect(self._request_clicked if act == "requestpattern" else
                               lambda _=False, a=act: self.action.emit(a))
-            row.addWidget(b)
-        row.addStretch(1)
-        v.addLayout(row)
+        b = panel("Patterns", *self.pat_buttons.values())
+        b.addWidget(self.pat_label)
+        b.addWidget(self.patterns)
 
         # 1.48: what the song's MPC project plays, read off the project itself and never typed here
         # (Nigel: *If the MPC uses an instrument, get that and the preset. If the MPC uses a sample, get
         # that as well*). The track name is his own word for the part, so it leads the row — "Lead" is what
         # he reads; the plugin and its preset are what he reloads.
-        v.addWidget(_heading("On the MPC"))
+        b = panel("On the MPC")
         self.mpc_label = QLabel()
         self.mpc_label.setWordWrap(True)
-        v.addWidget(self.mpc_label)
+        b.addWidget(self.mpc_label)
         self.mpc = _table(["Part", "Instrument", "Preset"])
         self.mpc.setToolTip("The plugin instruments the song's MPC project loads, and the preset each is on")
-        v.addWidget(self.mpc)
+        b.addWidget(self.mpc)
         self.mpc_samples = style.muted(QLabel())
         self.mpc_samples.setWordWrap(True)
-        v.addWidget(self.mpc_samples)
+        b.addWidget(self.mpc_samples)
 
-        v.addWidget(_heading("Samples"))
+        b = panel("Samples")
         self.smp_label = QLabel()
-        v.addWidget(self.smp_label)
+        b.addWidget(self.smp_label)
         self.samples = _table(["Sample", "On the Deluge card"])
         self.samples.itemSelectionChanged.connect(self._sample_selected)
         self.samples.setToolTip("Double-click a sample to open it in Samples")
         self.samples.cellDoubleClicked.connect(self._sample_open)
-        v.addWidget(self.samples)
+        b.addWidget(self.samples)
 
         # 1.62 (spec 30.6): one line per outboard device — the song's own copy, one of yours, or the studio
         # default. The old free-text "CQ-18T scene" field is the CQ line's Scene now.
-        v.addWidget(_heading("Effects"))
         self.fx_label = style.muted(QLabel())
         self.fx_label.setWordWrap(True)
-        v.addWidget(self.fx_label)
         self.fx = _table(["Device", "Setting", "Differs"])
         self.fx.setToolTip("Double-click to open the setting in Effects")
         self.fx.cellDoubleClicked.connect(lambda r, _c: self._fx_act("effects_open"))
         self.fx.itemSelectionChanged.connect(self._fx_buttons)
-        v.addWidget(self.fx)
-        row = QHBoxLayout()
         self.fx_copy = QPushButton("Make song copy")
         self.fx_copy.setToolTip("The song gets its own copy of this device's setting, to change in Effects")
         self.fx_copy.clicked.connect(lambda: self._fx_act("effects_copy"))
@@ -308,14 +300,12 @@ class CardView(QWidget):
         self.fx_default.clicked.connect(lambda: self._fx_act("effects_default"))
         self.fx_open = QPushButton("Open in Effects")
         self.fx_open.clicked.connect(lambda: self._fx_act("effects_open"))
-        for b in (self.fx_copy, self.fx_default, self.fx_open):
-            row.addWidget(b)
-        row.addStretch(1)
-        v.addLayout(row)
+        b = panel("Effects", self.fx_copy, self.fx_default, self.fx_open)
+        b.addWidget(self.fx_label)
+        b.addWidget(self.fx)
         self.effects_fn = None                 # set by the window: -> the Effects library, or None
         self._fx_lines = []
 
-        v.addWidget(_heading("Mix and notes"))
         form = QFormLayout()
         self.mix = QLineEdit(); self.mix.setPlaceholderText("anything else about the mix …")
         self.mix.editingFinished.connect(self._save_fields)
@@ -323,13 +313,11 @@ class CardView(QWidget):
         self.notes.focusOutEvent = self._notes_out
         form.addRow("Mix", self.mix)
         form.addRow("Notes", self.notes)
-        v.addLayout(form)
+        panel("Mix and notes").addLayout(form)
         # 1.1.5 (Nigel, 29 Nov 2026): the song's recordings, one marked as the master, played here
-        v.addWidget(_heading("Recordings"))
         self.rec_label = QLabel()
         self.rec_label.setWordWrap(True)
-        v.addWidget(self.rec_label)
-        self.recs = _table(["", "Recording", "Length", "Format", "Saved"])
+        self.recs = _table(["", "Recording", "Length", "Format", "Saved"], name=1)
         self.recs.setToolTip("Double-click to play · right-click to set the master or open it in your player")
         self.recs.cellDoubleClicked.connect(lambda r, _c: self._rec_play_row(r))
         self.recs.itemSelectionChanged.connect(
@@ -337,16 +325,13 @@ class CardView(QWidget):
                                             else "Set as master"))
         self.recs.setContextMenuPolicy(Qt.CustomContextMenu)
         self.recs.customContextMenuRequested.connect(self._rec_menu)
-        v.addWidget(self.recs)
-        row = QHBoxLayout()
         self.rec_master = QPushButton("Set as master")
         self.rec_master.clicked.connect(self._rec_set_master)
         self.rec_open = QPushButton("Open folder")
         self.rec_open.clicked.connect(self._rec_folder)
-        row.addWidget(self.rec_master)
-        row.addWidget(self.rec_open)
-        row.addStretch(1)
-        v.addLayout(row)
+        b = panel("Recordings", self.rec_master, self.rec_open)
+        b.addWidget(self.rec_label)
+        b.addWidget(self.recs)
         self.player = R.RecPlayer()
         sc = QShortcut(QKeySequence("Space"), self, activated=self._rec_toggle)
         sc.setContext(Qt.WidgetWithChildrenShortcut)
@@ -401,7 +386,7 @@ class CardView(QWidget):
         dl = d.get("deluge") or {}
         bits.append(f"Deluge song {os.path.basename(dl['file'])} read {dl.get('read', '').replace('T', ' ')}"
                     if dl.get("file") else "Deluge song not read yet")
-        self.facts.setText(" · ".join(bits))
+        self.facts.setText(" · ".join(x for x in bits if x))
         self.setup.setText("<b>To play:</b> " + card.setup_line())
         self.scroll.verticalScrollBar().setValue(0) if getattr(self, "_shown_sid", None) != card.sid else None
         self._shown_sid = card.sid
@@ -454,6 +439,7 @@ class CardView(QWidget):
                 preset += " (edited)"
             for j, val in enumerate((x.get("track") or "", x.get("instrument") or "", preset)):
                 self.mpc.setItem(i, j, _item(val))
+        self.mpc.setVisible(bool(insts))
         _fit(self.mpc, 0)                   # or the table keeps its default height under two rows
         bits = []
         if mpc.get("project"):

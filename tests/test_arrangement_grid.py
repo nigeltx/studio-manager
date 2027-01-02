@@ -255,7 +255,7 @@ def _wait(w):
 
 def test_sync_is_the_big_button_in_the_header(win):
     c = win.card
-    assert c.sync.isVisible() and c.sync.height() >= 40 and c.sync.font().bold()
+    assert c.sync.isVisible() and c.sync.height() >= 40 and c.sync.property("primary") == "true"
     assert not c.scroll.isAncestorOf(c.sync), "it stays put while the card scrolls"
     assert "Not read yet" in c.arrangement.about.text() and not hasattr(c, "arr")
 

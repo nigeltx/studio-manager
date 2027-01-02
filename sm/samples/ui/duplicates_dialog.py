@@ -6,6 +6,7 @@ from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QMenu, QPushButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout)
 
+from sm.ui import style
 from sm.samples.edit import duplicates as dup
 from sm.samples.edit.factory import is_factory_card
 
@@ -53,7 +54,7 @@ class DuplicatesDialog(QDialog):
         self.total = QLabel()
         row.addWidget(self.total, 1)
         self.tidy_btn = QPushButton("Tidy the card")
-        self.tidy_btn.setStyleSheet("background:#545454;color:white;font-weight:600;padding:6px 14px;")
+        style.primary(self.tidy_btn)
         self.tidy_btn.clicked.connect(self._tidy)
         close = QPushButton("Close")
         close.clicked.connect(self.reject)

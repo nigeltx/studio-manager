@@ -220,14 +220,11 @@ def test_sections_reread_their_folder_when_something_else_changed_it(win, monkey
 
 
 def test_the_rail_shows_which_section_you_are_in(win):
-    """1.13.1: reversed text and background on the one you are in, and only that one."""
-    from sm.ui import style
+    """The one you are in is checked, and only that one; look.py gives a checked one its copper edge."""
     w = win
     app = QApplication.instance()
-    sel = style.grey("select", dark=False)
     for key in ("songs", "patches"):
         w.show_section(key); app.processEvents()
         for k in ("songs", "patterns", "patches", "samples"):
             b = getattr(w, f"rail_{k}")
             assert b.isChecked() == (k == key), k
-            assert (sel in b.styleSheet() and "font-weight:700" in b.styleSheet()) == (k == key), k

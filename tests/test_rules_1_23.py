@@ -7,8 +7,7 @@ passing test suite until Nigel hit them:
     the moment 1.21 gave it two. It made a GM1 send report "up to date" and write nothing;
   * a trash folder named in one section and not the other, so the same card grew two of them.
 
-A comment would not have stopped either. These read the source instead, the way test_driver_lock.py and
-test_no_blue.py do.
+A comment would not have stopped either. These read the source instead, the way test_driver_lock.py does.
 """
 from __future__ import annotations
 

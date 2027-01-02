@@ -45,7 +45,7 @@ from sm.samples.ui.tags_ui import TagsMixin
 from sm.samples.ui.type_dialog import TypeDialog
 from sm.samples.ui.typereg_dialog import SampleTypesDialog
 from sm.samples.ui.widgets import Waveform
-from sm.ui import style
+from sm.ui import look, style
 from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.ui")
@@ -215,15 +215,15 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         self.tray = QWidget()
         tl = QHBoxLayout(self.tray)
         tl.setContentsMargins(6, 4, 6, 4)
-        self.tray.setStyleSheet("background:#fff7ed;")
+        look.mark(self.tray, panel="warn")
         self.tray_list = QListWidget()
         self.tray_list.setMaximumHeight(70)
-        tl.addWidget(QLabel("<b style='color:#7c2d12'>Pending</b><br/><span style='color:#7c2d12'>not written yet</span>"))
+        tl.addWidget(QLabel("<b>Pending</b><br/>not written yet"))
         tl.addWidget(self.tray_list, 1)
         rm = QPushButton("Remove")
         rm.clicked.connect(self._remove_pending)
         self.apply_btn = QPushButton("Apply…")
-        self.apply_btn.setStyleSheet("background:#545454;color:white;font-weight:600;padding:6px 14px;")
+        style.primary(self.apply_btn)
         self.apply_btn.clicked.connect(self._apply)
         tl.addWidget(rm)
         tl.addWidget(self.apply_btn)
@@ -244,7 +244,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         ml.setContentsMargins(0, 0, 0, 0)
         self.warn = QLabel()
         self.warn.setWordWrap(True)
-        self.warn.setStyleSheet("background:#fbe6d6;color:#7c2d12;padding:6px;border-left:3px solid #9a3412;")
+        look.mark(self.warn, bar="warn")
         self.warn.hide()
         ml.addWidget(self.warn)
         self.table = QTableWidget(0, 14)
@@ -598,9 +598,13 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         return set(self.on_deluge)
 
     def _bold(self, it, colour=None):
-        f = it.font(0)
-        f.setBold(True)
-        it.setFont(0, f)
+        if it.text(0).split("  ")[0].strip(" 🔒") in ("LIBRARY", "SOURCES", "TARGETS", "SMART LISTS"):
+            style.dress_tree(self.tree)
+            it.setData(0, look.HEAD_ROLE, True)
+        else:
+            f = it.font(0)
+            f.setBold(True)
+            it.setFont(0, f)
         if colour is not None:
             it.setForeground(0, colour)
         return it

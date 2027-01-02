@@ -10,6 +10,7 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout
 
+from sm.ui import style
 from sm.samples.library import sources as src
 
 
@@ -48,7 +49,7 @@ class ReorganizeDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.Cancel)
         if any(s.kind != "factory-wait" for s in steps):
             ok = bb.addButton("Reorganize", QDialogButtonBox.AcceptRole)
-            ok.setStyleSheet("background:#545454;color:white;font-weight:600;padding:5px 14px;")
+            style.primary(ok)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)
@@ -155,7 +156,7 @@ class GetDialog(QDialog):
         bb = QDialogButtonBox(QDialogButtonBox.Cancel)
         if found:
             ok = bb.addButton("Keep ticked in User", QDialogButtonBox.AcceptRole)
-            ok.setStyleSheet("background:#545454;color:white;font-weight:600;padding:5px 14px;")
+            style.primary(ok)
         bb.accepted.connect(self._done)
         bb.rejected.connect(self.reject)
         lay.addWidget(bb)

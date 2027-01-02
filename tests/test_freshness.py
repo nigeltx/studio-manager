@@ -57,17 +57,3 @@ def test_watch_says_when_a_section_should_read_again(tmp_path):
     assert w.stale()
     w.settle()
     assert not w.stale()
-
-
-def test_the_rail_draws_the_section_you_are_in_in_reverse():
-    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
-    from PySide6.QtWidgets import QApplication, QToolButton
-    QApplication.instance() or QApplication([])
-    b = QToolButton()
-    style.rail_selected(b, True)
-    on = b.styleSheet()
-    style.rail_selected(b, False)
-    off = b.styleSheet()
-    sel, ink = style.grey("select", dark=False), style.grey("on_select", dark=False)
-    assert sel in on and ink in on and "font-weight:700" in on   # background where the text was
-    assert "transparent" in off and sel not in off

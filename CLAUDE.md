@@ -659,7 +659,7 @@ drag. `test_the_grid_has_no_way_to_change_the_song` reads the source for it.
   **"Made on the Deluge"**, never "not in the library", and **stays only in the song** (his choice: no Save to library).
   Below `SURE` a library pattern it resembles is only a tooltip; one of the song's own is "changed on the Deluge".
   `request_for` must wait for Patterns' background scan: with `lib` None the dialog mints a LIBRARY ID.
-- Transitions are **gold**, in the app and on the sheet: there is no blue in the app.
+- Transitions are **gold**, in the app and on the sheet.
 - `tests/data/er01` holds his real song three ways: without gaps, with them, and with the transitions filled.
 
 ### What Read Deluge takes from the song file (1.47, and the key in 1.48)
@@ -1752,14 +1752,18 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   bytes, newest date, skipping Backups/Archive/the library's own folder — on a background job, calling that
   section's Rescan only when it differs. `MainWindow.refresh_patterns_if_changed()` does the same for the
   pattern list the kit pages read.
-- **`sm/ui/style.py`** — the one look: title/muted/heading, `tree_head`, `table` + `remember_columns`, `pill`,
-  `Stars`, `plural`, `friendly`, `ui_get`/`ui_set`, `rail_selected`. Toolbar order = actions, Rescan, search, ?,
-  Save as smart list, spacer, device state; History and Help only on the rail; left pane LIBRARY / SOURCES or
-  STATUS / TARGETS / (CRATES) / SMART LISTS with counts. **No blue and no green anywhere** — amber, rust, red
-  and the rating gold stay. `style.no_blue(app)`, called once from `sm/__main__.py`, is the only place the app
-  sets the palette, because Fusion draws selected rows, striped rows, slider grooves and focus rings from four
-  palette roles. Every grey in `style.GREYS` is a true grey (r=g=b). `tests/test_no_blue.py` walks the source
-  and fails on any colour with more blue in it than red (`sm/sheet.py` excepted — the PDF keeps its colours).
+- **`sm/ui/look.py`** — every colour, as a named token with a light and a dark value, and the palette, the one
+  stylesheet, the icons and the row painting made from them. Ask for a token (`look.c("accent")`), or better, say
+  what a widget is (`look.mark(w, tone="warn")`, `style.primary(button)`, `style.Panel("Sounds")`); **never write a
+  hex colour anywhere else**. `look.apply(app)` runs once from `sm/__main__.py` and follows Windows' light or dark.
+  Anything that paints its own colours once registers with `look.on_change`. `RowDelegate.paint` runs for every
+  cell in sight on every scroll: measure it if you touch it. `tests/test_look.py` checks the contrast of every
+  pair. The old "no blue, no green" rule is gone (Nigel, 1 Jan 2027: *i don't have anything against blue, it was
+  just the way it was used in some features*).
+- **`sm/ui/style.py`** — the parts: title/muted/heading, `Panel`, `primary`, `rule`, `tree_head`, `table` +
+  `remember_columns`, `pill`, `Stars`, `plural`, `friendly`, `ui_get`/`ui_set`. Toolbar order = actions, Reload
+  library, search, ?, Save as smart list, spacer, device state; History and Help only on the rail; left pane
+  LIBRARY / SOURCES or STATUS / TARGETS / (CRATES) / SMART LISTS with counts.
 - **`sm/ui/`** — `main_window` (no file logic), `card` (CardView), `dialogs`, `jobs` (the one background-job
   helper; every section uses it).
 - **`sm/regenre.py`** — a song's ID says its genre, so changing the genre renames the song. `plan()` lists every

@@ -16,7 +16,9 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QLab
                                QTableWidgetItem, QVBoxLayout, QWidget)
 
 from ..library import factory
-from .theme import is_dark, paint
+from sm.ui import look, style
+
+from .theme import paint
 from ..library.formats import place
 
 IN_LIB, AMBER, FACTORY_BG = "#dfdfdf", "#fde8c8", "#f1f1f1"
@@ -51,10 +53,11 @@ class BankView(QWidget):
     def __init__(self, db):
         super().__init__()
         self.db, self.synth = db, None
-        v = QVBoxLayout(self); v.setContentsMargins(0, 0, 0, 0); v.setSpacing(4)
+        v = QVBoxLayout(self); v.setContentsMargins(18, 14, 18, 12); v.setSpacing(10)
+        look.mark(self, pane=True); self.setAttribute(Qt.WA_StyledBackground)
         top = QHBoxLayout()
-        self.title = QLabel(); self.title.setTextFormat(Qt.RichText)
-        top.addWidget(self.title, 1)
+        self.title = style.title(QLabel()); self.count = style.muted(QLabel())
+        top.addWidget(self.title); top.addSpacing(8); top.addWidget(self.count, 1, Qt.AlignBottom)
         v.addLayout(top)
         self.grid = QTableWidget()
         self.grid.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -62,16 +65,20 @@ class BankView(QWidget):
         self.grid.setContextMenuPolicy(Qt.CustomContextMenu)
         self.grid.customContextMenuRequested.connect(self._menu)
         self.grid.horizontalHeader().setSectionResizeMode(QHeaderView.Stretch)
-        self.grid.verticalHeader().setDefaultSectionSize(22)
+        self.grid.verticalHeader().setDefaultSectionSize(24)
         self.grid.setStyleSheet("QTableWidget { font-size: 8pt; } "
                                 "")
         self.grid.cellClicked.connect(self._clicked)
         v.addWidget(self.grid, 1)
-        self.legend = QLabel(
-            f"<span style='background:{IN_LIB}; color:#181818'>&nbsp;in your library&nbsp;</span> &nbsp; "
-            f"<span style='background:{AMBER}; color:#181818'>&nbsp;in no source yet — Get from synth keeps it&nbsp;</span> &nbsp; "
-            f"<span style='background:{FACTORY_BG}; color:#909090'>&nbsp;factory bank&nbsp;</span> &nbsp; blank: empty or not read")
-        self.legend.setTextFormat(Qt.RichText)
+        self.legend = QLabel(); self.legend.setTextFormat(Qt.RichText)
+
+        def key():                                   # its swatches are the theme's, so it is written again with it
+            def sw(bg, fg, text):
+                return f"<span style='background:{look.c(bg)}; color:{look.c(fg)}'>&nbsp;{text}&nbsp;</span> &nbsp; "
+            self.legend.setText(sw("in_lib", "ink", "in your library")
+                                + sw("warn_bg", "warn", "in no source yet — Get from synth keeps it")
+                                + sw("raised", "muted", "factory bank") + "blank: empty or not read")
+        look.on_change(self.legend, key)
         v.addWidget(self.legend)
         self.cells = {}
         self.where = {}                              # (row, col) → (bank, slot)
@@ -115,15 +122,15 @@ class BankView(QWidget):
             else:
                 it.setToolTip(f"{where}  empty or not read yet")
                 if b in fac:
-                    paint(it, "#2f2f2f" if is_dark() else FACTORY_BG)
+                    paint(it, FACTORY_BG)
             self.grid.setItem(r, c, it)
             self.cells[(r, c)] = st
             self.where[(r, c)] = (b, s)
         when = self.db.one("SELECT MAX(read_at) FROM slot_state WHERE synth=?", (synth,))
         import time
         stamp = time.strftime("%d %b %Y %H:%M", time.localtime(when)) if when else "never"
-        self.title.setText(f"<b>{self.label} › Targets › Presets</b> — {n_on} slots hold a sound "
-                           f"<span style='color:#909090'>(last read {stamp})</span>")
+        self.title.setText(f"{self.label} · on the synth")
+        self.count.setText(f"{style.plural(n_on, 'slot')} {'holds' if n_on == 1 else 'hold'} a sound · last read {stamp}")
 
     def _clicked(self, r, c):
         st = self.cells.get((r, c))

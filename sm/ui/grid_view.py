@@ -12,10 +12,10 @@ from PySide6.QtWidgets import (QHBoxLayout, QInputDialog, QLabel, QMenu, QPushBu
 
 from sm import grid as G
 from sm.instruments.deluge import arranger
-from sm.ui import style
+from sm.ui import look, style
 
 LABEL_W, COL_W, HEAD_H, ROW_H, GAP = 118, 64, 42, 32, 4
-# gold, because there is no blue in the app (Nigel, 1 Dec 2026): (fill, text) light, then dark
+# a transition's gold: (fill, text) light, then dark
 GOLD = (("#f6e7c1", "#5c3d00"), ("#574216", "#ffe3a3"))
 
 
@@ -74,7 +74,7 @@ class _Canvas(QWidget):
         dark = pal.color(QPalette.Window).lightness() < 128
         ink, soft = pal.color(QPalette.WindowText), pal.color(QPalette.PlaceholderText)
         gold, gold_ink = (QColor(c) for c in GOLD[1 if dark else 0])
-        edge = QColor(style.grey("select_q", dark))
+        edge = look.q("line_strong")
         plain, bold, small = p.font(), p.font(), p.font()
         bold.setBold(True)
         small.setPointSizeF(max(7.0, plain.pointSizeF() - 1.5))
@@ -83,7 +83,7 @@ class _Canvas(QWidget):
         for i, s in enumerate(g["sections"]):
             r, trans = self.col_rect(i), s["kind"] == "transition"
             if i == self.sel:
-                p.setPen(QPen(ink, 1.5))
+                p.setPen(QPen(look.q("accent"), 1.5))
                 p.setBrush(Qt.NoBrush)
                 p.drawRoundedRect(r.adjusted(-1, 1, 1, -1), 5, 5)
             p.setFont(bold)
@@ -117,7 +117,7 @@ class _Canvas(QWidget):
                     p.drawText(box, Qt.AlignCenter, fs.elidedText(what, Qt.ElideRight, box.width() - 6))
         x0 = self.left()
         if x0:
-            p.fillRect(QRect(x0, 0, LABEL_W - 2, self.height()), pal.color(QPalette.Window))
+            p.fillRect(QRect(x0, 0, LABEL_W - 2, self.height()), pal.color(QPalette.Base))
         for j, t in enumerate(g["tracks"]):
             y = HEAD_H + j * (ROW_H + GAP)
             p.setFont(bold)
@@ -187,6 +187,8 @@ class GridView(QWidget):
         self.scroll.setFrameShape(QScrollArea.NoFrame)
         self.scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.scroll.setWidget(self.canvas)
+        self.canvas.setAutoFillBackground(False)            # the panel it stands on shows through
+        self.scroll.viewport().setAutoFillBackground(False)
         self.scroll.horizontalScrollBar().valueChanged.connect(lambda *_: self.canvas.update())
         v.addWidget(self.scroll)
         row = QHBoxLayout()

@@ -21,7 +21,7 @@ from sm.logs import log_dir, open_folder
 from sm.studio import is_studio, open_studio
 from sm.ui.card import CardView
 from sm.ui.dialogs import GenresDialog, NewSongDialog, SettingsDialog, SoundDialog
-from sm.ui import style
+from sm.ui import look, style
 from sm.ui.jobs import Job, run_job
 from sm.updater import UpdateManager
 
@@ -118,6 +118,13 @@ class MainWindow(QMainWindow):
                        activated=lambda: (self.search.setFocus(), self.search.selectAll()))
         sc.setContext(Qt.WidgetWithChildrenShortcut)
 
+    @staticmethod
+    def _rail_button(b, name):
+        """A line of the rail: an icon and a word, the rail's full width."""
+        b.setToolButtonStyle(Qt.ToolButtonTextBesideIcon)
+        b.setFixedSize(128, 38)
+        look.set_icon(b, name)
+
     def _body(self):
         split = QSplitter()
         self.patches = None               # the Patches section's window, made the first time it's opened
@@ -138,26 +145,30 @@ class MainWindow(QMainWindow):
         self.patch_db = None
         self.links = None
         rail = QWidget()
-        rail.setFixedWidth(84)
+        rail.setObjectName("rail")
+        rail.setFixedWidth(148)
         rv = QVBoxLayout(rail)
-        rv.setContentsMargins(4, 6, 4, 6)
+        rv.setContentsMargins(10, 14, 10, 10)
+        rv.setSpacing(3)
+        brand = QLabel(APP_NAME)
+        brand.setObjectName("brand")
+        brand.setContentsMargins(4, 0, 0, 8)
+        rv.addWidget(brand)
         self.back_btn = QToolButton()
-        self.back_btn.setText("← Back")
+        self.back_btn.setText("Back")
         self.back_btn.setToolTip("Back to where you came from (Alt+Left)")
-        self.back_btn.setFixedWidth(76)
+        self._rail_button(self.back_btn, "back")
         self.back_btn.setEnabled(False)
         self.back_btn.clicked.connect(self.go_back)
         rv.addWidget(self.back_btn)
         QShortcut(QKeySequence("Alt+Left"), self, activated=self.go_back)
-        for key, text in (("songs", "SONGS"), ("patterns", "PATTERNS"), ("patches", "PRESETS"),
-                          ("kits", "KITS"), ("samples", "SAMPLES"), ("effects", "EFFECTS")):
+        for key, text in (("songs", "Songs"), ("patterns", "Patterns"), ("patches", "Presets"),
+                          ("kits", "Kits"), ("samples", "Samples"), ("effects", "Effects")):
             b = QToolButton()
             b.setText(text)
             b.setCheckable(True)
             b.setChecked(key == "songs")
-            b.setMinimumHeight(54)
-            b.setSizePolicy(b.sizePolicy().horizontalPolicy(), b.sizePolicy().verticalPolicy())
-            b.setFixedWidth(76)
+            self._rail_button(b, key)
             b.setToolTip({"songs": "Song cards",
                           "kits": "The kit library: the Deluge's and the MPC's kits, and a song's own",
                           "samples": "The sample library, the Deluge's card and the MPC's samples",
@@ -166,20 +177,18 @@ class MainWindow(QMainWindow):
                           "effects": "Every pedal's and the mixer's settings: a studio default, and a song's own "
                                      "copy when it needs one"}[key])
             b.clicked.connect(lambda _=False, k=key: self.show_section(k))
-            style.rail_selected(b, key == "songs")       # 1.13.1: the section you are in, in reverse
             rv.addWidget(b)
             setattr(self, f"rail_{key}", b)
         rv.addStretch(1)
         # 1.0 (spec 13.3): what every section shares, at the foot of the rail
-        for key, text, tip, fn in (("settings", "⚙ Settings", "Studio folder, the Deluge, updates, the synths — and "
+        for key, text, tip, fn in (("settings", "Settings", "Studio folder, the Deluge, updates, the synths — and "
                                     "each section's own settings", self.open_settings),
                                    ("history", "History", "What each section changed, with Undo", self.show_history),
-                                   ("help", "? Help", "Check for updates, the spec, the log folder, About", None)):
+                                   ("help", "Help", "Check for updates, the spec, the log folder, About", None)):
             b = QToolButton()
             b.setText(text)
             b.setToolTip(tip)
-            b.setToolButtonStyle(Qt.ToolButtonTextOnly)
-            b.setMinimumWidth(64)
+            self._rail_button(b, key)
             if fn:
                 b.clicked.connect(fn)
             else:
@@ -198,6 +207,7 @@ class MainWindow(QMainWindow):
         rv.addWidget(ver)
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
+        self.tree.setMinimumWidth(200)
         self.tree.itemSelectionChanged.connect(self._tree_clicked)
         self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
         self.tree.customContextMenuRequested.connect(self._tree_menu)
@@ -205,12 +215,12 @@ class MainWindow(QMainWindow):
 
         self.stack = QStackedWidget()
         # page 0: a list of songs (search, status, smart list)
-        lp = QWidget(); lv = QVBoxLayout(lp)
+        lp = look.mark(QWidget(), pane=True); lv = QVBoxLayout(lp); lv.setContentsMargins(18, 16, 18, 0)
         self.list_title = style.title(QLabel())
         lv.addWidget(self.list_title)
         self.list = QTableWidget(0, 7)
         self.list.setHorizontalHeaderLabels(["ID", "Name", "Genre", "Status", "BPM", "Key", "Sounds"])
-        style.table(self.list)
+        style.table(self.list, name=1)
         self.list.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.list.setSortingEnabled(True)
         for c, wd in enumerate([60, 200, 120, 100, 50, 80]):
@@ -220,7 +230,7 @@ class MainWindow(QMainWindow):
         lv.addWidget(self.list)
         self.stack.addWidget(lp)
         # page 1: a song folder with no card
-        sp = QWidget(); sv = QVBoxLayout(sp)
+        sp = QWidget(); sv = QVBoxLayout(sp); sv.setContentsMargins(24, 20, 24, 20); sv.setSpacing(12)
         self.sketch_title = style.title(QLabel(), big=True)
         sv.addWidget(self.sketch_title)
         self.sketch_text = QLabel()
@@ -228,6 +238,7 @@ class MainWindow(QMainWindow):
         sv.addWidget(self.sketch_text)
         self.make_btn = QPushButton("Make card")
         self.make_btn.clicked.connect(self._make_current)
+        style.primary(self.make_btn)
         sv.addWidget(self.make_btn, 0, Qt.AlignLeft)
         sv.addStretch(1)
         self.stack.addWidget(sp)
@@ -242,12 +253,12 @@ class MainWindow(QMainWindow):
         self.card.effects_fn = self.effects_lib            # 1.62: the card's Effects lines
         self.stack.addWidget(self.card)
         # page 3: TARGETS › DELUGE › SONGS
-        dp = QWidget(); dv = QVBoxLayout(dp)
+        dp = look.mark(QWidget(), pane=True); dv = QVBoxLayout(dp); dv.setContentsMargins(18, 16, 18, 14)
         self.dl_title = style.title(QLabel())
         dv.addWidget(self.dl_title)
         self.dl_table = QTableWidget(0, 5)
         self.dl_table.setHorizontalHeaderLabels(["Song on the Deluge", "Card", "Changed", "Samples", "Programs sent"])
-        style.table(self.dl_table)
+        style.table(self.dl_table, name=0)
         self.dl_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.dl_table.doubleClicked.connect(self._dl_open)
         dv.addWidget(self.dl_table)
@@ -261,8 +272,10 @@ class MainWindow(QMainWindow):
         self.stack.addWidget(dp)
         split.addWidget(self.stack)
 
-        insp = QWidget()
+        insp = self.insp_pane = look.mark(QWidget(), pane=True)
         iv = QVBoxLayout(insp)
+        iv.setContentsMargins(18, 16, 18, 16)
+        iv.setSpacing(8)
         self.insp_title = style.title(QLabel(""))
         iv.addWidget(self.insp_title)
         self.insp = QLabel("")
@@ -281,7 +294,8 @@ class MainWindow(QMainWindow):
         self._insp_item = None
         split.addWidget(insp)
         insp.hide()                                    # 1.2: the inspector shows with a card, not beside a list
-        self.stack.currentChanged.connect(lambda i: insp.setVisible(i == 2))
+        # and only with something picked on it: an empty pane was a fifth of the window with nothing in it
+        self.stack.currentChanged.connect(lambda i: insp.setVisible(i == 2 and bool(self._insp_item)))
         split.setSizes([250, 860, 280])
         split.setStretchFactor(1, 1)
         self.songs_win.setCentralWidget(split)
@@ -505,7 +519,7 @@ class MainWindow(QMainWindow):
         elif c[0] == "folder" and c[1] in st.folders:
             self.sketch_title.setText(os.path.basename(st.folders[c[1]]))
             self.sketch_text.setText(f"A song folder from before Studio Manager, with no card.<br>"
-                                     f"<span style='color:gray'>{st.folders[c[1]]}</span><br><br>"
+                                     f"<span style='color:{look.c('muted')}'>{st.folders[c[1]]}</span><br><br>"
                                      f"<b>Make card</b> puts {c[1]}.song in this folder and moves nothing.")
             self.make_btn.setText("Make card")
             self.make_btn.setVisible(True)
@@ -516,7 +530,7 @@ class MainWindow(QMainWindow):
             what = (f"Named with the song ID {f.sid}: <b>Make card</b> makes the {f.sid} card and fills it in from the "
                     "song." if f.sid else "Not named with a song ID: <b>Make card</b> asks for a genre and gives it "
                     "the next free ID; then save the song on the Deluge under that ID.")
-            self.sketch_text.setText(f"A song on the Deluge with no card.<br><span style='color:gray'>{f.path} · "
+            self.sketch_text.setText(f"A song on the Deluge with no card.<br><span style='color:{look.c('muted')}'>{f.path} · "
                                      f"{len(f.samples)} samples · read {self.dl_read_at}</span><br><br>{what}")
             self.make_btn.setText("Make card")
             self.make_btn.setVisible(True)
@@ -1514,6 +1528,7 @@ class MainWindow(QMainWindow):
     # ------------------------------------------------------------------ inspector
     def _inspect(self, what):
         self._insp_item = what
+        self.insp_pane.setVisible(bool(what) and self.stack.currentIndex() == 2)
         st = self.studio
         self.insp_open.hide(); self.insp_using.hide()
         if not what:
@@ -1541,7 +1556,7 @@ class MainWindow(QMainWindow):
                     rows.append(("Seen in", where + " (when Presets last read the synth)"))
                 self.insp_open.setText("Open in Presets")
                 self.insp_open.show(); self.insp_using.show()
-            self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))
+            self.insp.setText("".join(f"<p><span style='color:{look.c('muted')}'>{k}</span><br>{v}</p>" for k, v in rows if v))
         else:
             smp = st.sample(line.get("id", "")) if line.get("id") else None
             self.insp_title.setText(smp.get("label") if smp else os.path.basename(line.get("path", "")))
@@ -1553,7 +1568,7 @@ class MainWindow(QMainWindow):
                 self.insp_open.show(); self.insp_using.show()
             else:
                 rows.append(("", "Not in the sample library: keep it with Get from Deluge in Samples before the card is wiped."))
-            self.insp.setText("".join(f"<p><b>{k}</b><br>{v}</p>" for k, v in rows if v))
+            self.insp.setText("".join(f"<p><span style='color:{look.c('muted')}'>{k}</span><br>{v}</p>" for k, v in rows if v))
 
     def _insp_open_app(self):
         if not self._insp_item:
@@ -1862,11 +1877,10 @@ class MainWindow(QMainWindow):
         return {"audition": audition, "get_from_synth": get}
 
     def _rail(self, key):
-        """Which section you are in. 1.13.1: the one you are in is drawn in reverse, so it reads at a glance."""
+        """Which section you are in: its button is checked, which look.py draws with a copper edge."""
         for k in ("songs", "patches", "patterns", "kits", "samples", "effects"):
             b = getattr(self, f"rail_{k}")
             b.setChecked(k == key)
-            style.rail_selected(b, k == key)
 
     def _section_on_screen(self):
         cur = self.sections.currentWidget()
