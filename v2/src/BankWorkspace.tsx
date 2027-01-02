@@ -1,7 +1,7 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {Take5OperationStatus,type RecoveryState} from "./Take5OperationStatus";
-import {Archive,Grid2X2,Library,LockKeyhole,RefreshCw,Search,LoaderCircle,RotateCcw,CircleAlert,Play,ArrowLeftRight,ArrowRight,Trash2} from "lucide-react";
+import {Archive,Grid2X2,Library,LockKeyhole,RefreshCw,Search,LoaderCircle,RotateCcw,CircleAlert,Play,ArrowLeftRight,ArrowRight,Trash2,Music2,ListMusic} from "lucide-react";
 
 export type Address={bank:number;slot:number};
 type Arrangement="swap"|"move"|"delete";
@@ -39,6 +39,8 @@ export function BankWorkspace({synth,refresh,selected,onSelect,onRead,onRestore,
   const [group,setGroup]=useState<"user"|"factory">("user");
   const [search,setSearch]=useState("");
   const [enabled,setEnabled]=useState(false);
+  const [auditionMode,setAuditionMode]=useState<"sound"|"sequence">("sound");
+  const [sequenceReady,setSequenceReady]=useState(false);
   const [status,setStatus]=useState<MidiState|null>(null);
   const [busy,setBusy]=useState("");
   const active=useRef(false);
@@ -51,6 +53,7 @@ export function BankWorkspace({synth,refresh,selected,onSelect,onRead,onRestore,
   const live=synth==="take5";
   const pending=!!(status?.recoveryPending||status?.slotRecoveryPending);
   const ready=live&&enabled&&!!status&&!pending&&!busy&&!loading;
+  const auditionReady=ready&&(auditionMode==="sound"||sequenceReady);
   async function refreshStatus(){
     if(!live)return;
     try{setStatus(await midi<MidiState>("status"))}catch(e){setStatus(null);setMidiError(String(e))}
@@ -71,9 +74,9 @@ export function BankWorkspace({synth,refresh,selected,onSelect,onRead,onRestore,
     finally{await refreshStatus();active.current=false;setBusy("")}
   }
   function audition(a:Address){
-    if(!ready||target||review)return;
-    void perform("Auditioning stored preset…",async()=>{
-      const result=await midi<Result>("slot_audition",{closed:true,...a,phrase:"single",velocity:70});
+    if(!auditionReady||target||review)return;
+    void perform(auditionMode==="sequence"?"Auditioning sequence…":"Auditioning stored preset…",async()=>{
+      const result=await midi<Result>("slot_audition",{closed:true,...a,mode:auditionMode,sequenceReady:auditionMode==="sequence"&&sequenceReady});
       setMessage((result.auditioned?result.auditioned+" · ":"")+result.message);
     });
   }
@@ -95,7 +98,7 @@ export function BankWorkspace({synth,refresh,selected,onSelect,onRead,onRestore,
     setMenu(null);
     if(busy||review)return;
     if(target){if(a.bank<=16&&!same(a,target.source))preview(target.action,target.source,a);return}
-    onSelect(a);if(ready)audition(a);
+    onSelect(a);if(auditionReady)audition(a);
   }
   function apply(){
     if(!review||!ready)return;
@@ -138,8 +141,13 @@ export function BankWorkspace({synth,refresh,selected,onSelect,onRead,onRestore,
     {error&&<div className="bank-warning" role="alert"><CircleAlert size={15}/>{error}<button onClick={()=>setRetry(x=>x+1)}>Retry</button></div>}
     {inventory?.warnings.map(w=><div className="bank-warning" role="status" key={w}><CircleAlert size={15}/>{w}</div>)}
     {live&&<div className="bank-live">
-      <label className="check-line"><input type="checkbox" checked={enabled} disabled={!!busy||!!review||pending||!status} onChange={e=>{setEnabled(e.target.checked);setTarget(null);setMenu(null)}}/> Enable MIDI: V1 and other MIDI apps closed; Take 5 idle</label>
-      <small>{pending?"Recover in Instrument connection / Read & backup.":enabled?"Click a preset to audition · Right-click to organize · Keep monitor volume low.":"Enable once to audition by clicking and manage user presets."}</small>
+      <label className="check-line"><input type="checkbox" checked={enabled} disabled={!!busy||!!review||pending||!status} onChange={e=>{setEnabled(e.target.checked);setSequenceReady(false);setAuditionMode("sound");setTarget(null);setMenu(null)}}/> Enable MIDI: V1 and other MIDI apps closed; Take 5 idle</label>
+      <div className="bank-audition-modes" role="group" aria-label="Audition mode">
+        <button className={auditionMode==="sound"?"active":""} aria-pressed={auditionMode==="sound"} disabled={!!busy||!!review||!!target} onClick={()=>setAuditionMode("sound")}><Music2 size={14}/> Sound</button>
+        <button className={auditionMode==="sequence"?"active":""} aria-pressed={auditionMode==="sequence"} disabled={!!busy||!!review||!!target} onClick={()=>setAuditionMode("sequence")}><ListMusic size={14}/> Sequence</button>
+      </div>
+      <small>{pending?"Recover in Instrument connection / Read & backup.":enabled?"Click a preset to audition · Right-click to organize · Save unsaved panel edits first.":"Enable once to audition by clicking and manage user presets."}</small>
+      {auditionMode==="sequence"&&!pending&&<label className="check-line bank-sequence-check"><input type="checkbox" checked={sequenceReady} disabled={!enabled||!!busy||!!review} onChange={e=>setSequenceReady(e.target.checked)}/> Take 5 clock is IN via USB (not IN THRU); other transports stopped. <small>3 sec · 120 BPM audition clock · no global changes</small></label>}
     </div>}
     {live&&<Take5OperationStatus status={status} busy={!!busy} onRecovery={()=>onRead(selected??{bank:1,slot:1})}/>}
     {target&&<div className="bank-arrange-status"><b>{actionLabel(target.action)} {labelAddress(target.source)}:</b> Click another user slot. <button className="midi-secondary" onClick={()=>setTarget(null)}>Cancel</button></div>}
@@ -167,7 +175,7 @@ export function BankWorkspace({synth,refresh,selected,onSelect,onRead,onRestore,
       <div className="bank-selected-info"><div className="bank-address">{fmt(bank,slot)} {bank.writeProtected&&<LockKeyhole size={13}/>}</div><b title={observation?.name}>{observation?.name||"Not read yet"}</b><small>{observation?stateLabel(observation)+" · "+observation.source+" · "+stamp(observation.at):"No recorded sound at this address."}</small></div>
       <div className="bank-selected-actions">
         {observation?.key&&<button className="midi-secondary" disabled={!!busy||!!target||!!review} onClick={()=>onLibrary(observation.key!)}><Library size={14}/> Library preset</button>}
-        {live&&<button className="midi-secondary" disabled={!ready||!!target||!!review} onClick={()=>audition({bank:bank.number,slot})}><Play size={14}/> Audition</button>}
+        {live&&<button className="midi-secondary" disabled={!auditionReady||!!target||!!review} onClick={()=>audition({bank:bank.number,slot})}><Play size={14}/> Audition</button>}
         {live&&!bank.writeProtected&&<><button className="midi-secondary" disabled={!ready||!!target||!!review} onClick={()=>arrange("swap",{bank:bank.number,slot})}><ArrowLeftRight size={14}/> Swap</button><button className="midi-secondary" disabled={!ready||!!target||!!review} onClick={()=>arrange("move",{bank:bank.number,slot})}><ArrowRight size={14}/> Move</button><button className="midi-secondary bank-delete" disabled={!ready||!!target||!!review} onClick={()=>arrange("delete",{bank:bank.number,slot})}><Trash2 size={14}/> Delete</button></>}
         {inventory.canRead&&<button className="midi-secondary" disabled={!!busy||!!target||!!review} onClick={()=>onRead({bank:bank.number,slot})}><Archive size={14}/> Read / backup</button>}
         {inventory.canRestore&&!bank.writeProtected&&<button className="action-primary" disabled={!!busy||!!target||!!review} onClick={()=>onRestore({bank:bank.number,slot})}><RotateCcw size={14}/> Restore here</button>}
@@ -176,7 +184,7 @@ export function BankWorkspace({synth,refresh,selected,onSelect,onRead,onRestore,
     </div>}
     {menu&&<div className="bank-context" style={{left:menu.x,top:menu.y}} aria-label="Preset actions" onPointerDown={e=>e.stopPropagation()}>
       <small>{menu.address.bank<=16?labelAddress(menu.address):"F"+(menu.address.bank-16)+"-"+String(menu.address.slot).padStart(2,"0")}</small>
-      <button disabled={!ready} onClick={()=>{setMenu(null);audition(menu.address)}}><Play size={15}/> Audition</button>
+      <button disabled={!auditionReady} onClick={()=>{setMenu(null);audition(menu.address)}}><Play size={15}/> Audition</button>
       {menu.address.bank<=16&&<><button disabled={!ready} onClick={()=>arrange("swap",menu.address)}><ArrowLeftRight size={15}/> Swap with…</button>
       <button disabled={!ready} onClick={()=>arrange("move",menu.address)}><ArrowRight size={15}/> Move to…</button>
       <button className="bank-delete" disabled={!ready} onClick={()=>arrange("delete",menu.address)}><Trash2 size={15}/> Delete (Basic Program)</button></>}

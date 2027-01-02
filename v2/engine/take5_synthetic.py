@@ -27,6 +27,11 @@ class FakeTake5:
         self.edit_count=0
         self.missing=missing
         self.wrong_slot=wrong_slot
+        self.bank_selected=None
+        self.program_selected=None
+        self.ignore_program_change=False
+        self.transport_running=False
+        self.transport_ticks=0
 
     def request(self,msg,test,timeout):
         msg=bytes(msg)
@@ -48,6 +53,21 @@ class FakeTake5:
     def send(self,msg):
         msg=bytes(msg)
         self.sent.append(msg)
+        if len(msg)==3 and msg[0]&0xf0==0xb0 and msg[1]==32:
+            self.bank_selected=msg[2]+1
+        elif len(msg)==2 and msg[0]&0xf0==0xc0 and self.bank_selected is not None:
+            if not self.ignore_program_change:
+                self.program_selected=(self.bank_selected,msg[1]+1)
+                data=getattr(self,"stored",{}).get(self.program_selected,program(*self.program_selected))
+                self.current=take5.edit_from(data)
+        elif msg==b"\xfa":
+            self.transport_running=True
+            self.transport_ticks=0
+        elif msg==b"\xf8":
+            assert self.transport_running
+            self.transport_ticks+=1
+        elif msg==b"\xfc":
+            self.transport_running=False
         if msg.startswith(b"\xf0\x01\x35\x03"):
             self.edit_count+=1
             if msg==self.original and self.restore_fail:
@@ -207,16 +227,20 @@ def restore_selftest():
             assert peer.writes==[(16,16),(2,1),(16,16)] and peer.current==peer.original
             receipt=t5.status(dest)["slotResult"]
             assert receipt["operation"]=="move" and receipt["changed"]==2 and len(receipt["rows"])==2
-            # Actual slot audition gate (including factory), with no stored sends.
-            gate=t5.EditOnlyDevice(peer,(17,1))
-            drv=take5.Take5(gate);pre=drv.preflight()
-            assert pre.ok
-            gate.channel=drv.channel-1
-            p=t5.parse_dump(drv.read_program(17,1))
-            assert p.bank==17 and p.slot==1
+            # Actual native selection gate (including factory), no stored
+            # writes, no edit-buffer sends, and a bounded sequence transport.
+            import bank_audition as aud
             writes=list(peer.writes)
-            result=t5.audition_with_driver(drv,pre,p,t5.PHRASES["single"],70,restore.edit_path(dest),"Synthetic Take 5 In","Synthetic Take 5 Out",wait=lambda _:None)
-            assert result["restored"] and peer.writes==writes and peer.current==peer.original
+            for bank,slot,mode in ((17,1,"sound"),(32,16,"sequence")):
+                gate=aud.SlotAuditionDevice(peer,(bank,slot))
+                drv=take5.Take5(gate);pre=drv.preflight()
+                assert pre.ok
+                sent=len(peer.sent)
+                result=aud.audition_with_driver(drv,pre,bank,slot,mode,wait=lambda _:None)
+                assert result["mode"]==mode and peer.writes==writes and peer.current==take5.edit_from(program(bank,slot))
+                assert not any(m[:4] in (b"\xf0\x01\x35\x02",b"\xf0\x01\x35\x03") for m in peer.sent[sent:])
+                assert not restore.edit_path(dest).exists() and not peer.transport_running
+            assert peer.transport_ticks==144
             peer.reload_edit_at=None;peer.delayed_at=None;peer.mismatch_at=(3,1)
             plan=restore.arrange_preview(dest,{"closed":True,"action":"swap","source":[2,1],"target":[3,1]},lambda *_:None)
             try:

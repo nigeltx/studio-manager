@@ -180,6 +180,14 @@ jobs:
           New-Item -ItemType Directory -Force (Join-Path $local 'presets') | Out-Null
           $marker = Join-Path $local 'presets/update-test-marker.txt'
           Set-Content $marker 'synthetic-data-preserved'
+          $midi = Join-Path $local 'midi'
+          New-Item -ItemType Directory -Force $midi | Out-Null
+          $editJournal = Join-Path $midi 'take5-recovery.json'
+          $slotJournal = Join-Path $midi 'take5-slot-recovery.json'
+          Set-Content $editJournal '{"schema":1,"synthetic":"edit recovery"}'
+          Set-Content $slotJournal '{"schema":1,"synthetic":"stored recovery"}'
+          $editHash = (Get-FileHash $editJournal -Algorithm SHA256).Hash
+          $slotHash = (Get-FileHash $slotJournal -Algorithm SHA256).Hash
           Copy-Item $setup.FullName (Join-Path $stage 'installer.exe')
           Copy-Item signed/*.json $stage
           Copy-Item (Join-Path $dir 'engine') (Join-Path $stage 'worker') -Recurse
@@ -197,6 +205,7 @@ jobs:
             $result = Get-Content (Join-Path $local 'updates/result.json') -Raw | ConvertFrom-Json
             if ($result.status -ne 'installed' -or $result.version -ne $m.version) { throw 'Signed updater installation failed' }
             if ((Get-Content $marker -Raw).Trim() -ne 'synthetic-data-preserved') { throw 'Update did not preserve local data' }
+            if ((Get-FileHash $editJournal -Algorithm SHA256).Hash -ne $editHash -or (Get-FileHash $slotJournal -Algorithm SHA256).Hash -ne $slotHash) { throw 'Update changed pending recovery records' }
             Start-Sleep -Seconds 8
             $restarted = Get-Process studio-manager-v2 -ErrorAction SilentlyContinue | Where-Object Path -eq $exe
             if (-not $restarted) { throw 'Updated application did not restart' }

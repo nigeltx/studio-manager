@@ -372,22 +372,12 @@ def audition(dest,body):
 
 
 def audition_slot(dest,body):
-    guard(body,("bank","slot","phrase","velocity"))
-    b,s=body["bank"],body["slot"]
-    key,vel=body["phrase"],body["velocity"]
-    if type(b) is not int or type(s) is not int or not 1<=b<=32 or not 1<=s<=16:
-        fail("Choose a Take 5 bank and program.")
-    if not isinstance(key,str) or key not in PHRASES or type(vel) is not int or not 1<=vel<=100:
-        fail("Choose a supported test phrase and velocity from 1–100.")
-    folder=location(dest);recovery=folder/"take5-recovery.json"
-    if recovery.exists() or (folder/"take5-slot-recovery.json").exists():
-        fail("Resolve pending Take 5 recovery before auditioning again.")
-    cfg=configured_ports(dest,discover=True)
-    with device_for(cfg["input"],cfg["output"],(b,s)) as (drv,pre):
-        p=parse_dump(drv.read_program(b,s))
-        if p.fmt!="program" or (p.bank,p.slot)!=(b,s) or drv.read_edit_buffer()!=pre.original_edit:
-            fail("Could not verify the current slot and original edit buffer.")
-        return audition_with_driver(drv,pre,p,PHRASES[key],vel,recovery,cfg["input"],cfg["output"])
+    # Stored slots use native Bank Select / Program Change, not the library
+    # edit-buffer transfer. Keep existing recovery and V1 guards in the
+    # dedicated selection-only module.
+    import bank_audition
+    return bank_audition.audition(dest,body)
+
 
 def restore(dest,body):
     guard(body,("confirm",))

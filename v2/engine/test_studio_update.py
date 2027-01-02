@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 import studio_update as u
 
 
@@ -57,6 +57,33 @@ class Updates(unittest.TestCase):
             u.load_release("0.6.3","0.6.11",get,verify=lambda *_:m)
         with self.assertRaises(u.UpdateError):
             u.verify_manifest(json.dumps(m).encode(),b"invalid signature")
+
+    def test_inactive_pending_recovery_does_not_block_signed_stage(self):
+        from fixture_engine import stage_update
+        import take5_preview as t5
+        with tempfile.TemporaryDirectory() as tmp:
+            dest=Path(tmp)/"local/presets/snapshot.db"
+            folder=t5.location(dest)
+            folder.mkdir(parents=True)
+            records={"take5-recovery.json":b'{"schema":1,"synthetic":"edit"}',
+                     "take5-slot-recovery.json":b'{"schema":1,"synthetic":"slot"}'}
+            for name, data in records.items():
+                (folder/name).write_bytes(data)
+            with patch.object(u,"stage",return_value={"version":"0.7.3"}) as stage:
+                self.assertEqual(stage_update(dest,"0.7.2","0.7.3"),{"version":"0.7.3"})
+                stage.assert_called_once_with("0.7.2","0.7.3")
+            for name,data in records.items():
+                self.assertEqual((folder/name).read_bytes(),data)
+
+    def test_active_operation_still_blocks_stage(self):
+        from fixture_engine import stage_update
+        import preset_library as presets
+        with tempfile.TemporaryDirectory() as tmp:
+            dest=Path(tmp)/"local/presets/snapshot.db"
+            with presets.operation_lock(dest),patch.object(u,"stage") as stage:
+                with self.assertRaises(presets.LibraryError):
+                    stage_update(dest,"0.7.2","0.7.3")
+                stage.assert_not_called()
 
     def test_url_restrictions(self):
         for url in ["http://github.com/x","https://github.com.evil.test/x","https://foo:bar@github.com/x","file:///x"]:

@@ -24,6 +24,7 @@ import take5_backup as backup
 from take5_synthetic import program,StoredPeer,dump
 import take5_restore as restore
 import take5_preview as t5
+import bank_audition as bank_aud
 from sm.patches.drivers import take5
 
 with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
@@ -101,12 +102,12 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
                 assert body["closed"] is True
                 @contextmanager
                 def audition_device(i,o,selected):
-                    gate=t5.EditOnlyDevice(stored_peer,selected)
+                    gate=bank_aud.SlotAuditionDevice(stored_peer,selected)
                     drv=take5.Take5(gate)
                     pre=drv.preflight();assert pre.ok
                     gate.channel=drv.channel-1
                     yield drv,pre
-                with patch.object(t5,"guard"),patch.object(t5,"device_for",audition_device):
+                with patch.object(t5,"guard"),patch.object(bank_aud,"device_for",audition_device):
                     return {"ok":True,"value":t5.audition_slot(backup_dest,body)}
             if op=="midi_slot_restore_status":
                 assert body is None
@@ -387,9 +388,25 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         page.get_by_role("checkbox",name="Enable MIDI:",exact=False).check()
         prior=list(stored_peer.writes)
         src=grid.get_by_role("button",name="U16-16 · Synthetic 1-1")
+        before=len(stored_peer.sent)
         src.click()
-        expect(page.get_by_text("original edit buffer restored and verified",exact=False)).to_be_visible(timeout=15000)
-        assert stored_peer.writes==prior and stored_peer.current==stored_peer.original
+        expect(page.get_by_text("Sound played; selected program remains active.",exact=False)).to_be_visible(timeout=15000)
+        assert stored_peer.writes==prior and stored_peer.current==take5.edit_from(stored_peer.stored[16,16])
+        assert stored_peer.program_selected==(16,16)
+        assert not any(x[:4] in (b"\xf0\x01\x35\x02",b"\xf0\x01\x35\x03") for x in stored_peer.sent[before:])
+        modes=page.get_by_role("group",name="Audition mode")
+        expect(modes.get_by_role("button",name="Sound")).to_have_attribute("aria-pressed","true")
+        modes.get_by_role("button",name="Sequence").click()
+        prior_auditions=sum(x[0]=="midi_slot_audition" for x in midi_calls)
+        src.click()
+        assert sum(x[0]=="midi_slot_audition" for x in midi_calls)==prior_auditions
+        page.get_by_role("checkbox",name="Take 5 clock is IN via USB",exact=False).check()
+        src.click()
+        expect(page.get_by_text("Sequence audition sent for 3 seconds",exact=False)).to_be_visible(timeout=15000)
+        assert stored_peer.transport_ticks==144 and not stored_peer.transport_running and stored_peer.writes==prior
+        assert stored_peer.current==take5.edit_from(stored_peer.stored[16,16])
+        modes.get_by_role("button",name="Sound").click()
+        original_before_swap=stored_peer.current
         src.click(button="right")
         page.locator(".bank-context").get_by_role("button",name="Swap with…").click()
         grid.get_by_role("button",name="U2-01 · Synthetic 2-1").click()
@@ -400,7 +417,7 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         stored_peer.delayed_at=(2,1);stored_peer.delay_reads=1
         review.get_by_role("button",name="Confirm swap").click()
         expect(page.get_by_text("Swap completed and verified",exact=True)).to_be_visible(timeout=15000)
-        assert stored_peer.writes[-2:]==[(2,1),(16,16)] and stored_peer.current==stored_peer.original
+        assert stored_peer.writes[-2:]==[(2,1),(16,16)] and stored_peer.current==original_before_swap
         stored_peer.reload_edit_at=None;stored_peer.delayed_at=None
         expect(grid.get_by_role("button",name="U16-16 · Synthetic 2-1")).to_be_visible(timeout=15000)
         grid.get_by_role("button",name="U16-16 · Synthetic 2-1").click(button="right")
@@ -419,7 +436,7 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         page.get_by_role("button",name="Factory banks").click()
         expect(page.get_by_role("button",name="Delete",exact=True)).to_have_count(0)
         page.get_by_role("table",name="Sequential Take 5 factory bank map").locator("tbody button").first.click()
-        expect(page.get_by_text("original edit buffer restored and verified",exact=False)).to_be_visible(timeout=15000)
+        expect(page.get_by_text("Sound played; selected program remains active.",exact=False)).to_be_visible(timeout=15000)
         assert stored_peer.stored[2,1]==restore.basic_program(2,1)
 
         page.get_by_role("button",name="Preset Library").click()

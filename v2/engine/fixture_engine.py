@@ -29,6 +29,14 @@ def snapshot():
 def send(payload):
     print(json.dumps(payload, ensure_ascii=True, separators=(",", ":")), flush=True)
 
+def stage_update(dest, current, target):
+    # Idle saved recovery records are not active writes. Keep the cross-process
+    # operation lock (and Rust's MIDI/update gates), never read/modify the
+    # recovery files, and use the same signed installer verification path.
+    with presets.operation_lock(dest):
+        return studio_update.stage(current,target)
+
+
 def main():
     args = sys.argv[1:]
     if len(args) == 5 and args[0] == "--update-worker":
@@ -48,11 +56,7 @@ def main():
                 result = studio_update.check(body["current"])
             elif args[0] == "update_stage" and set(body) == {"current","target"}:
                 _, dest = presets.paths()
-                with presets.operation_lock(dest):
-                    state = take5_preview.status(dest)
-                    if state["recoveryPending"] or state["slotRecoveryPending"]:
-                        raise studio_update.UpdateError("Finish the pending Take 5 recovery before updating.")
-                    result = studio_update.stage(body["current"],body["target"])
+                result = stage_update(dest,body["current"],body["target"])
             elif args[0] == "update_verify_local" and set(body) == {"manifest","bundle","installer"}:
                 # CI verifies the packaged crypto verifier; not exposed by Tauri.
                 result = studio_update.verify_local_for_ci(**body)
