@@ -181,11 +181,41 @@ def atomic_json(path,value):
             os.unlink(temp)
 
 
+def last_slot_result(dest):
+    """Historical verified receipt, never a live status or a recovery clearance."""
+    try:
+        r=read_json(location(dest)/"take5-slot-result.json")
+        if not r or r.get("schema")!=1 or r.get("operation") not in ("recovery","restore","swap","move","delete"):
+            return None
+        rows=r.get("rows")
+        if (not isinstance(rows,list) or len(rows)>16
+                or type(r.get("verifiedAt")) not in (int,float) or not 0<r["verifiedAt"]<1e11
+                or any(type(r.get(k)) is not int or not 0<=r[k]<=16 for k in ("changed","unchanged"))
+                or r["changed"]+r["unchanged"]!=len(rows)
+                or not isinstance(r.get("rollbackName"),str) or len(r["rollbackName"])>128
+                or not isinstance(r.get("message"),str) or len(r["message"])>512
+                or any(not isinstance(row,dict) or not isinstance(row.get("place"),str) or len(row["place"])>10
+                       or not isinstance(row.get("name"),str) or len(row["name"])>128 for row in rows)):
+            return None
+        return r
+    except (lib.LibraryError,OSError,ValueError,TypeError):
+        return None
+
+
+def last_slot_failure(dest):
+    try:
+        j=read_json(location(dest)/"take5-slot-recovery.json")
+        return j["lastFailure"] if j and isinstance(j.get("lastFailure"),str) and len(j["lastFailure"])<=1500 else None
+    except (lib.LibraryError,OSError):
+        return None
+
+
 def status(dest):
     folder=location(dest)
     settings=read_json(folder/"take5.json")
     pending=(folder/"take5-recovery.json").exists()
-    return {"settings":settings,"recoveryPending":pending,"slotRecoveryPending":(folder/"take5-slot-recovery.json").exists()}
+    return {"settings":settings,"recoveryPending":pending,"slotRecoveryPending":(folder/"take5-slot-recovery.json").exists(),
+            "slotResult":last_slot_result(dest),"slotFailure":last_slot_failure(dest)}
 
 
 def list_take5():

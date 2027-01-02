@@ -1,11 +1,12 @@
 import {useEffect,useMemo,useRef,useState} from "react";
 import {invoke} from "@tauri-apps/api/core";
+import {Take5OperationStatus,type RecoveryState} from "./Take5OperationStatus";
 import {Archive,Grid2X2,Library,LockKeyhole,RefreshCw,Search,LoaderCircle,RotateCcw,CircleAlert,Play,ArrowLeftRight,ArrowRight,Trash2} from "lucide-react";
 
 export type Address={bank:number;slot:number};
 type Arrangement="swap"|"move"|"delete";
 type Plan={token:string;changed:number;rows:{destination:string;current:string;incoming:string;changed:boolean}[];rollbackName:string};
-type MidiState={recoveryPending:boolean;slotRecoveryPending:boolean};
+type MidiState=RecoveryState;
 type Result={message:string;auditioned?:string};
 const midi=<T,>(operation:string,request:object|null=null)=>invoke<T>("presets_request",{operation:"midi_"+operation,request});
 const labelAddress=(a:Address)=>"U"+a.bank+"-"+String(a.slot).padStart(2,"0");
@@ -140,9 +141,10 @@ export function BankWorkspace({synth,refresh,selected,onSelect,onRead,onRestore,
       <label className="check-line"><input type="checkbox" checked={enabled} disabled={!!busy||!!review||pending||!status} onChange={e=>{setEnabled(e.target.checked);setTarget(null);setMenu(null)}}/> Enable MIDI: V1 and other MIDI apps closed; Take 5 idle</label>
       <small>{pending?"Recover in Instrument connection / Read & backup.":enabled?"Click a preset to audition · Right-click to organize · Keep monitor volume low.":"Enable once to audition by clicking and manage user presets."}</small>
     </div>}
+    {live&&<Take5OperationStatus status={status} busy={!!busy} onRecovery={()=>onRead(selected??{bank:1,slot:1})}/>}
     {target&&<div className="bank-arrange-status"><b>{actionLabel(target.action)} {labelAddress(target.source)}:</b> Click another user slot. <button className="midi-secondary" onClick={()=>setTarget(null)}>Cancel</button></div>}
     {busy&&<div className="bank-arrange-status" role="status"><LoaderCircle size={15} className="spin"/>{busy} Keep the Take 5 connected.</div>}
-    {midiError&&<div className="bank-warning" role="alert"><CircleAlert size={15}/>{midiError}<button onClick={()=>setMidiError("")}>Dismiss</button></div>}
+    {midiError&&midiError!==status?.slotFailure&&<div className="bank-warning" role="alert"><CircleAlert size={15}/>{midiError}<button onClick={()=>setMidiError("")}>Dismiss</button></div>}
     {message&&<div className="bank-arrange-status" role="status">{message}</div>}
     <div className="bank-legend"><span><i className="library"/> In library</span><span><i className="outside"/> Not in library</span><span><i className="init"/> Init program</span><span><i className="unread"/> Not read</span><span><i className="recorded"/> Not compared</span>{groups==="factory"&&<span>{banks.every(b=>b.writeProtected)&&<LockKeyhole size={12}/>} {banks.every(b=>b.writeProtected)?"Read-only factory":"Factory collection · hardware-editable"}</span>}</div>
     <div className="bank-scroll">

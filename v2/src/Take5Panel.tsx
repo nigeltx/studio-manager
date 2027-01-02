@@ -2,11 +2,12 @@ import {useEffect,useRef,useState} from "react";
 import {invoke} from "@tauri-apps/api/core";
 import {Cable,CheckCircle2,CircleAlert,LoaderCircle,Play,RefreshCw,ShieldCheck,X} from "lucide-react";
 import {Take5Backup} from "./Take5Backup";
+import {Take5OperationStatus,type RecoveryState} from "./Take5OperationStatus";
 import type {Address} from "./BankWorkspace";
 import type {PresetRow} from "./presetModel";
 
 type Config={input:string;output:string;channel:number;osVersion:string;checkedAt:number;currentSound:string;messages:string[]};
-export type MidiStatus={settings:Config|null;recoveryPending:boolean;slotRecoveryPending:boolean};
+export type MidiStatus=RecoveryState&{settings:Config|null};
 type Ports={inputs:string[];outputs:string[]};
 type Result={restored:boolean;message:string;auditioned?:string};
 export const midiRequest=<T,>(op:string,body?:object)=>invoke<T>("presets_request",{operation:"midi_"+op,request:body??null});
@@ -76,6 +77,7 @@ export function Take5Panel({selected,onClose,initialTab="connection",initialAddr
     <header><div className="midi-title"><Cable size={22}/><div><h2>Sequential Take 5</h2><small>USB MIDI · Capture, audition &amp; restore</small></div></div><button className="icon-button" aria-label="Close Take 5" disabled={!!busy} onClick={onClose}><X size={19}/></button></header>
     <div className="edit-content">
       <div className="midi-status"><span className={"midi-dot "+(pending||slotPending?"alert":checkedNow?"connected":"")}/><div><b>{checking?"Checking local settings…":pending||slotPending?"Recovery required":checkedNow?"Take 5 verified":config?"Previously verified · ports saved":"Not checked"}</b><small>{checkedNow?"Ports are reopened and rechecked for every MIDI operation.":config?"Last verified "+new Date(config.checkedAt*1000).toLocaleString():"No MIDI is sent until you explicitly choose an instrument operation."}</small></div></div>
+      <Take5OperationStatus status={status} busy={!!busy} showIdle onRecovery={tab==="connection"?()=>{if(pending)recoveryNotice.current?.scrollIntoView({block:"center"});else setTab("backup")}:undefined}/>
       {(tab==="connection"||pending)&&<label className="check-line midi-ack"><input type="checkbox" checked={closed} disabled={!!busy} onChange={e=>setClosed(e.target.checked)}/> V1 and other MIDI applications are closed; the Take 5 is idle.</label>}
       {!closed&&tab==="connection"&&<p className="small-note">Tick the confirmation above for MIDI setup and audition.</p>}
       {pending&&<div className="midi-warning" ref={recoveryNotice}><CircleAlert size={19}/><div><b>Original sound saved for recovery</b><p>Reconnect the same Take 5 using the same ports and MIDI channel. Recovering replaces its current unsaved edit buffer, not any stored preset.</p><label className="check-line"><input type="checkbox" disabled={!!busy} checked={recover} onChange={e=>setRecover(e.target.checked)}/> Restore the saved original edit buffer</label><button className="action-primary" disabled={!closed||!recover||!!busy} onClick={restore}>Recover original sound</button></div></div>}

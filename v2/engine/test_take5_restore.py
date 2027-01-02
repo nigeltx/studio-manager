@@ -95,6 +95,73 @@ class RestoreTests(unittest.TestCase):
         self.assertEqual(self.peer.stored[2,2],program(2,2))
         self.assertFalse(restore.status(self.dest)["pending"])
 
+    def test_swap_delayed_readback_and_known_panel_reload(self):
+        source,target=(5,13),(2,13)
+        original_a,original_b=program(*source),program(*target)
+        self.peer.reload_edit_at=target
+        self.peer.delayed_at=target
+        self.peer.delay_reads=2
+        plan=self.arrange("swap",source,target)
+        self.assertEqual(self.apply(plan)["changed"],2)
+        self.assertEqual(self.peer.writes,[target,source])
+        self.assertEqual(self.peer.current,self.peer.original)
+        self.assertEqual(self.peer.stored[target],take5.program_to(original_a,*target))
+        self.assertEqual(self.peer.stored[source],take5.program_to(original_b,*source))
+        status=t5.status(self.dest)
+        self.assertFalse(status["recoveryPending"] or status["slotRecoveryPending"])
+        self.assertEqual(status["slotResult"]["operation"],"swap")
+        self.assertEqual([r["place"] for r in status["slotResult"]["rows"]],["U2-13","U5-13"])
+        self.assertIn(self.peer.original,self.peer.sent)
+
+    def test_padding_only_readback_still_verifies_full_program(self):
+        self.peer.padding_at=(2,13)
+        plan=self.arrange("swap",(5,13),(2,13))
+        self.assertEqual(self.apply(plan)["changed"],2)
+        self.assertEqual(self.peer.writes,[(2,13),(5,13)])
+        expected=take5.program_to(program(5,13),2,13)
+        actual=self.peer.stored[2,13]
+        self.assertNotEqual(actual,expected)
+        self.assertTrue(restore.program_matches(actual,expected,2,13))
+        self.assertFalse(restore.program_matches(actual,expected,5,13))
+        # Changing a real parameter, not padding, is not accepted.
+        different=bytearray(actual);different[10]^=1
+        self.assertFalse(restore.program_matches(bytes(different),expected,2,13))
+
+    def test_failed_swap_and_no_write_recovery_receipt_survives_new_status(self):
+        self.peer.mismatch_at=(2,13)
+        plan=self.arrange("swap",(5,13),(2,13))
+        with self.assertRaisesRegex(lib.LibraryError,"original preset is still stored"):
+            self.apply(plan)
+        state=t5.status(self.dest)
+        self.assertTrue(state["slotRecoveryPending"])
+        self.assertIn("U2-13",state["slotFailure"])
+        self.assertEqual(self.peer.writes,[(2,13)])
+        self.peer.mismatch_at=None
+        plan=self.recovery()
+        self.assertEqual(self.apply(plan)["changed"],0)
+        state=t5.status(self.dest)
+        self.assertFalse(state["slotRecoveryPending"])
+        self.assertIsNone(state["slotFailure"])
+        self.assertEqual(state["slotResult"]["operation"],"recovery")
+        self.assertEqual(state["slotResult"]["changed"],0)
+        self.assertEqual(state["slotResult"]["unchanged"],1)
+        self.assertEqual(state["slotResult"]["rows"],[{"place":"U2-13","name":"Synthetic 2-13"}])
+        self.assertEqual(self.peer.writes,[(2,13)])
+
+    def test_failed_original_edit_restoration_keeps_both_journals(self):
+        self.peer.reload_edit_at=(2,13)
+        self.peer.restore_fail=True
+        plan=self.arrange("swap",(5,13),(2,13))
+        with self.assertRaises(lib.LibraryError):
+            self.apply(plan)
+        self.assertEqual(self.peer.writes,[(2,13)])
+        self.assertTrue(t5.status(self.dest)["slotRecoveryPending"])
+        self.assertTrue(t5.status(self.dest)["recoveryPending"])
+        self.assertIsNone(t5.status(self.dest)["slotResult"])
+        self.assertTrue(restore.edit_path(self.dest).exists())
+        with self.assertRaisesRegex(lib.LibraryError,"edit buffer"):
+            self.recovery()
+
     def test_preview_slot_and_confirmed_restore(self):
         plan=self.preview()
         self.assertEqual(plan["changed"],1)

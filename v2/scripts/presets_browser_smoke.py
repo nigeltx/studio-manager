@@ -93,7 +93,9 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
             body=args.get("request")
             midi_calls.append((op,body))
             if op=="midi_status":
-                midi["slotRecoveryPending"]=restore.journal_path(backup_dest).exists()
+                state=t5.status(backup_dest)
+                midi["slotRecoveryPending"]=state["slotRecoveryPending"]
+                midi["slotResult"]=state["slotResult"];midi["slotFailure"]=state["slotFailure"]
                 return {"ok":True,"value":midi}
             if op=="midi_slot_audition":
                 assert body["closed"] is True
@@ -370,6 +372,12 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         assert stored_peer.writes==[(16,16),(2,1),(2,2),(2,1)]
         assert stored_peer.stored[2,1]==program(2,1)
         assert not restore.status(backup_dest)["pending"]
+        expect(dlg.get_by_text("Recovery completed and verified",exact=True)).to_be_visible()
+        dlg.get_by_role("button",name="Close Take 5").click()
+        expect(page.get_by_text("Recovery completed and verified",exact=True)).to_be_visible()
+        page.get_by_role("button",name="Read & backup",exact=True).click()
+        expect(dlg.get_by_text("Recovery completed and verified",exact=True)).to_be_visible()
+        expect(dlg.get_by_role("heading",name="Recover interrupted restore")).to_have_count(0)
         dlg.get_by_role("button",name="Close Take 5").click()
 
         # Click-to-audition and right-click operations on real grid addresses.
@@ -388,8 +396,12 @@ with tempfile.TemporaryDirectory(prefix="studio-presets-browser-") as temp:
         review=page.get_by_role("dialog",name="Swap presets")
         expect(review).to_be_visible(timeout=15000)
         assert stored_peer.writes==prior
+        stored_peer.reload_edit_at=(2,1)
+        stored_peer.delayed_at=(2,1);stored_peer.delay_reads=1
         review.get_by_role("button",name="Confirm swap").click()
-        expect(page.get_by_text("Preset arrangement verified.",exact=False)).to_be_visible(timeout=15000)
+        expect(page.get_by_text("Swap completed and verified",exact=True)).to_be_visible(timeout=15000)
+        assert stored_peer.writes[-2:]==[(2,1),(16,16)] and stored_peer.current==stored_peer.original
+        stored_peer.reload_edit_at=None;stored_peer.delayed_at=None
         expect(grid.get_by_role("button",name="U16-16 · Synthetic 2-1")).to_be_visible(timeout=15000)
         grid.get_by_role("button",name="U16-16 · Synthetic 2-1").click(button="right")
         page.locator(".bank-context").get_by_role("button",name="Move to…").click()

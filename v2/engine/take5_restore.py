@@ -1,6 +1,7 @@
 """Explicit, journaled Take 5 stored-program restore from verified V2 archives.
 
-Never send factory writes, unknown bytes, notes or edit dumps. Preview is
+Never send factory writes, unknown bytes or notes. Restore an edit buffer only
+when it matches the just-verified stored sound, using the saved original. Preview is
 read-only; its rollback ZIP is verified locally and on the Drive sync mount.
 The journal survives application interruption. Recovery is another explicit
 read/preview/confirm cycle, limited to slots from the interrupted transaction.
@@ -23,6 +24,8 @@ from sm.patches.library import formats, take5send
 from sm.patches.library import take5 as t5_data
 
 PLAN_TTL = 900
+STORE_SETTLE = 1.0
+READ_RETRY_DELAYS = (0.4, 0.8)
 
 
 def plan_path(dest):
@@ -97,17 +100,67 @@ def validate_mapping(mapping,source,targets):
     return mapping
 
 
+def program_matches(actual, expected, b, s):
+    """Validate both addresses and compare all 4096 program bytes (not wire padding)."""
+    try:
+        backup.parse_program(actual,b,s)
+        backup.parse_program(expected,b,s)
+        return t5_data.data_of(actual)==t5_data.data_of(expected)
+    except (lib.LibraryError,ValueError,TypeError):
+        return False
+
+
+def edit_matches(actual, expected):
+    return (t5.valid_edit(actual) and t5.valid_edit(expected)
+            and t5_data.data_of(actual)==t5_data.data_of(expected))
+
+
+def records_match(actual, expected):
+    return actual.keys()==expected.keys() and all(program_matches(actual[b,s],data,b,s) for (b,s),data in expected.items())
+
+
+def readback(drv,b,s,expected,first=None,*,already_read=False):
+    """Never repeat a stored write. Allow slow devices time to settle using reads only."""
+    actual=first if already_read else drv.read_program(b,s)
+    for delay in READ_RETRY_DELAYS:
+        if program_matches(actual,expected,b,s):
+            break
+        time.sleep(delay)
+        actual=drv.read_program(b,s)
+    return actual
+
+
+def stored_failure(actual,old,new,b,s):
+    where=formats.place("take5",b,s)
+    if actual is None:
+        return f"{where}: the Take 5 did not return a valid stored-program readback after the write and read-only retries."
+    if program_matches(actual,old,b,s):
+        return f"{where}: the original preset is still stored; the Take 5 did not accept the write. Check its SysEx settings and leave its panel out of menus."
+    try:
+        got=backup.parse_program(actual,b,s)
+        want=backup.parse_program(new,b,s)
+        differing=sum(a!=v for a,v in zip(t5_data.data_of(actual),t5_data.data_of(new)))
+        return f"{where}: stored readback differs from the incoming preset ({differing} of 4096 bytes; expected '{want.name}', read '{got.name}')."
+    except lib.LibraryError:
+        return f"{where}: invalid stored-program response."
+
 class WriteGate(backup.ReadOnlyDevice):
     """One exact write per explicitly armed user slot, after a matching read.
 
     The V1 send helper itself reads before writing. The gate independently binds
-    that read and exact outbound message to the verified preview. No other
-    stored writes, edit dumps, notes or channel messages may leave this gate.
+    that read and exact outbound message to the verified preview. The only
+    permitted edit write is the exact original edit after a verified stored
+    write has replaced it with that exact incoming sound. No notes or other
+    channel messages may leave this gate.
     """
     def __init__(self,raw,selected):
         super().__init__(raw,selected)
         self.arm_data=None
         self.seen=False
+        self.original_edit=None
+        self.last_edit=None
+        self.last_program=None
+        self.last_write=None
 
     def arm(self,b,s,before,desired):
         if self.arm_data is not None or not self.identified or not valid_user(b,s) or bytes(take5.req_program(b,s)) not in self.allowed:
@@ -119,8 +172,16 @@ class WriteGate(backup.ReadOnlyDevice):
 
     def request(self,msg,test,timeout=2.0):
         answer=super().request(msg,test,timeout)
-        if self.arm_data and bytes(msg)==bytes(take5.req_program(*self.arm_data[:2])):
-            self.seen=answer==self.arm_data[2]
+        request=bytes(msg)
+        if request==bytes(take5.REQ_EDIT):
+            self.last_edit=answer
+            if self.original_edit is None and t5.valid_edit(answer):
+                self.original_edit=answer
+        elif request in self.allowed:
+            self.last_program=answer
+        if self.arm_data and request==bytes(take5.req_program(*self.arm_data[:2])):
+            b,s,before,_=self.arm_data
+            self.seen=program_matches(answer,before,b,s)
         return answer
 
     def send(self,msg):
@@ -128,7 +189,42 @@ class WriteGate(backup.ReadOnlyDevice):
             t5.fail("Blocked unplanned Take 5 write or destination changed since preview.")
         self.arm_data=None
         self.seen=False
+        self.last_write=None
         self.raw.send(bytes(msg))
+        self.last_write=bytes(msg)
+
+    def restore_original_edit(self,b,s,stored,original):
+        # Called only after live readback. The device gate independently proves
+        # the exact stored write, exact incoming edit and captured original.
+        if (not self.identified or self.arm_data is not None or self.last_write!=stored
+                or original!=self.original_edit or not t5.valid_edit(original)
+                or not program_matches(self.last_program,stored,b,s)
+                or not edit_matches(self.last_edit,take5.edit_from(stored))):
+            t5.fail("Blocked unplanned Take 5 edit-buffer restore.")
+        self.raw.send(original)
+        # No second automatic edit send, even if confirmation fails.
+        self.last_write=None
+
+
+def ensure_original_edit(drv,pre,b,s,stored):
+    current=drv.read_edit_buffer()
+    if edit_matches(current,pre.original_edit):
+        return
+    # A write to the front-panel-selected program may load that stored sound.
+    # Only restore automatically if both exact incoming sound and stored slot
+    # have verified; an unrelated edit or missing reply stops the transaction.
+    if edit_matches(current,take5.edit_from(stored)):
+        try:
+            drv.dev.restore_original_edit(b,s,stored,pre.original_edit)
+            time.sleep(STORE_SETTLE)
+            if edit_matches(drv.read_edit_buffer(),pre.original_edit):
+                return
+        except Exception as e:
+            raise lib.LibraryError(f"{formats.place('take5',b,s)}: stored preset verified, but restoring the saved original edit buffer failed. Recover original sound first. {e}") from e
+        t5.fail(f"{formats.place('take5',b,s)}: stored preset verified, but the saved original edit buffer could not be restored. Recover original sound first.")
+    if current is None:
+        t5.fail(f"{formats.place('take5',b,s)}: stored preset verified, but the Take 5 did not return its edit buffer. Recover original sound first.")
+    t5.fail(f"{formats.place('take5',b,s)}: stored preset verified, but an unexpected edit-buffer change was detected. Recover original sound first.")
 
 
 @contextmanager
@@ -192,11 +288,12 @@ def status(dest):
     # Viewing status never opens a device or validates a large archive.
     path=journal_path(dest)
     if not path.exists():
-        return {"pending":False,"rollbackName":None,"attempted":0}
+        return {"pending":False,"rollbackName":None,"attempted":0,"lastResult":t5.last_slot_result(dest),"lastFailure":None}
     j=t5.read_json(path)
     if not j or not isinstance(j.get("plan"),dict) or not isinstance(j.get("attempted"),list):
         t5.fail("Stored-preset recovery record is unreadable. No restore is permitted.")
-    return {"pending":True,"rollbackName":j["plan"].get("before",{}).get("name"),"attempted":len(j["attempted"])}
+    return {"pending":True,"rollbackName":j["plan"].get("before",{}).get("name"),"attempted":len(j["attempted"]),
+            "lastResult":t5.last_slot_result(dest),"lastFailure":j.get("lastFailure")}
 
 
 def arrangement(spec):
@@ -248,7 +345,7 @@ def describe(p,source,before):
         new=desired[b,s]
         rows.append({"source":formats.place("take5",sb,ss),"destination":formats.place("take5",b,s),
                      "current":backup.parse_program(old,b,s).name,"incoming":backup.parse_program(new,b,s).name,
-                     "changed":old!=new})
+                     "changed":not program_matches(old,new,b,s)})
     return {"token":p["token"],"mode":p["mode"],"rows":rows,"changed":sum(r["changed"] for r in rows),
             "rollbackName":p["before"]["name"],"expires":p["expires"],"firmware":p["firmware"]}
 
@@ -262,7 +359,7 @@ def make_preview(dest,cfg,source_name,source_sha,manifest,source,scope,bank,slot
         if pre.os_version!=manifest["firmware"]:
             t5.fail("Backup firmware differs from the connected Take 5. Restore is blocked in this preview.")
         before=read_records(drv,selected,progress)
-        if drv.read_edit_buffer()!=pre.original_edit:
+        if not edit_matches(drv.read_edit_buffer(),pre.original_edit):
             t5.fail("The edit buffer changed during the preview. Leave the Take 5 idle and retry.")
     return save_preview(dest,cfg,source_name,source_sha,source,scope,bank,slot,mapping,mode,journal_token,progress,selected,before,pre.os_version)
 
@@ -319,7 +416,7 @@ def arrange_preview(dest,body,progress):
     cfg=configured(dest,discover=True)
     with device_for(cfg,selected) as (drv,pre):
         before=read_records(drv,selected,progress)
-        if drv.read_edit_buffer()!=pre.original_edit:
+        if not edit_matches(drv.read_edit_buffer(),pre.original_edit):
             t5.fail("The edit buffer changed during the preview. Leave the Take 5 idle and retry.")
     return save_preview(dest,cfg,None,None,before,scope,bank,slot,mapping,"restore",None,progress,selected,before,pre.os_version,arrange=spec)
 
@@ -370,19 +467,20 @@ def apply(dest,body,progress):
     if backup.drive.digest(backup.drive.target(dest)/path.name,backup.MAX_ARCHIVE)[1]!=before_digest:
         t5.fail("The rollback copy on the Drive folder no longer matches. Preview again.")
     desired=desired_for(p,source,before)
-    writes=[(b,s,before[b,s],desired[b,s]) for _,_,b,s in mapping if before[b,s]!=desired[b,s]]
+    writes=[(b,s,before[b,s],desired[b,s]) for _,_,b,s in mapping if not program_matches(before[b,s],desired[b,s],b,s)]
     # Re-read the entire target before any MIDI write. A stale preview never
     # overwrites a newer sound, even in a slot not yet reached by the loop.
     with device_for(cfg,selected) as (drv,pre):
         if pre.os_version!=p["firmware"]:
             t5.fail("Take 5 firmware changed. Create a new preview.")
         live=read_records(drv,selected,progress)
-        if live!=before or drv.read_edit_buffer()!=pre.original_edit:
+        if not records_match(live,before) or not edit_matches(drv.read_edit_buffer(),pre.original_edit):
             t5.fail("The destination changed after preview or the edit buffer changed during recheck. No presets were written; preview again.")
         # Consume the single-use confirmation before any stored-program send.
         # Interrupted operations must get a fresh recovery preview.
         plan_path(dest).unlink()
-        expected = before
+        expected = dict(live)
+        verified = dict(live)
         if writes:
             if j is None:
                 j={"schema":1,"plan":p,"attempted":[]}
@@ -400,42 +498,71 @@ def apply(dest,body,progress):
                         t5.atomic_json(journal_path(dest),j)
                     drv.dev.arm(b,s,old,new)
                     if (b,s)==(16,16):
-                        # Nigel explicitly removed V2's reserved init slot.
-                        # V1 helper still refuses it; use the existing lower-
-                        # level driver with the same guarded pre-read + readback.
-                        if drv.read_program(b,s)!=old:
+                        # V1 helper refuses U16-16; use the same guarded
+                        # pre-read and exact send, with the same settle time.
+                        if not program_matches(drv.read_program(b,s),old,b,s):
                             t5.fail("Destination changed during restore.")
-                        ok,after=drv.write_program(new,b,s)
+                        drv.dev.send(new)
+                        time.sleep(STORE_SETTLE)
+                        after=drv.read_program(b,s)
                     else:
-                        result=take5send.send_program(drv,b,s,new)
-                        ok,after=result["ok"],result["read"]
-                    if not ok or after!=new or drv.read_edit_buffer()!=pre.original_edit:
-                        t5.fail("Readback or original edit buffer did not match at "+where+".")
+                        result=take5send.send_program(drv,b,s,new,settle=STORE_SETTLE)
+                        after=result["read"]
+                    after=readback(drv,b,s,new,after,already_read=True)
+                    if not program_matches(after,new,b,s):
+                        t5.fail(stored_failure(after,old,new,b,s))
+                    # Stored bytes are verified. A known panel reload can be
+                    # safely undone using the saved edit; never ignore edits.
+                    ensure_original_edit(drv,pre,b,s,new)
+                    expected[b,s]=new
                     completed+=1
-                # A final independent pass confirms every selected destination.
-                expected={**before,**{(b,s):new for b,s,old,new in writes}}
-                if read_records(drv,selected,progress)!=expected:
-                    t5.fail("Final destination readback did not match.")
+                # Independent read-only pass of every selected destination.
+                verified={}
+                for b,s in selected:
+                    progress(len(verified),len(selected),"Final readback "+formats.place("take5",b,s))
+                    actual=readback(drv,b,s,expected[b,s])
+                    if not program_matches(actual,expected[b,s],b,s):
+                        t5.fail("Final destination readback did not match at "+formats.place("take5",b,s)+".")
+                    verified[b,s]=actual
+                if not edit_matches(drv.read_edit_buffer(),pre.original_edit):
+                    t5.fail("Final original edit-buffer verification failed. Recover original sound first.")
             except Exception as e:
-                raise lib.LibraryError("Restore stopped after "+str(completed)+" of "+str(len(writes))+" writes verified. Do not retry blindly; use Recover interrupted restore. "+str(e)) from e
+                message="Restore stopped after "+str(completed)+" of "+str(len(writes))+" writes verified. Do not retry blindly; use Recover interrupted restore. "+str(e)
+                # The original journal stays authoritative even on a recovery
+                # attempt. Persist the specific failure for the next launch.
+                if j is not None:
+                    j["lastFailure"]=message[:1500]
+                    try:
+                        t5.atomic_json(journal_path(dest),j)
+                    except OSError:
+                        pass
+                raise lib.LibraryError(message) from e
             finally:
                 try:
-                    if drv.read_edit_buffer()==pre.original_edit:
+                    if edit_matches(drv.read_edit_buffer(),pre.original_edit):
                         edit_path(dest).unlink(missing_ok=True)
                 except Exception:
                     pass
             if edit_path(dest).exists():
                 t5.fail("The original edit buffer could not be confirmed. Recover it, then recover the interrupted stored-preset restore.")
-        # Clear the interrupted journal only after all selected bytes verify.
+        # Save a durable successful receipt before retiring the journal. If
+        # persistence fails, retain the recovery journal rather than implying
+        # completion. For no-write recovery the initial live reread verified
+        # every attempted slot already matched the original backup.
+        message = ("Recovery verified." if p["mode"]=="recovery" else "Preset arrangement verified." if "arrange" in p else "Restore verified.")+" "+str(len(writes))+" written; "+str(len(mapping)-len(writes))+" already identical."
+        operation="recovery" if p["mode"]=="recovery" else p.get("arrange",{}).get("action","restore")
+        receipt={"schema":1,"operation":operation,"verifiedAt":time.time(),"changed":len(writes),
+                 "unchanged":len(mapping)-len(writes),"rollbackName":j["plan"]["before"]["name"] if operation=="recovery" and j is not None else p["before"]["name"],
+                 "message":message,"rows":[{"place":formats.place("take5",b,s),"name":backup.parse_program(verified[b,s],b,s).name} for _,_,b,s in mapping]}
+        t5.atomic_json(t5.location(dest)/"take5-slot-result.json",receipt)
         journal_path(dest).unlink(missing_ok=True)
         plan_path(dest).unlink(missing_ok=True)
-    message = ("Recovery verified." if p["mode"]=="recovery" else "Preset arrangement verified." if "arrange" in p else "Restore verified.")+" "+str(len(writes))+" written; "+str(len(mapping)-len(writes))+" already identical."
     # Only after the original transaction has fully verified and cleared its
     # recovery journal. A display-history error must not turn a verified
     # hardware write into a failed or retryable restore.
     try:
         from bank_workspace import record_restore
-        record_restore(dest, expected)
+        record_restore(dest, verified)
     except (OSError, ValueError, lib.LibraryError) as e:
         message += " Bank display history could not be saved; read the destination again."
     return {"changed":len(writes),"unchanged":len(mapping)-len(writes),"rollbackName":p["before"]["name"],"message":message}

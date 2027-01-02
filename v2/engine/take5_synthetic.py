@@ -120,11 +120,22 @@ class StoredPeer(FakeTake5):
         self.fail_at=None
         self.mismatch_at=None
         self.change_edit_at=None
+        self.reload_edit_at=None
+        self.delayed_at=None
+        self.delay_reads=0
+        self.stale={}
+        self.padding_at=None
 
     def request(self,msg,test,timeout):
         msg=bytes(msg)
         if len(msg)==7 and msg[:4]==b"\xf0\x01\x35\x05":
             key=(msg[4]+1,msg[5]+1)
+            if key in self.stale:
+                count,answer=self.stale[key]
+                if count>1:self.stale[key]=(count-1,answer)
+                else:self.stale.pop(key)
+                self.sent.append(msg)
+                return answer if test(answer) else None
             if key in self.stored:
                 self.sent.append(msg)
                 answer=self.stored[key]
@@ -141,7 +152,16 @@ class StoredPeer(FakeTake5):
         self.writes.append(key)
         if key==self.fail_at:
             raise OSError("synthetic disconnect during write")
+        old=self.stored.get(key,program(*key))
         self.stored[key]=program(*key) if key==self.mismatch_at else msg
+        if key==self.delayed_at and self.delay_reads:
+            self.stale[key]=(self.delay_reads,old)
+        if key==self.padding_at:
+            # The final six unpacked bytes are transport padding, not part of
+            # the 4096-byte program. Address and actual program stay unchanged.
+            self.stored[key]=self.stored[key][:-2]+b"\x01\xf7"
+        if key==self.reload_edit_at:
+            self.current=take5.edit_from(msg)
         if key==self.change_edit_at:
             self.current=dump("Unexpected edit")
 
@@ -175,11 +195,18 @@ def restore_selftest():
             assert peer.stored[16,16]==take5.program_to(program(1,1),16,16)
             assert not restore.status(dest)["pending"] and not restore.edit_path(dest).exists()
             assert peer.current==peer.original
+            # The selected slot may load the new stored preset and a slow
+            # reply may still show the previous sound. No second stored send.
+            peer.reload_edit_at=(2,1)
+            peer.delayed_at=(2,1);peer.delay_reads=1
             plan=restore.arrange_preview(dest,{"closed":True,"action":"move","source":[16,16],"target":[2,1]},lambda *_:None)
             assert plan["changed"]==2 and len(peer.writes)==1
             assert restore.apply(dest,{"closed":True,"token":plan["token"],"confirm":True},lambda *_:None)["changed"]==2
             assert peer.stored[2,1]==take5.program_to(program(1,1),2,1)
             assert peer.stored[16,16]==restore.basic_program(16,16)
+            assert peer.writes==[(16,16),(2,1),(16,16)] and peer.current==peer.original
+            receipt=t5.status(dest)["slotResult"]
+            assert receipt["operation"]=="move" and receipt["changed"]==2 and len(receipt["rows"])==2
             # Actual slot audition gate (including factory), with no stored sends.
             gate=t5.EditOnlyDevice(peer,(17,1))
             drv=take5.Take5(gate);pre=drv.preflight()
@@ -190,4 +217,15 @@ def restore_selftest():
             writes=list(peer.writes)
             result=t5.audition_with_driver(drv,pre,p,t5.PHRASES["single"],70,restore.edit_path(dest),"Synthetic Take 5 In","Synthetic Take 5 Out",wait=lambda _:None)
             assert result["restored"] and peer.writes==writes and peer.current==peer.original
+            peer.reload_edit_at=None;peer.delayed_at=None;peer.mismatch_at=(3,1)
+            plan=restore.arrange_preview(dest,{"closed":True,"action":"swap","source":[2,1],"target":[3,1]},lambda *_:None)
+            try:
+                restore.apply(dest,{"closed":True,"token":plan["token"],"confirm":True},lambda *_:None)
+                raise AssertionError("mismatched slot was accepted")
+            except t5.lib.LibraryError:
+                assert restore.status(dest)["pending"] and t5.status(dest)["slotFailure"]
+            peer.mismatch_at=None
+            plan=restore.recovery_preview(dest,{"closed":True},lambda *_:None)
+            assert restore.apply(dest,{"closed":True,"token":plan["token"],"confirm":True},lambda *_:None)["changed"]==0
+            assert t5.status(dest)["slotResult"]["operation"]=="recovery" and not restore.status(dest)["pending"]
     return True
