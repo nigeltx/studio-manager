@@ -48,8 +48,9 @@ def build_html(std: dict, pattern=None) -> str:
                 else:
                     cells.append('<td class="none">—</td>')
             else:
-                shared = "<br/><span class='sh'>shared</span>" if S.shared(one, voice) else ""
-                cells.append(f"<td>{_e(S.text(one, voice))}{shared}</td>")
+                shared = "<span class='sh'> shared</span>" if S.shared(one, voice) else ""
+                # 1.74: with a fourth machine the long cells squeezed the voice names to a letter or two a line
+                cells.append(f"<td>{_e(S.text(one, voice)).replace(' · ', '<br/>')}{shared}</td>")
         rows.append(f'<tr{mark}><th class="voice">{_e(label)}</th>' + "".join(cells) + "</tr>")
     why = []
     for n in names:

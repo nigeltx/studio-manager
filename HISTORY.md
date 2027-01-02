@@ -2182,3 +2182,16 @@ followed on the same branch. Two things moved: Kits' eleven toolbar words became
 and Sync left out on their own, and Samples' Show box went from the toolbar to the top right of its list.
 
 Transitions, which spec 34 had down for 1.73, move to the next one.
+
+## 1.74 — the Tonverk as a drum target (1 Jan 2027)
+
+Nigel: *i have added the elektron tonverk to my rig. This will be my new drum machine. I need it integrated into Studio
+Manager, especially since the Tonverk now adds drum kits, and make it a drum target*. And, asked about the MPC: *if the
+tonverk works, the mpc will likely be leaving*.
+
+A Tonverk drum kit is a Subtracks instrument: eight sounds on one track, on fixed notes. DRUMS-3 has sixteen, so he chose
+two tracks, on channels 10 and 11. The Tonverk Bench Test (Drive, Studio Manager › Tonverk Bench Test) proved it the same
+evening: kits written on the PC load, all sixteen sounds play in order, velocity works. This release is the first part, the
+mapping and the Deluge's TONVERK kit. Next are Samples' TARGETS › Tonverk, then building and syncing Tonverk kits, then
+the song card, then turning the DRUMS-3 MPC kits into Tonverk kits. The file facts are in the claude.ai project at
+`claude/tonverk/plan-and-facts-2027-01-01.md`. Song transitions wait until after it.

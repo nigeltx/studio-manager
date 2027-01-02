@@ -54,8 +54,11 @@ class DelugeKitsDialog(QDialog):
         top.addWidget(QLabel("MIDI channel"))
         self.channel = QSpinBox()
         self.channel.setRange(1, 16)
+        self.channel.setMinimumWidth(80)
+        self.second = style.muted(QLabel(""))              # the Tonverk's second track (1.74)
         self.channel.valueChanged.connect(self._channel_changed)
         top.addWidget(self.channel)
+        top.addWidget(self.second)
         top.addStretch(1)
         v.addLayout(top)
 
@@ -91,25 +94,30 @@ class DelugeKitsDialog(QDialog):
 
     def _channel_changed(self, *_):
         style.ui_set(f"drumkit_channel_{self.name()}", self.channel.value())
-        self._say_where()
+        self._fill()
 
     def _fill(self, *_):
         name = self.name()
         style.ui_set("drumkit_last", name)
         saved = style.ui_get(f"drumkit_channel_{name}")
+        std = self.stds.get(D.KITS[name]["standard"]) or {}
+        more = S.tracks(std) - 1                  # a second track needs the next channel, so 16 is out of reach
         self.channel.blockSignals(True)
+        self.channel.setMaximum(16 - more)
         self.channel.setValue(int(saved) if isinstance(saved, int) and 1 <= saved <= 16
                               else D.channel_of(name, self.stds))
         self.channel.blockSignals(False)
-        std = self.stds.get(D.KITS[name]["standard"]) or {}
+        self.second.setText(f"and {self.channel.value() + 1}" if more else "")
         tracks = bool(std.get("track_notes"))
         self.about.setText(D.KITS[name]["about"])
-        heads = ["Row", "Voice"] + (["Track"] if tracks else []) + ["Note sent"]
+        heads = ["Row", "Voice"] + (["Track"] if tracks else ["Track", "Sound", "Channel"] if more else []) \
+            + ["Note sent"]
         self.table.clear()
         self.table.setColumnCount(len(heads))
         self.table.setHorizontalHeaderLabels(heads)
         try:
             rows = D.rows(name, self.stds)
+            where = D.row_channels(name, self.stds, self.channel.value())
             self.write_btn.setEnabled(True)
         except D.KitError as e:
             rows = []
@@ -118,10 +126,14 @@ class DelugeKitsDialog(QDialog):
         # The Deluge shows row 1 at the bottom; a list reads top down, so the kit is listed the way it is
         # numbered and the caption says which end is the bottom.
         self.table.setRowCount(len(rows))
-        for r, (row, v, label, note) in enumerate(rows):
+        for r, (row, v, label, at) in enumerate(rows):
+            ch, note = where[r]
             cells = [str(row), S.VOICE_LABELS.get(v, label)]
             if tracks:
                 cells.append(str(note + 1))
+            elif more:
+                track, sound, _note = S.sends(std, at)
+                cells += [str(track + 1), str(sound), str(ch)]
             cells.append(f"{S.note_name(note)}  ({note})")
             for c, text in enumerate(cells):
                 it = QTableWidgetItem(text)
@@ -136,11 +148,17 @@ class DelugeKitsDialog(QDialog):
         name = self.name()
         rec = D.last_write(self.root) if self.root else None
         self.undo_btn.setEnabled(bool(rec))
-        text = (f"Writes <b>{D.KITS[name]['file']}</b> on the Deluge, every row on MIDI channel "
-                f"{self.channel.value()}. Row 1 is the bottom row. Note names are the Deluge's (middle C = C3).")
+        ch = self.channel.value()
+        two = S.tracks(self.stds.get(D.KITS[name]["standard"]) or {}) > 1
+        on = (f"with track 1 on MIDI channel {ch} and track 2 on {ch + 1}" if two
+              else f"every row on MIDI channel {ch}")
+        text = (f"Writes <b>{D.KITS[name]['file']}</b> on the Deluge, {on}. Row 1 is the bottom row. Note names are the Deluge's (middle C = C3).")
         if name == "Syntakt":
             text += (" On the Syntakt, set the Auto Channel (or a track channel) to the same channel; notes 0–11 "
                      "trigger tracks 1–12.")
+        if name == "Tonverk":
+            text += (f" On the Tonverk, go to SETTINGS › MIDI CONFIG › CHANNELS and set the kit's two tracks to {ch} "
+                     f"and {ch + 1}. Keep AUTO CHANNEL off both, or that track hears nothing.")
         self.where.setText(text)
 
     # ------------------------------------------------------------------ the Deluge

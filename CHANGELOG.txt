@@ -1,3 +1,13 @@
+Studio Manager 1.74.0
+
+- The Tonverk is a drum target. Kits › Deluge drum kits… has a Tonverk kit: it writes KITS/TONVERK.XML to your Deluge,
+  and your drum patterns play on the Tonverk as they are.
+- A drum kit is two Tonverk tracks. Track 1, on MIDI channel 10, is kick, snare, closed hat, open hat, rim, clap, ride
+  and crash. Track 2, on channel 11, is shaker, the three toms and Perc/FX 1-4. Kick 2 plays Perc/FX 4's sound.
+- You can change the first channel in that window; the second track always uses the next one up.
+- Patterns › Mappings… has a Tonverk column, and its printed sheet is easier to read with four machines on it.
+- The MPC and Syntakt kits are unchanged, so loading the other kit on the Deluge still swaps drum machines.
+
 Studio Manager 1.73.0
 
 - A new look in every section and pop-up: dark with copper, and a light version to match. It follows your Windows

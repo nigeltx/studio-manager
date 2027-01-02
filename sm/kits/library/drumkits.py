@@ -9,6 +9,9 @@ channel. For the MPC that note is the pad's own, 36 to 52. For the Syntakt it is
 0 to 11, taken from the Syntakt standard in `sm/patterns/standards.py` - so the sixteen voices fold onto twelve
 tracks in the kit, and no pattern needs a second file. Swapping drum machines is loading the other kit.
 
+The Tonverk (1.74) is two tracks that answer the same eight notes, so its rows go out on TWO channels: the one
+chosen for track 1, and the next one up for track 2 (`row_channels`).
+
 How a kit is written is the Patterns send's own machinery (`sm/patterns/send.py`), not a second copy of it:
 the file goes to a temporary name, is read back byte for byte, and only then takes its real name; a kit that
 was already there goes to SM_TRASH at the top of the card, never deleted; Undo puts it back, and refuses when
@@ -38,6 +41,9 @@ HISTORY = "deluge-kits.json"
 # The drum machines a Deluge kit can be written for. `standard` says which note each DRUMS-3 voice sends; the
 # channel is the standard's own when it has one (the Syntakt's is 10, Nigel's choice), else the one here.
 KITS = {
+    "Tonverk": {"standard": "Tonverk", "file": "KITS/TONVERK.XML", "channel": 10,
+                "about": "Two Tonverk tracks of eight sounds each. Both answer the same eight notes (60-72), so each "
+                         "track has its own MIDI channel. Kick 2 plays Perc/FX 4's sound."},
     "MPC": {"standard": "DRUMS-3", "file": "KITS/Mpc.XML", "channel": 10,
             "about": "The MPC's pads A01-A16 and B01: notes 36-52, one row per pad."},
     "Syntakt": {"standard": "Syntakt", "file": "KITS/SYNTAKT.XML", "channel": 10,
@@ -72,8 +78,8 @@ def channel_of(name: str, stds: dict) -> int:
 
 
 def rows(name: str, stds: dict) -> list:
-    """[(row 1-based, voice, row name, note)], bottom row first: DRUMS-3's seventeen rows, each with the note the
-    drum machine wants for that voice. A voice the machine's standard cannot place stops the kit, with its
+    """[(row 1-based, voice, row name, place)], bottom row first: DRUMS-3's seventeen rows, each with the place the
+    drum machine wants for that voice - its note, except on the Tonverk (`standards.sends`). A voice the machine's standard cannot place stops the kit, with its
     name - a row sending a guessed note would play the wrong drum, which is worse than no kit."""
     if name not in KITS:
         raise KitError(f"There is no Deluge kit called {name}.")
@@ -94,12 +100,26 @@ def rows(name: str, stds: dict) -> list:
     return out
 
 
+def row_channels(name: str, stds: dict, channel: int | None = None) -> list:
+    """[(MIDI channel, note)] for each of `rows`, channels counted from 1. A machine played on one channel sends
+    every row there; the Tonverk's second track is on the next channel up."""
+    std = stds[KITS[name]["standard"]]
+    ch = int(channel if channel is not None else channel_of(name, stds))
+    last = ch + S.tracks(std) - 1
+    if ch < 1 or last > 16:
+        raise KitError(f"MIDI channel {last if ch >= 1 else ch} doesn't exist: 1 to 16."
+                       + (f" The {name} uses {S.tracks(std)} channels in a row." if S.tracks(std) > 1 else ""))
+    out = []
+    for _row, _v, _label, at in rows(name, stds):
+        track, _sound, note = S.sends(std, at)
+        out.append((ch + track, note))
+    return out
+
+
 def kit_xml(name: str, stds: dict, channel: int | None = None, template: str = "") -> str:
     """The Deluge kit file. `channel` counts from 1, as the Deluge and the Dispatch show it; the file counts
     from 0 (`<midiOutput channel="9">` is channel 10)."""
-    ch = channel if channel is not None else channel_of(name, stds)
-    if not 1 <= int(ch) <= 16:
-        raise KitError(f"MIDI channel {ch} doesn't exist: 1 to 16.")
+    where = row_channels(name, stds, channel)
     with open(template or template_path(), encoding="utf-8") as f:
         xml = f.read()
     found = _MIDI_ROW.findall(xml)
@@ -108,9 +128,9 @@ def kit_xml(name: str, stds: dict, channel: int | None = None, template: str = "
         raise KitError("The kit template has no MIDI row to copy.")
     proto = found[0]
     out = []
-    for _row, _v, label, note in rows(name, stds):
+    for (_row, _v, label, _at), (ch, note) in zip(rows(name, stds), where):
         r = re.sub(r'name="[^"]*"', f'name="{label}"', proto, count=1)
-        r = re.sub(r'channel="\d+"', f'channel="{int(ch) - 1}"', r, count=1)
+        r = re.sub(r'channel="\d+"', f'channel="{ch - 1}"', r, count=1)
         r = re.sub(r'note="\d+"', f'note="{note}"', r, count=1)
         out.append(r)
     new = xml[:m.start(2)] + "".join(out) + xml[m.end(2):]

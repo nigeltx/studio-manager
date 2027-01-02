@@ -151,6 +151,27 @@ BUILT_IN: dict = {
                  "click": "the Syntakt kit has no kick click - a click belongs in the kick",
                  "trig": "TRIG went with the Syntakt in 1.26"},
     },
+    "Tonverk": {
+        # 1.74 (Nigel, 1 Jan 2027: *This will be my new drum machine ... make it a drum target*). A Tonverk drum
+        # kit is a Subtracks instrument: eight sounds on ONE track, played by eight fixed notes (`subtracks`,
+        # manual OS 1.5.2 section 8.4). DRUMS-3 has sixteen voices, so a kit is TWO tracks, on channels 10 and
+        # 11 (his answer: *you can use channels 10 and 11*). Both tracks answer the SAME eight notes and only
+        # the channel tells them apart, so a place here is the SOUND counted over both tracks, 0-15, and never
+        # a note: `sends` turns it into the track, the sound and the note. Proven on his Tonverk the same day
+        # (the Tonverk Bench Test: all sixteen in order, velocity, both tracks at once).
+        # Like the Syntakt it has no base and nothing is ever sent in it; the Deluge's TONVERK kit does it.
+        "kind": "notes", "device": "Elektron Tonverk, played by the Deluge's Tonverk kit", "positions": 16,
+        "subtracks": [60, 62, 64, 65, 67, 69, 71, 72], "deluge_kit": "Tonverk", "channel": 10,
+        "about": "Two tracks of eight sounds, on MIDI channels 10 and 11. Track 1: kick, snare, hats, rim, clap, "
+                 "ride, crash. Track 2: shaker, three toms low to high, Perc/FX 1-4. The rumble shares "
+                 "Perc/FX 4. DRUMS-3 patterns play on it unchanged through the Deluge's Tonverk kit.",
+        "places": {"kick": 0, "snare": 1, "chat": 2, "ohat": 3, "rim": 4, "clap": 5, "ride": 6, "crash": 7,
+                   "shaker": 8, "toml": 9, "tomm": 10, "tomh": 11, "perc": 12, "perc2": 13, "perc3": 14,
+                   "perc4": 15, "kick2": 15},
+        "cant": {"vocal": "the Tonverk kit has no vocal sound (vocals go on a track of their own)",
+                 "click": "the Tonverk kit has no kick click - a click belongs in the kick sample",
+                 "trig": "TRIG went with the Syntakt in 1.26"},
+    },
 }
 WRITTEN_IN = "DRUMS-3"         # what the library is written in (1.58; DRUMS-2 from 1.1 to 1.57)
 UNSAID = "DRUMS-2"              # what a kit .pmpat that names no layout was written in: every one is pre-1.58
@@ -330,6 +351,22 @@ def note_name(n: int) -> str:
     return f"{NOTE_LETTERS[n % 12]}{n // 12 - 2}"
 
 
+def sends(std: dict, at: int) -> tuple:
+    """(track from 0, sound from 1 or 0, note) for a place in this standard. Only a standard with `subtracks`
+    spreads its places over tracks (1.74, the Tonverk); for every other one the place IS the note, on track 0."""
+    notes = std.get("subtracks")
+    if not notes:
+        return 0, 0, at
+    track, i = divmod(int(at), len(notes))
+    return track, i + 1, notes[i]
+
+
+def tracks(std: dict) -> int:
+    """How many tracks, so MIDI channels, this standard's places need."""
+    notes = std.get("subtracks")
+    return -(-int(std.get("positions") or len(notes)) // len(notes)) if notes else 1
+
+
 def text(std: dict, voice: str) -> str:
     """The cell on the mapping card: where this voice lands, said the way the device says it."""
     at = place(std, voice)
@@ -340,6 +377,9 @@ def text(std: dict, voice: str) -> str:
         return f"row {at + 1}"
     if kind == "notes" and std.get("track_notes"):
         return f"track {at + 1} · note {at} ({note_name(at)})"
+    if kind == "notes" and std.get("subtracks"):
+        track, sound, note = sends(std, at)
+        return f"track {track + 1} sound {sound} · note {note}"
     if kind == "notes":
         return f"note {at}"
     if kind == "pads":
@@ -444,6 +484,19 @@ def parse(std: dict, said: str):
         if hit:
             return max(0, int(hit.group(1)) - 1)
         return nums[0]
+    if kind == "notes" and std.get("subtracks"):
+        # 1.74: "track 2 sound 3 · note 64". A note alone names two sounds, so it is read only with its track; a
+        # bare number is the sound counted over both tracks, 1-16. Anything else has no place, never a guess.
+        per = std["subtracks"]
+        got = {w: re.search(w + r"\s*(\d+)", said, re.I) for w in ("track", "sound", "note")}
+        n = {w: int(h.group(1)) for w, h in got.items() if h}
+        if "sound" in n and "track" in n:
+            at = (n["track"] - 1) * len(per) + n["sound"] - 1 if 1 <= n["sound"] <= len(per) else -1
+        elif "note" in n and "track" in n:
+            at = (n["track"] - 1) * len(per) + per.index(n["note"]) if n["note"] in per else -1
+        else:
+            at = n.get("sound", -1 if n else nums[0]) - 1
+        return at if 0 <= at < len(per) * tracks(std) else None
     if kind == "rows":
         return max(0, nums[0] - 1)                      # the card counts rows from 1, as the Deluge does
     if kind == "notes":

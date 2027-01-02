@@ -73,8 +73,8 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         # 1.64 (Nigel, 16 Dec 2026: the Syntakt standing in for the MPC). The Deluge kit that plays DRUMS-3
         # patterns on an outside drum machine - one row per voice, each sending that machine's note.
         self.drumkits_act = QAction("Deluge drum kits\u2026", self)
-        self.drumkits_act.setToolTip("Write the Deluge kit that plays your DRUMS-3 patterns on the MPC or the "
-                                     "Syntakt. Shows the rows first; Undo puts back what was there.")
+        self.drumkits_act.setToolTip("Write the Deluge kit that plays your DRUMS-3 patterns on the "
+                                     "Tonverk, the MPC or the Syntakt. Shows the rows first; Undo puts back what was there.")
         self.drumkits_act.triggered.connect(lambda: self.deluge_drum_kits())
         # 1.33: the MPC is the studio's drum machine and sample player now (Nigel, 8 Dec 2026), so Kits has
         # a second instrument. This one does not read kits into the library — it rewrites the note map of
@@ -296,7 +296,7 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         run_job(Job(work, wants_progress=True), done=done, failed=failed, progress=progress)
 
     def deluge_drum_kits(self):
-        """Kits › Deluge drum kits… (1.64): see and write the Deluge kit for the MPC or the Syntakt."""
+        """Kits › Deluge drum kits… (1.64): see and write the Deluge kit for the Tonverk, the MPC or the Syntakt."""
         from .drumkits_ui import DelugeKitsDialog
         if not self.root:
             QMessageBox.information(self, APP, "Set your Studio folder in Settings first.")

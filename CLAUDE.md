@@ -202,6 +202,15 @@ which is why a pattern needs no second file; giving it a base would fold every s
 `Kits\_Studio Manager\deluge-kits.json`. Its rows are his, settled in chat; `tests/kits/test_drumkits.py`
 holds them as `NIGELS`.
 
+**The Tonverk is two tracks played through a Deluge kit** (1.74, Nigel, 1 Jan 2027: *This will be my new drum machine*).
+A Tonverk kit is a Subtracks instrument: eight sounds on ONE track, on notes 60 62 64 65 67 69 71 72, always. DRUMS-3 is
+split over two tracks on channels 10 and 11, and **both answer the same eight notes**, so a place in the `Tonverk` standard
+is the SOUND counted over both tracks (0-15), never a note; `standards.sends` gives the track and note, and
+`drumkits.row_channels` the channel (the second track is always the next one up). Comparing its places with notes is a bug.
+Proven on his Tonverk (`tests/kits/test_tonverk_kit.py` `PROVEN`). The rumble shares Perc/FX 4. Like the Syntakt it has no
+`base` and is never sent in. What its card and its .eldrum / .tvpst files hold is in the claude.ai project,
+`claude/tonverk/plan-and-facts-2027-01-01.md`; the Kits and Samples halves are not built yet.
+
 **Every send writes a Deluge kit, and `base` is the whole path to an external drum machine.** A Deluge kit row
 can be a `<midiOutput channel note>` row, so the Deluge sequences and the MPC makes the sound. That is what a
 `notes` standard's **`base`** is for (1.20, Nigel: *I may have gm kits on my gear*): `standards.row_for` turns a
