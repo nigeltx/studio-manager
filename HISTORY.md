@@ -2172,7 +2172,7 @@ all 99 with the pedal on its factory channel, 1, and the header was copied from 
 the pedal's MIDI channel, and Claude had then told him to set the pedal to 14. Meris's older format says so in print.
 The pretend pedal in the tests answered on any channel, which is why nothing caught it; it now ignores the wrong one.
 
-## The new look (branch `ui-refresh`, started 1 Jan 2027)
+## 1.73 — the new look (1 Jan 2027)
 
 *"New UI for Studio Manager. I don't like the current UI."* A second version was under way on `v2-development`: React in
 a Tauri shell with a Python engine beside it. Nigel: *"it is re-inventing the wheel"*. He chose to keep this app and
@@ -2180,3 +2180,5 @@ give it a new face instead, with that version's dark and copper look as the targ
 Songs and Presets. He said yes to the look, and Patterns, Kits, Samples and Effects
 followed on the same branch. Two things moved: Kits' eleven toolbar words became Deluge ▾ and MPC ▾ with New MPC kit
 and Sync left out on their own, and Samples' Show box went from the toolbar to the top right of its list.
+
+Transitions, which spec 34 had down for 1.73, move to the next one.

@@ -1,4 +1,13 @@
-Studio Manager 1.72.2
+Studio Manager 1.73.0
 
-- Read from pedal works with the Mercury X on any MIDI channel. It only worked on channel 1 before, so a pedal set to
-  the Setup Guide's channel 14 was reported as connected but not answering.
+- A new look in every section and pop-up: dark with copper, and a light version to match. It follows your Windows
+  setting, as before. Every feature is still here.
+- Songs: the card is a set of panels with each one's buttons beside its title. The side panel shows only when a sound
+  or sample is picked.
+- Patterns: the step view follows the theme. Quieter notes are fainter, and fills have a blue outline.
+- Presets: the list says what it is showing and how many, and ratings are gold stars. The Take 5 and Sub 37 bank
+  grids are dark in dark mode.
+- Kits: the toolbar has one menu for the Deluge and one for the MPC. New MPC kit and Sync with MPC keep their own
+  buttons.
+- Samples: the one-shots and loops box is at the top right of the list.
+- Effects: each group of controls is a panel of its own.
