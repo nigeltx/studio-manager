@@ -18,6 +18,7 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QDialog, QFileDialog, QMenu, QMessageBox, QTreeWidgetItem
 
+from sm.ui import look
 from sm.samples import APP_NAME
 from sm.samples.library import types as stypes
 from sm.samples.mpc import card as mpc
@@ -134,7 +135,7 @@ class MpcMixin:
         else:
             it = QTreeWidgetItem([f"MPC  ({self.mpc_state})"])
             it.setData(0, Qt.UserRole, ("mpcroot", None))
-            it.setForeground(0, Qt.gray)
+            it.setForeground(0, look.q("muted"))
             it.setToolTip(0, CONTROLLER)
             targets.addChild(it)
 

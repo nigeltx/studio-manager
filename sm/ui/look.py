@@ -41,9 +41,12 @@ TOKENS = {
     "on_synth":   ("#efede8", "#2b2a28"),     # a row whose sound is on a synth now
     "gold":       ("#a66d12", "#e5b04f"),     # rating stars
     "star_off":   ("#cfc9bd", "#4a4844"),
+    "trans":      ("#f6e7c1", "#574216"),     # a transition in the arrangement, and the text on it
+    "trans_ink":  ("#5c3d00", "#ffe3a3"),
     "warn":       ("#9a3f0c", "#f2b27a"),     # text that wants attention
     "warn_bg":    ("#fdebd6", "#3a2a1a"),
     "in_lib":     ("#e6e2da", "#3a3935"),     # a slot holding a sound that is in the library
+    "cool":       ("#2b6a99", "#86b9de"),     # a second voice beside copper: a fill's outline, a mark that isn't a warning
     "danger":     ("#b3261e", "#f2938a"),
 }
 _dark = False
@@ -219,16 +222,15 @@ QPushButton { background: @raised; color: @ink; border: 1px solid @line; border-
 QPushButton:hover { background: @hover; border-color: @line_strong; }
 QPushButton:pressed { background: @select; }
 QPushButton:checked { background: @select; border-color: @accent; }
-QPushButton:default { border-color: @accent; }
 QPushButton:focus { border-color: @accent; }
 QPushButton:disabled { color: @off; background: transparent; }
 QPushButton:flat { background: transparent; border-color: transparent; color: @muted; padding: 3px 6px; }
 QPushButton:flat:hover { background: @hover; color: @ink; }
 QPushButton::menu-indicator { image: none; width: 0; }
 QPushButton[small="true"] { padding: 5px 0; }
-QPushButton[primary="true"] { background: @accent; color: @accent_ink; border-color: @accent; font-weight: 600; }
-QPushButton[primary="true"]:hover { background: @accent_hover; border-color: @accent_hover; }
-QPushButton[primary="true"]:disabled { background: @raised; color: @off; border-color: @line; }
+QPushButton[primary="true"], QDialogButtonBox QPushButton:default { background: @accent; color: @accent_ink; border-color: @accent; font-weight: 600; }
+QPushButton[primary="true"]:hover, QDialogButtonBox QPushButton:default:hover { background: @accent_hover; border-color: @accent_hover; }
+QPushButton[primary="true"]:disabled, QDialogButtonBox QPushButton:default:disabled { background: @raised; color: @off; border-color: @line; }
 QPushButton[chip] { text-align: center; }
 QPushButton[chip="on"] { background: @select; color: @ink; border: 1px solid @accent; border-radius: 10px; padding: 2px 9px; }
 QPushButton[chip="guess"] { background: transparent; color: @muted; border: 1px dashed @line_strong; border-radius: 10px; padding: 2px 9px; }
@@ -245,7 +247,7 @@ QComboBox::drop-down { border: 0; width: 22px; }
 QComboBox::down-arrow { %(down)s width: 12px; height: 12px; }
 QComboBox::down-arrow:disabled { %(down_off)s }
 QComboBox QAbstractItemView { background: @raised; border: 1px solid @line; padding: 3px; selection-background-color: @select; selection-color: @ink; }
-QSpinBox, QDoubleSpinBox { padding-right: 2px; }
+QSpinBox, QDoubleSpinBox { padding-right: 2px; min-height: 19px; }
 QSpinBox::up-button, QDoubleSpinBox::up-button { border: 0; width: 18px; subcontrol-origin: border; subcontrol-position: top right; }
 QSpinBox::down-button, QDoubleSpinBox::down-button { border: 0; width: 18px; subcontrol-origin: border; subcontrol-position: bottom right; }
 QSpinBox::up-arrow, QDoubleSpinBox::up-arrow { %(up)s width: 9px; height: 9px; }
@@ -307,11 +309,15 @@ QStatusBar { background: @window; border-top: 1px solid @line; color: @muted; }
 QStatusBar QLabel { color: @muted; }
 QStatusBar::item { border: 0; }
 
+QWidget#bar { background: @window; border-bottom: 1px solid @line; }
+QPushButton[pad="true"] { text-align: left; padding: 6px 9px; border-radius: 8px; }
+QPushButton[pad="true"]:checked { background: @select; border: 1px solid @accent; }
 QFrame[panel="true"] { background: @surface; border: 1px solid @line; border-radius: 9px; }
 QFrame[panel="inset"] { background: @window; border: 1px solid @line; border-radius: 8px; }
 QFrame[panel="warn"] { background: @warn_bg; border: 1px solid @warn; border-radius: 8px; }
 QFrame[rule="true"] { background: @line; border: 0; max-height: 1px; min-height: 1px; }
 QWidget[pane="true"] { background: @surface; }
+QLabel[box="true"] { background: @raised; color: @ink; border: 1px solid @line; border-radius: 6px; padding: 9px; }
 QLabel[tone="muted"] { color: @muted; }
 QLabel[tone="soft"] { color: @soft; }
 QLabel[tone="warn"] { color: @warn; }

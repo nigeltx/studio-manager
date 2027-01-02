@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComb
                                QSlider, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
 from sm import genres as _genres
-from sm.ui import style
+from sm.ui import look, style
 
 from ..library import mpcbuild as B
 
@@ -81,7 +81,7 @@ class PadButton(QPushButton):
         self.i = i
         self.setCheckable(True)
         self.setMinimumSize(132, 64)
-        self.setStyleSheet("text-align:left; padding:4px;")
+        look.mark(self, pad=True)
 
 
 class BuildDialog(QDialog):
@@ -139,11 +139,11 @@ class BuildDialog(QDialog):
             top.addLayout(row)
         else:
             self.name_edit = None
-        body = QHBoxLayout(); top.addLayout(body, 1)
+        top.setContentsMargins(20, 16, 20, 16); top.setSpacing(12)
+        body = QHBoxLayout(); body.setSpacing(14); top.addLayout(body, 1)
 
-        left = QVBoxLayout(); body.addLayout(left, 3)
-        left.addWidget(style.heading("Bank A — the pads as they sit on the MPC"))
-        grid = QGridLayout(); left.addLayout(grid)
+        lbox = style.Panel("Bank A — the pads as they sit on the MPC"); left = lbox.body; body.addWidget(lbox, 3)
+        grid = QGridLayout(); grid.setSpacing(8); left.addLayout(grid)
         self.group = QButtonGroup(self); self.group.setExclusive(True)
         self.buttons: dict[int, PadButton] = {}
         for r, row in enumerate(GRID):
@@ -169,7 +169,7 @@ class BuildDialog(QDialog):
                                           "B plays B01.")))
         left.addStretch(1)
 
-        right = QVBoxLayout(); body.addLayout(right, 2)
+        rbox = style.Panel(); right = rbox.body; body.addWidget(rbox, 2)
         self.pad_title = style.heading("")
         right.addWidget(self.pad_title)
         form = QFormLayout(); right.addLayout(form)
@@ -186,11 +186,12 @@ class BuildDialog(QDialog):
         form.addRow("Tune", tunes)
         form.addRow("Pan", pans)
         form.addRow("Choke group", self.choke)
+        style.form(form)
         for w in (self.level, self.tune, self.fine, self.choke):
             w.valueChanged.connect(self._settings_changed)
         self.pan.valueChanged.connect(self._settings_changed)
 
-        right.addWidget(style.heading("PICK A SAMPLE"))
+        right.addWidget(style.heading("Pick a sample"))
         srow = QHBoxLayout()
         self.search = QLineEdit(); self.search.setPlaceholderText("Search the library")
         self.search.setClearButtonEnabled(True)
@@ -200,7 +201,7 @@ class BuildDialog(QDialog):
         right.addLayout(srow)
         self.list = QTableWidget(0, 3)
         self.list.setHorizontalHeaderLabels(["ID", "Name", "Pack"])
-        style.table(self.list)
+        style.table(self.list, name=1)
         self.list.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.list.setSelectionMode(QAbstractItemView.SingleSelection)
         self.list.setEditTriggers(QAbstractItemView.NoEditTriggers)
@@ -212,7 +213,7 @@ class BuildDialog(QDialog):
         self.list_note = style.muted(QLabel(""))
         right.addWidget(self.list_note)
         urow = QHBoxLayout()
-        self.use_btn = QPushButton("Use on pad"); self.use_btn.clicked.connect(self.use_row)
+        self.use_btn = style.primary(QPushButton("Use on pad")); self.use_btn.clicked.connect(self.use_row)
         self.play_row_btn = QPushButton("▶ Play"); self.play_row_btn.clicked.connect(self.play_row)
         urow.addWidget(self.play_row_btn); urow.addStretch(1); urow.addWidget(self.use_btn)
         right.addLayout(urow)

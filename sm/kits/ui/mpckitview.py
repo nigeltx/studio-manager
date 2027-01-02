@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import logging
 
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QAbstractItemView, QLabel, QTableWidget, QTableWidgetItem, QVBoxLayout,
                                QWidget)
 
@@ -50,15 +51,15 @@ class MpcKitView(QWidget):
 
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(list(COLUMNS))
-        style.table(self.table)
+        style.table(self.table, name=0)
         for col, width in ((0, 110), (1, 70), (2, 70)):
             self.table.setColumnWidth(col, width)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
 
         v = QVBoxLayout(self)
-        v.setContentsMargins(12, 10, 12, 10)
-        v.setSpacing(6)
+        style.pane(self, v)
+        self.setAttribute(Qt.WA_StyledBackground)
         v.addWidget(self.title)
         v.addWidget(self.sub)
         v.addWidget(style.heading("Voices"))

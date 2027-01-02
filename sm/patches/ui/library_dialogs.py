@@ -5,16 +5,17 @@ from __future__ import annotations
 import os
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor, QGuiApplication
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QPushButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from sm.ui import look
 from ..library import layout, rebuild
 from ..library.formats import SYNTH_LABEL
 from .theme import paint
 from .models import AMBER, PICKED
 
-GREY = "#f4f4f4"
+GREY = "raised"
 
 
 def _table(headers, stretch_col):
@@ -81,7 +82,7 @@ class RebuildDialog(QDialog):
         for dst, w in self.plan.adds:
             rows.append((["Add", SYNTH_LABEL[w.synth], self._p(dst), "new in Sources"], PICKED))
         for src, dst, _ in self.plan.moves:
-            rows.append((["Move", self._synth(dst), self._p(dst), "was " + self._p(src)], "#f4f4f4"))
+            rows.append((["Move", self._synth(dst), self._p(dst), "was " + self._p(src)], "raised"))
         for p, dst in self.plan.hand:
             rows.append((["Keep in Sources › User", self._synth(p), self._p(p), "you put it there; its sound is in no source"],
                          AMBER))
@@ -137,7 +138,7 @@ class ReorganizeDialog(QDialog):
         v.addWidget(self.table, 1)
         rows = []
         for m in self.plan.moves:
-            rows.append((["Move — " + m.why, _rel(root, m.src), _rel(root, m.dst)], "#f4f4f4"))
+            rows.append((["Move — " + m.why, _rel(root, m.src), _rel(root, m.dst)], "raised"))
         for synth, f in self.plan.splits:
             rows.append((["Split a factory read", _rel(root, f),
                           f"{SYNTH_LABEL[synth]} › Sources › Factory and › User"], PICKED))
@@ -297,7 +298,7 @@ class DuplicatesDialog(QDialog):
                 ch = self.QTreeWidgetItem([("✓ " if c.kept else "set aside — ") + c.label(), str(c.n_in_file)])
                 ch.setData(0, Qt.UserRole, (gi, ci))
                 if not c.kept:
-                    ch.setForeground(0, QColor("#a2a2a2"))
+                    ch.setForeground(0, look.q("muted"))
                 it.addChild(ch)
             self.tree.addTopLevelItem(it)
         _fill(self.ptable, [([p.label(p.a), p.label(p.b), str(len(p.shared)), self._pair_state(p)], None)

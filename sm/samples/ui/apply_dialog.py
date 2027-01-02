@@ -5,6 +5,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (QDialog, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QMessageBox,
                                QPlainTextEdit, QPushButton, QVBoxLayout)
 
+from sm.ui import look
 from sm.samples.card.card import TRASH_DIR
 from sm.samples.importer import apply as ap
 
@@ -52,13 +53,13 @@ class ApplyDialog(QDialog):
             from sm.samples.importer.plan import bytes_needed
             from sm.samples.usb.usbcard import eta
             need = bytes_needed(imports) if imports else 0
-            lay.addWidget(QLabel("<span style='color:#9a3412'>Over USB to the Deluge" +
+            lay.addWidget(QLabel("<span style='color:" + look.c("warn") + "'>Over USB to the Deluge" +
                                  (f": copying samples takes {eta(need)}" if need else "") +
                                  ". Moves and renames are instant. Don't use the Deluge's file browser until it "
                                  "finishes.</span>"))
         warn = QLabel("<b>Don't remove the card or unplug the Deluge until this finishes.</b> Undo is in History "
                       "afterwards.")
-        warn.setStyleSheet("background:#fff7ed;color:#7c2d12;padding:6px;border-left:3px solid #9a3412;")
+        look.mark(warn, bar="warn")
         lay.addWidget(warn)
         row = QHBoxLayout()
         row.addStretch()

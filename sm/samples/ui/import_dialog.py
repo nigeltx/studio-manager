@@ -7,16 +7,15 @@ from collections import Counter
 from dataclasses import replace
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QButtonGroup, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
                                QGridLayout, QGroupBox, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QRadioButton,
                                QTableWidget, QTableWidgetItem, QVBoxLayout)
 
+from sm.ui import look
 from sm.samples.importer.convert import PROFILES
 from sm.samples.importer.naming import guess_vendor_pack
 from sm.samples.importer.plan import ImportBatch, build_plan, bytes_needed
 
-GREY, AMBER, GREEN = QColor("#6f6f6f"), QColor("#9a3412"), QColor("#282828")
 
 
 class ImportDialog(QDialog):
@@ -50,7 +49,7 @@ class ImportDialog(QDialog):
             if s == (g_source if g_source in ("FREE", "PAID") else "PAID"):
                 rb.setChecked(True)
         self.src_hint = QLabel("" if g_source else "← choose: did it cost money?")
-        self.src_hint.setStyleSheet("color:#9a3412;")
+        look.mark(self.src_hint, tone="warn")
         srow.addWidget(self.src_hint)
         srow.addStretch()
         grid.addLayout(srow, 0, 1)
@@ -73,7 +72,7 @@ class ImportDialog(QDialog):
         self.fade = QCheckBox("5 ms fade-out")
         for w in (self.mono, self.trim, self.norm, self.fade):
             pl.addWidget(w)
-        pl.addWidget(QLabel("<span style='color:#535353'>Always: WAV, 44.1 kHz, 24-bit, plain header, loop points kept.<br/>"
+        pl.addWidget(QLabel("<span style='color:" + look.c("soft") + "'>Always: WAV, 44.1 kHz, 24-bit, plain header, loop points kept.<br/>"
                             "Files already in that format are copied untouched.</span>"))
         top.addWidget(pbox, 2)
         lay.addLayout(top)
@@ -141,11 +140,11 @@ class ImportDialog(QDialog):
                 cell = QTableWidgetItem(text)
                 cell.setToolTip(it.src if c == 0 else text)
                 if it.skip:
-                    cell.setForeground(GREY)
+                    cell.setForeground(look.q("muted"))
                 elif c == 3 and (it.warn or "resampled" in text):
-                    cell.setForeground(AMBER)
+                    cell.setForeground(look.q("warn"))
                 elif c == 2:
-                    cell.setForeground(GREEN)
+                    cell.setForeground(look.q("ink"))
                 self.table.setItem(r, c, cell)
         active = b.active
         skipped = Counter(i.skip.split(":")[0].split(" as ")[0] for i in b.items if i.skip)
@@ -162,22 +161,22 @@ class ImportDialog(QDialog):
                          f"<b>{source}/{self.vendor.text().strip() or '…'}/{self.pack.text().strip() or '…'}</b> — "
                          "the library keeps the originals; the card gets the converted copies.")
         if not self.library_root or not os.path.isdir(self.library_root):
-            lines.append("<span style='color:#9a3412'>The library folder isn't reachable, so originals won't be copied "
+            lines.append("<span style='color:" + look.c("warn") + "'>The library folder isn't reachable, so originals won't be copied "
                          "into it. Check Settings.</span>")
         warns = sum(1 for i in active if i.warn)
         if warns:
-            lines.append(f"<span style='color:#9a3412'>{warns} with a long path</span>")
+            lines.append(f"<span style='color:{look.c('warn')}'>{warns} with a long path</span>")
         if self.card.is_usb:
             from sm.samples.usb.usbcard import eta
-            colour = "#b91c1c" if need > 5_000_000 else "#9a3412"
+            colour = look.c("danger" if need > 5_000_000 else "warn")
             lines.append(f"<span style='color:{colour}'>Over USB the copy runs at about 30 KB/s: {eta(need)}."
                          + (" For this many, the card reader is much quicker." if need > 5_000_000 else "") + "</span>")
         if free and need > free:
-            lines.append("<span style='color:#b91c1c'><b>Not enough room on the card.</b></span>")
+            lines.append("<span style='color:" + look.c("danger") + "'><b>Not enough room on the card.</b></span>")
         self.checks.setText("<br/>".join(lines))
         self.ok.setEnabled(bool(active) and not (free and need > free) and
                            (source == "FACTORY" or bool(self.vendor.text().strip() and self.pack.text().strip())))
         if source != "FACTORY" and not (self.vendor.text().strip() and self.pack.text().strip()):
-            self.checks.setText(self.checks.text() + "<br/><span style='color:#9a3412'>Fill in vendor and pack.</span>")
+            self.checks.setText(self.checks.text() + "<br/><span style='color:" + look.c("warn") + "'>Fill in vendor and pack.</span>")
         self.vendor.setEnabled(source != "FACTORY")
         self.pack.setEnabled(source != "FACTORY")

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (QCheckBox, QCompleter, QDialog, QDialogButtonBox,
                                QLineEdit, QMenu, QPushButton, QScrollArea, QTableWidget, QTableWidgetItem,
                                QVBoxLayout, QWidget, QHeaderView, QAbstractItemView)
 
+from sm.ui import look
 from sm.samples.library import search as lsearch
 from sm.samples.library import tags as ltags
 from sm.samples.library import tempokey
@@ -69,12 +70,6 @@ class FlowLayout(QLayout):
         return y + line - rect.y()
 
 
-CHIP = ("QPushButton{border:1px solid #cbcbcb;background:#f4f4f4;color:#282828;border-radius:9px;"
-        "padding:1px 8px;font-weight:600;}")
-GUESS = ("QPushButton{border:1px dashed #b4b4b4;background:#f4f4f4;color:#6f6f6f;border-radius:9px;"
-         "padding:1px 8px;}")
-
-
 class TagBox(QWidget):
     """The Tags row of the details pane: a chip per tag, guesses grey with '?', and a box to add one.
     Signals carry the tag; the window does the saving."""
@@ -109,13 +104,13 @@ class TagBox(QWidget):
         self.flow.removeWidget(self.edit)
         for t in yes:
             b = QPushButton(f"{t}  ×")
-            b.setStyleSheet(CHIP)
+            look.mark(b, chip="on")
             b.setToolTip("Click to take this tag off")
             b.clicked.connect(lambda _=False, t=t: self.taken_off.emit(t))
             self.chips.append(b)
         for t in guesses:
             b = QPushButton(f"{t} ?")
-            b.setStyleSheet(GUESS)
+            look.mark(b, chip="guess")
             b.setToolTip("Guessed from the pack or folder name — click to confirm it or take it off.\n"
                          "Guesses don't count in searches until confirmed.")
             b.clicked.connect(lambda _=False, t=t, b=b: self._guess_menu(t, b))
@@ -201,7 +196,7 @@ class TagsDialog(QDialog):
         form.addRow("", self.clear_tk)
         lay.addLayout(form)
         self.msg = QLabel()
-        self.msg.setStyleSheet("color:#9a3412;")
+        look.mark(self.msg, tone="warn")
         lay.addWidget(self.msg)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self._ok)

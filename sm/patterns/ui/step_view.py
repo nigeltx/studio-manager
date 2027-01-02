@@ -1,23 +1,17 @@
 """The step view (spec 6.3): a pattern drawn bar by bar. Drums as a row grid in the pattern's kit layout, DRUMS-3
 since 1.58 (kick at the bottom, as on the Deluge), melodic parts as a piano roll from the set's root. Velocity is the shade; probability a fainter fill
-with its percent; iterance a green badge; fill a rust outline; not-fill a dashed outline; nudge shows as an offset."""
+with its percent; iterance a badge; fill an outline; not-fill a dashed outline; nudge shows as an offset."""
 from __future__ import annotations
 
 from PySide6.QtCore import QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QFont, QPainter, QPen
+from PySide6.QtGui import QFont, QPainter, QPen
 from PySide6.QtWidgets import QSizePolicy, QWidget
 
 from sm.patterns import model as m
+from sm.ui import look
 
-NOTE = QColor("#545454")          # the note blocks; was blue until 1.9
-BADGE = QColor("#181818")         # the iterance badge, white text on it
-RUST = QColor("#9a3412")
-GRID = QColor("#e3e3e3")
-BEAT = QColor("#cbcbcb")
-BAR_LINE = QColor("#828282")
-SHADE_A = QColor("#f2f2f2")
-LABEL_W = 92
-ROW_H = 18
+LABEL_W = 96
+ROW_H = 22
 MIN_STEP_W = 9
 
 
@@ -57,9 +51,9 @@ class StepView(QWidget):
     def paintEvent(self, _ev):
         qp = QPainter(self)
         qp.setRenderHint(QPainter.Antialiasing)
-        qp.fillRect(self.rect(), QColor("#ffffff"))
+        qp.fillRect(self.rect(), look.q("surface"))
         if not self.p:
-            qp.setPen(QColor("#6f6f6f"))
+            qp.setPen(look.q("muted"))
             qp.drawText(self.rect(), Qt.AlignCenter, "Choose a pattern to see its notes")
             return
         p = self.p
@@ -70,25 +64,27 @@ class StepView(QWidget):
         small = QFont(self.font()); small.setPointSizeF(max(6.5, self.font().pointSizeF() - 2))
         qp.setFont(small)
         # header: bar numbers
-        qp.setPen(QColor("#535353"))
+        qp.setPen(look.q("muted"))
         for b in range(p.width // m.BAR + (1 if p.width % m.BAR else 0)):
             qp.drawText(QRectF(LABEL_W + b * 16 * sw + 2, 2, 60, 16), Qt.AlignLeft | Qt.AlignVCenter, f"Bar {b + 1}")
+        grid = look.q("line")
+        grid.setAlpha(110)                                  # a step's line, fainter than a beat's
         index = {k: i for i, (k, _) in enumerate(self.rows)}
         # rows and grid
         for i, (k, label) in enumerate(self.rows):
             y = top + i * ROW_H
             black = p.kind == "melodic" and (k % 12) in (1, 3, 6, 8, 10)
             root = p.kind == "melodic" and k % 12 == p.root % 12
-            qp.fillRect(QRectF(LABEL_W, y, steps * sw, ROW_H), QColor("#f5f5f5") if black else QColor("#ffffff"))
-            qp.setPen(QColor("#161616"))
+            qp.fillRect(QRectF(LABEL_W, y, steps * sw, ROW_H), look.q("raised" if black else "surface"))
+            qp.setPen(look.q("ink" if root else "soft"))
             f = qp.font(); f.setBold(bool(root)); qp.setFont(f)   # the root row is bold, not coloured
             qp.drawText(QRectF(4, y, LABEL_W - 8, ROW_H), Qt.AlignRight | Qt.AlignVCenter, label)
-            qp.setPen(QPen(GRID, 0.6))
+            qp.setPen(QPen(grid, 1))
             qp.drawLine(LABEL_W, y + ROW_H, LABEL_W + steps * sw, y + ROW_H)
         h = len(self.rows) * ROW_H
         for s_ in range(steps + 1):
             x = LABEL_W + s_ * sw
-            pen = QPen(BAR_LINE, 1.2) if s_ % 16 == 0 else QPen(BEAT, 0.8) if s_ % 4 == 0 else QPen(GRID, 0.5)
+            pen = QPen(look.q("line_strong"), 1.6) if s_ % 16 == 0 else QPen(look.q("line"), 1) if s_ % 4 == 0 else QPen(grid, 1)
             qp.setPen(pen)
             qp.drawLine(int(x), top, int(x), top + h)
         # notes
@@ -99,18 +95,18 @@ class StepView(QWidget):
             y = top + index[k] * ROW_H + 2
             x = LABEL_W + t * tick_w + 1
             w = max(3.0, ln * tick_w - 2)
-            c = QColor(NOTE)
+            c = look.q("accent")
             c.setAlphaF(0.25 + 0.75 * vel / 127)
             if prob < 100:
                 c.setAlphaF(max(0.15, c.alphaF() * 0.45))
             r = QRectF(x, y, w, ROW_H - 4)
             qp.setPen(Qt.NoPen)
             qp.setBrush(c)
-            qp.drawRoundedRect(r, 2, 2)
+            qp.drawRoundedRect(r, 3, 3)
             if fill == 2:
-                qp.setBrush(Qt.NoBrush); qp.setPen(QPen(RUST, 1.6)); qp.drawRoundedRect(r, 2, 2)
+                qp.setBrush(Qt.NoBrush); qp.setPen(QPen(look.q("cool"), 1.8)); qp.drawRoundedRect(r, 3, 3)
             elif fill == 1:
-                qp.setBrush(Qt.NoBrush); qp.setPen(QPen(RUST, 1.2, Qt.DashLine)); qp.drawRoundedRect(r, 2, 2)
+                qp.setBrush(Qt.NoBrush); qp.setPen(QPen(look.q("cool"), 1.4, Qt.DashLine)); qp.drawRoundedRect(r, 3, 3)
             label = ""
             if it:
                 label = m.iter_text(it)
@@ -119,10 +115,10 @@ class StepView(QWidget):
             if label:
                 if it:
                     br = QRectF(x, y, max(w, 22), ROW_H - 4)
-                    qp.setPen(Qt.NoPen); qp.setBrush(BADGE); qp.drawRoundedRect(br, 2, 2)
-                    qp.setPen(QColor("#ffffff"))
+                    qp.setPen(Qt.NoPen); qp.setBrush(look.q("ink")); qp.drawRoundedRect(br, 2, 2)
+                    qp.setPen(look.q("surface"))
                     qp.drawText(br, Qt.AlignCenter, label)
                 else:
-                    qp.setPen(NOTE)
+                    qp.setPen(look.q("ink"))
                     qp.drawText(r, Qt.AlignCenter, label)
         qp.end()

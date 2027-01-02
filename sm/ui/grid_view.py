@@ -6,7 +6,7 @@ is in sm/grid.py; this only draws it and says what was clicked."""
 from __future__ import annotations
 
 from PySide6.QtCore import QRect, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QPainter, QPalette, QPen
+from PySide6.QtGui import QFontMetrics, QPainter, QPalette, QPen
 from PySide6.QtWidgets import (QHBoxLayout, QInputDialog, QLabel, QMenu, QPushButton, QScrollArea, QVBoxLayout,
                                QWidget)
 
@@ -15,8 +15,6 @@ from sm.instruments.deluge import arranger
 from sm.ui import look, style
 
 LABEL_W, COL_W, HEAD_H, ROW_H, GAP = 118, 64, 42, 32, 4
-# a transition's gold: (fill, text) light, then dark
-GOLD = (("#f6e7c1", "#5c3d00"), ("#574216", "#ffe3a3"))
 
 
 class _Canvas(QWidget):
@@ -71,9 +69,8 @@ class _Canvas(QWidget):
             return
         g, p, pal = self.g, QPainter(self), self.palette()
         p.setRenderHint(QPainter.Antialiasing)
-        dark = pal.color(QPalette.Window).lightness() < 128
         ink, soft = pal.color(QPalette.WindowText), pal.color(QPalette.PlaceholderText)
-        gold, gold_ink = (QColor(c) for c in GOLD[1 if dark else 0])
+        gold, gold_ink = look.q("trans"), look.q("trans_ink")
         edge = look.q("line_strong")
         plain, bold, small = p.font(), p.font(), p.font()
         bold.setBold(True)

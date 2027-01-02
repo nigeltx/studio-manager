@@ -179,7 +179,7 @@ class MainWindow(*_MIXINS, QMainWindow):
         self.prob_table.verticalHeader().setVisible(False); self.prob_table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         pv.addWidget(self.prob_table)
         listw = look.mark(QWidget(), pane=True); lv = QVBoxLayout(listw); lv.setContentsMargins(0, 0, 0, 0); lv.setSpacing(0)
-        head = QHBoxLayout(); head.setContentsMargins(18, 14, 18, 10)     # what the list is showing, and how many
+        head = QHBoxLayout(); head.setContentsMargins(9, 14, 18, 8)     # what the list is showing, and how many
         self.list_title = style.title(QLabel("")); self.list_count = style.muted(QLabel(""))
         head.addWidget(self.list_title); head.addSpacing(8); head.addWidget(self.list_count, 1, Qt.AlignBottom)
         lv.addLayout(head)
@@ -1409,7 +1409,7 @@ class MainWindow(*_MIXINS, QMainWindow):
         for i, r in enumerate(rows):
             a = QTableWidgetItem(r["rel"]); b = QTableWidgetItem(r["problem"] or "")
             if r["status"] == "skipped":
-                a.setForeground(Qt.gray); b.setForeground(Qt.gray)
+                a.setForeground(look.q("muted")); b.setForeground(look.q("muted"))
             self.prob_table.setItem(i, 0, a); self.prob_table.setItem(i, 1, b)
 
     def closeEvent(self, e):

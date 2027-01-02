@@ -6,6 +6,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QApplication, QComboBox, QDial
                                QLineEdit, QMessageBox, QPlainTextEdit,
                                QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget)
 
+from sm.ui import look
 from sm.patterns import model as m
 from sm.patterns import request
 from sm.patterns.model import NAMES, SCALES
@@ -72,13 +73,13 @@ class RequestDialog(QDialog):
         self.pick.setToolTip("The pattern to replace. Its ID and section stay; the old pattern is not kept.")
         form.addRow("Pattern", self.pick)
         self.pick_row = self.pick
-        gp = QHBoxLayout()
+        gp = QHBoxLayout(); gp.setContentsMargins(0, 0, 0, 0)
         self.genre = QComboBox(); self.genre.addItems(request.genre_names()); self.genre.setCurrentText(genre)
         self.part = QComboBox(); self.part.addItems(request.PARTS); self.part.setCurrentText(part)
         gp.addWidget(self.genre); gp.addWidget(self.part)
         w = QWidget(); w.setLayout(gp)
         form.addRow("Genre and part", w)
-        tk = QHBoxLayout()
+        tk = QHBoxLayout(); tk.setContentsMargins(0, 0, 0, 0)
         self.key = QComboBox(); self.key.addItem("Any key", ""); self.key.addItems(NAMES)
         self.scale = QComboBox(); self.scale.addItem("Claude's choice of scale", "")
         for sc in SCALES:
@@ -318,7 +319,7 @@ class RequestDialog(QDialog):
                 self.ids_lbl.setText("choose the section this pattern is for")
                 ready = False
             elif taken:
-                self.ids_lbl.setText(f"<span style='color:#b45309'>{taken} is already in this song — choose "
+                self.ids_lbl.setText(f"<span style='color:{look.c('warn')}'>{taken} is already in this song — choose "
                                      f"<b>Replace a pattern</b> to change it</span>")
                 ready = False
             else:
@@ -330,7 +331,7 @@ class RequestDialog(QDialog):
             else:
                 said = self.deluge_edits(f["replace"])
                 self.ids_lbl.setText(f["replace"] + " — same ID; the old pattern is overwritten, not kept"
-                                     + (f"<br><span style='color:#b45309'>⚠ {said}</span>" if said else ""))
+                                     + (f"<br><span style='color:{look.c('warn')}'>⚠ {said}</span>" if said else ""))
         self.copy_btn.setEnabled(ready)
         self.out.setPlainText(request.build(f) if ready else "")
 

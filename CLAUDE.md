@@ -1754,11 +1754,12 @@ varied. Written up in Bench Findings → Moog Sub 37.pdf on Drive.
   pattern list the kit pages read.
 - **`sm/ui/look.py`** — every colour, as a named token with a light and a dark value, and the palette, the one
   stylesheet, the icons and the row painting made from them. Ask for a token (`look.c("accent")`), or better, say
-  what a widget is (`look.mark(w, tone="warn")`, `style.primary(button)`, `style.Panel("Sounds")`); **never write a
+  what a widget is (`look.mark(w, tone="warn")`, `style.primary(button)`, `style.Panel("Sounds")`, `style.pane`, `style.form`); **never write a
   hex colour anywhere else**. `look.apply(app)` runs once from `sm/__main__.py` and follows Windows' light or dark.
   Anything that paints its own colours once registers with `look.on_change`. `RowDelegate.paint` runs for every
   cell in sight on every scroll: measure it if you touch it. `tests/test_look.py` checks the contrast of every
-  pair. The old "no blue, no green" rule is gone (Nigel, 1 Jan 2027: *i don't have anything against blue, it was
+  pair and fails on a hex colour anywhere else (the printed sheets excepted). Presets' row shades are token names
+  (`theme.paint(item, "in_lib")`). The old "no blue, no green" rule is gone (Nigel, 1 Jan 2027: *i don't have anything against blue, it was
   just the way it was used in some features*).
 - **`sm/ui/style.py`** — the parts: title/muted/heading, `Panel`, `primary`, `rule`, `tree_head`, `table` +
   `remember_columns`, `pill`, `Stars`, `plural`, `friendly`, `ui_get`/`ui_set`. Toolbar order = actions, Reload

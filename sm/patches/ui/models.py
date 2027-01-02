@@ -12,7 +12,7 @@ from sm.ui import look
 COLUMNS = ["", "F", "Name", "Type", "Synth", "Pack", "Source", "Tags", "Rating", "Copies", "ID", "Slot"]
 C_TYPE, C_TAGS, C_RATING, C_COPIES, C_ID, C_SLOT = 3, 7, 8, 9, 10, 11
 
-PICKED, AMBER, AMBER_TEXT = "#e7e7e7", "#fde7c7", "#7c2d12"
+PICKED, AMBER = "on_synth", "warn_bg"          # shades, for theme.paint
 
 
 def picked_bg() -> QColor:

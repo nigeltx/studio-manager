@@ -12,7 +12,7 @@ from sm import instruments as _instruments
 from sm import genres
 from sm import song as S
 from sm.deluge import find_cards
-from sm.ui import style
+from sm.ui import look, style
 from sm.updater import MODES
 
 
@@ -49,6 +49,8 @@ class SettingsDialog(QDialog):
         self.deluge.addItem("Card in the reader — choose the drive…", "__pick__")
         self.deluge.setCurrentIndex(max(0, self.deluge.findData(cur)))
         self.deluge.activated.connect(self._deluge_pick)
+        self.deluge.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)     # a long path is cut, not
+        self.deluge.setMinimumContentsLength(36)                                             # the words beside it
         form.addRow("Read the Deluge from", self.deluge)
         self.upd = QComboBox()
         for k, text in MODES.items():
@@ -363,7 +365,7 @@ class ChangeGenreDialog(QDialog):
             self.plan = self.regenre.plan(self.studio, self.song, code)
         except Exception as e:  # noqa: BLE001 — a plan that can't even be worked out is still something to say
             self.plan = None
-            self.note.setText(f"<span style='color:palette(window-text)'>{e}</span>")
+            self.note.setText(f"{e}")
             self.bb.button(QDialogButtonBox.Ok).setEnabled(False)
             return
         p = self.plan
@@ -495,7 +497,7 @@ class SoundDialog(QDialog):
             return
         why = self.audition(p.get("hash", ""))
         if why:
-            self.note.setText(f"<span style='color:#9a3412'>{why}</span>")
+            self.note.setText(f"<span style='color:{look.c('warn')}'>{why}</span>")
 
     def _get(self):
         if not self.get_from_synth:
@@ -517,7 +519,7 @@ class SoundDialog(QDialog):
         sl = self.studio.slot_of({"synth": synth, "origin": origin})
         if not sl:
             inst = _instruments.get(synth)
-            self.note.setText(f"<span style='color:#9a3412'>Presets hasn't seen this preset in a slot on the "
+            self.note.setText(f"<span style='color:{look.c('warn')}'>Presets hasn't seen this preset in a slot on the "
                               f"{inst.label}. {inst.unplaced_help}</span>")
             return
         if S.program_for(synth, sl) is None:         # nothing selects it (the Iridium): loaded by hand
@@ -573,7 +575,7 @@ class PatternPickDialog(QDialog):
         v.addWidget(self.t, 1)
         note = QLabel("Fits the song: " + (card.key_text() or "no key yet") + (f" · {card.d.get('bpm')} BPM"
                                                                               if card.d.get("bpm") else ""))
-        note.setStyleSheet("color:gray")
+        style.muted(note)
         v.addWidget(note)
         bb = QDialogButtonBox(QDialogButtonBox.Ok | QDialogButtonBox.Cancel)
         bb.accepted.connect(self._ok)

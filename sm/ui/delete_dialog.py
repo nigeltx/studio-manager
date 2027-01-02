@@ -17,9 +17,8 @@ from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHB
 
 from sm import deletion as D
 from sm import marker
-from sm.ui import style
+from sm.ui import look, style
 
-WARN = "#7c2d12"                        # the rust the rest of the app uses for "look at this"
 
 
 def size_text(n: int) -> str:
@@ -118,7 +117,7 @@ class DeleteDialog(QDialog):
             for it in self.plan.blocked:
                 row = QTreeWidgetItem(head, [f"{it.label} — {it.problem}", ""])   # the group says the library
                 row.setToolTip(0, it.problem)
-                row.setForeground(0, Qt.gray)
+                row.setForeground(0, look.q("muted"))
         self.tree.setCurrentItem(None)                   # a heading must never look like a selected row
         self._ticked()
 
@@ -193,7 +192,7 @@ class DeletedDialog(QDialog):
             tail = ", ".join(where) + f" · {style.plural(len(r.moves), 'item')}"
             it = QListWidgetItem(f"{text}\n      {tail}" + ("   — put back" if r.undone else ""))
             if r.undone:
-                it.setForeground(Qt.gray)
+                it.setForeground(look.q("muted"))
             self.lst.addItem(it)
         if not self.recs:
             self.lst.addItem(QListWidgetItem("Nothing has been deleted."))
@@ -218,7 +217,7 @@ class DeletedDialog(QDialog):
         lines = [f"{m['library']} › {m['rel']}" for m in r.moves[:6]]
         more = len(r.moves) - len(lines)
         self.note.setText("  •  ".join(lines) + (f"  … and {more:,} more" if more > 0 else "")
-                          + (f"<br><span style='color:{WARN}'>{'<br>'.join(r.problems)}</span>"
+                          + (f"<br><span style='color:{look.c('warn')}'>{'<br>'.join(r.problems)}</span>"
                              if r.problems else ""))
 
     # ------------------------------------------------------------------ doing it

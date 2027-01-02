@@ -15,7 +15,7 @@ from PySide6.QtWidgets import (QCheckBox, QComboBox, QDialog, QDialogButtonBox, 
                                QLabel, QLineEdit, QMessageBox, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem,
                                QVBoxLayout)
 
-from sm.ui import style
+from sm.ui import look, style
 
 from sm.patches.library.formats import sha
 from sm.patches.library.scanner import Scanner
@@ -422,7 +422,7 @@ class ReadDialog(QDialog):
         for e in self.found:
             when = time.strftime("%d %b %Y %H:%M", time.localtime(e["when"]))
             self.pick.addItem(f"{I.show(e['rel'])}  —  {e['count']:,} presets, slots {e['first']}–{e['last']}, {when}", e)
-        self.warn = QLabel(""); self.warn.setWordWrap(True); self.warn.setStyleSheet("color:#9a3412;")
+        self.warn = QLabel(""); self.warn.setWordWrap(True); look.mark(self.warn, tone="warn")
         v.addWidget(self.warn)
         from PySide6.QtWidgets import QProgressBar
         self.bar = QProgressBar(); self.bar.hide(); v.addWidget(self.bar)
@@ -478,7 +478,7 @@ class ReadDialog(QDialog):
 
     def _failed(self, msg):
         self.bar.hide(); self.read_btn.setEnabled(True)
-        self.sum.setText(f"<span style='color:#9a3412'>The export couldn't be read: {msg}</span>")
+        self.sum.setText(f"<span style='color:{look.c('warn')}'>The export couldn't be read: {msg}</span>")
 
     def _have(self, export):
         self.bar.hide(); self.read_btn.setEnabled(True)

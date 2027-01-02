@@ -24,8 +24,7 @@ from sm.patterns.ui.dialogs import AssignDialog, RequestDialog
 from sm.patterns.ui.send_ui import SendMixin
 from sm.patterns.ui.takeback_ui import TakeBackMixin
 from sm.patterns.ui.tosongs_ui import ToSongsMixin
-from sm.patches.ui.theme import tone
-from sm.ui import style
+from sm.ui import look, style
 from sm.ui.jobs import Job, run_job
 from sm.patterns.ui.step_view import StepView
 
@@ -33,16 +32,19 @@ log = logging.getLogger("sm.patterns.ui")
 
 
 def GREEN():
-    return tone("#282828", "#d4d4d4")
+    """Up to date: plain ink. (Green until 1.9; the words say it.)"""
+    return look.q("ink")
 
 
 def AMBER():
-    return tone("#b45309", "#fbbf24")
+    """Something to look at: an older revision, a voice that would be left out."""
+    return look.q("warn")
 
 
 def MUTED():
-    """1.22: the grey the inspector names a file's standard in. True greys, like every other grey here."""
-    return tone("#737373", "#a0a0a0")
+    return look.q("muted")
+
+
 STATE_TEXT = {"current": "On the Deluge, up to date", "old": "On the Deluge, older revision", "yours": "Yours",
               "kept": "Yours, kept on the PC", "problem": "Won't read", "retired": "From a retired set"}
 PART_NAMES = m.PART_TITLES
@@ -104,6 +106,11 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
 
     def shutdown(self):
         self.flush_edits()
+
+    def _song_line(self, text: str):
+        """The line under the heading that links a song's pattern to its song: no line, no gap."""
+        self.song_lbl.setText(text)
+        self.song_lbl.setVisible(bool(text))
 
     def _song_link(self, href):
         kind, _, sid = href.partition(":")
@@ -184,7 +191,8 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         self.tree.customContextMenuRequested.connect(self._tree_menu)
         split.addWidget(self.tree)
         # middle
-        mid = QWidget()
+        self.tree.setMinimumWidth(200)
+        mid = style.pane(QWidget())
         ml = QVBoxLayout(mid)
         ml.setContentsMargins(0, 0, 0, 0)
         self.head = style.title(QLabel())
@@ -192,14 +200,14 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         self.song_lbl = QLabel()                   # a song copy: its song, and the pattern it came from
         self.song_lbl.setTextFormat(Qt.RichText)
         self.song_lbl.linkActivated.connect(self._song_link)
-        hv = QVBoxLayout(); hv.setContentsMargins(6, 6, 6, 2); hv.addWidget(self.head); hv.addWidget(self.sub); hv.addWidget(self.song_lbl)
+        hv = QVBoxLayout(); hv.setContentsMargins(9, 14, 18, 8); hv.setSpacing(2); hv.addWidget(self.head); hv.addWidget(self.sub); hv.addWidget(self.song_lbl)
         ml.addLayout(hv)
         self.stack = QStackedWidget()
         self.table = QTableWidget(0, 0)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.ExtendedSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        style.table(self.table)
+        style.table(self.table, name=0)
         self.table.setSortingEnabled(True)
         self.table.currentCellChanged.connect(lambda r, *_: self._row_select(r))
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
@@ -208,12 +216,12 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         self.welcome = QLabel()
         self.welcome.setWordWrap(True)
         self.welcome.setAlignment(Qt.AlignTop | Qt.AlignLeft)
-        self.welcome.setStyleSheet("padding:16px;font-size:13px;")
+        self.welcome.setContentsMargins(18, 10, 18, 18)
         self.stack.addWidget(self.welcome)
         msplit = QSplitter(Qt.Vertical)
         msplit.addWidget(self.stack)
         self.steps = StepView()
-        sc = QScrollArea(); sc.setWidget(self.steps); sc.setWidgetResizable(True)
+        sc = QScrollArea(); sc.setWidget(self.steps); sc.setWidgetResizable(True); style.pane(sc.viewport())
         msplit.addWidget(sc)
         msplit.setSizes([200, 520])
         ml.addWidget(msplit, 1)
@@ -221,6 +229,9 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         # inspector
         insp = QWidget()
         il = QVBoxLayout(insp)
+        style.pane(insp, il)
+        scroll = QScrollArea(); scroll.setWidgetResizable(True); scroll.setWidget(insp)      # taller than a small window
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff); scroll.setMinimumWidth(372)
         self.i_title = style.title(QLabel("Select a pattern"))
         self.i_title.setTextInteractionFlags(Qt.TextSelectableByMouse)
         self.i_sub = style.muted(QLabel()); self.i_sub.setWordWrap(True)
@@ -245,16 +256,16 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         self.used_in = QLabel(); self.used_in.setWordWrap(True); self.used_in.setTextFormat(Qt.RichText)
         self.used_in.linkActivated.connect(self._song_link)
         form.addRow("Used in", self.used_in)
-        il.addLayout(form)
+        il.addSpacing(4); il.addLayout(style.form(form))
         # 1.53: the verdict on a song's pattern. Only a song pattern has one — the library's own patterns are
         # not auditioned and thrown away, they are the library.
         self.verdict_box = QWidget()
         vb = QVBoxLayout(self.verdict_box); vb.setContentsMargins(0, 6, 0, 0); vb.setSpacing(4)
-        vb.addWidget(style.heading("Tried it on the Deluge?"))
+        vb.addWidget(style.rule()); vb.addWidget(style.heading("Tried it on the Deluge?"))
         self.verdict_lbl = QLabel(); self.verdict_lbl.setWordWrap(True)
         vb.addWidget(self.verdict_lbl)
         vrow = QHBoxLayout(); vrow.setContentsMargins(0, 0, 0, 0)
-        self.keep_this = QPushButton("Keep it")
+        self.keep_this = style.primary(QPushButton("Keep it"))
         self.keep_this.setToolTip("It works: keep it for this song. Your notes go in the song's feedback.json, "
                                   "which the next request for this song reads.")
         self.keep_this.clicked.connect(self._keep_this)
@@ -279,11 +290,11 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         self.assign_btn.clicked.connect(lambda: self.assign(self._selected_list_patterns() or [self.current]))
         il.addWidget(self.assign_btn)
         self.plays_on = QLabel(); self.plays_on.setWordWrap(True)
-        il.addWidget(style.heading("Plays on"))
+        il.addSpacing(6); il.addWidget(style.rule()); il.addWidget(style.heading("Plays on"))
         il.addWidget(self.plays_on)
         self.on_deluge = QLabel(); self.on_deluge.setWordWrap(True)
         self.on_deluge.setTextInteractionFlags(Qt.TextSelectableByMouse)
-        il.addWidget(style.heading("On the Deluge"))
+        il.addSpacing(6); il.addWidget(style.rule()); il.addWidget(style.heading("On the Deluge"))
         il.addWidget(self.on_deluge)
         self.keep_btn = QPushButton("Keep on PC")
         self.keep_btn.setToolTip("Copy this pattern from the Deluge into the library's User folder, with an ID from its "
@@ -294,8 +305,9 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         self.open_btn.clicked.connect(self._show_file)
         il.addWidget(self.open_btn)
         il.addStretch()
-        split.addWidget(insp)
-        split.setSizes([250, 820, 330])
+        split.addWidget(scroll)
+        split.setSizes([240, 800, 372])
+        split.setStretchFactor(1, 1)
         for k in range(6):
             QShortcut(QKeySequence(str(k)), self, activated=lambda k=k: self._rate_key(k))
         self._clear_inspector()
@@ -568,7 +580,7 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
             label = self.hooks.song_label(d[1]) if self.hooks else d[1]
             self._list_patterns(ps, label or d[1], "The song's own copies")
             if self.hooks:
-                self.song_lbl.setText(f'Song: <a href="open:{d[1]}">{label or d[1]}</a>')
+                self._song_line(f'Song: <a href="open:{d[1]}">{label or d[1]}</a>')
         elif kind == "problems":
             self._list_problems()
         elif kind == "deluge":
@@ -589,7 +601,7 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
 
     def _show_welcome(self):
         self.head.setText("No patterns yet")
-        self.song_lbl.setText("")
+        self._song_line("")
         self.sub.setText(self.settings["library_root"])
         self.welcome.setText(
             "<b>The library has no patterns yet.</b><br><br>Ask Claude for some in the Music Studio chat — "
@@ -623,7 +635,7 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
     # ------------------------------------------------------------------ list views
     def _list_patterns(self, ps, title, hint):
         self.head.setText(title)
-        self.song_lbl.setText("")
+        self._song_line("")
         n = style.plural(len(ps), "pattern")
         self.sub.setText(f"{hint} · {n}" if hint else n)
         meta = self.db.all_meta()
@@ -672,7 +684,7 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
 
     def _list_deluge(self, sub):
         self.head.setText("DELUGE" + (f" › {sub.rstrip('/')}" if sub else ""))
-        self.song_lbl.setText("")
+        self._song_line("")
         when = self.dinfo.get("when")
         self.sub.setText(f"As read {dl.when_text(when)} ({self.dinfo.get('how', '')})"
                          if when else "Not read yet — press Read Deluge")
@@ -700,7 +712,7 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
 
     def _list_problems(self):
         self.head.setText("Problems")
-        self.song_lbl.setText("")
+        self._song_line("")
         self.sub.setText("Files in the library that couldn't be used, and why")
         self._table(["File", "Source", "Reason"])
         for pr in self.lib.problems:
@@ -714,6 +726,7 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
         self.table.setRowCount(0)
         self.table.setColumnCount(len(cols))
         self.table.setHorizontalHeaderLabels(cols)
+        self.table.itemDelegate().stars = cols.index("Rating") if "Rating" in cols else None
         self.stack.setCurrentWidget(self.table)
 
     def _add_row(self, vals, data) -> int:
@@ -821,7 +834,7 @@ class MainWindow(SendMixin, ToSongsMixin, TakeBackMixin, QMainWindow):
             links.append(f'Song copy for <a href="open:{p.song}">{label or p.song}</a>')
             if p.origin:
                 links.append(f'from <a href="pattern:{p.origin}">{p.origin}</a>')
-            self.song_lbl.setText(" · ".join(links))
+            self._song_line(" · ".join(links))
         if self.hooks and p.pid:
             used = self.hooks.songs_using(p.pid)
             self.used_in.setText(", ".join(f'<a href="open:{sid}">{label}</a>' for sid, label in used) or "no song")

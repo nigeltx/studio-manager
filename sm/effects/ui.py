@@ -9,12 +9,12 @@ import os
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout,
                                QHeaderView, QInputDialog, QLabel, QLineEdit, QMessageBox, QProgressDialog,
-                               QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QTreeWidget,
+                               QPushButton, QScrollArea, QSplitter, QTableWidget, QTableWidgetItem, QToolButton, QTreeWidget,
                                QTreeWidgetItem, QVBoxLayout, QWidget)
 
 from sm.effects import devices as DV
 from sm.effects import library as L
-from sm.ui import style
+from sm.ui import look, style
 
 log = logging.getLogger("sm.effects.ui")
 
@@ -52,10 +52,13 @@ class Editor(QWidget):
         self.lib = None
         self.s = None
         v = QVBoxLayout(self)
-        v.setContentsMargins(0, 0, 0, 0)
+        v.setContentsMargins(0, 14, 0, 0)
+        v.setSpacing(4)
         self.head = style.title(QLabel("Choose a setting"))
+        self.head.setContentsMargins(22, 0, 22, 0)
         self.sub = style.muted(QLabel())
         self.sub.setWordWrap(True)
+        self.sub.setContentsMargins(22, 0, 22, 8)
         v.addWidget(self.head)
         v.addWidget(self.sub)
         self.scroll = QScrollArea()
@@ -73,6 +76,8 @@ class Editor(QWidget):
         keep = self.scroll.verticalScrollBar().value()
         body = QWidget()
         v = QVBoxLayout(body)
+        v.setContentsMargins(22, 6, 22, 22)
+        v.setSpacing(14)
         s, lib = self.s, self.lib
         if s is None:
             self.head.setText("Choose a setting")
@@ -96,11 +101,12 @@ class Editor(QWidget):
             cs = [c for c in shown if c["group"] == g]
             if not cs:
                 continue
-            v.addWidget(style.heading(DV.GROUPS[g]))
+            box = style.Panel(DV.GROUPS[g])
+            v.addWidget(box)
             if g == "channels":
-                v.addWidget(self._grid(cs, base, differs))
+                box.body.addWidget(self._grid(cs, base, differs))
                 continue
-            form = QFormLayout()
+            form, changed = QFormLayout(), []
             for c in cs:
                 lab = QLabel(c["name"] + (f"  ({c['unit']})" if c.get("unit") else ""))
                 if c.get("reach"):
@@ -123,15 +129,19 @@ class Editor(QWidget):
                 row = QHBoxLayout()
                 row.addWidget(cb, 1)
                 if c["key"] in differs:
-                    f = lab.font(); f.setBold(True); lab.setFont(f)
+                    changed.append(lab)
                     was = style.muted(QLabel(f"({L.STUDIO}: {base.get(c['key']) or 'not noted'})"))
                     row.addWidget(was)
                 if c["key"] in moved:
-                    m = QLabel("⚠ the default is now " + (base.get(c["key"]) or "not noted"))
+                    m = look.mark(QLabel(), tone="warn")
+                    m.setText("⚠ the default is now " + (base.get(c["key"]) or "not noted"))
                     row.addWidget(m)
                 w = QWidget(); w.setLayout(row); row.setContentsMargins(0, 0, 0, 0)
                 form.addRow(lab, w)
-            v.addLayout(form)
+            box.body.addLayout(style.form(form))
+            for lab in changed:                             # differs from the default: its name in full ink and bold
+                f = lab.font(); f.setBold(True); lab.setFont(f)
+                look.mark(lab, tone="")
         v.addStretch(1)
         self._loading = False
         self.scroll.setWidget(body)
@@ -185,6 +195,12 @@ class Editor(QWidget):
             QTimer.singleShot(0, self._build)
 
 
+def _tool(text):
+    b = QToolButton()
+    b.setText(text)
+    return b
+
+
 class EffectsWindow(QWidget):
     """The section. `hooks`: songs() -> [(sid, label)], song_of(sid) -> card or None, card_changed(sid),
     delete(paths, labels), print_song(sid)."""
@@ -201,18 +217,25 @@ class EffectsWindow(QWidget):
         self.code = self.lib.devices[0].code if self.lib.devices else ""
         self.view = ("device", self.code)
         v = QVBoxLayout(self)
-        tb = QHBoxLayout()
-        self.b_new = QPushButton("New from default…")
+        v.setContentsMargins(0, 0, 0, 0)
+        v.setSpacing(0)
+        bar = QWidget()                                     # drawn as the other sections' toolbars are
+        bar.setObjectName("bar")
+        bar.setAttribute(Qt.WA_StyledBackground)
+        tb = QHBoxLayout(bar)
+        tb.setContentsMargins(10, 10, 18, 10)
+        tb.setSpacing(5)
+        self.b_new = _tool("New from default…")
         self.b_new.setToolTip("One of your own, starting from the studio default")
-        self.b_copy = QPushButton("Make song copy…")
+        self.b_copy = _tool("Make song copy…")
         self.b_copy.setToolTip("A song's own copy of the selected setting")
-        self.b_saveas = QPushButton("Save as…")
+        self.b_saveas = _tool("Save as…")
         self.b_saveas.setToolTip("One of your own, copied from the selected setting")
-        self.b_compare = QPushButton("Compare…")
+        self.b_compare = _tool("Compare…")
         self.b_compare.setToolTip("Every control beside the studio default, with Use the default's value")
-        self.b_delete = QPushButton("Delete…")
-        self.b_rescan = QPushButton("Reload library")
-        self.b_read = QPushButton("Read from pedal…")
+        self.b_delete = _tool("Delete…")
+        self.b_rescan = _tool("Reload library")
+        self.b_read = _tool("Read from pedal…")
         self.b_read.setToolTip("Brings in every preset on the pedal over USB. Nothing on the pedal is changed")
         for b, fn in ((self.b_read, self.read_pedal), (self.b_new, self.new_from_default), (self.b_copy, self.make_song_copy),
                       (self.b_saveas, self.save_as), (self.b_compare, self.compare), (self.b_delete, self.delete),
@@ -222,7 +245,7 @@ class EffectsWindow(QWidget):
         tb.addStretch(1)
         self.status = style.muted(QLabel())
         tb.addWidget(self.status)
-        v.addLayout(tb)
+        v.addWidget(bar)
         split = QSplitter()
         self.tree = QTreeWidget()
         self.tree.setHeaderHidden(True)
@@ -230,12 +253,14 @@ class EffectsWindow(QWidget):
         split.addWidget(self.tree)
         mid = QWidget()
         mv = QVBoxLayout(mid)
-        mv.setContentsMargins(0, 0, 0, 0)
+        style.pane(mid, mv)
+        mv.setContentsMargins(0, 14, 0, 12)
         self.list_title = style.title(QLabel())
+        self.list_title.setContentsMargins(9, 0, 18, 2)
         mv.addWidget(self.list_title)
         self.table = QTableWidget(0, 4)
         self.table.setHorizontalHeaderLabels(["ID", "Name", "Kind", "Differs"])
-        style.table(self.table)
+        style.table(self.table, name=1)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         self.table.itemSelectionChanged.connect(self._picked)
@@ -244,12 +269,15 @@ class EffectsWindow(QWidget):
             "Values are written as the box shows them: a knob as a clock position (9:00), a fader 0–10, a switch "
             "by its position. Leave one empty if nobody has noted it yet; the song sheet prints a box for it."))
         self.help.setWordWrap(True)
+        self.help.setContentsMargins(9, 6, 18, 0)
         mv.addWidget(self.help)
         split.addWidget(mid)
         self.editor = Editor()
         self.editor.saved.connect(self._edited)
         split.addWidget(self.editor)
-        split.setSizes([200, 420, 520])
+        split.setSizes([230, 430, 640])
+        split.setStretchFactor(2, 1)
+        self.tree.setMinimumWidth(200)
         v.addWidget(split, 1)
         self.scan()
 
@@ -337,6 +365,7 @@ class EffectsWindow(QWidget):
             if select_path and s.path == select_path:
                 sel = i
         self.table.resizeColumnsToContents()
+        self.table.horizontalHeader().setStretchLastSection(False)      # off and on, or it keeps the width just fitted
         self.table.horizontalHeader().setStretchLastSection(True)
         self.table.blockSignals(False)
         if rows:

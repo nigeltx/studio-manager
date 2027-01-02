@@ -33,7 +33,7 @@ def _contrast(a, b):
 def test_every_text_can_be_read_on_what_it_is_drawn_on(dark):
     pairs = [(t, b) for t in ("ink", "soft", "muted") for b in ("window", "rail", "surface", "raised", "on_synth")]
     pairs += [("ink", "select"), ("ink", "hover"), ("ink", "in_lib"), ("accent_ink", "accent"), ("accent_ink", "accent_hover"),
-              ("warn", "warn_bg"), ("warn", "surface"), ("danger", "surface"), ("accent", "surface")]
+              ("warn", "warn_bg"), ("warn", "surface"), ("danger", "surface"), ("accent", "surface"), ("trans_ink", "trans")]
     bad = [f"{t} on {b}: {_contrast(look.c(t, dark), look.c(b, dark)):.1f}" for t, b in pairs
            if _contrast(look.c(t, dark), look.c(b, dark)) < 4.5]
     assert not bad, bad
@@ -93,3 +93,18 @@ def test_the_left_pane_keeps_its_words(app):
     assert h.child(0).text(0) == "Bass  (1,204 · 16 on)"
     m = look._COUNT.match(h.child(0).text(0))
     assert m.groups() == ("Bass", "1,204 · 16 on") and not look._COUNT.match("SONGS  (not read yet)")
+
+
+def test_no_colour_is_written_anywhere_else():
+    """Patterns' step view was white on a dark window because its colours were its own. A hex colour outside look.py is
+    one that cannot follow the theme. The printed sheets are left out: paper is always white."""
+    import os
+    here = os.path.dirname(os.path.dirname(os.path.abspath(look.__file__)))
+    bad = []
+    for d, dirs, files in os.walk(here):
+        for f in files:
+            if f.endswith(".py") and f not in ("look.py", "sheet.py", "mapsheet.py"):
+                for n, line in enumerate(open(os.path.join(d, f), encoding="utf-8"), 1):
+                    if re.search(r"""["':\s]#[0-9a-fA-F]{6}\b""", line) or "Qt.gray" in line:
+                        bad.append(f"{f}:{n} {line.strip()[:80]}")
+    assert not bad, bad

@@ -8,11 +8,10 @@ import os
 import time
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem,
                                QMessageBox, QPushButton, QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
-from sm.ui import style
+from sm.ui import look, style
 from sm.patterns import APP_NAME
 from sm.patterns import deluge as dl
 from sm.patterns import send as sd
@@ -20,8 +19,7 @@ from sm.patterns.ui import mapping
 from sm.ui.jobs import Job, run_job
 
 KIND_TEXT = {"new": "New", "replace": "Replace", "rename": "Rename", "uptodate": "Up to date", "blocked": "Blocked"}
-KIND_COLOUR = {"new": "#282828", "replace": "#b45309", "rename": "#545454", "uptodate": "#9f9f9f",
-               "blocked": "#b91c1c"}
+KIND_COLOUR = {"new": "ink", "replace": "warn", "rename": "soft", "uptodate": "muted", "blocked": "danger"}
 
 
 def moved_words(plan) -> str:
@@ -55,13 +53,13 @@ class PlanDialog(QDialog):
         for ln in plan.lines:
             it = QTreeWidgetItem(["", ln.label, ln.path.split("PATTERNS/", 1)[-1], ln.note])
             it.setText(0, KIND_TEXT[ln.kind])
-            it.setForeground(0, QColor(KIND_COLOUR[ln.kind]))
+            it.setForeground(0, look.q(KIND_COLOUR[ln.kind]))
             if ln.kind in ("new", "replace", "rename"):
                 it.setFlags(it.flags() | Qt.ItemIsUserCheckable)
                 it.setCheckState(0, Qt.Checked if ln.tick else Qt.Unchecked)
             else:
                 for col in range(4):
-                    it.setForeground(col, QColor(KIND_COLOUR[ln.kind]))
+                    it.setForeground(col, look.q(KIND_COLOUR[ln.kind]))
             it.setData(0, Qt.UserRole, ln)
             self.tree.addTopLevelItem(it)
         for col in range(4):

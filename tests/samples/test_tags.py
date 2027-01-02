@@ -199,7 +199,7 @@ def test_window_tags_search_and_smart_lists(tmp_path, monkeypatch):
         assert names() == want, q
     w.search.setText("colour:red")
     w._do_search()
-    assert "fff3e0" in w.search.styleSheet()                                # not a filter: amber
+    assert w.search.property("bad") == "true"                                # not a filter: amber
     w.search.clear()                                                         # back to the list it filtered
     assert len(names()) == 4
 

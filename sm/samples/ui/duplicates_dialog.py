@@ -2,15 +2,13 @@
 from __future__ import annotations
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QMenu, QPushButton, QTreeWidget, QTreeWidgetItem,
                                QVBoxLayout)
 
-from sm.ui import style
+from sm.ui import look, style
 from sm.samples.edit import duplicates as dup
 from sm.samples.edit.factory import is_factory_card
 
-KEEP, GREY, FACTORY = QColor("#282828"), QColor("#6f6f6f"), QColor("#545454")
 
 
 def human_size(n: int) -> str:
@@ -75,7 +73,7 @@ class DuplicatesDialog(QDialog):
                 top.setCheckState(0, Qt.Checked)
             else:
                 top.setToolTip(0, "The other copies are factory samples or the Deluge's own recordings, so they stay")
-                top.setForeground(0, GREY)
+                top.setForeground(0, look.q("muted"))
             for rel in g.files:
                 keep = rel == g.keep
                 stays = not keep and dup.locked(rel)
@@ -84,7 +82,7 @@ class DuplicatesDialog(QDialog):
                 n = g.uses.get(rel, 0)
                 ch = QTreeWidgetItem([label, f"{n} preset{'s' if n != 1 else ''}" if n else "—", ""])
                 ch.setData(0, Qt.UserRole, ("file", k, rel))
-                ch.setForeground(0, KEEP if keep else (FACTORY if is_factory_card(rel) else GREY))
+                ch.setForeground(0, look.q("ink") if keep else (look.q("soft") if is_factory_card(rel) else look.q("muted")))
                 if keep:
                     f = ch.font(0)
                     f.setBold(True)

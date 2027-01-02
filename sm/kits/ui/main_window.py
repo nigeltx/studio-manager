@@ -15,7 +15,7 @@ import os
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QAction
-from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox,
+from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QLineEdit, QMainWindow, QMenu, QMessageBox, QToolButton,
                                QProgressDialog, QSizePolicy, QSplitter, QStackedWidget, QTableWidget,
                                QTableWidgetItem, QToolBar, QTreeWidget, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -70,14 +70,12 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         self.read_act.setToolTip("Read the kits you have saved on the Deluge's card and file the ones named "
                                  "after a song. Nothing on the Deluge is changed.")
         self.read_act.triggered.connect(lambda: self.read_from_deluge())
-        tb.addAction(self.read_act)
         # 1.64 (Nigel, 16 Dec 2026: the Syntakt standing in for the MPC). The Deluge kit that plays DRUMS-3
         # patterns on an outside drum machine - one row per voice, each sending that machine's note.
         self.drumkits_act = QAction("Deluge drum kits\u2026", self)
         self.drumkits_act.setToolTip("Write the Deluge kit that plays your DRUMS-3 patterns on the MPC or the "
                                      "Syntakt. Shows the rows first; Undo puts back what was there.")
         self.drumkits_act.triggered.connect(lambda: self.deluge_drum_kits())
-        tb.addAction(self.drumkits_act)
         # 1.33: the MPC is the studio's drum machine and sample player now (Nigel, 8 Dec 2026), so Kits has
         # a second instrument. This one does not read kits into the library — it rewrites the note map of
         # Akai's own programs in place (since 1.57 by moving the sounds onto DRUMS-3's pads), so a pattern
@@ -87,28 +85,24 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
                                 "check that an update hasn't undone it. Reads first; nothing is written until "
                                 "you say so.")
         self.mpc_act.triggered.connect(lambda: self.mpc_kits())
-        tb.addAction(self.mpc_act)
         # 1.34: Akai's genre word mapped onto Nigel's own genres, one decision per word rather than per kit.
         # Deliberately before anything is minted or renamed - a correction here is free, a renamed kit is not.
         self.mpc_genres_act = QAction("MPC genres\u2026", self)
         self.mpc_genres_act.setToolTip("Say what Akai's genre words mean in your scheme. Saving this writes "
                                        "one list; no kit is renamed and no ID is minted.")
         self.mpc_genres_act.triggered.connect(lambda: self.mpc_genres())
-        tb.addAction(self.mpc_genres_act)
         # 1.36: step 3 of the plan. The IDs come from the genres, so this sits after them on the toolbar
         # and refuses to run before they are set.
         self.mpc_ids_act = QAction("MPC kit IDs\u2026", self)
         self.mpc_ids_act.setToolTip("Give each MPC kit an ID from its genre. Shows the whole plan first, "
                                     "and renames nothing on the card.")
         self.mpc_ids_act.triggered.connect(lambda: self.mpc_ids())
-        tb.addAction(self.mpc_ids_act)
         # 1.36 step 4: the one MPC action that touches the card's own layout, so it sits last and carries
         # its own plan, journal and undo.
         self.mpc_rename_act = QAction("Rename MPC kits\u2026", self)
         self.mpc_rename_act.setToolTip("Rename each MPC kit to its ID, with its _[TrackData] folder. "
                                        "Shows the plan first, and Undo puts it back.")
         self.mpc_rename_act.triggered.connect(lambda: self.mpc_rename())
-        tb.addAction(self.mpc_rename_act)
         # 1.41, step 8 of the plan, and the only MPC action with nothing to press: a project embeds its own
         # copy of the program, so a kit normalized afterwards never reaches it, and the fix is on the
         # instrument. All this can do is say which project and which voices.
@@ -116,7 +110,6 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         self.mpc_projects_act.setToolTip("See which projects hold a kit saved before it was normalized. "
                                          "Reads only — nothing on the MPC is written.")
         self.mpc_projects_act.triggered.connect(lambda: self.check_projects())
-        tb.addAction(self.mpc_projects_act)
         # 1.63 (spec section 31): kits Nigel builds himself, from the Samples library on DRUMS-3's pads, and the
         # two-way sync with the MPC. First on the toolbar's MPC half because it is the one he will use daily.
         self.new_kit_act = QAction("New MPC kit…", self)
@@ -127,8 +120,19 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         self.sync_act.setToolTip("Send the kits you built to the MPC, and bring back the ones you changed "
                                  "and saved there. Shows the plan first.")
         self.sync_act.triggered.connect(lambda: self.sync_kits())
-        tb.insertAction(self.mpc_act, self.new_kit_act)
-        tb.insertAction(self.mpc_act, self.sync_act)
+        # 1 Jan 2027, the new look: eleven words in a row ran off the end of the toolbar. One button per instrument,
+        # as in Presets; the two he uses daily stay out on their own.
+        for text, acts in (("Deluge ▾", (self.read_act, self.drumkits_act)),
+                           ("MPC ▾", (self.mpc_act, self.mpc_genres_act, self.mpc_ids_act, self.mpc_rename_act, None,
+                                      self.mpc_projects_act))):
+            b = QToolButton(); b.setText(text); b.setPopupMode(QToolButton.InstantPopup)
+            m = QMenu(self); m.setToolTipsVisible(True)
+            for a in acts:
+                m.addAction(a) if a is not None else m.addSeparator()
+            b.setMenu(m); tb.addWidget(b)
+        tb.addAction(self.new_kit_act)
+        tb.addAction(self.sync_act)
+        tb.addSeparator()
         self.search = QLineEdit(); self.search.setPlaceholderText("Search — name, ID, song or genre")
         self.search.setClearButtonEnabled(True)
         self.search.textChanged.connect(self.refresh)
@@ -148,7 +152,7 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)          # 1.30: Delete…
         self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.setHorizontalHeaderLabels(list(COLUMNS))
-        style.table(self.table)
+        style.table(self.table, name=1)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SingleSelection)
         # 1.19 (Nigel, 2 Dec 2026: "instead of opening the kit page it acts like a spreadsheet"): this was the
@@ -169,7 +173,11 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
                             kits_fn=lambda: self.kits, root_fn=lambda: self.root)
         self.view.changed.connect(lambda: self.scan())
 
-        listw = QWidget(); lv = QVBoxLayout(listw); lv.setContentsMargins(0, 0, 0, 0); lv.setSpacing(4)
+        listw = style.pane(QWidget()); lv = QVBoxLayout(listw); lv.setContentsMargins(0, 0, 0, 0); lv.setSpacing(0)
+        head = QHBoxLayout(); head.setContentsMargins(9, 14, 18, 8)
+        self.list_title = style.title(QLabel("All kits")); self.list_count = style.muted(QLabel(""))
+        head.addWidget(self.list_title); head.addSpacing(8); head.addWidget(self.list_count, 1, Qt.AlignBottom)
+        lv.addLayout(head)
         lv.addWidget(self.table, 1)
         self.mpcview = MpcKitView()            # 1.39: an MPC kit is a different page; see mpckitview.py
         self.center = QStackedWidget()
@@ -179,7 +187,7 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
 
         split = QSplitter()
         split.addWidget(self.tree); split.addWidget(self.center)
-        split.setStretchFactor(1, 1)
+        split.setStretchFactor(1, 1); split.setSizes([240, 1000])
         box = QWidget(); bl = QHBoxLayout(box); bl.setContentsMargins(0, 0, 0, 0); bl.addWidget(split)
         self.setCentralWidget(box)
         self.statusBar().showMessage("")
@@ -488,6 +496,12 @@ class MainWindow(MpcNormMixin, MpcGenresMixin, MpcIdsMixin, MpcRenameMixin, MpcP
                      getattr(k, "state", ""))
             for c, text in enumerate(cells):
                 self.table.setItem(i, c, QTableWidgetItem(text))
+        it = self.tree.currentItem()
+        said = (it.text(0).split("  (")[0] if it is not None and self.scope else "") or "All kits"
+        if self.scope.get("family") or self.scope.get("kind"):
+            said = f"{L.SYNTH_LABEL.get(self.scope.get('synth'), '')} · {said}".strip(" ·")
+        self.list_title.setText(said)
+        self.list_count.setText(style.plural(len(rows), "kit") + (" found" if self.search.text().strip() else ""))
         self.statusBar().showMessage(style.plural(len(rows), "kit") + " shown"
                                      + (f" of {len(self.kits):,}" if len(rows) != len(self.kits) else ""))
 

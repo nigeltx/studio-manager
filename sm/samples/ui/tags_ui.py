@@ -10,10 +10,10 @@ import logging
 import os
 
 from PySide6.QtCore import Qt, QTimer
-from PySide6.QtGui import QColor
 from PySide6.QtWidgets import (QHBoxLayout, QInputDialog, QLabel, QLineEdit, QMenu, QMessageBox, QTableWidgetItem,
                                QTreeWidgetItem, QWidget)
 
+from sm.ui import look, style
 from sm.samples import APP_NAME
 from sm.samples.library import layout
 from sm.samples.library import search as lsearch
@@ -24,7 +24,6 @@ from sm.samples.ui.tag_widgets import SearchHelp, TagBox, TagsDialog, VocabDialo
 from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.tags")
-GREY = QColor("#6f6f6f")
 COL_BPM, COL_KEY, COL_TAGS = 10, 11, 12
 SEARCH_LIMIT = 5000
 
@@ -144,15 +143,15 @@ class TagsMixin:
         b = self._cell(i, COL_BPM)
         b.setData(Qt.DisplayRole, float(m["bpm"]) if m["bpm"] else None)
         b.setToolTip(f"{tempokey.fmt_bpm(m['bpm'])} BPM ({m['bpm_how']})" if m["bpm"] else "")
-        b.setData(Qt.ForegroundRole, None if m["bpm_how"] == "set by you" else GREY)
+        b.setData(Qt.ForegroundRole, None if m["bpm_how"] == "set by you" else look.q("muted"))
         k = self._cell(i, COL_KEY)
         k.setText(m["key"] or "")
         k.setToolTip(f"{m['key']} ({m['key_how']})" if m["key"] else "")
-        k.setData(Qt.ForegroundRole, None if m["key_how"] == "set by you" else GREY)
+        k.setData(Qt.ForegroundRole, None if m["key_how"] == "set by you" else look.q("muted"))
         t = self._cell(i, COL_TAGS)
         t.setText(", ".join(m["yes"] + [g + "?" for g in m["guess"]]))
         t.setToolTip("A ? marks a tag guessed from the pack name: confirm it in the details pane" if m["guess"] else "")
-        t.setData(Qt.ForegroundRole, GREY if not m["yes"] and m["guess"] else None)
+        t.setData(Qt.ForegroundRole, look.q("muted") if not m["yes"] and m["guess"] else None)
 
     def _refresh_tag_cells(self, audios=None):
         """Fill the BPM, Key and Tags cells again — of every row, or only the rows of the samples given
@@ -195,13 +194,13 @@ class TagsMixin:
         self.bpm_edit.setToolTip("Type a tempo and press Enter; clear it to go back to the guess")
         self.bpm_edit.editingFinished.connect(self._bpm_typed)
         self.bpm_how = QLabel()
-        self.bpm_how.setStyleSheet("color:#8f8f8f;")
+        style.muted(self.bpm_how)
         self.key_edit = QLineEdit()
         self.key_edit.setFixedWidth(60)
         self.key_edit.setToolTip("Type a key such as F#m and press Enter; clear it to go back to the guess")
         self.key_edit.editingFinished.connect(self._key_typed)
         self.key_how = QLabel()
-        self.key_how.setStyleSheet("color:#8f8f8f;")
+        style.muted(self.key_how)
         h.addWidget(self.bpm_edit)
         h.addWidget(self.bpm_how)
         h.addSpacing(12)
@@ -420,7 +419,7 @@ class TagsMixin:
                 self._in_search = False
             return
         terms, unknown = lsearch.parse(q)
-        self.search.setStyleSheet("background:#fff3e0;" if unknown else "")
+        look.mark(self.search, bad=bool(unknown))
         self.search.setToolTip(("Not a filter, searched as text: " + " ".join(unknown) + "\nThe ? button lists the "
                                 "filters.") if unknown else "")
         cur = self.tree.currentItem()
@@ -456,7 +455,7 @@ class TagsMixin:
             self._in_search = False
 
     def _search_cleared(self):
-        self.search.setStyleSheet("")
+        look.mark(self.search, bad=False)
         self.search.setToolTip("")
         if self.search_base:
             self._run_search_fill(*self.search_base)

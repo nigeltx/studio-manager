@@ -452,7 +452,7 @@ class MainWindow(QMainWindow):
             ci = QTreeWidgetItem([text])
             ci.setData(0, ROLE, (kind, key))
             ci.setToolTip(0, tip)
-            ci.setForeground(0, self.palette().placeholderText())
+            ci.setForeground(0, look.q("muted"))
             gi.addChild(ci)
         for name, q in search.BUILT_IN.items():
             it = QTreeWidgetItem([style.counted(name, count(q))])

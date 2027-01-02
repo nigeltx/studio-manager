@@ -12,14 +12,13 @@ built-in becomes Nigel's, kept in Patterns\\_Studio Manager\\standards.json so i
 from __future__ import annotations
 
 from PySide6.QtCore import Qt
-from PySide6.QtGui import QBrush, QColor
+from PySide6.QtGui import QBrush
 from PySide6.QtWidgets import QAbstractItemView, QCheckBox, QComboBox, QDialog, QDialogButtonBox, QFormLayout, QHBoxLayout, QHeaderView, QInputDialog, QLabel, QMessageBox, QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout
 
 from sm.patterns import model as m
 from sm.patterns import standards as S
-from sm.ui import style
+from sm.ui import look, style
 
-AMBER_BG, RUST_FG, MUTED_FG = "#fde8d0", "#7c2d12", "#737373"
 
 
 OWN = ""                      # the tick that means "each pattern's own standard"
@@ -138,7 +137,6 @@ class MappingCard(QDialog):
         # deliberate double-click, not Qt's defaults, so a single click on a cell never turns it into a text box
         # (1.19's fault in the kit list).
         self.table.setEditTriggers(QAbstractItemView.DoubleClicked | QAbstractItemView.EditKeyPressed)
-        self.table.setAlternatingRowColors(True)
         self.table.itemChanged.connect(self._edited)
         v.addWidget(self.table, 1)
 
@@ -244,16 +242,16 @@ class MappingCard(QDialog):
                 if at is None:
                     it.setText("—")
                     it.setToolTip(S.why_not(std, voice))
-                    it.setForeground(QBrush(QColor(MUTED_FG)))
+                    it.setForeground(QBrush(look.q("muted")))
                     if voice in used:
                         if voice in S.CRITICAL:
                             it.setText("—  lost")
-                            it.setForeground(QBrush(QColor(RUST_FG)))
+                            it.setForeground(QBrush(look.q("warn")))
                             f = it.font(); f.setBold(True); it.setFont(f)
                         else:
                             it.setText("—  left out")
-                            it.setBackground(QBrush(QColor(AMBER_BG)))
-                            it.setForeground(QBrush(QColor(RUST_FG)))
+                            it.setBackground(QBrush(look.q("warn_bg")))
+                            it.setForeground(QBrush(look.q("warn")))
                 else:
                     others = S.shared(std, voice)
                     if others:

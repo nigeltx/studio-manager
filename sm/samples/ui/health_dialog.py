@@ -8,6 +8,7 @@ from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QLabel, QPlainTextEdit, QPushButton, QSplitter,
                                QTreeWidget, QTreeWidgetItem, QVBoxLayout)
 
+from sm.ui import look
 from sm.samples.index.health import HealthReport
 
 SECTIONS = [
@@ -44,7 +45,7 @@ class HealthDialog(QDialog):
         self.report = report
         lay = QVBoxLayout(self)
         c = report.counts
-        summary = ((f"<b style='color:#b91c1c'>{c['factory']}</b> factory samples missing or changed · "
+        summary = ((f"<b style='color:{look.c('danger')}'>{c['factory']}</b> factory samples missing or changed · "
                     if c.get("factory") else "") + f"<b>{c.get('missing', 0)}</b> missing · <b>{c.get('convert', 0)}</b> won't play · "
                    f"<b>{c.get('unused_files', 0)}</b> unused · <b>{c.get('xml', 0)}</b> damaged presets · "
                    f"<b>{c.get('name', 0)}</b> naming · <b>{c.get('temp', 0)}</b> leftover takes · "

@@ -10,7 +10,7 @@ import os
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QCheckBox, QDialog, QDialogButtonBox, QHBoxLayout, QLabel, QListWidget, QListWidgetItem, QPushButton, QVBoxLayout
 
-from sm.ui import style
+from sm.ui import look, style
 from sm.samples.library import sources as src
 
 
@@ -43,7 +43,7 @@ class ReorganizeDialog(QDialog):
         for k, s in enumerate(steps, 1):
             it = QListWidgetItem(f"{k}. {s.text}")
             if s.kind == "factory-wait":
-                it.setForeground(Qt.darkYellow)
+                it.setForeground(look.q("gold"))
             lst.addItem(it)
         lay.addWidget(lst, 1)
         bb = QDialogButtonBox(QDialogButtonBox.Cancel)

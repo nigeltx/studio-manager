@@ -22,12 +22,11 @@ from PySide6.QtWidgets import (QAbstractItemView, QComboBox, QDialog, QDialogBut
                                QVBoxLayout)
 
 from sm.samples.library import typereg
-from sm.ui import style
+from sm.ui import look, style
 
 COLS = ["Type", "Code", "Where", "Words that name it", "Short forms", "Words that mean it isn't one",
         "In the library"]
 WORD_COLS = {3: "words", 4: "short", 5: "no"}
-AMBER = QColor("#8a5a00")
 
 
 class SampleTypesDialog(QDialog):
@@ -255,13 +254,13 @@ class SampleTypesDialog(QDialog):
         soft = typereg.warnings(table)
         if bad:
             self.note.setText("<b>Has to be fixed before this can be kept:</b><br>• " + "<br>• ".join(bad))
-            self.note.setStyleSheet("color:#8b1a1a")
+            look.mark(self.note, tone="danger")
         elif soft:
             self.note.setText("<b>Worth a look:</b><br>• " + "<br>• ".join(soft))
-            self.note.setStyleSheet(f"color:{AMBER.name()}")
+            look.mark(self.note, tone="warn")
         else:
             self.note.setText(f"{len(table)} types. Preview says what this would do to the library.")
-            self.note.setStyleSheet("")
+            look.mark(self.note, tone="")
 
     def _preview(self):
         table = self.table_now()
@@ -305,7 +304,7 @@ class SampleTypesDialog(QDialog):
             if it is not None:
                 n = counts.get(name, 0)
                 it.setText(f"{n:,}" if n else "—")
-                it.setForeground(AMBER if not n else QColor())
+                it.setForeground(look.q("warn") if not n else QColor())
                 it.setToolTip("" if n else "Nothing in the library would land here on its own.")
         self.table.blockSignals(False)
         total = sum(moves.values())

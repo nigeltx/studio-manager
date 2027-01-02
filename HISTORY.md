@@ -2177,4 +2177,6 @@ The pretend pedal in the tests answered on any channel, which is why nothing cau
 *"New UI for Studio Manager. I don't like the current UI."* A second version was under way on `v2-development`: React in
 a Tauri shell with a Python engine beside it. Nigel: *"it is re-inventing the wheel"*. He chose to keep this app and
 give it a new face instead, with that version's dark and copper look as the target. First: the theme (`sm/ui/look.py`),
-Songs and Presets. Patterns, Kits, Samples and Effects take the theme with it and get their own layouts after.
+Songs and Presets. He said yes to the look, and Patterns, Kits, Samples and Effects
+followed on the same branch. Two things moved: Kits' eleven toolbar words became Deluge ▾ and MPC ▾ with New MPC kit
+and Sync left out on their own, and Samples' Show box went from the toolbar to the top right of its list.

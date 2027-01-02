@@ -6,7 +6,7 @@ import logging
 import os
 
 from PySide6.QtCore import QEvent, Qt, QTimer
-from PySide6.QtGui import QAction, QColor, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
+from PySide6.QtGui import QAction, QKeySequence, QShortcut, QTextCharFormat, QTextCursor
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QInputDialog, QMenu, QComboBox, QDialog, QDialogButtonBox, QFileDialog,
                                QFormLayout, QHBoxLayout, QHeaderView, QLabel, QLineEdit, QListWidget,
                                QListWidgetItem, QMainWindow, QMessageBox, QPlainTextEdit, QProgressBar,
@@ -49,7 +49,6 @@ from sm.ui import look, style
 from sm.ui.jobs import Job, run_job
 
 log = logging.getLogger("sm.samples.ui")
-AMBER, RED, GREEN, GREY = QColor("#9a3412"), QColor("#b91c1c"), QColor("#282828"), QColor("#6f6f6f")
 BROWSE = "Browse for a card or folder…"
 USB = "usb"
 USB_AUTOLOAD = 400_000        # over USB, samples up to this size load as soon as they are selected
@@ -176,7 +175,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search — e.g.  kick 808   type:bass loop tag:dark bpm:140-150 key:F#m")
         self.search.setClearButtonEnabled(True)
-        self.search.setMinimumWidth(300)
+        self.search.setMinimumWidth(240)
         self.search.returnPressed.connect(self._do_search)
         self.search.textChanged.connect(lambda t: None if t.strip() else self._search_cleared())
         tb.addWidget(self.search)
@@ -186,14 +185,13 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         sv.clicked.connect(self._save_smart_list)
         tb.addWidget(sv)
         # 1.28: this was at the bottom right of the list, where Nigel never found it. The Kind column shows
-        # which a sample is; this is how you see one kind only.
-        tb.addWidget(QLabel("  Show "))
+        # which a sample is; this is how you see one kind only. It sits at the top right of the list, beside its
+        # name, since the new look: on the toolbar it pushed the Card box off the end.
         self.loop_filter = QComboBox()
         self.loop_filter.addItems(["One-shots and loops", "One-shots only", "Loops only"])
         self.loop_filter.setToolTip("One-shot or loop is guessed from the name; right-click a sample → "
                                     "Set type… to fix it. The Kind column says which, and sorts.")
         self.loop_filter.currentIndexChanged.connect(self._loop_filter_changed)
-        tb.addWidget(self.loop_filter)
         tb.addWidget(style.spacer())
         tb.addWidget(QLabel("Card: "))
         self.card_box = QComboBox()
@@ -239,14 +237,21 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         self.tree.customContextMenuRequested.connect(self._tree_menu)
         split.addWidget(self.tree)
         # file list
-        mid = QWidget()
+        self.tree.setMinimumWidth(200)
+        mid = style.pane(QWidget())
         ml = QVBoxLayout(mid)
+        ml.setSpacing(0)
         ml.setContentsMargins(0, 0, 0, 0)
         self.warn = QLabel()
         self.warn.setWordWrap(True)
         look.mark(self.warn, bar="warn")
         self.warn.hide()
         ml.addWidget(self.warn)
+        head = QHBoxLayout(); head.setContentsMargins(9, 14, 18, 8)      # the list's name, and what is in it
+        self.list_title = style.title(QLabel("")); self.list_label = style.muted(QLabel())
+        head.addWidget(self.list_title); head.addSpacing(8); head.addWidget(self.list_label, 1, Qt.AlignBottom)
+        head.addWidget(self.loop_filter)
+        ml.addLayout(head)
         self.table = QTableWidget(0, 14)
         # 1.28 (Nigel, 4 Dec 2026: "there should be a separation of one-shots and loops with a visual
         # and sortable indicator"): Kind is that column. One-shot or loop was only a word tacked on
@@ -258,7 +263,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         self.table.setContextMenuPolicy(Qt.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._table_menu)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        style.table(self.table, stretch_last=False)
+        style.table(self.table, stretch_last=False, name=0)
         self.table.setSortingEnabled(True)
         hh = self.table.horizontalHeader()
         hh.setSectionResizeMode(0, QHeaderView.Interactive)
@@ -282,14 +287,12 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         self.table.currentCellChanged.connect(lambda r, *_: self._row_select(r))
         self.table.installEventFilter(self)
         ml.addWidget(self.table, 1)
-        self.list_label = style.muted(QLabel())
-        lr = QHBoxLayout()
-        lr.addWidget(self.list_label, 1)
-        ml.addLayout(lr)
         split.addWidget(mid)
         # inspector
         insp = QWidget()
         il = QVBoxLayout(insp)
+        style.pane(insp, il)
+        insp.setMinimumWidth(340)
         self.name_lbl = style.title(QLabel("Select a sample"))
         self.name_lbl.setTextInteractionFlags(Qt.TextSelectableByMouse)
         il.addWidget(self.name_lbl)
@@ -338,7 +341,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         self.f_songs.setTextFormat(Qt.RichText)
         self.f_songs.linkActivated.connect(lambda sid: self.hooks and self.hooks.open_song(sid))
         form.addRow("Used in", self.f_songs)
-        il.addLayout(form)
+        il.addSpacing(4); il.addLayout(style.form(form))
         self.problems = QLabel()
         self.problems.setWordWrap(True)
         il.addWidget(self.problems)
@@ -349,8 +352,13 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         self.used.setToolTip("Double-click to see the exact line in the preset file")
         il.addWidget(self.used, 1)
         split.addWidget(insp)
-        split.setSizes([270, 790, 340])
+        split.setSizes([240, 800, 370])
+        split.setStretchFactor(1, 1)
         QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self._stop)
+
+    def _say_list(self, title: str, what: str):
+        self.list_title.setText(title)
+        self.list_label.setText(what)
 
     def _build_status(self):
         self.status_lbl = QLabel("Starting…")
@@ -578,7 +586,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             it = QTreeWidgetItem([f"{label}  ({n:,}{extra})"])
             it.setData(0, Qt.UserRole, (kind, val))
             if on and on.get(val):
-                it.setForeground(0, GREEN)
+                it.setForeground(0, look.q("ink"))
             return it
         n_drums = sum(counts.get(t, 0) for t in layout.DRUM_FOLDERS)
         if n_drums:
@@ -644,7 +652,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         alerts = len(self.libdb.source_alerts())
         if alerts:
             a = QTreeWidgetItem([f"⚠ {alerts} changed or missing…"])
-            a.setForeground(0, AMBER)
+            a.setForeground(0, look.q("warn"))
             a.setData(0, Qt.UserRole, ("alerts", None))
             srcs.addChild(a)
         A = lsrc.AREA
@@ -689,7 +697,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         else:
             dv = QTreeWidgetItem(["DELUGE  (no card open)"])
             dv.setData(0, Qt.UserRole, ("devroot", None))
-            dv.setForeground(0, GREY)
+            dv.setForeground(0, look.q("muted"))
             tg.addChild(dv)
         self._mpc_tree(tg)
         tg.setExpanded(True)
@@ -1180,7 +1188,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             if self.search.text().strip():
                 self.search.blockSignals(True)
                 self.search.clear()
-                self.search.setStyleSheet("")
+                look.mark(self.search, bad=False)
                 self.search.blockSignals(False)
         for r in rows:
             self._row_types(r)
@@ -1206,25 +1214,25 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             on_card = self._on_card(row)
             row["on_card"] = on_card
             if on_card:
-                it.setForeground(GREEN)
+                it.setForeground(look.q("ink"))
                 f = it.font()
                 f.setBold(True)
                 it.setFont(f)
                 it.setToolTip("On the Deluge's card" + (f": {on_card}" if isinstance(on_card, str) else ""))
             self.table.setItem(i, 0, it)
             pk = QTableWidgetItem(row.get("pack", ""))
-            pk.setForeground(GREY)
+            pk.setForeground(look.q("muted"))
             pk.setToolTip(row.get("librel") or row.get("rel") or "")
             self.table.setItem(i, 1, pk)
             org = self._origin(row)
             row["origin"] = org
             o = QTableWidgetItem(("🔒 " if org == "Factory" else "") + org)
             if org == "Factory":
-                o.setForeground(QColor("#545454"))
+                o.setForeground(look.q("soft"))
                 o.setToolTip("Factory sample — locked: it can't be renamed, moved, trashed or overwritten")
             self.table.setItem(i, 2, o)
             oc = QTableWidgetItem("✓" if on_card else "")
-            oc.setForeground(GREEN)
+            oc.setForeground(look.q("ink"))
             oc.setTextAlignment(Qt.AlignCenter)
             self.table.setItem(i, 3, oc)
             used = len(self.index.uses(row["rel"])) if row["where"] == "card" and self.index else None
@@ -1238,16 +1246,16 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             ty.setToolTip(("Set by you" if row["type_by_user"] else f"Guessed from the {row['type_why']}")
                           + " · right-click → Set type… to change it")
             if not row["type_by_user"]:
-                ty.setForeground(GREY)
+                ty.setForeground(look.q("muted"))
             self.table.setItem(i, 8, ty)
             kd = QTableWidgetItem("Loop" if row["is_loop"] else "One-shot")
             if row["is_loop"]:
-                kd.setForeground(AMBER)
+                kd.setForeground(look.q("warn"))
                 f = kd.font()
                 f.setBold(True)
                 kd.setFont(f)
             else:
-                kd.setForeground(GREY)
+                kd.setForeground(look.q("muted"))
             kd.setToolTip(("A loop" if row["is_loop"] else "A one-shot")
                           + " — guessed from the name; right-click → Set type… to change it."
                           "\nSort on this column, or use the Show box, or search is:loop / is:oneshot.")
@@ -1255,7 +1263,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             self._fill_tag_cells(i, row)
         self.table.setSortingEnabled(True)
         self._table_frozen(False)
-        self.list_label.setText(f"{title} · {len(rows)} files · reading headers…" if rows else f"{title} · no audio files")
+        self._say_list(title, f"{len(rows):,} files · reading headers…" if rows else "no audio files")
         if not rows:
             return
 
@@ -1313,22 +1321,22 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             self.table.setItem(r, 4, ln)
             fmt = QTableWidgetItem(info.short_format())
             if info.rate and info.rate != 44100:
-                fmt.setForeground(AMBER)
+                fmt.setForeground(look.q("warn"))
             self.table.setItem(r, 5, fmt)
             if not info.deluge_plays:
-                st, col = "won't play", RED
+                st, col = "won't play", look.q("danger")
                 bad += 1
             elif info.problems:
-                st, col = "plays", AMBER
+                st, col = "plays", look.q("warn")
                 convert += 1
             else:
-                st, col = "native", GREEN
+                st, col = "native", look.q("ink")
             s = QTableWidgetItem(st)
             s.setForeground(col)
             self.table.setItem(r, 7, s)
         self.table.setSortingEnabled(True)
         self._table_frozen(False)
-        bits = [f"{title} · {len(infos)} file{'s' if len(infos) != 1 else ''}"]
+        bits = [f"{len(infos):,} file{'s' if len(infos) != 1 else ''}"]
         # 1.31.2: both of these are about the Deluge's own 44.1 kHz preference, so they are nonsense against a
         # list of MPC samples — and misleading, because they read as a problem with the file.
         if not title.startswith("MPC"):
@@ -1336,7 +1344,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
                 bits.append(f"{bad} won't play on the Deluge")
             if convert:
                 bits.append(f"{convert} play but aren't 44.1 kHz")
-        self.list_label.setText(" · ".join(bits))
+        self._say_list(title, " · ".join(bits))
         if self.table.rowCount() and self.table.currentRow() < 0:
             self.table.selectRow(0)
         elif self.table.currentRow() >= 0:
@@ -1483,10 +1491,10 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             self.f_loop.setText(lp + root)
             msgs = []
             for p in info.problems:
-                colour = "#b91c1c" if p.startswith("!") else "#9a3412"
+                colour = look.c("danger" if p.startswith("!") else "warn")
                 msgs.append(f"<span style='color:{colour}'>● {p.lstrip('!')}</span>")
             if info.error:
-                msgs.append(f"<span style='color:#b91c1c'>● {info.error}</span>")
+                msgs.append(f"<span style='color:{look.c('danger')}'>● {info.error}</span>")
             self.problems.setText("<br/>".join(msgs) if msgs else "<span>● Plays on the Deluge</span>")
         else:
             for w in (self.f_format, self.f_rate, self.f_len, self.f_loop, self.problems):
@@ -1556,7 +1564,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
         cur.setPosition(a)
         cur.setPosition(b, QTextCursor.KeepAnchor)
         fmt = QTextCharFormat()
-        fmt.setBackground(QColor("#fde68a"))
+        fmt.setBackground(look.q("warn_bg"))
         cur.mergeCharFormat(fmt)
         cur.setPosition(a)
         ed.setTextCursor(cur)
@@ -2117,7 +2125,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             f"Made {rec.made} on {rec.card_label or 'the card'}. <b>{len(rec.entries)}</b> factory samples, "
             f"{human_size(rec.total_bytes)}.<br/><b>{rec.copied}</b> of them copied untouched into the library "
             f"(FACTORY folder) with a checksum.<br/>" +
-            (f"<span style='color:#b91c1c'>{len(problems)} missing or changed on the card — see below.</span>"
+            (f"<span style='color:{look.c('danger')}'>{len(problems)} missing or changed on the card — see below.</span>"
              if problems else "<span>Every factory sample is on the card, the size the factory "
                               "made it.</span>") +
             "<br/><br/>Saved in the library as _DSM/factory-record.json and on the card as DSM/FACTORY_RECORD.JSON."))
@@ -2154,7 +2162,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             "2. Makes the <b>factory record</b>: every factory sample's original path, new path and size, saved in the "
             "library and on the card.<br/>"
             "3. Copies every factory sample, untouched and read-only, into the library's FACTORY folder, with a "
-            "checksum." + (" <span style='color:#9a3412'>(Over USB this step waits for the card reader.)</span>"
+            "checksum." + (" <span style='color:" + look.c("warn") + "'>(Over USB this step waits for the card reader.)</span>"
                            if usb else "") +
             "<br/><br/>From then on factory samples are <b>locked</b>: they can't be renamed, moved, trashed or "
             "overwritten.<br/><br/>These are the folders in SAMPLES outside FREE and PAID. On a card that came from "
@@ -2200,7 +2208,7 @@ class MainWindow(TagsMixin, MpcMixin, QMainWindow):
             p = ed.plan([b], self.index)
             info.setText(f"<b>{len(p.moves)}</b> files move · <b>{len(p.xml)}</b> preset and song files change "
                          f"({p.ref_count} references) · <b>{len(p.moves) + len(existing)}</b> factory samples recorded"
-                         + ("" if not p.problems else f"<br/><span style='color:#b91c1c'>{p.problems[0]}</span>"))
+                         + ("" if not p.problems else f"<br/><span style='color:{look.c('danger')}'>{p.problems[0]}</span>"))
             ok_btn.setEnabled(bool(p.moves or existing) and not p.problems)
         lst.itemChanged.connect(update)
         update()

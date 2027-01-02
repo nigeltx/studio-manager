@@ -7,6 +7,7 @@ from PySide6.QtCore import QObject, QThread, Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QDialog, QHBoxLayout, QHeaderView, QLabel, QMessageBox, QProgressBar,
                                QPushButton, QSpinBox, QTableWidget, QTableWidgetItem, QVBoxLayout)
 
+from sm.ui import look
 from ..library import factory, userslots
 from ..library.scanner import Scanner
 from .models import PICKED
@@ -170,7 +171,7 @@ class SlotsDialog(QDialog):
         if res.stopped:
             lines.append("Stopped when you asked; the slots not reached are as they were.")
         if res.failed:
-            lines.append("<span style='color:#dc2626'>" + res.failed + "</span>")
+            lines.append("<span style='color:" + look.c("danger") + "'>" + res.failed + "</span>")
         lines.append(f"What was there before is in <i>{self.LABEL} › Backups</i>. Undo is on the {self.LABEL} menu.")
         self.status.setText("<br>".join(lines))
         self.go.hide(); self.close_btn.setText("Close"); self.close_btn.setDefault(True)
@@ -343,7 +344,7 @@ class UndoDialog(SlotsDialog):
 
 
 # ---------------------------------------------------------------- Send to slot (spec 5.2, 7.1)
-STATE_COLOUR = {"free": "#f4f4f4", "yours": "#e7e7e7", "unknown": "#fde8c8"}
+STATE_COLOUR = {"free": "raised", "yours": "in_lib", "unknown": "warn_bg"}
 
 
 class SendDialog(SlotsDialog):
@@ -478,7 +479,7 @@ class SyncDialog(SlotsDialog):
         bits = ["<b>Get:</b> " + (f"{kept['n_user']} new sound{'s' if kept['n_user'] != 1 else ''} kept in Sources › "
                                     "User." if kept["n_user"] else "nothing new on the Take 5.")]
         bits.append(f"<b>Send:</b> {len(steps)} to send, {there} already on the Take 5"
-                    + (f", <span style='color:#b45309'>{len(left)} with no free slot left</span>" if left else "") + ".")
+                    + (f", <span style='color:{look.c('warn')}'>{len(left)} with no free slot left</span>" if left else "") + ".")
         self.summary.setText(" ".join(bits))
         self.status.setText("Nothing has been written yet." if steps else "The Take 5 is in step with the crate.")
 
@@ -574,7 +575,7 @@ class InitDialog(SlotsDialog):
         if self.init:
             self.init_lbl.setText(f"<span><b>{self.init[2]}</b> (kept from before)</span>")
         else:
-            self.init_lbl.setText("<span style='color:#b45309'>Not taken yet — choose Init Program on the Take 5's "
+            self.init_lbl.setText("<span style='color:" + look.c("warn") + "'>Not taken yet — choose Init Program on the Take 5's "
                                   "panel, then press the button.</span>")
         self.plan()
 

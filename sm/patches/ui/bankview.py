@@ -21,7 +21,7 @@ from sm.ui import look, style
 from .theme import paint
 from ..library.formats import place
 
-IN_LIB, AMBER, FACTORY_BG = "#dfdfdf", "#fde8c8", "#f1f1f1"
+IN_LIB, AMBER, FACTORY_BG = "in_lib", "warn_bg", "raised"      # shades, for theme.paint
 
 
 def layout_for(synth: str):
@@ -114,7 +114,7 @@ class BankView(QWidget):
                 bg = IN_LIB if st["hash"] in self.library else AMBER
                 tip = ("in your library — click to select it" if bg == IN_LIB
                        else "in no source yet — Get from synth keeps it")
-                paint(it, bg, "#545454" if b in fac else None)
+                paint(it, bg, "soft" if b in fac and bg == IN_LIB else None)
                 if b in fac:
                     tip += " · factory bank"
                 pid = f"{st['pid']}  " if st["pid"] else ""

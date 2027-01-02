@@ -7,7 +7,7 @@ import json
 import os
 
 from PySide6.QtCore import QByteArray, Qt, QTimer, Signal
-from PySide6.QtGui import QFont
+
 from PySide6.QtWidgets import (QAbstractItemView, QFrame, QHBoxLayout, QHeaderView, QLabel, QPushButton,
                                QSizePolicy, QToolButton, QTreeWidgetItem, QVBoxLayout, QWidget)
 
@@ -85,6 +85,27 @@ class Panel(QFrame):
             self.head.addWidget(lab)
             self.head.addStretch(1)
             self.body.addLayout(self.head)
+
+
+def pane(widget, layout=None):
+    """A middle or right-hand pane standing on the list colour, with the margins every pane has."""
+    look.mark(widget, pane=True)
+    if layout is not None:
+        layout.setContentsMargins(18, 16, 18, 16)
+        layout.setSpacing(8)
+    return widget
+
+
+def form(layout):
+    """A form's labels a step back from its values, and room between its rows."""
+    from PySide6.QtWidgets import QFormLayout
+    layout.setVerticalSpacing(9)
+    layout.setHorizontalSpacing(14)
+    for i in range(layout.rowCount()):
+        it = layout.itemAt(i, QFormLayout.LabelRole)
+        if it is not None and isinstance(it.widget(), QLabel):
+            muted(it.widget())
+    return layout
 
 
 def primary(button):

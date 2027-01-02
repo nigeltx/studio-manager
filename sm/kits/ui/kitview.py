@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 import os
 
-from PySide6.QtCore import Signal
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QLabel, QPushButton, QTableWidget,
                                QTableWidgetItem, QTextEdit, QVBoxLayout, QWidget)
 
@@ -38,17 +38,17 @@ class KitView(QWidget):
         self.root_fn = root_fn or (lambda: "")
 
         v = QVBoxLayout(self)
+        style.pane(self, v)
+        self.setAttribute(Qt.WA_StyledBackground)
         self.title = style.title(QLabel(""))
         self.sub = style.muted(QLabel(""))
-        v.addWidget(self.title)
-        v.addWidget(self.sub)
-
-        row = QHBoxLayout()
         self.back_btn = QPushButton("← All kits")
         self.back_btn.clicked.connect(lambda: self.changed.emit())
+        row = QHBoxLayout()
+        row.addWidget(self.title, 1)
         row.addWidget(self.back_btn)
-        row.addStretch(1)
         v.addLayout(row)
+        v.addWidget(self.sub)
 
         self.verdict = QTextEdit()
         self.verdict.setReadOnly(True)
@@ -57,7 +57,7 @@ class KitView(QWidget):
 
         self.table = QTableWidget(0, len(ROW_COLUMNS))
         self.table.setHorizontalHeaderLabels(list(ROW_COLUMNS))
-        style.table(self.table)
+        style.table(self.table, name=1)
         self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
         self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
         v.addWidget(self.table, 1)
