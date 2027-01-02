@@ -14,7 +14,7 @@ Nigel receives verified Windows installers through Google Drive, Studio / Softwa
 
 ## Current retention record (update from verified delivery and Nigel's test confirmation)
 
-As of 2027-01-01: latest delivered candidate **0.7.1** (Take 5 bank-grid audition, swap, move, delete to Basic Program and verified rollback; browser, Windows package, Sigstore signing, clean-PC and prerelease publication passed for release commit `fff0cda10404105b3ae98ea3ca89b9c5f0fc8795`; matching Drive installer independently verified). User-confirmed fallback **0.6.4** (Nigel verified the real Windows 0.6.3 → 0.6.4 in-app update; unchanged Take 5 behavior from physically tested 0.6.3). Nigel's 0.7.1 hardware/app validation remains pending. Superseded 0.7.0, 0.6.3 and older installers remain accessible in Archive; nothing deleted. V1/main and V1 releases unchanged. Revise the fallback only when Nigel confirms relevant testing.
+As of 2027-01-01: latest delivered candidate **0.7.2** (Take 5 stored-write readback settling/retries, verified edit-buffer restoration and persistent recovery confirmation; browser, Windows package, Sigstore signing, clean-PC and prerelease publication passed for release commit `88c8343dfabd3906a637c0b78d9c6dc6082c73b7`; matching Drive installer independently verified). User-confirmed fallback **0.6.4** (Nigel verified the real Windows 0.6.3 → 0.6.4 in-app update; unchanged Take 5 behavior from physically tested 0.6.3). Nigel reported a 0.7.1 swap failure; 0.7.2 physical hardware validation remains pending. Superseded 0.7.1, 0.7.0, 0.6.3 and older installers remain accessible in Archive; nothing deleted. V1/main and V1 releases unchanged. Revise the fallback only when Nigel confirms relevant testing.
 
 ## V2 public signed update channel (0.6.3+)
 
